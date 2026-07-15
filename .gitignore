@@ -141,3 +141,13 @@ dist
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
 .vite/
+
+# Nx
+.nx/
+
+# API Extractor intermediate output (per-package; report + rollup are committed, this isn't)
+**/temp/*
+!**/temp/.gitkeep
+
+# Claude Code local configuration (auto-added)
+.claude/*.local.*
