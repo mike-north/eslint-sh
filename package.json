@@ -1,0 +1,21 @@
+{
+  "name": "eslint-sh-workspace",
+  "version": "0.0.0",
+  "description": "Lint your shell scripts with ESLint",
+  "private": true,
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": ["bash", "shell", "linting"],
+  "author": "Mike North <michael.l.north@gmail.com>",
+  "license": "MIT",
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "^11.12.0",
+      "onFail": "download"
+    }
+  },
+  "type": "module"
+}
