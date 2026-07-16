@@ -1,0 +1,138 @@
+# eslint-sh Packages and Public APIs
+
+Status: draft v0.1 · 2026-07-15
+
+## Layout decision
+
+The brief proposed three packages (`@eslint-sh/language`, `@eslint-sh/rules`, `@eslint-sh/ast-services`). After studying the ecosystem precedents (`@eslint/json`, `@eslint/markdown`, `@eslint/css`, `@html-eslint/eslint-plugin` all ship **language + rules in one plugin package**), the layout is amended: users configure one plugin object carrying both `languages` and `rules`; splitting them forces every consumer to install and version-match two packages for zero benefit, and ESLint's `meta.namespace` machinery assumes plugin-granularity anyway. The bridge, however, *is* worth its own package: `ast-services` needs the parser without any ESLint dependency, and attestation-minded consumers want to pin the parser contract independently of rule findings.
+
+```
+eslint-sh/                        # monorepo (pnpm workspaces + changesets)
+├── packages/
+│   ├── sh-bridge/                # @eslint-sh/bridge — parser, no ESLint dependency
+│   │   ├── shim/                 #   Go source for the WASM shim (+ go.mod pinning mvdan/sh)
+│   │   ├── generated/            #   visitor-keys.js, child-type-schema.js (checked in)
+│   │   └── src/                  #   parseSync, normalize, byte↔UTF-16, printSync (M3)
+│   ├── eslint-plugin-sh/         # eslint-plugin-sh — THE plugin: language + rules + configs
+│   │   ├── src/language/         #   ShellLanguage, ShellSourceCode, directives, selectors
+│   │   ├── src/rules/            #   one file per rule + colocated fixtures
+│   │   └── src/configs/          #   recommended, agent-authored, bash-3.2, posix-portable
+│   └── ast-services/             # @eslint-sh/ast-services — format, harvest, codemod
+├── tools/gen-visitor-keys/       # Go generator: syntax structs → both tables
+└── docs/
+```
+
+Naming: the plugin publishes as unscoped **`eslint-plugin-sh`** if the name is free (check at publish time; `eslint-sh` also acceptable), namespace `sh`, so configs read `language: "sh/sh"` and rules read `sh/no-dynamic-invocation`. The scoped `@eslint-sh/*` names are for the non-plugin libraries.
+
+## `@eslint-sh/bridge`
+
+The parser as a library. No ESLint imports anywhere.
+
+```ts
+export interface ParseOptions {
+  dialect?: "bash" | "posix" | "mksh" | "bats" | "zsh";  // default "bash"
+  filename?: string;            // for error messages
+}
+
+/** Synchronous parse. Throws ShParseError (with .line/.column/.filename) on failure.
+ *  First call instantiates the WASM synchronously (Node). */
+export function parseSync(text: string, options?: ParseOptions): ShFile;
+
+/** Normalized node: type, range (UTF-16), loc (1-based, UTF-16 columns), lowercased fields. */
+export interface ShNode { type: string; range: [number, number];
+  loc: { start: Position; end: Position }; [field: string]: unknown; }
+export interface ShFile extends ShNode { type: "File"; stmts: ShStmt[]; ... }
+// Full node typings generated alongside visitorKeys.
+
+export const visitorKeys: Record<string, string[]>;      // generated
+export function walk(node: ShNode, visit: (node: ShNode, parent: ShNode | null) => void): void;
+```
+
+Versioning note: the bridge's minor version bumps whenever the pinned mvdan/sh version or the normalized-node contract changes, and the changelog names the mvdan/sh version explicitly — consumers hashing "linter + ruleset" into attestations need this visible.
+
+## `eslint-plugin-sh`
+
+```js
+// eslint.config.js — what a user writes
+import { defineConfig } from "eslint/config";
+import sh from "eslint-plugin-sh";
+
+export default defineConfig([
+  {
+    files: ["**/*.sh", "**/*.bash"],
+    plugins: { sh },
+    language: "sh/sh",
+    languageOptions: { dialect: "bash", shellVersion: "3.2" },
+    extends: [sh.configs.recommended, sh.configs["bash-3.2"]],
+  },
+]);
+```
+
+Plugin object:
+
+```ts
+declare const plugin: {
+  meta: { name: "eslint-plugin-sh"; version: string; namespace: "sh" };
+  languages: { sh: ShellLanguage };
+  rules: Record<string, RuleModule>;       // each rule declares meta.languages: ["sh/sh"]
+  configs: {
+    recommended: Config[];        // safe defaults, no project conventions assumed
+    "agent-authored": Config[];   // strict pack for machine-written / human-reviewed scripts
+    "bash-3.2": Config[];         // macOS stock bash compatibility
+    "posix-portable": Config[];   // strict POSIX subset
+  };
+};
+export default plugin;
+```
+
+`ShellSourceCode` public surface for rule authors (beyond the SourceCode contract): `getCommandName(callExpr): string | null` (resolves the static command word or null if dynamic), `resolveWordText(word): string | null` (literal text of a word iff statically known), `getComments(node)`, and `shellVersion`/`dialect` accessors mirroring language options. These helpers are the crux of shell-rule ergonomics — "is this word statically the string `jq`" is the question every command-level rule asks, and it must be answered identically everywhere (single quoting, concatenated literals, `DblQuoted` with no expansions all count as static; anything containing `ParamExp`/`CmdSubst` does not).
+
+### Pluggable declaration-convention interface
+
+The generic extension point that downstream rule packs (including Toolsmith's) bind. eslint-sh defines the interface and ships one reference implementation (`comment-pragma`, reading `# uses: jq curl` headers); consumers supply their own via rule options or a shared setting:
+
+```ts
+export interface DeclarationConvention {
+  /** Extract the set of commands a script declares it uses. */
+  declaredCommands(sourceCode: ShellSourceCode): DeclaredCommand[];
+}
+// settings: { sh: { declarationConvention: myConvention } }
+```
+
+Rules `sh/no-undeclared-commands` and `sh/no-unused-declarations` consume it; they are inert unless a convention is configured (recommended config leaves them off).
+
+## `@eslint-sh/ast-services`
+
+Same bridge, non-lint jobs. ESLint's fix model is text-range patches; whole-file reprinting and harvest jobs fight that grain, so they live here.
+
+```ts
+// Formatting — thin wrapper over mvdan's printer, exposed through our shim (M3).
+// Decision: re-expose the printer ourselves rather than delegate to prettier-plugin-sh;
+// we already ship the WASM, delegation would add a prettier dependency for no capability,
+// and print options then version-lock to our pinned mvdan/sh. Document parity/differences
+// with prettier-plugin-sh in the README instead.
+export function format(text: string, options?: PrintOptions): string;
+
+// Command/dependency harvest — the library behind command-usage rules, exposed directly
+// because CI systems want the inventory itself, not lint findings about it.
+export interface CommandUsage { name: string; node: ShNode; dynamic: boolean;
+  viaWrapper?: string; argv0Chain: string[]; }
+export function harvestCommands(text: string, options?: ParseOptions): CommandUsage[];
+
+// Codemod primitives — AST-aware rewrites returning text edits (never reprints).
+export interface TextEdit { range: [number, number]; text: string; }
+export function createEditor(text: string, options?: ParseOptions): {
+  ast: ShFile;
+  replaceNode(node: ShNode, newText: string): void;
+  insertBefore(node: ShNode, text: string): void;
+  apply(): string;   // applies accumulated non-overlapping edits
+};
+```
+
+## Shared engineering conventions
+
+Testing runs on ESLint's `RuleTester` for every rule (it works with custom languages via the `language`/`plugins` options in the tester config), plus bridge-level golden tests: a kitchen-sink fixture exercising every node type (guards the generated tables), multibyte fixtures (emoji, CJK, combining marks) asserting slice-fidelity and fix placement, and a corpus test that parses a directory of real-world scripts without normalization errors.
+
+Semver discipline: any change to a rule's findings on unchanged input is at least a **minor**; bumping the pinned mvdan/sh version is at least a minor of the bridge and the plugin; the normalized-node contract is public API. CI publishes via changesets so every release has a human-readable delta — this is a documented commitment in the README because downstream attestation schemes hash linter+ruleset versions.
+
+TypeScript throughout, ESM-first with CJS compatibility via conditional exports (the sync-instantiation path works identically in both; only browsers need the deferred top-level-await variant).

@@ -1,0 +1,35 @@
+# eslint-sh Milestone Plan
+
+Status: draft v0.1 · 2026-07-15. Ordering principle: the bridge contract hardens first because everything downstream (rules, ast-services, third-party packs, attestation consumers) depends on it; rules land in value order (contract rules before hygiene before compat); performance and packaging polish come after correctness is locked by tests. The riskiest work — sync WASM parse, typedjson contract, multibyte ranges, disable directives, ESLint integration — is **already de-risked by the spike in `spike/`**, which is why M1 is scoped as productization rather than research.
+
+## M0 — Repo bootstrap (small)
+
+Monorepo scaffolding (pnpm workspaces, changesets, TypeScript, CI matrix on Node LTS versions × ESLint 10), the Go toolchain pinned in CI for shim builds, license (mvdan/sh is BSD-3 — compatible, attribution documented), and the spike imported as the seed of `@eslint-sh/bridge`. Exit: `pnpm test` runs a copy of the spike's lint test green in CI.
+
+## M1 — Bridge 1.0: the contract, hardened
+
+The generator (`tools/gen-visitor-keys`): Go program reading the `syntax` package's types, emitting `visitor-keys.js`, `child-type-schema.js`, and TypeScript node typings; kitchen-sink golden fixture exercising every node type (the spike's hand-written table was already bitten by `DeclClause.Variant` — this is the direct fix). Normalizer productized: extra named positions (`OpPos`, `ValuePos`, …) surfaced per ARCHITECTURE.md open question 4; property-based tests for byte↔UTF-16 (random multibyte strings: slice fidelity, boundary throw behavior, nesting invariant). Error taxonomy (`ShParseError` with position). Real-world corpus test (a few hundred scripts from popular repos parse + normalize clean). Exit criteria: contract doc frozen at bridge 1.0.0; mvdan/sh pin documented in changelog.
+
+## M2 — Language plugin 1.0
+
+`ShellLanguage`/`ShellSourceCode` productized from the spike: full traverse, `getParent`/`getAncestors`/`getText`/`lines`, disable directives (all four directive forms + configurable prefix + justification capture), `getInlineConfigNodes`/`applyInlineConfig`, `matchesSelectorClass` with the six launch classes, `validateLanguageOptions` + `normalizeLanguageOptions` (with `toJSON` for cacheability). Performance work lands here because it changes the bridge ABI: linear-memory return path, compact position encoding, TinyGo evaluation (target: ≤30 ms warm/700 lines, wasm ≤1.5 MB; measured baseline 280 ms/4 MB). Selector cookbook doc. Exit: `eslint --fix` on a real repo of shell scripts via published `eslint-plugin-sh@1.0.0-beta` with zero rules — the language alone is releasable and useful to third-party rule authors, and shipping it early invites exactly those authors.
+
+## M3 — Rule wave 1: contract rules (the differentiators)
+
+`no-dynamic-invocation`, `no-eval`, `require-strict-mode`, `require-shebang`, `no-secret-flags`, plus the `DeclarationConvention` interface with the `comment-pragma` reference implementation and `no-undeclared-commands`/`no-unused-declarations` on top. The wrapper-rule factory and `require-network-wrapper`. `recommended` and `agent-authored` configs assembled. Every rule: RuleTester fixtures, docs page, `meta.languages`. Exit: `eslint-plugin-sh@1.0.0` — this is the launch release; README written for a reader who has never heard of any specific consumer.
+
+## M4 — Rule wave 2: hygiene + compat packs
+
+`quote-expansions`, `require-tty-guard`, `no-unchecked-cd`, `prefer-local`, `max-script-complexity`; the data-driven compat gate table and the bash-3.2 + posix-portable packs with `compat/shebang-matches-dialect`. shellcheck-complementarity doc (run both; who owns what). Exit: 1.1.0.
+
+## M5 — ast-services 1.0
+
+`format` via the shim-exposed printer (decision recorded in PACKAGES.md: re-expose, don't delegate to prettier-plugin-sh), `harvestCommands` extracted from the rule internals into the public library, codemod editor primitives. Exit: `@eslint-sh/ast-services@1.0.0`; harvest output schema documented as stable.
+
+## M6 — Ecosystem hardening (ongoing)
+
+mvdan/sh version-bump playbook (regenerate tables, corpus diff, changelog note); zsh dialect promoted from experimental if upstream stabilizes; browser/worker story revisited on demand; upstream typedjson-mode proposal to sh-syntax; solicit a second external rule pack to pressure-test the extension points (the boundary test: eslint-sh never changes when a downstream convention does).
+
+## Standing quality gates (every milestone)
+
+Any change to any rule's findings on unchanged input is at least a minor release. Multibyte fixtures run against every fixer. The kitchen-sink golden test blocks mvdan/sh bumps until tables regenerate. No consumer-specific concept ever appears in this repo — reviewers check for it explicitly.

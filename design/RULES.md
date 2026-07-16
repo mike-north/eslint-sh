@@ -1,0 +1,73 @@
+# eslint-sh Rule Catalog
+
+Status: draft v0.1 · 2026-07-15
+
+Positioning, stated once and repeated in every rule doc: eslint-sh is a **convention and contract** linter — a *policy* layer, where shellcheck is the *gotcha* layer. shellcheck remains the general-correctness tool beside it, and **parity with shellcheck's diagnostic catalog is an explicit non-goal**: those ~100 checks are entangled with a decade of context heuristics, porting them would produce a permanently-incomplete second shellcheck, and the teams this project serves already run the real one. What shellcheck structurally cannot do — it has no plugin system, no custom rules, no notion of a project's conventions or deployment targets — is the entire reason this rule set exists. Every rule below is either a policy shellcheck treats as style, a constraint requiring project-specific configuration shellcheck can't express, or a portability target (bash 3.2, POSIX) shellcheck can't be pointed at. Where a rule deliberately overlaps shellcheck (`quote-expansions`, `no-eval`), its spec says why it exists anyway. Every rule declares `meta.languages: ["sh/sh"]`, ships `RuleTester` fixtures, a docs page, and — where marked — autofix (`fixable`) or suggestions.
+
+Config membership: R = `recommended`, A = `agent-authored` (superset of R plus contract rules at error severity), 3.2 = `bash-3.2`, P = `posix-portable`.
+
+| Rule | Configs | Fix | One-liner |
+|---|---|---|---|
+| `require-strict-mode` | R, A | fix | `set -euo pipefail` (configurable) present near the top |
+| `require-shebang` | R, A | fix | first line is a recognized shebang matching the configured dialect |
+| `quote-expansions` | R, A | suggest | unquoted `$var`/`$(...)` in list contexts |
+| `no-dynamic-invocation` | A | — | argv[0] must be statically enumerable |
+| `no-eval` | R, A | — | `eval`, and `source` of non-literal paths |
+| `no-undeclared-commands` | A* | — | used-but-undeclared external commands (pluggable convention) |
+| `no-unused-declarations` | A* | fix | declared-but-unused dependencies (pluggable convention) |
+| `no-secret-flags` | R, A | — | `--password=`/`--token=`-shaped literal arguments |
+| `no-secret-env-reads` | A | — | reads of `*_TOKEN`/`*_SECRET`/etc. env vars outside allowed patterns |
+| `require-tty-guard` | A | suggest | `read` from terminal without `[ -t 0 ]`-style guard |
+| `require-network-wrapper` | A* | — | configured network commands must be wrapped by X |
+| `no-unchecked-cd` | R, A | suggest | `cd` outside `&&`/`||`/`if` context (subsumed by strict mode `-e`, kept for non-strict files) |
+| `prefer-local` | A | fix | function-level variables declared `local` |
+| `max-script-complexity` | A | — | caps on function count/nesting/statement count |
+| `compat/*` (version packs) | 3.2, P | suggest | feature gates driven by `shellVersion`/`dialect` |
+
+*\* inert until the consumer supplies configuration (convention or wrapper name); shipping defaults would smuggle project conventions into the generic layer.*
+
+## Contract rules (the reason this project exists)
+
+### `no-dynamic-invocation` — agent-authored, error
+
+Reports any statement whose executed command cannot be statically enumerated: `"$cmd" args…`, `${tool} …`, `$(pick-tool) …`, and array-splat invocation `"${cmd[@]}"`. A script whose call graph can't be statically enumerated can't be mechanically vouched for — this is the load-bearing rule for review-and-sign workflows. Implementation: on `CallExpr`, resolve `args[0]` via `getCommandName`; report when null. Options: `allowInFunctions: string[]` (escape hatch for dispatcher functions, each use still visible), `allowWrappers: string[]` (e.g. `exec`, `command`, `timeout` are *transparent* wrappers — the rule then checks their command argument instead, following one level). Edge cases specified in fixtures: `exec "$@"` (report), `time ls` (transparent, ok), `sudo -u x "$prog"` (report — sudo is configured transparent, its target is dynamic), aliases don't exist in scripts (no handling). No autofix by design; the fix is a human decision.
+
+### `no-undeclared-commands` / `no-unused-declarations` — pluggable convention
+
+Consume the `DeclarationConvention` interface (PACKAGES.md). eslint-sh determines *usage* (via the harvest logic: every static command name, minus shell builtins and functions defined in-file, following configured transparent wrappers); the convention determines *declaration*. `no-unused-declarations` autofixes by deleting the stale declaration through a convention-provided edit hook, since only the convention knows its own syntax. The builtin list is dialect-aware (bash builtins vs POSIX special builtins) and versioned data, not hardcoded in rule logic.
+
+### `require-network-wrapper` — configurable wrapper contract
+
+Options: `{ commands: string[], wrapper: string, alsoTreatAsNetwork?: string[] }`. Default `commands`: `curl`, `wget`, `nc`, `ssh`, `scp`, `rsync`, `git` (fetch/clone/pull/push subcommands only — subcommand matching is part of the spec). Reports listed commands not appearing as an argument of the configured wrapper. The wrapper name has **no default**: a generic linter must not invent your policy. Toolsmith binds its own wrapper name in its pack; a CI team might bind `with-retry`. This rule is the template for "must be wrapped by X" rules generally; its implementation exposes a `createWrapperRule(options)` factory other packs can reuse.
+
+## Hygiene rules
+
+### `require-strict-mode` — fix
+
+Reports files lacking the configured prologue within the first N (default 5) non-comment statements. Options: `mode: "set -euo pipefail" | string[]`, `allowShebangOnly: boolean`. Autofix inserts after the shebang. POSIX-portable config swaps the default to `set -eu` (pipefail is not POSIX — the packs must not fight each other; fixtures assert the combination). Why not shellcheck: shellcheck warns about *consequences* of missing `-e` case-by-case; this enforces the *policy*.
+
+### `quote-expansions` — suggestion
+
+Reports unquoted `ParamExp`/`CmdSubst` in word positions subject to splitting/globbing (command args, `for` lists, array elements — not `[[ ]]`, not RHS of assignment, not case words: the exemption list is the spec's hard part, enumerated with a fixture per exemption). Suggestion (not autofix) wraps in double quotes — suggestion because quoting can change intended splitting behavior. Overlaps SC2086 deliberately: teams adopting eslint-sh without shellcheck still need this one; docs say "disable here if you run shellcheck" and the `recommended` config keeps it at warn.
+
+### `no-secret-flags` / `no-secret-env-reads`
+
+Pattern-driven, both option-configurable with defaults: flag patterns `/^--?(password|passwd|token|secret|api-?key|auth)/i` with a **literal** value (a `ParamExp` value is fine — that's the correct pattern); env-read patterns `/(_TOKEN|_SECRET|_PASSWORD|_KEY)$/` appearing outside an allow-list of sink commands. These are heuristic screens with documented false-positive expectations, warn severity in `recommended`, error in `agent-authored`. Message text always suggests the alternative (read from stdin, use a credential helper, pass via env to the child rather than argv — argv is world-visible in `ps`).
+
+### `require-tty-guard`
+
+Reports `read` (and configurable interactive commands: `select`, anything with `-p`) not dominated by a `[ -t 0 ]`/`[[ -t 0 ]]` test or an explicit `< redirection`. "Dominated by" means: lexically inside an `IfClause`/`&&` chain whose condition contains the TTY test — a deliberately shallow, syntactic notion (no dataflow), specified as such so its limits are honest. Suggestion offers the guard skeleton. Rationale for agent-authored scripts: an unguarded interactive prompt is a hang in CI and an injection surface in automation.
+
+## Version-compat packs (`compat/*`)
+
+One rule namespace, many small rules, all reading `context.languageOptions.shellVersion` and `dialect`; each is a no-op when the option signals the feature is available. Verified fact motivating the whole pack: the parser accepts everything its *grammar* knows regardless of target version (bash mode parses `declare -A` and `mapfile` even for `shellVersion: "3.2"`; posix mode even parses `declare -A` as a plain command). Enforcement is entirely here.
+
+The bash-3.2 pack (macOS stock bash), each rule with the portable alternative in its message: `compat/no-associative-arrays` (→ "consider pushing keyed-lookup logic into `jq`"), `compat/no-mapfile` (→ `while IFS= read -r` loop; suggestion provides it), `compat/no-case-modification` (`${var,,}`/`${var^^}` → `tr`), `compat/no-negative-array-index` (→ `${arr[$((${#arr[@]}-1))]}`), `compat/no-declare-g`, `compat/no-coproc`, `compat/no-lastpipe-semantics` (flag `shopt -s lastpipe`), plus a data-driven gate table (feature → minimum version) so new gates are table rows, not new rule logic.
+
+The posix-portable pack gates bash-isms when `dialect: "posix"` scripts are edited under bash tooling or when a bash file claims `#!/bin/sh`: `compat/shebang-matches-dialect` is the keystone rule (a `#!/bin/sh` shebang with `dialect: bash` config, or bash syntax under a sh shebang, is reported at the shebang).
+
+Spec discipline for every compat rule: the fixture set includes (a) the feature used under a version where it's illegal → report with alternative, (b) same feature under a version where it's legal → no report, (c) the suggested alternative itself → no report.
+
+## Explicitly rejected for the generic layer
+
+`require-contract-header`, `with-timeout` enforcement, vault/credential-manager integration: these are downstream conventions; the extension points above are their landing zone. Formatting rules: `ast-services`/shfmt territory. Re-implementations of shellcheck diagnostics beyond the two justified overlaps above.
