@@ -21,13 +21,48 @@ interface ResultEnvelope {
   error?: ErrorPayload;
 }
 
-function isResultEnvelope(value: unknown): value is ResultEnvelope {
+/**
+ * Checks that `value` is a plain object — rejects arrays, `null`, wrapped
+ * primitives, class instances, and symbol-keyed objects. `isResultEnvelope`
+ * and its field-level helpers below all validate `unknown` input coming
+ * straight out of `JSON.parse`, so this is the full-rigor check, not just
+ * `typeof value === 'object'`.
+ *
+ * @internal
+ */
+function isPlainObject(value: unknown): value is Record<string, unknown> {
   return (
     typeof value === 'object' &&
     value !== null &&
     !Array.isArray(value) &&
-    Object.getPrototypeOf(value) === Object.prototype
+    Object.getPrototypeOf(value) === Object.prototype &&
+    Object.getOwnPropertySymbols(value).length === 0
   );
+}
+
+function isParseErrorPayload(value: unknown): value is ParseErrorPayload {
+  return (
+    isPlainObject(value) &&
+    typeof value.message === 'string' &&
+    typeof value.filename === 'string' &&
+    typeof value.line === 'number' &&
+    typeof value.column === 'number' &&
+    typeof value.offset === 'number'
+  );
+}
+
+function isErrorPayload(value: unknown): value is ErrorPayload {
+  return isPlainObject(value) && typeof value.message === 'string';
+}
+
+/**
+ * @internal
+ */
+export function isResultEnvelope(value: unknown): value is ResultEnvelope {
+  if (!isPlainObject(value)) return false;
+  if (value.parseError !== undefined && !isParseErrorPayload(value.parseError)) return false;
+  if (value.error !== undefined && !isErrorPayload(value.error)) return false;
+  return true;
 }
 
 function asShFile(node: ReturnType<typeof normalize>): ShFile {

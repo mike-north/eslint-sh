@@ -7,6 +7,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { parseSync, ShParseError } from '../src/index.js';
+import { isResultEnvelope } from '../src/parse.js';
 
 const sh = String.raw;
 
@@ -95,5 +96,83 @@ describe('parseSync — criterion 5: dialect handling', () => {
   it("parses `declare -A m` successfully under posix — version gating is a rule-layer concern, not the parser's", () => {
     const file = parseSync('declare -A m', { dialect: 'posix' });
     expect(file.stmts).toHaveLength(1);
+  });
+});
+
+describe('isResultEnvelope', () => {
+  // Regression test: the guard used to be `typeof value === 'object' &&
+  // value !== null`, which also accepts arrays (arrays are typeof
+  // "object"). A malformed shim payload shaped as an array would have
+  // been accepted as a valid envelope and blown up later on property
+  // access instead of failing with the intended "unexpected payload
+  // shape" error.
+  it('rejects an array', () => {
+    expect(isResultEnvelope([])).toBe(false);
+    expect(isResultEnvelope([{ file: {} }])).toBe(false);
+  });
+
+  it('rejects null', () => {
+    expect(isResultEnvelope(null)).toBe(false);
+  });
+
+  it.each([
+    ['a string', 'not an envelope'],
+    ['a number', 42],
+    ['a boolean', true],
+    ['undefined', undefined],
+  ] as const)('rejects a primitive (%s)', (_label, value) => {
+    expect(isResultEnvelope(value)).toBe(false);
+  });
+
+  it('rejects a non-plain object (class instance)', () => {
+    expect(isResultEnvelope(new Date())).toBe(false);
+  });
+
+  it('accepts an empty object — every envelope field is optional', () => {
+    expect(isResultEnvelope({})).toBe(true);
+  });
+
+  it('accepts an envelope with a well-formed file field', () => {
+    expect(isResultEnvelope({ file: { Type: 'File' } })).toBe(true);
+  });
+
+  it('accepts an envelope with a well-formed parseError field', () => {
+    expect(
+      isResultEnvelope({
+        parseError: { message: 'bad', filename: 'a.sh', line: 1, column: 1, offset: 0 },
+      }),
+    ).toBe(true);
+  });
+
+  it('rejects an envelope whose parseError is missing required fields', () => {
+    expect(isResultEnvelope({ parseError: { message: 'bad' } })).toBe(false);
+  });
+
+  it('rejects an envelope whose parseError field has the wrong field types', () => {
+    expect(
+      isResultEnvelope({
+        parseError: { message: 'bad', filename: 'a.sh', line: '1', column: 1, offset: 0 },
+      }),
+    ).toBe(false);
+  });
+
+  it('rejects an envelope whose parseError is not an object', () => {
+    expect(isResultEnvelope({ parseError: 'bad' })).toBe(false);
+  });
+
+  it('accepts an envelope with a well-formed error field', () => {
+    expect(isResultEnvelope({ error: { message: 'bad' } })).toBe(true);
+  });
+
+  it('rejects an envelope whose error field is missing its message', () => {
+    expect(isResultEnvelope({ error: {} })).toBe(false);
+  });
+
+  it('rejects an envelope whose error.message has the wrong type', () => {
+    expect(isResultEnvelope({ error: { message: 42 } })).toBe(false);
+  });
+
+  it('rejects an envelope whose error field is present but null', () => {
+    expect(isResultEnvelope({ error: null })).toBe(false);
   });
 });
