@@ -41,9 +41,12 @@ Rebuild the committed `shim/eslint-sh.wasm` after editing `shim/main.go`:
 
 ```sh
 cd shim
-GOOS=js GOARCH=wasm go build -trimpath -ldflags="-s -w" -o eslint-sh.wasm .
+GOOS=js GOARCH=wasm go build -trimpath -ldflags="-s -w -buildid=" -o eslint-sh.wasm .
 ```
 
-CI rebuilds the shim with a pinned Go toolchain (`shim/go.mod`) and fails if the output differs
-from the committed artifact — the build is reproducible byte-for-byte given the same toolchain
-and dependency versions.
+The `-buildid=` flag blanks out Go's build-ID metadata (used only by the Go toolchain's own
+build cache, never read at runtime); without it, `-trimpath` alone is not enough for a
+byte-identical rebuild — the embedded build ID otherwise varies between build-cache states even
+with identical source and dependencies. CI rebuilds the shim with a pinned Go toolchain
+(`shim/go.mod`) and fails if the output differs from the committed artifact — verified locally
+across cold `go clean -cache` rebuilds to confirm the build is genuinely reproducible byte-for-byte.
