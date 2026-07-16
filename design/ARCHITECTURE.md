@@ -52,7 +52,7 @@ The bridge's normalizer converts the typedjson tree into the shape ESLint sees. 
 
 Byte→UTF-16 conversion is a single pass over the source building a byte-boundary → UTF-16-index map; columns are derived as `utf16Index − utf16IndexOfLineStart + 1`. The spike verifies with emoji and accented text that `code.slice(start, end)` reproduces node text exactly and that autofixes applied after multibyte content land at the right characters. Multibyte fixtures (emoji, CJK, combining characters) are a permanent part of the test suite; any range bug here silently corrupts autofix output.
 
-Invariant to state and test: every byte offset the parser emits falls on a UTF-8 code-point boundary (the map throws otherwise), and normalized `range`s nest properly (child ranges within parent ranges).
+Invariant to state and test: every byte offset the parser emits falls on a UTF-8 code-point boundary (the map throws otherwise), and normalized `range`s nest properly (child ranges within parent ranges) for command/expression children. The one documented exception, verified while productizing the bridge (`packages/bridge`): mvdan attaches a statement's *leading* comments to that statement's node (`Stmt.Comments`), but the statement's own `Pos`/`End` cover only the command itself, not the leading comment — so a `Comment` child's range can precede its parent `Stmt`'s range entirely. Consumers walking the tree for range-based work should not assume comment children nest.
 
 ### The schema table is generated, not hand-written
 

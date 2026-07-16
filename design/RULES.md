@@ -19,7 +19,7 @@ Config membership: R = `recommended`, A = `agent-authored` (superset of R plus c
 | `no-secret-env-reads` | A | — | reads of `*_TOKEN`/`*_SECRET`/etc. env vars outside allowed patterns |
 | `require-tty-guard` | A | suggest | `read` from terminal without `[ -t 0 ]`-style guard |
 | `require-network-wrapper` | A* | — | configured network commands must be wrapped by X |
-| `no-unchecked-cd` | R, A | suggest | `cd` outside `&&`/`||`/`if` context (subsumed by strict mode `-e`, kept for non-strict files) |
+| `no-unchecked-cd` | R, A | suggest | `cd` outside `&&`/<code>&#124;&#124;</code>/`if` context (subsumed by strict mode `-e`, kept for non-strict files) |
 | `prefer-local` | A | fix | function-level variables declared `local` |
 | `max-script-complexity` | A | — | caps on function count/nesting/statement count |
 | `compat/*` (version packs) | 3.2, P | suggest | feature gates driven by `shellVersion`/`dialect` |

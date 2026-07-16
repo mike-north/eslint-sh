@@ -3,6 +3,7 @@ api-report/
 api-report-combined/
 api-docs-temp/
 docs/
+design/
 pnpm-lock.yaml
 
 # Process artifacts from the spec-driven-development workflow; gitignored via
