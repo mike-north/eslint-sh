@@ -6,8 +6,9 @@
  * @see design/PACKAGES.md §`@eslint-sh/bridge` — the public API under test
  */
 import { describe, expect, it } from 'vitest';
-import { parseSync, ShParseError } from '../src/index.js';
+import { parseSync, ShParseError, walk } from '../src/index.js';
 import { isResultEnvelope } from '../src/parse.js';
+import type { ShNode } from '../src/index.js';
 
 const sh = String.raw;
 
@@ -23,6 +24,34 @@ describe('parseSync — criterion 1: normalized tree shape', () => {
     // "Normalized node shape"); toMatchObject checks the type/value pair the
     // acceptance criterion names without over-asserting on those.
     expect(cmd.args[0]?.parts[0]).toMatchObject({ type: 'Lit', value: 'echo' });
+  });
+});
+
+describe('parseSync — regression: IfClause.Last (trailing comment before fi/elif/else)', () => {
+  // STATIC_CHILD_TYPES.IfClause was missing a `Last: 'Comment'` entry (mvdan/sh's
+  // IfClause struct has `Last []Comment` — "comments on the first elif, else,
+  // or fi"; see mvdan/sh's syntax/nodes.go). Since Comment is a concrete
+  // struct type, typedjson doesn't tag its instances with their own "Type",
+  // so normalize() relied entirely on this table to resolve the type of
+  // items in an IfClause's "Last" field — with no entry, it threw "node
+  // without resolvable type" for any if-statement with a comment
+  // immediately before its closing fi/elif/else, even though that's
+  // syntactically valid, everyday shell.
+  it('parses an if-statement with a comment immediately before "fi" without throwing', () => {
+    const file = parseSync('if true; then\n  echo hi\n# trailing comment\nfi\n');
+    expect(file.type).toBe('File');
+    let sawComment = false;
+    walk(file, (node: ShNode) => {
+      if (node.type === 'Comment') sawComment = true;
+    });
+    expect(sawComment).toBe(true);
+  });
+
+  it('parses an if/elif-statement with a comment immediately before "elif" without throwing', () => {
+    const file = parseSync(
+      'if false; then\n  echo a\n# trailing comment\nelif true; then\n  echo b\nfi\n',
+    );
+    expect(file.type).toBe('File');
   });
 });
 
@@ -51,6 +80,43 @@ describe('parseSync — criterion 3: parse errors carry real positions', () => {
       const parseError = error as ShParseError;
       expect(parseError.line).toBe(3);
       expect(parseError.column).toBe(10);
+    }
+  });
+
+  it("reports .column in UTF-16 code units (not mvdan/sh's own byte count) when multibyte content precedes the error on the same line", () => {
+    // "🎉" is 4 bytes in UTF-8 but a single 2-UTF-16-unit character, so
+    // mvdan/sh's own byte-counting column and the UTF-16 column diverge by 2
+    // for anything after it on the line. `prefix` is shared, byte-for-byte
+    // identical text between a syntactically valid fixture (whose Lit node
+    // loc.start.column is read directly, independent of the error path) and
+    // an invalid one that fails to parse at the exact same source position
+    // — an unclosed double quote is reported at the position of the
+    // offending `"` itself (see the `q.sh` fixture below), which sits right
+    // where the valid fixture's Lit starts.
+    const prefix = sh`echo "🎉" `;
+
+    const validFile = parseSync(prefix + 'x\n');
+    let litX: ShNode | undefined;
+    walk(validFile, (node) => {
+      if (node.type === 'Lit' && node.value === 'x') {
+        litX = node;
+      }
+    });
+    expect(litX).toBeDefined();
+
+    expect.assertions(5);
+    try {
+      parseSync(prefix + sh`"unterminated`, { filename: 'q2.sh' });
+    } catch (error) {
+      expect(error).toBeInstanceOf(ShParseError);
+      const parseError = error as ShParseError;
+      expect(parseError.line).toBe(1);
+      // The UTF-16 column matches the sibling valid fixture's real node —
+      // not mvdan/sh's own byte column (13 for this fixture; see the
+      // message text below, which embeds mvdan's unconverted byte column
+      // since it's mvdan's own formatted string, not a structured field).
+      expect(parseError.column).toBe(litX?.loc.start.column);
+      expect(parseError.message).toBe('q2.sh:1:13: reached EOF without closing quote `"`');
     }
   });
 });

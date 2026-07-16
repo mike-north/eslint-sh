@@ -7,5 +7,5 @@
 **Signature:**
 
 ```typescript
-stmts: ShNode[];
+readonly stmts: readonly ShNode[];
 ```

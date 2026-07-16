@@ -9,7 +9,7 @@ Filename used only to annotate error messages and positions; the source is never
 **Signature:**
 
 ```typescript
-filename?: string;
+readonly filename?: string;
 ```
 
 ## Default Value

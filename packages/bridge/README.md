@@ -2,7 +2,7 @@
 
 Synchronous shell-script parser, backed by mvdan/sh via a small Go/WASM shim, producing a
 normalized AST with UTF-16-safe positions. No ESLint dependency — this is the library
-`eslint-plugin-sh` (and other consumers, e.g. `@eslint-sh/ast-services`) build on.
+`@eslint-sh/eslint-plugin` (and other consumers, e.g. `@eslint-sh/ast-services`) build on.
 
 ```ts
 import { parseSync } from '@eslint-sh/bridge';

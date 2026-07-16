@@ -8,8 +8,10 @@ Maps each normalized node `type` to the field names (lowercased, matching the no
 
 Hand-maintained pending the schema generator tracked in design/MILESTONES.md M1 (out of scope for this package). [walk()](./bridge.walk.md) does not depend on this table for correctness — it discovers children structurally — so any gap here affects only external consumers that choose to traverse via this table (e.g. a future ESLint language plugin).
 
+Frozen (including each per-type field-name array) so immutability of this shared, module-scoped table is a contract, not just a convention any importer happens to honor.
+
 **Signature:**
 
 ```typescript
-visitorKeys: Record<string, string[]>
+visitorKeys: Readonly<Record<string, readonly string[]>>
 ```

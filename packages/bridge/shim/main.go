@@ -14,6 +14,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"syscall/js"
 
@@ -85,6 +86,18 @@ func marshalEnvelope(env resultEnvelope) js.Value {
 }
 
 func parseShell(_ js.Value, args []js.Value) any {
+	// A wrong-arity call would otherwise panic inside Go's WASM scheduler
+	// (js.Value indexing out of range), which is not recoverable from the JS
+	// side (wasm_exec.js's Go._resume() has no matching try/catch) and
+	// permanently wedges the shared, lazily-instantiated WASM instance —
+	// every later parseSync call would fail too. Fail with a clean error
+	// envelope instead.
+	if len(args) != 3 {
+		return marshalEnvelope(resultEnvelope{Error: &errorInfo{
+			Message: fmt.Sprintf("bridge: expected 3 arguments (text, dialect, filename), got %d", len(args)),
+		}})
+	}
+
 	src := args[0].String()
 	dialect := args[1].String()
 	filename := args[2].String()

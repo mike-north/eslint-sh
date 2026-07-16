@@ -7,5 +7,5 @@
 **Signature:**
 
 ```typescript
-type: 'File';
+readonly type: 'File';
 ```

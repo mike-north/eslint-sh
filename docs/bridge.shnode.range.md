@@ -7,5 +7,5 @@
 **Signature:**
 
 ```typescript
-range: [number, number];
+readonly range: readonly [number, number];
 ```

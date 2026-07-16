@@ -44,10 +44,12 @@ Description
 
 </td><td>
 
+`readonly`
+
 
 </td><td>
 
-{ start: [Position](./bridge.position.md)<!-- -->; end: [Position](./bridge.position.md)<!-- -->; }
+{ readonly start: [Position](./bridge.position.md)<!-- -->; readonly end: [Position](./bridge.position.md)<!-- -->; }
 
 
 </td><td>
@@ -61,10 +63,12 @@ Description
 
 </td><td>
 
+`readonly`
+
 
 </td><td>
 
-\[number, number\]
+readonly \[number, number\]
 
 
 </td><td>
@@ -77,6 +81,8 @@ Description
 
 
 </td><td>
+
+`readonly`
 
 
 </td><td>

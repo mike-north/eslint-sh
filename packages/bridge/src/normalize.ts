@@ -116,6 +116,35 @@ interface LocInfo extends Position {
 }
 
 /**
+ * The UTF-16 index of the start of each 1-based source line (`lineStarts[0]`
+ * is line 1's start, always `0`).
+ */
+function computeLineStarts(text: string): number[] {
+  const lineStarts: number[] = [0];
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === '\n') lineStarts.push(i + 1);
+  }
+  return lineStarts;
+}
+
+/**
+ * Converts a byte offset and the 1-based line mvdan/sh already computed for
+ * it into a 1-based, UTF-16-code-unit column — the same conversion
+ * `normalize` applies to every node's `loc.start`/`loc.end` below, extracted
+ * so a parse error's reported position (see `errors.ts`'s
+ * `ShParseErrorInfo`) can use the identical algorithm instead of the raw
+ * byte-counting column mvdan/sh itself reports. See design/ARCHITECTURE.md's
+ * "Byte→UTF-16 conversion".
+ *
+ * @internal
+ */
+export function toUtf16Column(text: string, byteOffset: number, line: number): number {
+  const index = makeByteToUtf16(text)(byteOffset);
+  const lineStart = computeLineStarts(text)[line - 1] ?? 0;
+  return index - lineStart + 1;
+}
+
+/**
  * Normalizes mvdan/sh's typedjson tree into the shape ESLint expects: every
  * node gets `type`, `range` (UTF-16), `loc` (1-based, UTF-16 columns), and
  * every other field copied over with its name lowercased. See
@@ -125,10 +154,7 @@ interface LocInfo extends Position {
  */
 export function normalize(root: JsonValue, text: string): ShNode {
   const toUtf16 = makeByteToUtf16(text);
-  const lineStarts: number[] = [0];
-  for (let i = 0; i < text.length; i++) {
-    if (text[i] === '\n') lineStarts.push(i + 1);
-  }
+  const lineStarts = computeLineStarts(text);
 
   const toLoc = (pos: RawPos): LocInfo => {
     const index = toUtf16(pos.Offset);

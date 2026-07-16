@@ -42,6 +42,8 @@ Description
 
 </td><td>
 
+`readonly`
+
 
 </td><td>
 
@@ -60,6 +62,8 @@ _(Optional)_ The shell dialect to parse against.
 
 
 </td><td>
+
+`readonly`
 
 
 </td><td>

@@ -7,5 +7,5 @@
 **Signature:**
 
 ```typescript
-line: number;
+readonly line: number;
 ```

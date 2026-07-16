@@ -7,7 +7,8 @@
  * produce a corrupted position.
  */
 import { describe, expect, it } from 'vitest';
-import { makeByteToUtf16 } from '../src/normalize.js';
+import { makeByteToUtf16, normalize } from '../src/normalize.js';
+import type { JsonValue } from '../src/normalize.js';
 
 describe('makeByteToUtf16', () => {
   it('maps ASCII byte offsets 1:1 to UTF-16 indices', () => {
@@ -37,5 +38,29 @@ describe('makeByteToUtf16', () => {
     // "é" occupies byte offsets [0,2); offset 1 is mid-code-point.
     const toUtf16 = makeByteToUtf16('é!');
     expect(() => toUtf16(1)).toThrow(/not a UTF-8 code point boundary/);
+  });
+});
+
+describe('normalize — guard branches', () => {
+  // A minimal well-formed Pos/End pair, reused across fixtures below.
+  const pos = { Offset: 0, Line: 1, Col: 1 };
+
+  it('throws when the root value is not a node (missing Pos/End)', () => {
+    expect(() => normalize({}, '')).toThrow(/root value is not a node \(missing Pos\/End\)/);
+  });
+
+  it('throws when a nested field has no resolvable type (no "Type" and no static schema fallback)', () => {
+    // `Assign.Index` is a documented `null`-schema field in
+    // STATIC_CHILD_TYPES — it holds a child only when the source uses
+    // array-index assignment (`a[0]=x`), and typedjson always tags it with
+    // its own "Type" in that case. A rawNode-shaped `Index` value with no
+    // "Type" of its own has no way to resolve a type: not from itself (no
+    // "Type" field) and not from the schema (explicitly `null`).
+    const root: JsonValue = {
+      Pos: pos,
+      End: pos,
+      Stmts: [{ Type: 'Assign', Pos: pos, End: pos, Index: { Pos: pos, End: pos } }],
+    };
+    expect(() => normalize(root, 'x=1')).toThrow(/node without resolvable type/);
   });
 });

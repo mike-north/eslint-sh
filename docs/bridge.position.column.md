@@ -7,5 +7,5 @@
 **Signature:**
 
 ```typescript
-column: number;
+readonly column: number;
 ```

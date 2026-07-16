@@ -4,7 +4,12 @@
     "build": {
       "dependsOn": ["^build"],
       "cache": true,
-      "outputs": ["{projectRoot}/dist"]
+      "outputs": [
+        "{projectRoot}/dist/index.js",
+        "{projectRoot}/dist/index.js.map",
+        "{projectRoot}/dist/index.d.ts",
+        "{projectRoot}/dist/index.d.ts.map"
+      ]
     },
     "check": {
       "dependsOn": ["build"],

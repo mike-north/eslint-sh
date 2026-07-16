@@ -19,14 +19,14 @@ export interface ParseOptions {
    * The shell dialect to parse against.
    * @defaultValue `"bash"`
    */
-  dialect?: ShellDialect;
+  readonly dialect?: ShellDialect;
 
   /**
    * Filename used only to annotate error messages and positions; the source
    * is never read from disk.
    * @defaultValue `"input.sh"`
    */
-  filename?: string;
+  readonly filename?: string;
 }
 
 /**
@@ -36,8 +36,8 @@ export interface ParseOptions {
  * @public
  */
 export interface Position {
-  line: number;
-  column: number;
+  readonly line: number;
+  readonly column: number;
 }
 
 /**
@@ -54,9 +54,9 @@ export interface Position {
  * @public
  */
 export interface ShNode {
-  type: string;
-  range: [number, number];
-  loc: { start: Position; end: Position };
+  readonly type: string;
+  readonly range: readonly [number, number];
+  readonly loc: { readonly start: Position; readonly end: Position };
   [field: string]: unknown;
 }
 
@@ -66,6 +66,6 @@ export interface ShNode {
  * @public
  */
 export interface ShFile extends ShNode {
-  type: 'File';
-  stmts: ShNode[];
+  readonly type: 'File';
+  readonly stmts: readonly ShNode[];
 }

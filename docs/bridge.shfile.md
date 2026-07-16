@@ -43,10 +43,12 @@ Description
 
 </td><td>
 
+`readonly`
+
 
 </td><td>
 
-[ShNode](./bridge.shnode.md)<!-- -->\[\]
+readonly [ShNode](./bridge.shnode.md)<!-- -->\[\]
 
 
 </td><td>
@@ -59,6 +61,8 @@ Description
 
 
 </td><td>
+
+`readonly`
 
 
 </td><td>

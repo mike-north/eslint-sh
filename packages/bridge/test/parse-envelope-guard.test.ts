@@ -54,3 +54,59 @@ describe('parseSync — regression: isResultEnvelope must reject arrays', () => 
     );
   });
 });
+
+describe('parseSync — regression: an envelope with neither file, parseError, nor error', () => {
+  it('throws the "neither a file nor an error" error for an empty envelope', async () => {
+    // `isResultEnvelope({})` is true — every envelope field is optional —
+    // so `{}` reaches the dedicated "neither a file nor an error" branch
+    // rather than the "unexpected payload shape" one above.
+    callParse.mockReturnValueOnce('{}');
+    const { parseSync } = await import('../src/index.js');
+    expect(() => parseSync('echo hi')).toThrow(
+      'bridge: WASM shim returned neither a file nor an error',
+    );
+  });
+});
+
+describe('parseSync — regression: asShFile validates the normalized root, not just node.type', () => {
+  // A minimal raw node shape that satisfies `normalize`'s `isRawNode` check
+  // (a JsonValue object with well-formed Pos/End fields); each test tweaks
+  // just the field the guard under test cares about.
+  const pos = { Offset: 0, Line: 1, Col: 1 };
+
+  it('throws when the root node has type "File" but no "stmts" field at all', async () => {
+    callParse.mockReturnValueOnce(
+      JSON.stringify({
+        file: { Pos: pos, End: pos },
+      }),
+    );
+    const { parseSync } = await import('../src/index.js');
+    expect(() => parseSync('echo hi')).toThrow(
+      'bridge: expected root node to have an array "stmts" field',
+    );
+  });
+
+  it('throws when the root node\'s "stmts" field is present but not an array', async () => {
+    callParse.mockReturnValueOnce(
+      JSON.stringify({
+        file: { Pos: pos, End: pos, Stmts: 'not-an-array' },
+      }),
+    );
+    const { parseSync } = await import('../src/index.js');
+    expect(() => parseSync('echo hi')).toThrow(
+      'bridge: expected root node to have an array "stmts" field',
+    );
+  });
+
+  it('throws when the root node has a type other than "File" (previously untested branch)', async () => {
+    callParse.mockReturnValueOnce(
+      JSON.stringify({
+        file: { Type: 'NotFile', Pos: pos, End: pos },
+      }),
+    );
+    const { parseSync } = await import('../src/index.js');
+    expect(() => parseSync('echo hi')).toThrow(
+      'bridge: expected root node of type "File", got "NotFile"',
+    );
+  });
+});

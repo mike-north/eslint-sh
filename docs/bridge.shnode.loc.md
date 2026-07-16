@@ -7,8 +7,8 @@
 **Signature:**
 
 ```typescript
-loc: {
-        start: Position;
-        end: Position;
+readonly loc: {
+        readonly start: Position;
+        readonly end: Position;
     };
 ```

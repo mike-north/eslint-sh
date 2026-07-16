@@ -24,7 +24,7 @@ Description
 
 </td><td>
 
-Thrown by [parseSync()](./bridge.parsesync.md) when shell source fails to parse. Carries the exact position mvdan/sh reported — never 1:1 placeholders.
+Thrown by [parseSync()](./bridge.parsesync.md) when shell source fails to parse. Carries the real position mvdan/sh reported — never 1:1 placeholders: `.line` is 1-based exactly as mvdan/sh reports it, and `.column` is converted to UTF-16 code units so it agrees with [ShNode.loc](./bridge.shnode.loc.md)<!-- -->'s columns (mvdan/sh itself reports `column` as a byte count on the source line — see [ShParseErrorInfo.column](./bridge.shparseerrorinfo.column.md)<!-- -->). The unconverted, raw byte-column position appears only inside `.message`<!-- -->, mvdan/sh's own formatted string, verbatim.
 
 
 </td></tr>
@@ -54,7 +54,7 @@ Synchronously parses shell source into a normalized AST.
 
 The first call instantiates the WASM shim synchronously (Node-only); the instance is reused across subsequent calls, so repeated calls do not re-instantiate (see design/ARCHITECTURE.md).
 
-Throws [ShParseError](./bridge.shparseerror.md) on a shell syntax error, carrying the exact position mvdan/sh reported. Throws a plain `Error` for configuration failures that carry no source position — currently, an unrecognized [ParseOptions.dialect](./bridge.parseoptions.dialect.md)<!-- -->.
+Throws [ShParseError](./bridge.shparseerror.md) on a shell syntax error, carrying the position mvdan/sh reported: `.line` is 1-based exactly as mvdan/sh reports it; `.column` is converted to UTF-16 code units so it agrees with [ShNode.loc](./bridge.shnode.loc.md)<!-- -->'s columns (mvdan/sh itself reports `column` as a byte count — see [ShParseErrorInfo.column](./bridge.shparseerrorinfo.column.md)<!-- -->). That unconverted, raw position appears only inside `.message`<!-- -->, which is mvdan/sh's own formatted string, verbatim. Throws a plain `Error` for configuration failures that carry no source position — currently, an unrecognized [ParseOptions.dialect](./bridge.parseoptions.dialect.md)<!-- -->.
 
 
 </td></tr>
@@ -168,6 +168,8 @@ Description
 Maps each normalized node `type` to the field names (lowercased, matching the normalized node shape produced by `normalize`<!-- -->) whose values hold child nodes.
 
 Hand-maintained pending the schema generator tracked in design/MILESTONES.md M1 (out of scope for this package). [walk()](./bridge.walk.md) does not depend on this table for correctness — it discovers children structurally — so any gap here affects only external consumers that choose to traverse via this table (e.g. a future ESLint language plugin).
+
+Frozen (including each per-type field-name array) so immutability of this shared, module-scoped table is a contract, not just a convention any importer happens to honor.
 
 
 </td></tr>

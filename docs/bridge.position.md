@@ -42,6 +42,8 @@ Description
 
 </td><td>
 
+`readonly`
+
 
 </td><td>
 
@@ -58,6 +60,8 @@ number
 
 
 </td><td>
+
+`readonly`
 
 
 </td><td>

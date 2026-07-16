@@ -9,7 +9,7 @@ The shell dialect to parse against.
 **Signature:**
 
 ```typescript
-dialect?: ShellDialect;
+readonly dialect?: ShellDialect;
 ```
 
 ## Default Value

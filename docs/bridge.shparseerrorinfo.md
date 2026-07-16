@@ -50,7 +50,7 @@ number
 
 </td><td>
 
-1-based column number, exactly as reported by mvdan/sh — a \*\*byte\*\* count, not a UTF-16 code unit count (unlike [ShNode.loc](./bridge.shnode.loc.md)<!-- -->). This mirrors mvdan/sh's own error-reporting convention; see design/ARCHITECTURE.md.
+1-based column number, in \*\*UTF-16 code units\*\* — converted from mvdan/sh's own byte-counting column so it agrees with [ShNode.loc](./bridge.shnode.loc.md)<!-- -->'s columns (mvdan/sh reports `column` as a byte count on the source line, not a UTF-16 code unit count; see design/ARCHITECTURE.md's "Byte→UTF-16 conversion"). For ASCII-only source text this is numerically identical to mvdan/sh's own column.
 
 
 </td></tr>
