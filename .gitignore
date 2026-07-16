@@ -155,3 +155,10 @@ api-docs-temp/
 
 # Claude Code local configuration (auto-added)
 .claude/*.local.*
+.claude/worktrees/
+.claude/toolsmith/
+
+# Agent scratch space and local-only files
+scratch/
+*.local.*
+.DS_Store
