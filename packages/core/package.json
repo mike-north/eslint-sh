@@ -16,6 +16,13 @@
   "main": "./dist/index.js",
   "nx": {
     "targets": {
+      "check:api-report": {
+        "outputs": [
+          "{projectRoot}/api-report",
+          "{projectRoot}/temp",
+          "{projectRoot}/dist/core.d.ts"
+        ]
+      },
       "uplevel-api-reports": {
         "dependsOn": [
           "check"

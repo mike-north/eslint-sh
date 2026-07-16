@@ -4,15 +4,23 @@
     "build": {
       "dependsOn": ["^build"],
       "cache": true,
-      "outputs": ["{projectRoot}/dist"]
+      "outputs": [
+        "{projectRoot}/dist/index.js",
+        "{projectRoot}/dist/index.js.map",
+        "{projectRoot}/dist/index.d.ts",
+        "{projectRoot}/dist/index.d.ts.map"
+      ]
     },
     "check": {
       "dependsOn": ["build"],
-      "cache": true,
-      "outputs": ["{projectRoot}/dist", "{projectRoot}/api-report", "{projectRoot}/temp"]
+      "cache": true
+    },
+    "check:api-report": {
+      "dependsOn": ["build"],
+      "cache": true
     },
     "test": {
-      "dependsOn": ["check"],
+      "dependsOn": ["check:api-report"],
       "cache": true
     }
   }
