@@ -77,6 +77,9 @@ export const CHILD_TYPE_SCHEMA = {
     Args: 'Assign',
     Variant: 'Lit',
   },
+  Expansion: {
+    Word: 'Word',
+  },
   ExtGlob: {
     Pattern: 'Lit',
   },
@@ -111,11 +114,14 @@ export const CHILD_TYPE_SCHEMA = {
   },
   Lit: {},
   ParamExp: {
+    Exp: 'Expansion',
     Flags: 'Lit',
     Index: null,
     Modifiers: 'Lit',
     NestedParam: null,
     Param: 'Lit',
+    Repl: 'Replace',
+    Slice: 'Slice',
   },
   ParenArithm: {
     X: null,
@@ -132,7 +138,15 @@ export const CHILD_TYPE_SCHEMA = {
     N: 'Lit',
     Word: 'Word',
   },
+  Replace: {
+    Orig: 'Word',
+    With: 'Word',
+  },
   SglQuoted: {},
+  Slice: {
+    Length: null,
+    Offset: null,
+  },
   Stmt: {
     Cmd: null,
     Comments: 'Comment',

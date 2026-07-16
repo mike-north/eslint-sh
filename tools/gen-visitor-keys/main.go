@@ -67,8 +67,55 @@ func main() {
 	pkg := loaded.Types
 	nodeIface := lookupInterface(pkg, "Node")
 	childIfaceNames := discoverChildInterfaceNames(pkg, nodeIface)
-	nodeTypes := discoverNodeTypes(pkg, nodeIface)
+	coreNodeTypes := discoverNodeTypes(pkg, nodeIface)
+	coreNames := make(map[string]bool, len(coreNodeTypes))
+	for _, nt := range coreNodeTypes {
+		coreNames[nt.name] = true
+	}
+
+	// Discover auxiliary structs: concrete struct types that do NOT
+	// implement syntax.Node (no Pos()/End()) but are reachable via a
+	// struct-typed field of a type we already know about — mvdan/sh's
+	// ParamExp.Slice/.Repl/.Exp (*Slice/*Replace/*Expansion) are exactly
+	// this. typedjson never emits a "Type" discriminator for these (only
+	// Node-implementing values get one), so — like every other
+	// undiscriminated struct-typed field — they need a schema entry.
+	// Without this, normalize() silently drops their entire subtree (see
+	// issue #13): e.g. `${USER:-nobody}`'s `nobody` never reaches the
+	// normalized tree, because `ParamExp.Exp` had no schema entry at all.
+	auxNames := discoverAuxStructTypes(pkg, coreNames)
+	nodeTypes := append([]*nodeType(nil), coreNodeTypes...)
+	for _, name := range auxNames {
+		nodeTypes = append(nodeTypes, &nodeType{name: name})
+	}
+	sort.Slice(nodeTypes, func(i, j int) bool { return nodeTypes[i].name < nodeTypes[j].name })
+
 	classifyFields(pkg, nodeTypes, childIfaceNames)
+
+	// Prune any auxiliary struct that, after classification, turned out to
+	// have zero child-bearing fields of its own (a true scalar-only leaf) —
+	// it needs no schema entry, and any field pointing to it should be
+	// treated as a scalar, not a child. Iterate to a fixed point: pruning
+	// one aux struct can turn a sibling aux struct's own field scalar too.
+	// Core Node-implementing types are exempt — a childless Node type
+	// (`Lit`, `Comment`, `SglQuoted`, …) is still a real, traversable AST
+	// position and always gets an entry (possibly empty).
+	for {
+		var pruned []*nodeType
+		removedAny := false
+		for _, nt := range nodeTypes {
+			if !coreNames[nt.name] && len(nt.fields) == 0 {
+				removedAny = true
+				continue
+			}
+			pruned = append(pruned, nt)
+		}
+		nodeTypes = pruned
+		if !removedAny {
+			break
+		}
+		classifyFields(pkg, nodeTypes, childIfaceNames)
+	}
 
 	// Restrict to interfaces actually used as a field's static type. The
 	// package also declares interfaces embedding Node purely as internal
@@ -211,6 +258,98 @@ func discoverNodeTypes(pkg *types.Package, nodeIface *types.Interface) []*nodeTy
 	return result
 }
 
+// structFieldTargetName resolves a field's static type to the name of the
+// concrete struct type it (or its slice/pointer element) refers to. Returns
+// ok=false for anything that isn't ultimately a named struct (interfaces,
+// scalars, `Pos`, slices of non-struct element types, ...).
+func structFieldTargetName(t types.Type) (name string, ok bool) {
+	elem := t
+	if s, isSlice := t.Underlying().(*types.Slice); isSlice {
+		elem = s.Elem()
+	}
+	if p, isPtr := elem.(*types.Pointer); isPtr {
+		elem = p.Elem()
+	}
+	named, isNamed := elem.(*types.Named)
+	if !isNamed {
+		return "", false
+	}
+	if _, isStruct := named.Underlying().(*types.Struct); !isStruct {
+		return "", false
+	}
+	return named.Obj().Name(), true
+}
+
+// discoverAuxStructTypes finds every named struct type reachable
+// (transitively) via a struct-typed field of a known type, that does *not*
+// itself implement syntax.Node. mvdan/sh's `Slice`/`Replace`/`Expansion`
+// (all three reachable only from `ParamExp`) are exactly this: concrete
+// helper structs with no `Pos()`/`End()`, so typedjson never discriminates
+// them with a "Type" key — they need a static schema entry exactly like any
+// other undiscriminated struct-typed field, or their entire subtree
+// silently vanishes during normalization (see issue #13).
+//
+// Discovered structurally (BFS over field types, starting from `known`) so
+// a future mvdan/sh version adding another such helper struct — anywhere,
+// not just under ParamExp — doesn't silently need a hand update here.
+func discoverAuxStructTypes(pkg *types.Package, known map[string]bool) []string {
+	scope := pkg.Scope()
+	found := make(map[string]bool)
+	visited := make(map[string]bool, len(known))
+	frontier := make([]string, 0, len(known))
+	for name := range known {
+		frontier = append(frontier, name)
+	}
+
+	for len(frontier) > 0 {
+		name := frontier[len(frontier)-1]
+		frontier = frontier[:len(frontier)-1]
+		if visited[name] {
+			continue
+		}
+		visited[name] = true
+
+		obj, ok := scope.Lookup(name).(*types.TypeName)
+		if !ok {
+			continue
+		}
+		named, ok := obj.Type().(*types.Named)
+		if !ok {
+			continue
+		}
+		st, ok := named.Underlying().(*types.Struct)
+		if !ok {
+			continue
+		}
+		for i := range st.NumFields() {
+			f := st.Field(i)
+			if !f.Exported() {
+				continue
+			}
+			targetName, isStruct := structFieldTargetName(f.Type())
+			if !isStruct || targetName == "Pos" {
+				continue
+			}
+			if known[targetName] {
+				continue // already a known Node-implementing type
+			}
+			if !found[targetName] {
+				found[targetName] = true
+			}
+			if !visited[targetName] {
+				frontier = append(frontier, targetName)
+			}
+		}
+	}
+
+	names := make([]string, 0, len(found))
+	for name := range found {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return names
+}
+
 // classifyFields fills in each node type's child-bearing fields by
 // inspecting the underlying struct's field types directly.
 func classifyFields(pkg *types.Package, nodeTypes []*nodeType, childIfaces map[string]*types.Named) {
@@ -242,12 +381,14 @@ func classifyFields(pkg *types.Package, nodeTypes []*nodeType, childIfaces map[s
 	}
 }
 
-// classifyFieldType classifies a single field's static type. It returns
-// ok=false for scalars, position fields, and fields whose target type is a
-// concrete struct that does *not* itself implement Node (e.g. ParamExp's
-// Slice/Replace/Expansion helper structs) — those are not traversable child
-// nodes and the normalizer leaves them as opaque values, matching mvdan's own
-// typedjson encoder, which only special-cases Node-implementing values.
+// classifyFieldType classifies a single field's static type. `nodeTypeNames`
+// covers both real Node-implementing struct types and the auxiliary structs
+// `discoverAuxStructTypes` found (e.g. `Slice`/`Replace`/`Expansion`) — from
+// this function's perspective they're classified identically, since both
+// need their concrete type name injected by the schema rather than reading
+// a typedjson "Type" discriminator. Returns ok=false for scalars, position
+// fields, and fields whose target struct isn't in `nodeTypeNames` at all
+// (i.e. it has no child-bearing fields of its own and was pruned as a leaf).
 func classifyFieldType(t types.Type, nodeTypeNames map[string]bool, childIfaces map[string]*types.Named) (nodeField, bool) {
 	slice := false
 	elem := t

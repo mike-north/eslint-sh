@@ -33,6 +33,16 @@ function fixture(name: string): string {
   return readFileSync(fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url)), 'utf8');
 }
 
+/**
+ * Asserts `value` is defined (with `message` as the failure explanation) and
+ * returns it narrowed to `T`, without a forbidden non-null assertion.
+ */
+function assertDefined<T>(value: T | undefined, message: string): T {
+  expect(value, message).toBeDefined();
+  if (value === undefined) throw new Error(message);
+  return value;
+}
+
 function typesIn(file: ShNode): Set<string> {
   const seen = new Set<string>();
   walk(file, (node) => seen.add(node.type));
@@ -127,5 +137,63 @@ describe('kitchen-sink golden fixture', () => {
     // keyword — not just present, but carrying the right literal text.
     const variantValues = declClauses.map((d) => (d.variant as ShNode).value as string);
     expect(variantValues).toContain('declare');
+  });
+
+  /**
+   * Regression test for issue #13: `ParamExp`'s `Exp`/`Repl`/`Slice` fields
+   * point to `Expansion`/`Replace`/`Slice` — concrete mvdan/sh structs that
+   * do *not* implement `syntax.Node` (no `Pos()`/`End()`), so typedjson
+   * never gives them a `Type` discriminator or even a `Pos`/`End` pair.
+   * Before the generator discovered these as auxiliary schema types (and
+   * `normalize()` learned to synthesize their `range`/`loc` from their own
+   * children), the entire `Exp`/`Repl`/`Slice` subtree was silently dropped
+   * — `${USER:-nobody}`'s `nobody` default never reached the normalized
+   * tree at all. The two-directional coverage test above would already
+   * catch a full regression (an unexercised or unknown-typed `Expansion`/
+   * `Replace`/`Slice`), but this test pins the actual data — the literal
+   * operand text — not just "some node of the right type shape exists."
+   */
+  it('exercises ParamExp.Exp/.Repl/.Slice (regression for issue #13)', () => {
+    const code = fixture('kitchen-sink.bash.sh');
+    const parsed = parseSync(code, { dialect: 'bash' });
+
+    const byType = (type: string): ShNode[] => {
+      const found: ShNode[] = [];
+      walk(parsed, (node) => {
+        if (node.type === type) found.push(node);
+      });
+      return found;
+    };
+
+    const expansions = byType('Expansion');
+    expect(expansions.length).toBeGreaterThan(0);
+    const nobodyDefault = assertDefined(
+      expansions.find((exp) => {
+        const word = exp.word as ShNode | undefined;
+        return word !== undefined && code.slice(word.range[0], word.range[1]) === 'nobody';
+      }),
+      '${USER:-nobody}\'s "nobody" default must survive normalization, not be dropped',
+    );
+    // The synthesized Expansion node's own range must still satisfy the
+    // slice-fidelity invariant every ShNode carries (design/ARCHITECTURE.md's
+    // "Normalized node shape") — here it's derived from its one child
+    // (`Word`), so the two ranges coincide exactly.
+    expect(code.slice(nobodyDefault.range[0], nobodyDefault.range[1])).toBe('nobody');
+
+    const replaces = byType('Replace');
+    expect(replaces.length).toBeGreaterThan(0);
+    const fooBarReplace = assertDefined(
+      replaces.find((r) => code.slice(r.range[0], r.range[1]) === 'foo/bar'),
+      '${USER/foo/bar} must normalize to a Replace node spanning "foo/bar" (Orig.start..With.end)',
+    );
+    expect((fooBarReplace.orig as ShNode).type).toBe('Word');
+    expect((fooBarReplace.with as ShNode).type).toBe('Word');
+
+    const slices = byType('Slice');
+    expect(slices.length).toBeGreaterThan(0);
+    assertDefined(
+      slices.find((s) => code.slice(s.range[0], s.range[1]) === '1:2'),
+      '${USER:1:2} must normalize to a Slice node spanning "1:2" (Offset.start..Length.end)',
+    );
   });
 });

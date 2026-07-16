@@ -325,6 +325,22 @@ export interface ShDeclClauseNode {
 }
 
 /**
+ * mvdan/sh's `syntax.Expansion`, normalized.
+ *
+ * @public
+ */
+export interface ShExpansionNode {
+  readonly type: 'Expansion';
+  readonly range: readonly [number, number];
+  readonly loc: {
+    readonly start: { readonly line: number; readonly column: number };
+    readonly end: { readonly line: number; readonly column: number };
+  };
+  [field: string]: unknown;
+  readonly word?: ShWordNode;
+}
+
+/**
  * mvdan/sh's `syntax.ExtGlob`, normalized.
  *
  * @public
@@ -475,11 +491,14 @@ export interface ShParamExpNode {
     readonly end: { readonly line: number; readonly column: number };
   };
   [field: string]: unknown;
+  readonly exp?: ShExpansionNode;
   readonly flags?: ShLitNode;
   readonly index?: ShArithmExprNode;
   readonly modifiers: readonly ShLitNode[];
   readonly nestedparam?: ShWordPartNode;
   readonly param?: ShLitNode;
+  readonly repl?: ShReplaceNode;
+  readonly slice?: ShSliceNode;
 }
 
 /**
@@ -550,6 +569,23 @@ export interface ShRedirectNode {
 }
 
 /**
+ * mvdan/sh's `syntax.Replace`, normalized.
+ *
+ * @public
+ */
+export interface ShReplaceNode {
+  readonly type: 'Replace';
+  readonly range: readonly [number, number];
+  readonly loc: {
+    readonly start: { readonly line: number; readonly column: number };
+    readonly end: { readonly line: number; readonly column: number };
+  };
+  [field: string]: unknown;
+  readonly orig?: ShWordNode;
+  readonly with?: ShWordNode;
+}
+
+/**
  * mvdan/sh's `syntax.SglQuoted`, normalized.
  *
  * @public
@@ -562,6 +598,23 @@ export interface ShSglQuotedNode {
     readonly end: { readonly line: number; readonly column: number };
   };
   [field: string]: unknown;
+}
+
+/**
+ * mvdan/sh's `syntax.Slice`, normalized.
+ *
+ * @public
+ */
+export interface ShSliceNode {
+  readonly type: 'Slice';
+  readonly range: readonly [number, number];
+  readonly loc: {
+    readonly start: { readonly line: number; readonly column: number };
+    readonly end: { readonly line: number; readonly column: number };
+  };
+  [field: string]: unknown;
+  readonly length?: ShArithmExprNode;
+  readonly offset?: ShArithmExprNode;
 }
 
 /**
@@ -823,6 +876,7 @@ export type ShAnyNode =
   | ShCoprocClauseNode
   | ShDblQuotedNode
   | ShDeclClauseNode
+  | ShExpansionNode
   | ShExtGlobNode
   | ShFileNode
   | ShFlagsArithmNode
@@ -836,7 +890,9 @@ export type ShAnyNode =
   | ShParenTestNode
   | ShProcSubstNode
   | ShRedirectNode
+  | ShReplaceNode
   | ShSglQuotedNode
+  | ShSliceNode
   | ShStmtNode
   | ShSubshellNode
   | ShTestClauseNode
@@ -873,6 +929,7 @@ export type ShNodeTypeName =
   | 'CoprocClause'
   | 'DblQuoted'
   | 'DeclClause'
+  | 'Expansion'
   | 'ExtGlob'
   | 'File'
   | 'FlagsArithm'
@@ -886,7 +943,9 @@ export type ShNodeTypeName =
   | 'ParenTest'
   | 'ProcSubst'
   | 'Redirect'
+  | 'Replace'
   | 'SglQuoted'
+  | 'Slice'
   | 'Stmt'
   | 'Subshell'
   | 'TestClause'

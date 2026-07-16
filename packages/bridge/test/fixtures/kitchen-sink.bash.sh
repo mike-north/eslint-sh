@@ -1,6 +1,7 @@
 #!/bin/bash
 # A leading comment, for Comment coverage.
 echo "hello $USER, you are ${USER:-nobody}" 'and single quoted'
+echo "${USER:1:2}" "${USER/foo/bar}"
 
 x=1
 y=$((x + 2))
