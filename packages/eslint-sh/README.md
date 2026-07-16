@@ -14,5 +14,5 @@ npm install --save-dev eslint-sh
 
 **Placeholder only.** This is currently a scaffolding-only release: it exports a single stub
 function of its own to prove out the build/lint/typecheck/API-report/test pipeline across the
-workspace. It will eventually re-export the `eslint-plugin-sh` plugin object, per
+workspace. It will eventually re-export the `@eslint-sh/eslint-plugin` plugin object, per
 `design/PACKAGES.md`. No real shell-linting rules have landed yet.
