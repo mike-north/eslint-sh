@@ -1,5 +1,5 @@
 import { ShParseError } from './errors.js';
-import { normalize, type JsonValue } from './normalize.js';
+import { normalize, toUtf16Column, type JsonValue } from './normalize.js';
 import { callParse } from './wasm-instance.js';
 import type { ParseOptions, ShFile } from './types.js';
 
@@ -69,6 +69,9 @@ function asShFile(node: ReturnType<typeof normalize>): ShFile {
   if (node.type !== 'File') {
     throw new Error(`bridge: expected root node of type "File", got "${node.type}"`);
   }
+  if (!Array.isArray(node.stmts)) {
+    throw new Error('bridge: expected root node to have an array "stmts" field');
+  }
   return node as ShFile;
 }
 
@@ -96,9 +99,18 @@ export function parseSync(text: string, options?: ParseOptions): ShFile {
     throw new Error('bridge: WASM shim returned an unexpected payload shape');
   }
   if (result.parseError) {
+    // mvdan/sh reports `column` as a byte count on the source line, not a
+    // UTF-16 code unit count — inconsistent with ShNode.loc.column, which is
+    // always UTF-16 (see design/ARCHITECTURE.md's "Byte→UTF-16 conversion").
+    // Recompute it from `offset` (a byte offset from the start of the file,
+    // which every position mvdan/sh reports carries) via the same
+    // conversion `normalize` applies to every node, so a thrown
+    // ShParseError's column always agrees with the column a ShNode at that
+    // position would report.
+    const column = toUtf16Column(text, result.parseError.offset, result.parseError.line);
     throw new ShParseError(result.parseError.message, {
       line: result.parseError.line,
-      column: result.parseError.column,
+      column,
       filename: result.parseError.filename,
     });
   }

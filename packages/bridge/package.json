@@ -18,6 +18,11 @@
   "main": "./dist/index.js",
   "nx": {
     "targets": {
+      "build": {
+        "outputs": [
+          "{projectRoot}/dist"
+        ]
+      },
       "check:api-report": {
         "outputs": [
           "{projectRoot}/api-report",

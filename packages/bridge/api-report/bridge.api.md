@@ -6,8 +6,8 @@
 
 // @public
 export interface ParseOptions {
-    dialect?: ShellDialect;
-    filename?: string;
+    readonly dialect?: ShellDialect;
+    readonly filename?: string;
 }
 
 // @public
@@ -16,9 +16,9 @@ export function parseSync(text: string, options?: ParseOptions): ShFile;
 // @public
 export interface Position {
     // (undocumented)
-    column: number;
+    readonly column: number;
     // (undocumented)
-    line: number;
+    readonly line: number;
 }
 
 // @public
@@ -27,9 +27,9 @@ export type ShellDialect = 'bash' | 'posix' | 'mksh' | 'bats' | 'zsh';
 // @public
 export interface ShFile extends ShNode {
     // (undocumented)
-    stmts: ShNode[];
+    readonly stmts: readonly ShNode[];
     // (undocumented)
-    type: 'File';
+    readonly type: 'File';
 }
 
 // @public
@@ -37,14 +37,14 @@ export interface ShNode {
     // (undocumented)
     [field: string]: unknown;
     // (undocumented)
-    loc: {
-        start: Position;
-        end: Position;
+    readonly loc: {
+        readonly start: Position;
+        readonly end: Position;
     };
     // (undocumented)
-    range: [number, number];
+    readonly range: readonly [number, number];
     // (undocumented)
-    type: string;
+    readonly type: string;
 }
 
 // @public
@@ -66,7 +66,7 @@ export interface ShParseErrorInfo {
 }
 
 // @public
-export const visitorKeys: Record<string, string[]>;
+export const visitorKeys: Readonly<Record<string, readonly string[]>>;
 
 // @public
 export function walk(node: ShNode, visit: (node: ShNode, parent: ShNode | null) => void): void;

@@ -1,3 +1,4 @@
+import { deepFreeze } from './deep-freeze.js';
 import { STATIC_CHILD_TYPES } from './static-child-types.js';
 
 /**
@@ -44,8 +45,12 @@ function fieldsFor(type: string): string[] {
  * structurally — so any gap here affects only external consumers that
  * choose to traverse via this table (e.g. a future ESLint language plugin).
  *
+ * Frozen (including each per-type field-name array) so immutability of this
+ * shared, module-scoped table is a contract, not just a convention any
+ * importer happens to honor.
+ *
  * @public
  */
-export const visitorKeys: Record<string, string[]> = Object.fromEntries(
-  Object.keys(STATIC_CHILD_TYPES).map((type) => [type, fieldsFor(type)]),
+export const visitorKeys: Readonly<Record<string, readonly string[]>> = deepFreeze(
+  Object.fromEntries(Object.keys(STATIC_CHILD_TYPES).map((type) => [type, fieldsFor(type)])),
 );
