@@ -22,7 +22,7 @@ the same PR.
 ## Building
 
 - Toolchain: Node 20 (`.nvmrc`), pnpm 11.12 (`engine-strict` is on). Go ≥1.25 for the WASM
-  shim (`spike/shim/go.mod` pins mvdan/sh v3.13.1).
+  shim (`packages/bridge/shim/go.mod` pins mvdan/sh v3.13.1).
 - Commands: `pnpm install` → `pnpm build` → `pnpm check` → `pnpm test` (root, Nx-cached).
   All three must be green before every push. Run the formatter before pushing — a prettier
   slip fails CI fast and masks whether tests passed.
