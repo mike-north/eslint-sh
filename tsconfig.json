@@ -1,4 +1,4 @@
 {
   "files": [],
-  "references": [{ "path": "packages/core" }, { "path": "packages/eslint-sh" }]
+  "references": [{ "path": "packages/eslint-sh" }]
 }
