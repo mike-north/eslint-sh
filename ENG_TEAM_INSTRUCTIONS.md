@@ -18,6 +18,10 @@ the same PR.
 - Reference issues with `Refs #N`, never `Closes #N`. Implementers **stop at PR-open**:
   open the PR, comment its link on the issue, stop. The orchestrator runs review and merge.
 - Blocked or descoping? Comment why and release the claim. Never go silent on a claim.
+- Main moves under you — that's normal. Branch as late as possible; expect to rebase any
+  in-flight PR touching the same package whenever something lands on main. GitHub runs NO
+  `pull_request` CI on a conflicting PR, so treat "no checks reported" as "check
+  mergeability first," not as pending.
 
 ## Building
 
@@ -47,6 +51,10 @@ the same PR.
   default passes on dev machines and flakes on 2-core CI runners.
 - One writer per worktree path: never operate git in another agent's implementer worktree;
   spawn your own.
+- A coverage gate derived from the same source as the thing it checks certifies its own
+  blind spots (a generator that under-discovers types produces a coverage test that passes
+  vacuously). Reviewers verify the source independently — diff generated artifacts against
+  the upstream ground truth, not just against the test.
 
 ## Release pipeline
 
