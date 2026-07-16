@@ -24,6 +24,10 @@ describe('warm-reuse smoke test', () => {
     expect(big.split('\n').length).toBeGreaterThan(600);
   });
 
+  // 30s: this test's 23 WASM parses of the ~700-line fixture comfortably
+  // clear vitest's 5000ms default on a fast local machine, but not on the
+  // 2-core GitHub Actions runner — give it headroom there rather than
+  // shrinking the batch, which is the point of the smoke test.
   it('parses repeatedly without re-instantiating or throwing (instance reuse)', () => {
     // Warm-up calls, then a batch — every call must succeed and produce a
     // File root, proving the lazily-instantiated WASM module keeps working
@@ -38,11 +42,13 @@ describe('warm-reuse smoke test', () => {
       expect(file.type).toBe('File');
       expect(file.stmts.length).toBeGreaterThan(0);
     }
-  });
+  }, 30_000);
 
+  // 30s: same headroom as the instance-reuse test above — this also does
+  // repeated WASM parses of the ~700-line fixture on the same slow CI runner.
   it('produces identical normalized output across repeated warm parses of the same input', () => {
     const first = JSON.stringify(parseSync(big));
     const second = JSON.stringify(parseSync(big));
     expect(second).toBe(first);
-  });
+  }, 30_000);
 });
