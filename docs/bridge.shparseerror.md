@@ -4,7 +4,7 @@
 
 ## ShParseError class
 
-Thrown by [parseSync()](./bridge.parsesync.md) when shell source fails to parse. Carries the exact position mvdan/sh reported — never 1:1 placeholders.
+Thrown by [parseSync()](./bridge.parsesync.md) when shell source fails to parse. Carries the real position mvdan/sh reported — never 1:1 placeholders: `.line` is 1-based exactly as mvdan/sh reports it, and `.column` is converted to UTF-16 code units so it agrees with [ShNode.loc](./bridge.shnode.loc.md)<!-- -->'s columns (mvdan/sh itself reports `column` as a byte count on the source line — see [ShParseErrorInfo.column](./bridge.shparseerrorinfo.column.md)<!-- -->). The unconverted, raw byte-column position appears only inside `.message`<!-- -->, mvdan/sh's own formatted string, verbatim.
 
 **Signature:**
 

@@ -21,7 +21,13 @@ export interface ShParseErrorInfo {
 
 /**
  * Thrown by {@link parseSync} when shell source fails to parse. Carries the
- * exact position mvdan/sh reported — never 1:1 placeholders.
+ * real position mvdan/sh reported — never 1:1 placeholders: `.line` is
+ * 1-based exactly as mvdan/sh reports it, and `.column` is converted to
+ * UTF-16 code units so it agrees with {@link ShNode.loc}'s columns (mvdan/sh
+ * itself reports `column` as a byte count on the source line — see
+ * {@link ShParseErrorInfo.column}). The unconverted, raw byte-column
+ * position appears only inside `.message`, mvdan/sh's own formatted string,
+ * verbatim.
  *
  * @public
  */

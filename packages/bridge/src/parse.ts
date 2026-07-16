@@ -82,8 +82,13 @@ function asShFile(node: ReturnType<typeof normalize>): ShFile {
  * instance is reused across subsequent calls, so repeated calls do not
  * re-instantiate (see design/ARCHITECTURE.md).
  *
- * Throws {@link ShParseError} on a shell syntax error, carrying the exact
- * position mvdan/sh reported. Throws a plain `Error` for configuration
+ * Throws {@link ShParseError} on a shell syntax error, carrying the position
+ * mvdan/sh reported: `.line` is 1-based exactly as mvdan/sh reports it;
+ * `.column` is converted to UTF-16 code units so it agrees with
+ * {@link ShNode.loc}'s columns (mvdan/sh itself reports `column` as a byte
+ * count — see {@link ShParseErrorInfo.column}). That unconverted, raw
+ * position appears only inside `.message`, which is mvdan/sh's own
+ * formatted string, verbatim. Throws a plain `Error` for configuration
  * failures that carry no source position — currently, an unrecognized
  * {@link ParseOptions.dialect}.
  *
