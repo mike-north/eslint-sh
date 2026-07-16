@@ -3,9 +3,6 @@
   "description": "Lint your shell scripts with ESLint",
   "version": "0.0.0",
   "author": "Mike North <michael.l.north@gmail.com>",
-  "dependencies": {
-    "@eslint-sh/core": "workspace:*"
-  },
   "exports": {
     ".": {
       "types": "./dist/eslint-sh.d.ts",

@@ -28,15 +28,6 @@ Description
 </td></tr>
 <tr><td>
 
-[@eslint-sh/core](./core.md)
-
-
-</td><td>
-
-
-</td></tr>
-<tr><td>
-
 [eslint-sh](./eslint-sh.md)
 
 

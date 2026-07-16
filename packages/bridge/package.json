@@ -20,7 +20,11 @@
     "targets": {
       "build": {
         "outputs": [
-          "{projectRoot}/dist"
+          "{projectRoot}/dist/**/*.js",
+          "{projectRoot}/dist/**/*.js.map",
+          "{projectRoot}/dist/**/*.d.ts",
+          "{projectRoot}/dist/**/*.d.ts.map",
+          "!{projectRoot}/dist/bridge.d.ts"
         ]
       },
       "check:api-report": {
