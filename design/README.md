@@ -54,4 +54,4 @@ Some consumers pin linter and ruleset versions as part of cryptographic attestat
 
 ## Status
 
-Design phase. See `design/ARCHITECTURE.md` (bridge contract and verified design findings), `design/PACKAGES.md` (APIs), `design/RULES.md` (rule catalog), `design/MILESTONES.md` (plan), and `spike/` — a working proof: real ESLint 10 linting real bash, with autofix and disable directives, through a synchronous mvdan/sh WASM bridge.
+Design phase. See `design/ARCHITECTURE.md` (bridge contract and verified design findings), `design/PACKAGES.md` (APIs), `design/RULES.md` (rule catalog), `design/MILESTONES.md` (plan). The original spike proved the approach — real ESLint 10 linting real bash, with autofix and disable directives, through a synchronous mvdan/sh WASM bridge — and has since been productized as `packages/bridge`.

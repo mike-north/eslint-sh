@@ -1,6 +1,6 @@
 # eslint-sh Architecture
 
-Status: draft v0.1 · 2026-07-15 · All load-bearing claims below were verified against live sources and a working spike on ESLint 10.7.0 / mvdan/sh v3.13.1 (see `spike/`). Claims that are decisions rather than facts are marked as such.
+Status: draft v0.1 · 2026-07-15 · All load-bearing claims below were verified against live sources and a working spike on ESLint 10.7.0 / mvdan/sh v3.13.1, since productized as `packages/bridge` (the standalone spike directory no longer exists in this repo). Claims that are decisions rather than facts are marked as such.
 
 ## Scope
 
@@ -20,7 +20,7 @@ This is invisible to sh-syntax's only serious consumer, prettier-plugin-sh, beca
 
 mvdan/sh already ships the correct answer: the `syntax/typedjson` package (what `shfmt --to-json` uses), which encodes a `"Type"` discriminator wherever the static type is an interface, plus `Pos`/`End` objects with `Offset`/`Line`/`Col` on every node.
 
-**Decision:** eslint-sh ships its own small Go→WASM shim (≈60 lines of Go) that calls `syntax.NewParser(KeepComments(true), Variant(...)).Parse(...)` and `typedjson.Encode`. The spike's `spike/shim/main.go` is the working prototype. We own the interchange contract end to end, we pin the exact mvdan/sh version in `go.mod` (a semver-visible fact, important for attestation-minded consumers), and we can extend the shim later to expose the printer for `ast-services`. A parallel good-citizen move is to propose a typedjson mode upstream to sh-syntax; if accepted, adopting it becomes an implementation detail behind our bridge API, not a contract change.
+**Decision:** eslint-sh ships its own small Go→WASM shim (≈60 lines of Go) that calls `syntax.NewParser(KeepComments(true), Variant(...)).Parse(...)` and `typedjson.Encode`. The spike's `main.go` was the working prototype; it now lives on as `packages/bridge/shim/main.go`. We own the interchange contract end to end, we pin the exact mvdan/sh version in `go.mod` (a semver-visible fact, important for attestation-minded consumers), and we can extend the shim later to expose the printer for `ast-services`. A parallel good-citizen move is to propose a typedjson mode upstream to sh-syntax; if accepted, adopting it becomes an implementation detail behind our bridge API, not a contract change.
 
 ## Serialization contract
 

@@ -42,9 +42,13 @@ export function parseSync(text: string, options?: ParseOptions): ShFile;
 export interface ShNode { type: string; range: [number, number];
   loc: { start: Position; end: Position }; [field: string]: unknown; }
 export interface ShFile extends ShNode { type: "File"; stmts: ShStmt[]; ... }
-// Full node typings generated alongside visitorKeys.
+// Full node typings (ShStmt and friends) generated alongside visitorKeys —
+// not yet generated as of this writing; today ShFile.stmts is plain
+// ShNode[], and the child-type/visitorKeys tables are hand-written. See
+// MILESTONES.md's "M1 — Bridge 1.0: the contract, hardened" for the
+// generator work this snippet describes the eventual shape of.
 
-export const visitorKeys: Record<string, string[]>;      // generated
+export const visitorKeys: Readonly<Record<string, readonly string[]>>;      // generated, frozen
 export function walk(node: ShNode, visit: (node: ShNode, parent: ShNode | null) => void): void;
 ```
 
