@@ -17,6 +17,27 @@ import type { ShNode } from '../src/index.js';
 
 const sh = String.raw;
 
+/**
+ * The UTF-16 index of the start of each 1-based source line, mirroring
+ * `normalize.ts`'s own `computeLineStarts` — kept independent (not
+ * imported) so this test verifies against its own computation of the
+ * loc<->range relationship rather than reusing the implementation under
+ * test.
+ */
+function lineStartIndices(text: string): number[] {
+  const starts: number[] = [0];
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === '\n') starts.push(i + 1);
+  }
+  return starts;
+}
+
+/** Converts a 1-based {line, column} (UTF-16 columns) to a UTF-16 index. */
+function indexFromPosition(text: string, position: { line: number; column: number }): number {
+  const lineStart = lineStartIndices(text)[position.line - 1] ?? 0;
+  return lineStart + (position.column - 1);
+}
+
 describe('multibyte range fidelity', () => {
   const code = sh`msg="héllo 🎉 wörld"
 # combining é (e + U+0301) and CJK 你好 in a comment
@@ -26,20 +47,40 @@ echo "$msg" | grep -q 你好
   it('walks every node and asserts code.slice(range) reproduces the exact source text', () => {
     const file = parseSync(code);
     let visited = 0;
+    let litNodesChecked = 0;
     walk(file, (node: ShNode) => {
       visited += 1;
       const [start, end] = node.range;
       expect(start).toBeLessThanOrEqual(end);
       const sliced = code.slice(start, end);
-      // loc.start/end must be internally consistent with range too: the
-      // line/column pair must point at the same UTF-16 index as range[0]/[1].
       expect(sliced.length).toBe(end - start);
       // Every node's range must fall within the source bounds.
       expect(start).toBeGreaterThanOrEqual(0);
       expect(end).toBeLessThanOrEqual(code.length);
+
+      // loc.start/end must be internally consistent with range: independently
+      // recomputing a UTF-16 index from the line/column pair must land on
+      // exactly the same index range[0]/range[1] reports — computed here
+      // from scratch, not by re-deriving range from loc (that would just
+      // prove the implementation agrees with itself).
+      expect(indexFromPosition(code, node.loc.start)).toBe(start);
+      expect(indexFromPosition(code, node.loc.end)).toBe(end);
+
+      // Where the node type implies exact known content, verify the slice
+      // matches it byte-for-byte, not just in length — a Lit node's `value`
+      // field is its literal text verbatim (this is what makes the multibyte
+      // fixture's emoji/CJK/combining-mark content a meaningful check rather
+      // than a tautological length comparison).
+      if (node.type === 'Lit') {
+        expect(typeof node.value).toBe('string');
+        expect(sliced).toBe(node.value);
+        litNodesChecked += 1;
+      }
     });
-    // Sanity: the fixture actually produced a non-trivial tree.
+    // Sanity: the fixture actually produced a non-trivial tree, and the
+    // Lit-content check above actually ran (not vacuously skipped).
     expect(visited).toBeGreaterThan(10);
+    expect(litNodesChecked).toBeGreaterThan(0);
   });
 
   it('reproduces exact multibyte text for specific nodes (emoji, CJK, combining mark)', () => {
