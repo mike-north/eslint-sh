@@ -48,6 +48,14 @@ the same PR.
 - One writer per worktree path: never operate git in another agent's implementer worktree;
   spawn your own.
 
+## Release pipeline
+
+- Merging changesets to `main` triggers `.github/workflows/release.yml`, which opens/updates
+  a changesets "Version Packages" PR. A human reviews and merges that PR.
+- Merging the Version PR re-triggers the workflow, which now finds no pending changesets and
+  instead runs `pnpm release` to publish to npm through the `npm-publish` GitHub environment
+  (provenance-enabled, scoped packages public).
+
 ## Standing quality gates (from design/MILESTONES.md)
 
 - Any change to any rule's findings on unchanged input is at least a **minor** release.
