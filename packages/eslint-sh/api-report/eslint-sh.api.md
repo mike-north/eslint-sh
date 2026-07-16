@@ -4,9 +4,8 @@
 
 ```ts
 
-import { corePlaceholder } from '@eslint-sh/core';
-
-export { corePlaceholder }
+// @public
+export function eslintShPlaceholder(): string;
 
 // (No @packageDocumentation comment for this package)
 

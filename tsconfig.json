@@ -1,8 +1,4 @@
 {
   "files": [],
-  "references": [
-    { "path": "packages/bridge" },
-    { "path": "packages/core" },
-    { "path": "packages/eslint-sh" }
-  ]
+  "references": [{ "path": "packages/bridge" }, { "path": "packages/eslint-sh" }]
 }

@@ -19,7 +19,7 @@ Description
 </th></tr></thead>
 <tbody><tr><td>
 
-[@eslint-sh/core](./core.md)
+[@eslint-sh/bridge](./bridge.md)
 
 
 </td><td>

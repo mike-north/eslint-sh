@@ -436,13 +436,7 @@ importers:
 
   packages/bridge: {}
 
-  packages/core: {}
-
-  packages/eslint-sh:
-    dependencies:
-      '@eslint-sh/core':
-        specifier: workspace:*
-        version: link:../core
+  packages/eslint-sh: {}
 
 packages:
 
