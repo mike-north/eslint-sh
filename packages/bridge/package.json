@@ -11,6 +11,8 @@
   },
   "files": [
     "dist",
+    "generated/*.js",
+    "generated/*.d.ts",
     "shim/eslint-sh.wasm",
     "shim/wasm_exec.js"
   ],

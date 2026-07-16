@@ -14,8 +14,10 @@ file.stmts[0].cmd.type; // "CallExpr"
 ## Status
 
 Bridge productization per `design/PACKAGES.md` §`@eslint-sh/bridge` and
-`design/ARCHITECTURE.md`. The visitor-keys/child-type schema tables are hand-written for now — a
-Go-struct-driven generator is separate, tracked work (`design/MILESTONES.md` M1).
+`design/ARCHITECTURE.md`. The visitor-keys and child-type-schema tables, plus the `ShNodes.*`
+TypeScript typings, are generated from mvdan/sh's `syntax` package struct definitions by
+`tools/gen-visitor-keys` — see that tool's README and design/ARCHITECTURE.md's "The schema table
+is generated, not hand-written".
 
 ## Public API
 
@@ -25,9 +27,29 @@ Go-struct-driven generator is separate, tracked work (`design/MILESTONES.md` M1)
 zsh`, mapped to mvdan/sh's `LangVariant` by string name.
 - `ShNode` / `ShFile` — normalized node shape (`type`, `range`, `loc`, plus lowercased fields
   from mvdan/sh's tree).
-- `visitorKeys` — hand-maintained node-type → child-field-name table.
+- `ShNodes` — generated, strongly-typed `ShNode` subtypes for every mvdan/sh node type (e.g.
+  `ShNodes.ShCallExprNode`, `ShNodes.ShDeclClauseNode`), plus union aliases (`ShAnyNode`,
+  `ShCommandNode`, `ShWordPartNode`, …). Additive and optional — `ShNode`'s index signature
+  remains the base contract.
+- `visitorKeys` — generated node-type → child-field-name table.
 - `walk(node, visit)` — visits every node in a normalized tree; discovers children structurally
   rather than depending on `visitorKeys`.
+
+## Regenerating the schema tables
+
+After bumping the pinned mvdan/sh version (`shim/go.mod` _and_ `../../tools/gen-visitor-keys/go.mod`
+must move together):
+
+```sh
+pnpm run generate:bridge-schema
+```
+
+This regenerates `generated/visitor-keys.js(.d.ts)`, `generated/child-type-schema.js(.d.ts)`, and
+`generated/node-types.d.ts`, then formats them with Prettier. CI
+(`.github/workflows/gen-visitor-keys.yml`) reruns the same script and fails the build if the
+committed artifacts don't come back byte-identical — the drift gate for future mvdan/sh bumps.
+Re-run the kitchen-sink golden test (`test/kitchen-sink.test.ts`) afterward; it fails if the new
+mvdan/sh version adds a node type the fixtures don't yet exercise.
 
 ## The WASM shim
 

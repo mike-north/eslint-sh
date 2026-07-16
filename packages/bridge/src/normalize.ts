@@ -1,5 +1,15 @@
-import { STATIC_CHILD_TYPES } from './static-child-types.js';
+import { deepFreeze } from './deep-freeze.js';
+import { CHILD_TYPE_SCHEMA } from '../generated/child-type-schema.js';
 import type { Position, ShNode } from './types.js';
+
+/**
+ * Frozen (including each per-type field record) so immutability of this
+ * shared, module-scoped table is a contract, not just a convention any
+ * importer happens to honor — mirrors {@link visitorKeys}'s freezing in
+ * `visitor-keys.ts`.
+ */
+const FROZEN_CHILD_TYPE_SCHEMA: Readonly<Record<string, Readonly<Record<string, string | null>>>> =
+  deepFreeze(CHILD_TYPE_SCHEMA);
 
 /**
  * A JSON value as produced by `JSON.parse`.
@@ -182,7 +192,7 @@ export function normalize(root: JsonValue, text: string): ShNode {
         end: { line: end.line, column: end.column },
       },
     };
-    const schema = STATIC_CHILD_TYPES[type] ?? {};
+    const schema = FROZEN_CHILD_TYPE_SCHEMA[type] ?? {};
     for (const [key, value] of Object.entries(node)) {
       if (key === 'Type' || POS_KEYS.has(key)) continue;
       const outKey = key.toLowerCase();
