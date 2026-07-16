@@ -19,6 +19,17 @@ jobs:
         run: |
           cp eslint-sh.wasm /tmp/eslint-sh.committed.wasm
           GOOS=js GOARCH=wasm go build -trimpath -ldflags="-s -w -buildid=" -o eslint-sh.wasm .
+      - name: Upload the freshly rebuilt shim
+        # A local `linux/amd64` rebuild is only byte-identical to what this
+        # runner produces on genuine (non-emulated) amd64 hardware — Docker's
+        # `--platform linux/amd64` emulation on Apple Silicon does not
+        # suffice. If this job fails below, download this artifact from the
+        # run summary and commit it as the new `eslint-sh.wasm` instead of
+        # trying to reproduce it locally.
+        uses: actions/upload-artifact@v4
+        with:
+          name: bridge-wasm-shim
+          path: packages/bridge/shim/eslint-sh.wasm
       - name: Verify rebuild matches the committed artifact
         run: |
           if ! cmp -s eslint-sh.wasm /tmp/eslint-sh.committed.wasm; then
