@@ -22,7 +22,12 @@ interface ResultEnvelope {
 }
 
 function isResultEnvelope(value: unknown): value is ResultEnvelope {
-  return typeof value === 'object' && value !== null;
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    !Array.isArray(value) &&
+    Object.getPrototypeOf(value) === Object.prototype
+  );
 }
 
 function asShFile(node: ReturnType<typeof normalize>): ShFile {
