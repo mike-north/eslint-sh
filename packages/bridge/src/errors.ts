@@ -1,3 +1,23 @@
+import type { ShellDialect } from './types.js';
+
+/**
+ * Common base class for every error {@link parseSync} can throw. Provides a
+ * stable, documented `code` discriminator (e.g. `"ESLINT_SH_PARSE_ERROR"`)
+ * alongside the usual `instanceof` narrowing, so consumers can branch on
+ * failure kind programmatically without parsing `.message` strings. Never
+ * thrown directly — only via its concrete subclasses ({@link ShParseError},
+ * {@link ShInvalidDialectError}, {@link ShBridgeInternalError}).
+ *
+ * @public
+ */
+export abstract class ShBridgeError extends Error {
+  /**
+   * Stable, machine-readable discriminator for this error kind. Distinct
+   * per subclass and will not change once published.
+   */
+  abstract readonly code: string;
+}
+
 /**
  * Position info attached to a {@link ShParseError}.
  *
@@ -31,7 +51,8 @@ export interface ShParseErrorInfo {
  *
  * @public
  */
-export class ShParseError extends Error {
+export class ShParseError extends ShBridgeError {
+  readonly code = 'ESLINT_SH_PARSE_ERROR';
   readonly line: number;
   readonly column: number;
   readonly filename: string;
@@ -42,5 +63,46 @@ export class ShParseError extends Error {
     this.line = info.line;
     this.column = info.column;
     this.filename = info.filename;
+  }
+}
+
+/**
+ * Thrown by {@link parseSync} when {@link ParseOptions.dialect} is not one
+ * of the supported {@link ShellDialect} values. Carries the rejected value
+ * as `.dialect`; `.message` lists the supported dialects. A foreseeable,
+ * actionable user mistake — never an instance of {@link ShParseError}.
+ *
+ * @public
+ */
+export class ShInvalidDialectError extends ShBridgeError {
+  readonly code = 'ESLINT_SH_INVALID_DIALECT';
+  /** The rejected dialect value, exactly as passed to {@link parseSync}. */
+  readonly dialect: string;
+
+  constructor(dialect: string, supportedDialects: readonly ShellDialect[]) {
+    super(
+      `bridge: unrecognized shell dialect "${dialect}"; supported dialects are: ${supportedDialects.join(', ')}`,
+    );
+    this.name = 'ShInvalidDialectError';
+    this.dialect = dialect;
+  }
+}
+
+/**
+ * Thrown by {@link parseSync} for failures that should never happen given a
+ * correctly-behaving WASM shim: a malformed result envelope, an unexpected
+ * root node type, or any other shim contract violation. Distinct from
+ * {@link ShInvalidDialectError} and {@link ShParseError}, both of which
+ * indicate a foreseeable, actionable user mistake rather than an internal
+ * defect.
+ *
+ * @public
+ */
+export class ShBridgeInternalError extends ShBridgeError {
+  readonly code = 'ESLINT_SH_BRIDGE_INTERNAL';
+
+  constructor(message: string) {
+    super(message);
+    this.name = 'ShBridgeInternalError';
   }
 }

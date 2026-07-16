@@ -9,6 +9,11 @@
  * off array indices) instead of the clear "unexpected payload shape" error.
  * The guard now also rejects arrays and non-plain objects up front.
  *
+ * The last `describe` block below also covers criterion 2 of
+ * https://github.com/mike-north/eslint-sh/issues/12: a malformed envelope
+ * must throw `ShBridgeInternalError` (not a bare `Error`), reusing this
+ * file's `vi.mock` scaffolding for the WASM shim boundary.
+ *
  * @see design/ARCHITECTURE.md — serialization contract between the WASM
  *   shim and `parseSync`
  */
@@ -108,5 +113,24 @@ describe('parseSync — regression: asShFile validates the normalized root, not 
     expect(() => parseSync('echo hi')).toThrow(
       'bridge: expected root node of type "File", got "NotFile"',
     );
+  });
+});
+
+describe('parseSync — criterion 2: malformed shim envelope throws ShBridgeInternalError', () => {
+  it('throws ShBridgeInternalError (code "ESLINT_SH_BRIDGE_INTERNAL") when the shim returns a JSON array', async () => {
+    expect.assertions(3);
+    callParse.mockReturnValueOnce('[]');
+    const { parseSync, ShBridgeInternalError } = await import('../src/index.js');
+    try {
+      parseSync('echo hi');
+    } catch (error) {
+      expect(error).toBeInstanceOf(ShBridgeInternalError);
+      expect((error as InstanceType<typeof ShBridgeInternalError>).code).toBe(
+        'ESLINT_SH_BRIDGE_INTERNAL',
+      );
+      // criterion 5 (negative): a malformed-envelope error is not a parse error
+      const { ShParseError } = await import('../src/index.js');
+      expect(error).not.toBeInstanceOf(ShParseError);
+    }
   });
 });

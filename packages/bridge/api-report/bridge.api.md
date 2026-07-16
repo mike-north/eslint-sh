@@ -22,6 +22,18 @@ export interface Position {
 }
 
 // @public
+export abstract class ShBridgeError extends Error {
+    abstract readonly code: string;
+}
+
+// @public
+export class ShBridgeInternalError extends ShBridgeError {
+    constructor(message: string);
+    // (undocumented)
+    readonly code = "ESLINT_SH_BRIDGE_INTERNAL";
+}
+
+// @public
 export type ShellDialect = 'bash' | 'posix' | 'mksh' | 'bats' | 'zsh';
 
 // @public
@@ -30,6 +42,14 @@ export interface ShFile extends ShNode {
     readonly stmts: readonly ShNode[];
     // (undocumented)
     readonly type: 'File';
+}
+
+// @public
+export class ShInvalidDialectError extends ShBridgeError {
+    constructor(dialect: string, supportedDialects: readonly ShellDialect[]);
+    // (undocumented)
+    readonly code = "ESLINT_SH_INVALID_DIALECT";
+    readonly dialect: string;
 }
 
 // @public
@@ -48,8 +68,10 @@ export interface ShNode {
 }
 
 // @public
-export class ShParseError extends Error {
+export class ShParseError extends ShBridgeError {
     constructor(message: string, info: ShParseErrorInfo);
+    // (undocumented)
+    readonly code = "ESLINT_SH_PARSE_ERROR";
     // (undocumented)
     readonly column: number;
     // (undocumented)

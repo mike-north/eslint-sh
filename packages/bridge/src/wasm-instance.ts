@@ -7,6 +7,7 @@ import '../shim/wasm_exec.js';
 // program that includes this file, even for tools (e.g. tsd) that compute
 // their own root-file set from import graphs rather than directory globbing.
 import type {} from './wasm-globals.js';
+import { ShBridgeInternalError } from './errors.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 // `shim/` is a sibling of both `src/` (test-time) and `dist/` (build-time).
@@ -41,7 +42,7 @@ export function callParse(text: string, dialect: string, filename: string): stri
   ensureInstance();
   const parseFn = globalThis.__eslint_sh_parse;
   if (!parseFn) {
-    throw new Error('bridge: WASM shim did not register __eslint_sh_parse');
+    throw new ShBridgeInternalError('bridge: WASM shim did not register __eslint_sh_parse');
   }
   return parseFn(text, dialect, filename);
 }
