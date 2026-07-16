@@ -4,16 +4,16 @@ Status: draft v0.1 · 2026-07-15
 
 ## Layout decision
 
-The brief proposed three packages (`@eslint-sh/language`, `@eslint-sh/rules`, `@eslint-sh/ast-services`). After studying the ecosystem precedents (`@eslint/json`, `@eslint/markdown`, `@eslint/css`, `@html-eslint/eslint-plugin` all ship **language + rules in one plugin package**), the layout is amended: users configure one plugin object carrying both `languages` and `rules`; splitting them forces every consumer to install and version-match two packages for zero benefit, and ESLint's `meta.namespace` machinery assumes plugin-granularity anyway. The bridge, however, *is* worth its own package: `ast-services` needs the parser without any ESLint dependency, and attestation-minded consumers want to pin the parser contract independently of rule findings.
+The brief proposed three packages (`@eslint-sh/language`, `@eslint-sh/rules`, `@eslint-sh/ast-services`). After studying the ecosystem precedents (`@eslint/json`, `@eslint/markdown`, `@eslint/css`, `@html-eslint/eslint-plugin` all ship **language + rules in one plugin package**), the layout is amended: users configure one plugin object carrying both `languages` and `rules`; splitting them forces every consumer to install and version-match two packages for zero benefit, and ESLint's `meta.namespace` machinery assumes plugin-granularity anyway. The bridge, however, _is_ worth its own package: `ast-services` needs the parser without any ESLint dependency, and attestation-minded consumers want to pin the parser contract independently of rule findings.
 
 ```
 eslint-sh/                        # monorepo (pnpm workspaces + changesets)
 ├── packages/
-│   ├── sh-bridge/                # @eslint-sh/bridge — parser, no ESLint dependency
+│   ├── bridge/                   # @eslint-sh/bridge — parser, no ESLint dependency
 │   │   ├── shim/                 #   Go source for the WASM shim (+ go.mod pinning mvdan/sh)
 │   │   ├── generated/            #   visitor-keys.js, child-type-schema.js (checked in)
 │   │   └── src/                  #   parseSync, normalize, byte↔UTF-16, printSync (M3)
-│   ├── eslint-plugin-sh/         # eslint-plugin-sh — THE plugin: language + rules + configs
+│   ├── eslint-plugin/            # @eslint-sh/eslint-plugin — THE plugin: language + rules + configs
 │   │   ├── src/language/         #   ShellLanguage, ShellSourceCode, directives, selectors
 │   │   ├── src/rules/            #   one file per rule + colocated fixtures
 │   │   └── src/configs/          #   recommended, agent-authored, bash-3.2, posix-portable
@@ -22,7 +22,7 @@ eslint-sh/                        # monorepo (pnpm workspaces + changesets)
 └── docs/
 ```
 
-Naming: the plugin publishes as unscoped **`eslint-plugin-sh`** if the name is free (check at publish time; `eslint-sh` also acceptable), namespace `sh`, so configs read `language: "sh/sh"` and rules read `sh/no-dynamic-invocation`. The scoped `@eslint-sh/*` names are for the non-plugin libraries.
+Naming (decided 2026-07-16): the plugin publishes as **`@eslint-sh/eslint-plugin`**, the scoped conventional form (à la `@typescript-eslint/eslint-plugin`). The unscoped `eslint-plugin-sh` was rejected: npm's name-similarity rules put a new publish at risk of rejection against the existing `eslint-plugin-shell`, and discovering that at first-publish time is unacceptable given the versioning/attestation commitments. The already-reserved unscoped **`eslint-sh`** ships as a thin umbrella that re-exports the plugin (`import sh from "eslint-sh"` and `import sh from "@eslint-sh/eslint-plugin"` are equivalent); changesets that touch the plugin must include the umbrella. Namespace is `sh` regardless, so configs read `language: "sh/sh"` and rules read `sh/no-dynamic-invocation`.
 
 ## `@eslint-sh/bridge`
 
@@ -50,20 +50,20 @@ export function walk(node: ShNode, visit: (node: ShNode, parent: ShNode | null) 
 
 Versioning note: the bridge's minor version bumps whenever the pinned mvdan/sh version or the normalized-node contract changes, and the changelog names the mvdan/sh version explicitly — consumers hashing "linter + ruleset" into attestations need this visible.
 
-## `eslint-plugin-sh`
+## `@eslint-sh/eslint-plugin`
 
 ```js
 // eslint.config.js — what a user writes
-import { defineConfig } from "eslint/config";
-import sh from "eslint-plugin-sh";
+import { defineConfig } from 'eslint/config';
+import sh from '@eslint-sh/eslint-plugin'; // or the umbrella: import sh from "eslint-sh"
 
 export default defineConfig([
   {
-    files: ["**/*.sh", "**/*.bash"],
+    files: ['**/*.sh', '**/*.bash'],
     plugins: { sh },
-    language: "sh/sh",
-    languageOptions: { dialect: "bash", shellVersion: "3.2" },
-    extends: [sh.configs.recommended, sh.configs["bash-3.2"]],
+    language: 'sh/sh',
+    languageOptions: { dialect: 'bash', shellVersion: '3.2' },
+    extends: [sh.configs.recommended, sh.configs['bash-3.2']],
   },
 ]);
 ```
@@ -72,14 +72,14 @@ Plugin object:
 
 ```ts
 declare const plugin: {
-  meta: { name: "eslint-plugin-sh"; version: string; namespace: "sh" };
+  meta: { name: '@eslint-sh/eslint-plugin'; version: string; namespace: 'sh' };
   languages: { sh: ShellLanguage };
-  rules: Record<string, RuleModule>;       // each rule declares meta.languages: ["sh/sh"]
+  rules: Record<string, RuleModule>; // each rule declares meta.languages: ["sh/sh"]
   configs: {
-    recommended: Config[];        // safe defaults, no project conventions assumed
-    "agent-authored": Config[];   // strict pack for machine-written / human-reviewed scripts
-    "bash-3.2": Config[];         // macOS stock bash compatibility
-    "posix-portable": Config[];   // strict POSIX subset
+    recommended: Config[]; // safe defaults, no project conventions assumed
+    'agent-authored': Config[]; // strict pack for machine-written / human-reviewed scripts
+    'bash-3.2': Config[]; // macOS stock bash compatibility
+    'posix-portable': Config[]; // strict POSIX subset
   };
 };
 export default plugin;
@@ -115,17 +115,28 @@ export function format(text: string, options?: PrintOptions): string;
 
 // Command/dependency harvest — the library behind command-usage rules, exposed directly
 // because CI systems want the inventory itself, not lint findings about it.
-export interface CommandUsage { name: string; node: ShNode; dynamic: boolean;
-  viaWrapper?: string; argv0Chain: string[]; }
+export interface CommandUsage {
+  name: string;
+  node: ShNode;
+  dynamic: boolean;
+  viaWrapper?: string;
+  argv0Chain: string[];
+}
 export function harvestCommands(text: string, options?: ParseOptions): CommandUsage[];
 
 // Codemod primitives — AST-aware rewrites returning text edits (never reprints).
-export interface TextEdit { range: [number, number]; text: string; }
-export function createEditor(text: string, options?: ParseOptions): {
+export interface TextEdit {
+  range: [number, number];
+  text: string;
+}
+export function createEditor(
+  text: string,
+  options?: ParseOptions,
+): {
   ast: ShFile;
   replaceNode(node: ShNode, newText: string): void;
   insertBefore(node: ShNode, text: string): void;
-  apply(): string;   // applies accumulated non-overlapping edits
+  apply(): string; // applies accumulated non-overlapping edits
 };
 ```
 

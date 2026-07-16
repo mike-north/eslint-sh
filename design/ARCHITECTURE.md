@@ -8,7 +8,7 @@ This document defines the architecture of the eslint-sh language plugin: how she
 
 ## Environment facts (verified 2026-07-15)
 
-ESLint's languages API has been stable since v9.7.0 and is documented at https://eslint.org/docs/latest/extend/languages. The current release line is v10 (v10.7.0 at time of writing), and **ESLint v9.x reaches end of life on 2026-08-06** — three weeks from now. eslint-sh should therefore develop and test against v10, with a peer range of `>=9.7.0` only if CI actually exercises 9.x; otherwise declare `^10.0.0` honestly. ESLint v10.2.0 added `meta.languages` on rules, letting a rule declare which languages it supports and making ESLint error when a rule is applied to the wrong language — every eslint-sh rule should declare `languages: ["sh/sh"]` (final namespace TBD in PACKAGES.md).
+ESLint's languages API has been stable since v9.7.0 and is documented at https://eslint.org/docs/latest/extend/languages. The current release line is v10 (v10.7.0 at time of writing), and **ESLint v9.x reaches end of life on 2026-08-06** — three weeks from now. eslint-sh should therefore develop and test against v10, with a peer range of `>=9.7.0` only if CI actually exercises 9.x; otherwise declare `^10.0.0` honestly. ESLint v10.2.0 added `meta.languages` on rules, letting a rule declare which languages it supports and making ESLint error when a rule is applied to the wrong language — every eslint-sh rule should declare `languages: ["sh/sh"]` (namespace `sh`, decided in PACKAGES.md).
 
 On the parser side, the official `mvdan-sh` npm package (GopherJS build) is **archived**; mvdan/sh's README now directs users to `sh-syntax`, a WASM build maintained by the un-ts org (also behind prettier-plugin-sh). `sh-syntax` 0.6.0 tracks mvdan/sh v3.13, which follows Bash 5.2, adds experimental zsh and bats variants, and — breaking change worth knowing — turned `LangVariant` values into bit flags in v3.13, changing every enum value.
 
@@ -16,7 +16,7 @@ On the parser side, the official `mvdan-sh` npm package (GopherJS build) is **ar
 
 This was the single most important verification. sh-syntax's Go side serializes the parsed `*syntax.File` with plain `encoding/json`. Go's `encoding/json` gives no type discriminator, and mvdan's nodes reached through interface-typed fields (`Stmt.Cmd syntax.Command`, `Word.Parts []syntax.WordPart`, …) serialize to **only their position fields**. Verified concretely: `await parse('echo hi')` via sh-syntax 0.6.0 returns a `Stmt` whose `Cmd` is `{Pos, End}` — no `CallExpr`, no args, no `"echo"` anywhere in the output.
 
-This is invisible to sh-syntax's only serious consumer, prettier-plugin-sh, because printing happens *inside* Go; the JS side never reads the tree. For a linter the tree is the entire product, so sh-syntax as published cannot be the bridge.
+This is invisible to sh-syntax's only serious consumer, prettier-plugin-sh, because printing happens _inside_ Go; the JS side never reads the tree. For a linter the tree is the entire product, so sh-syntax as published cannot be the bridge.
 
 mvdan/sh already ships the correct answer: the `syntax/typedjson` package (what `shfmt --to-json` uses), which encodes a `"Type"` discriminator wherever the static type is an interface, plus `Pos`/`End` objects with `Offset`/`Line`/`Col` on every node.
 
@@ -77,14 +77,14 @@ Parse failures return `{ok: false, errors: [...]}` from `Language.parse()`; ESLi
 
 `languageOptions.dialect` maps to mvdan's `LangVariant` by **string name** (`"bash"`, `"posix"`, `"mksh"`, `"bats"`, `"zsh"`) via `LangVariant.Set()`, never by numeric value — the v3.13 bit-flag change proves numbers are not stable. zsh is documented as experimental upstream and marked experimental in our schema.
 
-A verified nuance worth stating loudly: dialect selection changes grammar acceptance only where *syntax* differs. `declare -A m` parses fine in **posix** mode — it's just a command named `declare` there. And bash mode happily parses `mapfile`, `declare -A`, and other bash-4+ features regardless of what bash version will run the script. **The parser enforces no version constraints whatsoever.** Version compatibility (the bash-3.2 pack) is entirely a rule-layer concern driven by `languageOptions.shellVersion`, exactly as the design brief predicted; the spike double-confirmed it.
+A verified nuance worth stating loudly: dialect selection changes grammar acceptance only where _syntax_ differs. `declare -A m` parses fine in **posix** mode — it's just a command named `declare` there. And bash mode happily parses `mapfile`, `declare -A`, and other bash-4+ features regardless of what bash version will run the script. **The parser enforces no version constraints whatsoever.** Version compatibility (the bash-3.2 pack) is entirely a rule-layer concern driven by `languageOptions.shellVersion`, exactly as the design brief predicted; the spike double-confirmed it.
 
 `languageOptions` schema (validated in `validateLanguageOptions`, unknown keys silently ignored per ESLint contract):
 
 ```ts
 interface ShellLanguageOptions {
-  dialect?: "bash" | "posix" | "mksh" | "bats" | "zsh";   // default "bash"
-  shellVersion?: string;   // e.g. "3.2", "4", "5.2" — consumed by rules, not the parser
+  dialect?: 'bash' | 'posix' | 'mksh' | 'bats' | 'zsh'; // default "bash"
+  shellVersion?: string; // e.g. "3.2", "4", "5.2" — consumed by rules, not the parser
 }
 ```
 
@@ -94,7 +94,7 @@ interface ShellLanguageOptions {
 
 `getDisableDirectives()` recognizes `# eslint-disable-next-line rule-a, rule-b -- justification` (and `-line`, `-disable`, `-enable` variants) in comment nodes. Verified end-to-end in the spike: suppression works through ESLint's native machinery, and `linterOptions.reportUnusedDisableDirectives` reports unused directives with no extra work from us — the "for free" claim is real. The directive prefix is configurable but defaults to the ESLint-conventional spelling.
 
-`getInlineConfigNodes()` / `applyInlineConfig()` are supported so consumers can *choose* to honor or forbid whole-file inline config (`noInlineConfig: true`) while still permitting per-line disables — the security-relevant split for anyone linting untrusted or machine-generated scripts.
+`getInlineConfigNodes()` / `applyInlineConfig()` are supported so consumers can _choose_ to honor or forbid whole-file inline config (`noInlineConfig: true`) while still permitting per-line disables — the security-relevant split for anyone linting untrusted or machine-generated scripts.
 
 `ShellLanguage` declares `fileType: "text"`, `lineStart: 1`, `columnStart: 1`, `nodeTypeKey: "type"`, the generated `visitorKeys`, `validateLanguageOptions`, `parse`, and `createSourceCode`.
 
