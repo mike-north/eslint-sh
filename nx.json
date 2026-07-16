@@ -8,19 +8,12 @@
     },
     "check": {
       "dependsOn": ["build"],
-      "cache": true
+      "cache": true,
+      "outputs": ["{projectRoot}/dist", "{projectRoot}/api-report", "{projectRoot}/temp"]
     },
     "test": {
+      "dependsOn": ["check"],
       "cache": true
-    }
-  },
-  "targets": {
-    "check": {
-      "executor": "nx:run-commands",
-      "options": {
-        "commands": ["pnpm run check:packages", "pnpm run check:workspace"],
-        "parallel": true
-      }
     }
   }
 }

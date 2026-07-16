@@ -1,46 +1,8 @@
 {
   "name": "eslint-sh-workspace",
-  "version": "0.0.0",
   "description": "Lint your shell scripts with ESLint",
-  "private": true,
-  "scripts": {
-    "build": "NX_TUI=false nx run-many -t build --exclude=eslint-sh-workspace",
-    "clean": "rimraf --glob \"packages/*/dist\" \"packages/*/temp\" \"packages/*/*.tsbuildinfo\" \"api-report-combined\" \"api-docs-temp\" \".nx\"",
-    "check": "NX_TUI=false nx check",
-    "check:packages": "NX_TUI=false nx run-many -t check --exclude=eslint-sh-workspace",
-    "check:workspace": "concurrently -n format,knip,syncpack --prefix \"[{name}]\" \"pnpm run check:format\" \"pnpm run check:knip\" \"pnpm run check:syncpack\"",
-    "check:format": "prettier --check .",
-    "check:knip": "knip",
-    "check:syncpack": "syncpack lint",
-    "fix": "concurrently -n packages,format,syncpack \"pnpm run fix:packages\" \"pnpm run fix:format\" \"pnpm run fix:syncpack\"",
-    "fix:packages": "NX_TUI=false nx run-many -t fix --exclude=eslint-sh-workspace",
-    "fix:format": "prettier --write .",
-    "fix:syncpack": "syncpack fix-mismatches && syncpack format",
-    "test": "NX_TUI=false nx run-many -t test --exclude=eslint-sh-workspace",
-    "prepare": "husky",
-    "changeset": "changeset",
-    "version-packages": "changeset version",
-    "release": "pnpm build && changeset publish"
-  },
-  "keywords": [
-    "bash",
-    "shell",
-    "linting"
-  ],
+  "version": "0.0.0",
   "author": "Mike North <michael.l.north@gmail.com>",
-  "license": "MIT",
-  "engines": {
-    "node": ">=20.0.0"
-  },
-  "devEngines": {
-    "packageManager": {
-      "name": "pnpm",
-      "version": "^11.12.0",
-      "onFail": "download"
-    }
-  },
-  "packageManager": "pnpm@11.12.0",
-  "type": "module",
   "devDependencies": {
     "@api-extractor-tools/eslint-plugin": "^0.1.1",
     "@changesets/changelog-github": "^0.7.0",
@@ -62,5 +24,44 @@
     "typescript": "6.0.3",
     "typescript-eslint": "^8.64.0",
     "vitest": "^4.1.10"
-  }
+  },
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "^11.12.0",
+      "onFail": "download"
+    }
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "keywords": [
+    "bash",
+    "linting",
+    "shell"
+  ],
+  "license": "MIT",
+  "packageManager": "pnpm@11.12.0",
+  "private": true,
+  "scripts": {
+    "build": "NX_TUI=false nx run-many -t build --exclude=eslint-sh-workspace",
+    "build:docs": "NX_TUI=false nx run-many -t uplevel-api-reports --exclude=eslint-sh-workspace && pnpm exec api-documenter markdown -i api-docs-temp -o docs",
+    "changeset": "changeset",
+    "check": "concurrently -n packages,workspace --prefix \"[{name}]\" \"pnpm run check:packages\" \"pnpm run check:workspace\"",
+    "check:format": "prettier --check .",
+    "check:knip": "knip",
+    "check:packages": "NX_TUI=false nx run-many -t check --exclude=eslint-sh-workspace",
+    "check:syncpack": "syncpack lint",
+    "check:workspace": "concurrently -n format,knip,syncpack --prefix \"[{name}]\" \"pnpm run check:format\" \"pnpm run check:knip\" \"pnpm run check:syncpack\"",
+    "clean": "rimraf --glob \"packages/*/dist\" \"packages/*/temp\" \"packages/*/*.tsbuildinfo\" \"api-report-combined\" \"api-docs-temp\" \".nx\"",
+    "fix": "concurrently -n packages,format,syncpack \"pnpm run fix:packages\" \"pnpm run fix:format\" \"pnpm run fix:syncpack\"",
+    "fix:format": "prettier --write .",
+    "fix:packages": "NX_TUI=false nx run-many -t fix --exclude=eslint-sh-workspace",
+    "fix:syncpack": "syncpack fix && syncpack format",
+    "prepare": "husky",
+    "release": "pnpm build && changeset publish",
+    "test": "NX_TUI=false nx run-many -t test --exclude=eslint-sh-workspace",
+    "version-packages": "changeset version"
+  },
+  "type": "module"
 }
