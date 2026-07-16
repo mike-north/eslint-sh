@@ -1,0 +1,58 @@
+{
+  "name": "@eslint-sh/core",
+  "version": "0.0.0",
+  "description": "Core parsing and analysis primitives for eslint-sh",
+  "type": "module",
+  "license": "MIT",
+  "author": "Mike North <michael.l.north@gmail.com>",
+  "main": "./dist/index.js",
+  "types": "./dist/core.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/core.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "tsd": {
+    "compilerOptions": {
+      "composite": false
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "check": "concurrently -n lint,types,api-report \"pnpm run check:lint-ts\" \"pnpm run check:typecheck\" \"pnpm run check:api-report\"",
+    "check:lint-ts": "eslint .",
+    "check:typecheck": "tsc --noEmit",
+    "check:api-report": "api-extractor run",
+    "fix:lint-ts": "eslint . --fix",
+    "fix:api-report": "api-extractor run --local",
+    "test": "concurrently -n vitest,tsd \"pnpm run test:ts\" \"pnpm run test:types\"",
+    "test:ts": "vitest run",
+    "test:types": "tsd",
+    "uplevel-api-reports": "mkdir -p ../../api-report-combined ../../api-docs-temp && cp api-report/core.api.md ../../api-report-combined/ && cp temp/core.api.json ../../api-docs-temp/"
+  },
+  "nx": {
+    "targets": {
+      "uplevel-api-reports": {
+        "dependsOn": [
+          "check"
+        ],
+        "cache": true,
+        "inputs": [
+          "{projectRoot}/api-report/**",
+          "{projectRoot}/temp/**"
+        ],
+        "outputs": [
+          "{workspaceRoot}/api-report-combined/core.api.md",
+          "{workspaceRoot}/api-docs-temp/core.api.json"
+        ]
+      }
+    }
+  }
+}
