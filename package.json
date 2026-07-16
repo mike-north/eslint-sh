@@ -58,6 +58,7 @@
     "fix:format": "prettier --write .",
     "fix:packages": "NX_TUI=false nx run-many -t fix --exclude=eslint-sh-workspace",
     "fix:syncpack": "syncpack fix && syncpack format",
+    "generate:bridge-schema": "go run -C tools/gen-visitor-keys . -out ../../packages/bridge/generated && prettier --write packages/bridge/generated",
     "prepare": "husky",
     "release": "pnpm build && changeset publish",
     "test": "NX_TUI=false nx run-many -t test --exclude=eslint-sh-workspace",

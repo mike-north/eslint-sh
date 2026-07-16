@@ -15,6 +15,7 @@ import {
   type ShellDialect,
   type ShFile,
   type ShNode,
+  type ShNodes,
 } from '../src/index.js';
 
 expectType<ShFile>(parseSync('echo hi'));
@@ -71,3 +72,27 @@ expectError((file.stmts[0] = file));
 expectError((file.range[0] = 0));
 expectError((file.loc.start.line = 2));
 expectError((file.type = 'File'));
+
+/**
+ * Generated per-node typings (design/PACKAGES.md: "Full node typings
+ * generated alongside visitorKeys") — a couple of representative shapes,
+ * including the `DeclClause.Variant` regression (criterion 4 of issue #6:
+ * https://github.com/mike-north/eslint-sh/issues/6). Readonly throughout,
+ * matching `ShNode`/`ShFile`'s "readonly by contract" typing above.
+ */
+declare const declClause: ShNodes.ShDeclClauseNode;
+expectType<'DeclClause'>(declClause.type);
+expectAssignable<ShNode>(declClause);
+expectType<ShNodes.ShLitNode | undefined>(declClause.variant);
+expectError((declClause.variant = undefined));
+
+declare const callExpr: ShNodes.ShCallExprNode;
+expectType<'CallExpr'>(callExpr.type);
+expectType<readonly ShNodes.ShWordNode[]>(callExpr.args);
+expectError((callExpr.args = []));
+
+declare const stmt: ShNodes.ShStmtNode;
+expectType<ShNodes.ShCommandNode | undefined>(stmt.cmd);
+
+expectAssignable<ShNodes.ShAnyNode>(declClause);
+expectAssignable<ShNodes.ShAnyNode>(callExpr);
