@@ -5,6 +5,7 @@
   "private": true,
   "scripts": {
     "build": "NX_TUI=false nx run-many -t build --exclude=eslint-sh-workspace",
+    "clean": "rimraf --glob \"packages/*/dist\" \"packages/*/temp\" \"packages/*/*.tsbuildinfo\" \"api-report-combined\" \"api-docs-temp\" \".nx\"",
     "check": "NX_TUI=false nx check",
     "check:packages": "NX_TUI=false nx run-many -t check --exclude=eslint-sh-workspace",
     "check:workspace": "concurrently -n format,knip,syncpack --prefix \"[{name}]\" \"pnpm run check:format\" \"pnpm run check:knip\" \"pnpm run check:syncpack\"",
@@ -55,6 +56,7 @@
     "lint-staged": "^17.0.8",
     "nx": "^23.1.0",
     "prettier": "^3.9.5",
+    "rimraf": "^6.1.3",
     "syncpack": "^15.3.2",
     "tsd": "^0.33.0",
     "typescript": "6.0.3",

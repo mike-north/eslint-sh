@@ -149,5 +149,9 @@ vite.config.ts.timestamp-*
 **/temp/*
 !**/temp/.gitkeep
 
+# Workspace-level derived API report/docs output (uplevel-api-reports; regenerated, not committed)
+api-report-combined/
+api-docs-temp/
+
 # Claude Code local configuration (auto-added)
 .claude/*.local.*
