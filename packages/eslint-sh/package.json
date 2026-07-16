@@ -1,0 +1,54 @@
+{
+  "name": "eslint-sh",
+  "version": "0.0.0",
+  "description": "Lint your shell scripts with ESLint",
+  "type": "module",
+  "license": "MIT",
+  "author": "Mike North <michael.l.north@gmail.com>",
+  "main": "./dist/index.js",
+  "types": "./dist/eslint-sh.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/eslint-sh.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "dependencies": {
+    "@eslint-sh/core": "workspace:*"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "check": "concurrently -n lint,types,api-report \"pnpm run check:lint-ts\" \"pnpm run check:typecheck\" \"pnpm run check:api-report\"",
+    "check:lint-ts": "eslint .",
+    "check:typecheck": "tsc --noEmit",
+    "check:api-report": "api-extractor run",
+    "fix:lint-ts": "eslint . --fix",
+    "fix:api-report": "api-extractor run --local",
+    "test": "vitest run",
+    "uplevel-api-reports": "mkdir -p ../../api-report-combined ../../api-docs-temp && cp api-report/eslint-sh.api.md ../../api-report-combined/ && cp temp/eslint-sh.api.json ../../api-docs-temp/"
+  },
+  "nx": {
+    "targets": {
+      "uplevel-api-reports": {
+        "dependsOn": [
+          "check"
+        ],
+        "cache": true,
+        "inputs": [
+          "{projectRoot}/api-report/**",
+          "{projectRoot}/temp/**"
+        ],
+        "outputs": [
+          "{workspaceRoot}/api-report-combined/eslint-sh.api.md",
+          "{workspaceRoot}/api-docs-temp/eslint-sh.api.json"
+        ]
+      }
+    }
+  }
+}
