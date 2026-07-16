@@ -1,0 +1,27 @@
+name: Bridge WASM reproducibility
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+jobs:
+  rebuild-match:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packages/bridge/shim
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: packages/bridge/shim/go.mod
+      - name: Rebuild the WASM shim
+        run: |
+          cp eslint-sh.wasm /tmp/eslint-sh.committed.wasm
+          GOOS=js GOARCH=wasm go build -trimpath -ldflags="-s -w" -o eslint-sh.wasm .
+      - name: Verify rebuild matches the committed artifact
+        run: |
+          if ! cmp -s eslint-sh.wasm /tmp/eslint-sh.committed.wasm; then
+            echo "::error::packages/bridge/shim/eslint-sh.wasm does not match a fresh rebuild. Run 'GOOS=js GOARCH=wasm go build -trimpath -ldflags=\"-s -w\" -o eslint-sh.wasm .' from packages/bridge/shim and commit the result." >&2
+            exit 1
+          fi
