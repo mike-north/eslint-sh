@@ -25,7 +25,7 @@
       },
       "uplevel-api-reports": {
         "dependsOn": [
-          "check"
+          "check:api-report"
         ],
         "cache": true,
         "inputs": [
@@ -50,6 +50,7 @@
     "check:typecheck": "tsc --noEmit",
     "fix:api-report": "api-extractor run --local",
     "fix:lint-ts": "eslint . --fix",
+    "prepack": "api-extractor run",
     "test": "concurrently -n vitest,tsd \"pnpm run test:ts\" \"pnpm run test:types\"",
     "test:ts": "vitest run",
     "test:types": "tsd",

@@ -28,7 +28,7 @@
       },
       "uplevel-api-reports": {
         "dependsOn": [
-          "check"
+          "check:api-report"
         ],
         "cache": true,
         "inputs": [
@@ -53,6 +53,7 @@
     "check:typecheck": "tsc --noEmit",
     "fix:api-report": "api-extractor run --local",
     "fix:lint-ts": "eslint . --fix",
+    "prepack": "api-extractor run",
     "test": "vitest run",
     "uplevel-api-reports": "mkdir -p ../../api-report-combined ../../api-docs-temp && cp api-report/eslint-sh.api.md ../../api-report-combined/ && cp temp/eslint-sh.api.json ../../api-docs-temp/"
   },
