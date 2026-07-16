@@ -41,24 +41,25 @@ After editing `shim/main.go`, rebuild the committed `shim/eslint-sh.wasm`:
 
 ```sh
 cd shim
-GOOS=js GOARCH=wasm go build -trimpath -ldflags="-s -w -buildid=" -o eslint-sh.wasm .
+GOOS=js GOARCH=wasm go build -buildvcs=false -trimpath -ldflags="-s -w -buildid=" -o eslint-sh.wasm .
 ```
 
 The `-buildid=` flag blanks out Go's build-ID metadata (used only by the Go toolchain's own
 build cache, never read at runtime); without it, `-trimpath` alone is not enough for a
 byte-identical rebuild — the embedded build ID otherwise varies between build-cache states even
-with identical source and dependencies. CI rebuilds the shim with a pinned Go toolchain
-(`shim/go.mod`) and fails if the output differs from the committed artifact.
+with identical source and dependencies.
 
-**A local rebuild is only guaranteed to byte-match the committed artifact when built on genuine,
-non-emulated `linux/amd64` hardware — the same runner class CI uses (`ubuntu-latest`).** Neither
-matching the Go version nor matching the target OS/arch is sufficient on its own: builds from a
-macOS/arm64 host, and even `linux/amd64` builds run under Apple Silicon's Docker QEMU emulation,
-produce different (and differently-sized) bytes than the real `ubuntu-latest` runner, despite
-identical source, dependencies, Go version, and flags. Genuine same-host-class rebuilds (verified
-directly against `ubuntu-latest` runner output across independent CI runs) are byte-for-byte
-reproducible; anything else is not, and should not be trusted to produce a matching artifact.
+`-buildvcs=false` is equally required: Go 1.18+ stamps binaries with `vcs.revision`/`vcs.time`/
+`vcs.modified` by default (`-buildvcs=auto`), reading whatever commit and dirty-state the
+checkout happens to be in at build time. That stamp isn't touched by `-s -w` (it lives outside
+the symbol table/DWARF that those flags strip), so two builds of _identical source_ differ
+whenever the checkout's commit or dirty-state differs — which is exactly what happens for a
+`pull_request`-triggered CI run (GitHub synthesizes a fresh merge commit, with its own SHA and
+timestamp, on every run) versus a `push`-triggered run (checks out the named branch commit
+as-is), and equally for a local checkout with any uncommitted changes elsewhere in the working
+tree. `-buildvcs=false` removes this source of non-determinism entirely; verified byte-for-byte
+identical across a native macOS/arm64 build, a `linux/amd64` build under Docker/QEMU emulation,
+and real `ubuntu-latest` CI runs triggered via `push`, `pull_request`, and `workflow_dispatch`.
 
-If the `rebuild-match` CI job fails after a legitimate `shim/main.go` change, don't chase a local
-rebuild — download the `bridge-wasm-shim` artifact the workflow uploads on every run (from the
-failing run's summary page) and commit that file directly as the new `eslint-sh.wasm`.
+CI rebuilds the shim with a pinned Go toolchain (`shim/go.mod`) and fails if the output differs
+from the committed artifact.
