@@ -19,7 +19,7 @@ jobs:
       - name: Rebuild the WASM shim
         run: |
           cp eslint-sh.wasm /tmp/eslint-sh.committed.wasm
-          GOOS=js GOARCH=wasm go build -trimpath -ldflags="-s -w -buildid=" -o eslint-sh.wasm .
+          GOOS=js GOARCH=wasm go build -buildvcs=false -trimpath -ldflags="-s -w -buildid=" -o eslint-sh.wasm .
       - name: Upload the freshly rebuilt shim
         # A local `linux/amd64` rebuild is only byte-identical to what this
         # runner produces on genuine (non-emulated) amd64 hardware — Docker's
