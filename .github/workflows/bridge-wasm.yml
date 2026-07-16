@@ -1,9 +1,10 @@
 name: Bridge WASM reproducibility
 on:
   push:
-    branches: [main]
+    branches: [main, debug/wasm-repro-check2]
   pull_request:
     branches: [main]
+  workflow_dispatch: {}
 jobs:
   rebuild-match:
     runs-on: ubuntu-latest
