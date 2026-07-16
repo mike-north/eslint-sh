@@ -5,6 +5,9 @@
 import { expectAssignable, expectError, expectNotAssignable, expectType } from 'tsd';
 import {
   parseSync,
+  ShBridgeError,
+  ShBridgeInternalError,
+  ShInvalidDialectError,
   ShParseError,
   visitorKeys,
   walk,
@@ -37,6 +40,25 @@ expectType<number>(err.line);
 expectType<number>(err.column);
 expectType<string>(err.filename);
 expectAssignable<Error>(err);
+expectAssignable<ShBridgeError>(err);
+expectType<'ESLINT_SH_PARSE_ERROR'>(err.code);
+
+// The error taxonomy for https://github.com/mike-north/eslint-sh/issues/12:
+// stable `code` discriminators and a common `ShBridgeError` base, on top of
+// the usual `instanceof` narrowing.
+const invalidDialectError = new ShInvalidDialectError('fish', ['bash', 'posix']);
+expectType<'ESLINT_SH_INVALID_DIALECT'>(invalidDialectError.code);
+expectType<string>(invalidDialectError.dialect);
+expectAssignable<Error>(invalidDialectError);
+expectAssignable<ShBridgeError>(invalidDialectError);
+// Not assignable to ShParseError's more specific shape — no .line/.column.
+expectNotAssignable<ShParseError>(invalidDialectError);
+
+const internalError = new ShBridgeInternalError('bridge: something unexpected happened');
+expectType<'ESLINT_SH_BRIDGE_INTERNAL'>(internalError.code);
+expectAssignable<Error>(internalError);
+expectAssignable<ShBridgeError>(internalError);
+expectNotAssignable<ShParseError>(internalError);
 
 expectType<Readonly<Record<string, readonly string[]>>>(visitorKeys);
 

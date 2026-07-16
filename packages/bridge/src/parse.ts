@@ -1,7 +1,19 @@
-import { ShParseError } from './errors.js';
+import { ShBridgeInternalError, ShInvalidDialectError, ShParseError } from './errors.js';
 import { normalize, toUtf16Column, type JsonValue } from './normalize.js';
 import { callParse } from './wasm-instance.js';
-import type { ParseOptions, ShFile } from './types.js';
+import type { ParseOptions, ShellDialect, ShFile } from './types.js';
+
+/**
+ * The full set of dialects {@link parseSync} accepts, in the order surfaced
+ * by {@link ShInvalidDialectError}'s message. Kept as a runtime value
+ * distinct from the {@link ShellDialect} union so `parseSync` can validate
+ * `options.dialect` before ever calling into the WASM shim.
+ */
+const SUPPORTED_SHELL_DIALECTS: readonly ShellDialect[] = ['bash', 'posix', 'mksh', 'bats', 'zsh'];
+
+function isSupportedShellDialect(value: string): value is ShellDialect {
+  return (SUPPORTED_SHELL_DIALECTS as readonly string[]).includes(value);
+}
 
 interface ParseErrorPayload {
   message: string;
@@ -67,10 +79,12 @@ export function isResultEnvelope(value: unknown): value is ResultEnvelope {
 
 function asShFile(node: ReturnType<typeof normalize>): ShFile {
   if (node.type !== 'File') {
-    throw new Error(`bridge: expected root node of type "File", got "${node.type}"`);
+    throw new ShBridgeInternalError(
+      `bridge: expected root node of type "File", got "${node.type}"`,
+    );
   }
   if (!Array.isArray(node.stmts)) {
-    throw new Error('bridge: expected root node to have an array "stmts" field');
+    throw new ShBridgeInternalError('bridge: expected root node to have an array "stmts" field');
   }
   return node as ShFile;
 }
@@ -88,20 +102,26 @@ function asShFile(node: ReturnType<typeof normalize>): ShFile {
  * {@link ShNode.loc}'s columns (mvdan/sh itself reports `column` as a byte
  * count — see {@link ShParseErrorInfo.column}). That unconverted, raw
  * position appears only inside `.message`, which is mvdan/sh's own
- * formatted string, verbatim. Throws a plain `Error` for configuration
- * failures that carry no source position — currently, an unrecognized
- * {@link ParseOptions.dialect}.
+ * formatted string, verbatim. Throws {@link ShInvalidDialectError} when
+ * {@link ParseOptions.dialect} is not a supported dialect. Throws
+ * {@link ShBridgeInternalError} for failures that should never happen given
+ * a correctly-behaving shim (malformed envelope, unexpected root node
+ * type, shim contract violations).
  *
  * @public
  */
 export function parseSync(text: string, options?: ParseOptions): ShFile {
-  const dialect = options?.dialect ?? 'bash';
+  const dialect: string = options?.dialect ?? 'bash';
   const filename = options?.filename ?? 'input.sh';
+
+  if (!isSupportedShellDialect(dialect)) {
+    throw new ShInvalidDialectError(dialect, SUPPORTED_SHELL_DIALECTS);
+  }
 
   const raw = callParse(text, dialect, filename);
   const result: unknown = JSON.parse(raw);
   if (!isResultEnvelope(result)) {
-    throw new Error('bridge: WASM shim returned an unexpected payload shape');
+    throw new ShBridgeInternalError('bridge: WASM shim returned an unexpected payload shape');
   }
   if (result.parseError) {
     // mvdan/sh reports `column` as a byte count on the source line, not a
@@ -120,10 +140,10 @@ export function parseSync(text: string, options?: ParseOptions): ShFile {
     });
   }
   if (result.error) {
-    throw new Error(result.error.message);
+    throw new ShBridgeInternalError(result.error.message);
   }
   if (result.file === undefined) {
-    throw new Error('bridge: WASM shim returned neither a file nor an error');
+    throw new ShBridgeInternalError('bridge: WASM shim returned neither a file nor an error');
   }
   return asShFile(normalize(result.file, text));
 }
