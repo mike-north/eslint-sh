@@ -22,6 +22,249 @@ export interface Position {
 }
 
 // @public
+type ShAnyNode =
+| ShArithmCmdNode
+| ShArithmExpNode
+| ShArrayElemNode
+| ShArrayExprNode
+| ShAssignNode
+| ShBinaryArithmNode
+| ShBinaryCmdNode
+| ShBinaryTestNode
+| ShBlockNode
+| ShBraceExpNode
+| ShCStyleLoopNode
+| ShCallExprNode
+| ShCaseClauseNode
+| ShCaseItemNode
+| ShCmdSubstNode
+| ShCommentNode
+| ShCoprocClauseNode
+| ShDblQuotedNode
+| ShDeclClauseNode
+| ShExpansionNode
+| ShExtGlobNode
+| ShFileNode
+| ShFlagsArithmNode
+| ShForClauseNode
+| ShFuncDeclNode
+| ShIfClauseNode
+| ShLetClauseNode
+| ShLitNode
+| ShParamExpNode
+| ShParenArithmNode
+| ShParenTestNode
+| ShProcSubstNode
+| ShRedirectNode
+| ShReplaceNode
+| ShSglQuotedNode
+| ShSliceNode
+| ShStmtNode
+| ShSubshellNode
+| ShTestClauseNode
+| ShTestDeclNode
+| ShTimeClauseNode
+| ShUnaryArithmNode
+| ShUnaryTestNode
+| ShWhileClauseNode
+| ShWordNode
+| ShWordIterNode;
+
+// @public
+interface ShArithmCmdNode {
+    // (undocumented)
+    [field: string]: unknown;
+    // (undocumented)
+    readonly loc: {
+        readonly start: { readonly line: number; readonly column: number };
+        readonly end: { readonly line: number; readonly column: number };
+    };
+    // (undocumented)
+    readonly range: readonly [number, number];
+    // (undocumented)
+    readonly type: 'ArithmCmd';
+    // (undocumented)
+    readonly x?: ShArithmExprNode;
+}
+
+// @public
+interface ShArithmExpNode {
+    // (undocumented)
+    [field: string]: unknown;
+    // (undocumented)
+    readonly loc: {
+        readonly start: { readonly line: number; readonly column: number };
+        readonly end: { readonly line: number; readonly column: number };
+    };
+    // (undocumented)
+    readonly range: readonly [number, number];
+    // (undocumented)
+    readonly type: 'ArithmExp';
+    // (undocumented)
+    readonly x?: ShArithmExprNode;
+}
+
+// @public
+type ShArithmExprNode =
+ShBinaryArithmNode | ShFlagsArithmNode | ShParenArithmNode | ShUnaryArithmNode | ShWordNode;
+
+// @public
+interface ShArrayElemNode {
+    // (undocumented)
+    [field: string]: unknown;
+    // (undocumented)
+    readonly comments: readonly ShCommentNode[];
+    // (undocumented)
+    readonly index?: ShArithmExprNode;
+    // (undocumented)
+    readonly loc: {
+        readonly start: { readonly line: number; readonly column: number };
+        readonly end: { readonly line: number; readonly column: number };
+    };
+    // (undocumented)
+    readonly range: readonly [number, number];
+    // (undocumented)
+    readonly type: 'ArrayElem';
+    // (undocumented)
+    readonly value?: ShWordNode;
+}
+
+// @public
+interface ShArrayExprNode {
+    // (undocumented)
+    [field: string]: unknown;
+    // (undocumented)
+    readonly elems: readonly ShArrayElemNode[];
+    // (undocumented)
+    readonly last: readonly ShCommentNode[];
+    // (undocumented)
+    readonly loc: {
+        readonly start: { readonly line: number; readonly column: number };
+        readonly end: { readonly line: number; readonly column: number };
+    };
+    // (undocumented)
+    readonly range: readonly [number, number];
+    // (undocumented)
+    readonly type: 'ArrayExpr';
+}
+
+// @public
+interface ShAssignNode {
+    // (undocumented)
+    [field: string]: unknown;
+    // (undocumented)
+    readonly array?: ShArrayExprNode;
+    // (undocumented)
+    readonly index?: ShArithmExprNode;
+    // (undocumented)
+    readonly loc: {
+        readonly start: { readonly line: number; readonly column: number };
+        readonly end: { readonly line: number; readonly column: number };
+    };
+    // (undocumented)
+    readonly name?: ShLitNode;
+    // (undocumented)
+    readonly range: readonly [number, number];
+    // (undocumented)
+    readonly type: 'Assign';
+    // (undocumented)
+    readonly value?: ShWordNode;
+}
+
+// @public
+interface ShBinaryArithmNode {
+    // (undocumented)
+    [field: string]: unknown;
+    // (undocumented)
+    readonly loc: {
+        readonly start: { readonly line: number; readonly column: number };
+        readonly end: { readonly line: number; readonly column: number };
+    };
+    // (undocumented)
+    readonly range: readonly [number, number];
+    // (undocumented)
+    readonly type: 'BinaryArithm';
+    // (undocumented)
+    readonly x?: ShArithmExprNode;
+    // (undocumented)
+    readonly y?: ShArithmExprNode;
+}
+
+// @public
+interface ShBinaryCmdNode {
+    // (undocumented)
+    [field: string]: unknown;
+    // (undocumented)
+    readonly loc: {
+        readonly start: { readonly line: number; readonly column: number };
+        readonly end: { readonly line: number; readonly column: number };
+    };
+    // (undocumented)
+    readonly range: readonly [number, number];
+    // (undocumented)
+    readonly type: 'BinaryCmd';
+    // (undocumented)
+    readonly x?: ShStmtNode;
+    // (undocumented)
+    readonly y?: ShStmtNode;
+}
+
+// @public
+interface ShBinaryTestNode {
+    // (undocumented)
+    [field: string]: unknown;
+    // (undocumented)
+    readonly loc: {
+        readonly start: { readonly line: number; readonly column: number };
+        readonly end: { readonly line: number; readonly column: number };
+    };
+    // (undocumented)
+    readonly range: readonly [number, number];
+    // (undocumented)
+    readonly type: 'BinaryTest';
+    // (undocumented)
+    readonly x?: ShTestExprNode;
+    // (undocumented)
+    readonly y?: ShTestExprNode;
+}
+
+// @public
+interface ShBlockNode {
+    // (undocumented)
+    [field: string]: unknown;
+    // (undocumented)
+    readonly last: readonly ShCommentNode[];
+    // (undocumented)
+    readonly loc: {
+        readonly start: { readonly line: number; readonly column: number };
+        readonly end: { readonly line: number; readonly column: number };
+    };
+    // (undocumented)
+    readonly range: readonly [number, number];
+    // (undocumented)
+    readonly stmts: readonly ShStmtNode[];
+    // (undocumented)
+    readonly type: 'Block';
+}
+
+// @public
+interface ShBraceExpNode {
+    // (undocumented)
+    [field: string]: unknown;
+    // (undocumented)
+    readonly elems: readonly ShWordNode[];
+    // (undocumented)
+    readonly loc: {
+        readonly start: { readonly line: number; readonly column: number };
+        readonly end: { readonly line: number; readonly column: number };
+    };
+    // (undocumented)
+    readonly range: readonly [number, number];
+    // (undocumented)
+    readonly type: 'BraceExp';
+}
+
+// @public
 export abstract class ShBridgeError extends Error {
     abstract readonly code: string;
 }
@@ -34,7 +277,233 @@ export class ShBridgeInternalError extends ShBridgeError {
 }
 
 // @public
+interface ShCallExprNode {
+    // (undocumented)
+    [field: string]: unknown;
+    // (undocumented)
+    readonly args: readonly ShWordNode[];
+    // (undocumented)
+    readonly assigns: readonly ShAssignNode[];
+    // (undocumented)
+    readonly loc: {
+        readonly start: { readonly line: number; readonly column: number };
+        readonly end: { readonly line: number; readonly column: number };
+    };
+    // (undocumented)
+    readonly range: readonly [number, number];
+    // (undocumented)
+    readonly type: 'CallExpr';
+}
+
+// @public
+interface ShCaseClauseNode {
+    // (undocumented)
+    [field: string]: unknown;
+    // (undocumented)
+    readonly items: readonly ShCaseItemNode[];
+    // (undocumented)
+    readonly last: readonly ShCommentNode[];
+    // (undocumented)
+    readonly loc: {
+        readonly start: { readonly line: number; readonly column: number };
+        readonly end: { readonly line: number; readonly column: number };
+    };
+    // (undocumented)
+    readonly range: readonly [number, number];
+    // (undocumented)
+    readonly type: 'CaseClause';
+    // (undocumented)
+    readonly word?: ShWordNode;
+}
+
+// @public
+interface ShCaseItemNode {
+    // (undocumented)
+    [field: string]: unknown;
+    // (undocumented)
+    readonly comments: readonly ShCommentNode[];
+    // (undocumented)
+    readonly last: readonly ShCommentNode[];
+    // (undocumented)
+    readonly loc: {
+        readonly start: { readonly line: number; readonly column: number };
+        readonly end: { readonly line: number; readonly column: number };
+    };
+    // (undocumented)
+    readonly patterns: readonly ShWordNode[];
+    // (undocumented)
+    readonly range: readonly [number, number];
+    // (undocumented)
+    readonly stmts: readonly ShStmtNode[];
+    // (undocumented)
+    readonly type: 'CaseItem';
+}
+
+// @public
+interface ShCmdSubstNode {
+    // (undocumented)
+    [field: string]: unknown;
+    // (undocumented)
+    readonly last: readonly ShCommentNode[];
+    // (undocumented)
+    readonly loc: {
+        readonly start: { readonly line: number; readonly column: number };
+        readonly end: { readonly line: number; readonly column: number };
+    };
+    // (undocumented)
+    readonly range: readonly [number, number];
+    // (undocumented)
+    readonly stmts: readonly ShStmtNode[];
+    // (undocumented)
+    readonly type: 'CmdSubst';
+}
+
+// @public
+type ShCommandNode =
+| ShArithmCmdNode
+| ShBinaryCmdNode
+| ShBlockNode
+| ShCallExprNode
+| ShCaseClauseNode
+| ShCoprocClauseNode
+| ShDeclClauseNode
+| ShForClauseNode
+| ShFuncDeclNode
+| ShIfClauseNode
+| ShLetClauseNode
+| ShSubshellNode
+| ShTestClauseNode
+| ShTestDeclNode
+| ShTimeClauseNode
+| ShWhileClauseNode;
+
+// @public
+interface ShCommentNode {
+    // (undocumented)
+    [field: string]: unknown;
+    // (undocumented)
+    readonly loc: {
+        readonly start: { readonly line: number; readonly column: number };
+        readonly end: { readonly line: number; readonly column: number };
+    };
+    // (undocumented)
+    readonly range: readonly [number, number];
+    // (undocumented)
+    readonly type: 'Comment';
+}
+
+// @public
+interface ShCoprocClauseNode {
+    // (undocumented)
+    [field: string]: unknown;
+    // (undocumented)
+    readonly loc: {
+        readonly start: { readonly line: number; readonly column: number };
+        readonly end: { readonly line: number; readonly column: number };
+    };
+    // (undocumented)
+    readonly name?: ShWordNode;
+    // (undocumented)
+    readonly range: readonly [number, number];
+    // (undocumented)
+    readonly stmt?: ShStmtNode;
+    // (undocumented)
+    readonly type: 'CoprocClause';
+}
+
+// @public
+interface ShCStyleLoopNode {
+    // (undocumented)
+    [field: string]: unknown;
+    // (undocumented)
+    readonly cond?: ShArithmExprNode;
+    // (undocumented)
+    readonly init?: ShArithmExprNode;
+    // (undocumented)
+    readonly loc: {
+        readonly start: { readonly line: number; readonly column: number };
+        readonly end: { readonly line: number; readonly column: number };
+    };
+    // (undocumented)
+    readonly post?: ShArithmExprNode;
+    // (undocumented)
+    readonly range: readonly [number, number];
+    // (undocumented)
+    readonly type: 'CStyleLoop';
+}
+
+// @public
+interface ShDblQuotedNode {
+    // (undocumented)
+    [field: string]: unknown;
+    // (undocumented)
+    readonly loc: {
+        readonly start: { readonly line: number; readonly column: number };
+        readonly end: { readonly line: number; readonly column: number };
+    };
+    // (undocumented)
+    readonly parts: readonly ShWordPartNode[];
+    // (undocumented)
+    readonly range: readonly [number, number];
+    // (undocumented)
+    readonly type: 'DblQuoted';
+}
+
+// @public
+interface ShDeclClauseNode {
+    // (undocumented)
+    [field: string]: unknown;
+    // (undocumented)
+    readonly args: readonly ShAssignNode[];
+    // (undocumented)
+    readonly loc: {
+        readonly start: { readonly line: number; readonly column: number };
+        readonly end: { readonly line: number; readonly column: number };
+    };
+    // (undocumented)
+    readonly range: readonly [number, number];
+    // (undocumented)
+    readonly type: 'DeclClause';
+    // (undocumented)
+    readonly variant?: ShLitNode;
+}
+
+// @public
 export type ShellDialect = 'bash' | 'posix' | 'mksh' | 'bats' | 'zsh';
+
+// @public
+interface ShExpansionNode {
+    // (undocumented)
+    [field: string]: unknown;
+    // (undocumented)
+    readonly loc: {
+        readonly start: { readonly line: number; readonly column: number };
+        readonly end: { readonly line: number; readonly column: number };
+    };
+    // (undocumented)
+    readonly range: readonly [number, number];
+    // (undocumented)
+    readonly type: 'Expansion';
+    // (undocumented)
+    readonly word?: ShWordNode;
+}
+
+// @public
+interface ShExtGlobNode {
+    // (undocumented)
+    [field: string]: unknown;
+    // (undocumented)
+    readonly loc: {
+        readonly start: { readonly line: number; readonly column: number };
+        readonly end: { readonly line: number; readonly column: number };
+    };
+    // (undocumented)
+    readonly pattern?: ShLitNode;
+    // (undocumented)
+    readonly range: readonly [number, number];
+    // (undocumented)
+    readonly type: 'ExtGlob';
+}
 
 // @public
 export interface ShFile extends ShNode {
@@ -45,12 +514,154 @@ export interface ShFile extends ShNode {
 }
 
 // @public
+interface ShFileNode {
+    // (undocumented)
+    [field: string]: unknown;
+    // (undocumented)
+    readonly last: readonly ShCommentNode[];
+    // (undocumented)
+    readonly loc: {
+        readonly start: { readonly line: number; readonly column: number };
+        readonly end: { readonly line: number; readonly column: number };
+    };
+    // (undocumented)
+    readonly range: readonly [number, number];
+    // (undocumented)
+    readonly stmts: readonly ShStmtNode[];
+    // (undocumented)
+    readonly type: 'File';
+}
+
+// @public
+interface ShFlagsArithmNode {
+    // (undocumented)
+    [field: string]: unknown;
+    // (undocumented)
+    readonly flags?: ShLitNode;
+    // (undocumented)
+    readonly loc: {
+        readonly start: { readonly line: number; readonly column: number };
+        readonly end: { readonly line: number; readonly column: number };
+    };
+    // (undocumented)
+    readonly range: readonly [number, number];
+    // (undocumented)
+    readonly type: 'FlagsArithm';
+    // (undocumented)
+    readonly x?: ShArithmExprNode;
+}
+
+// @public
+interface ShForClauseNode {
+    // (undocumented)
+    [field: string]: unknown;
+    // (undocumented)
+    readonly do: readonly ShStmtNode[];
+    // (undocumented)
+    readonly dolast: readonly ShCommentNode[];
+    // (undocumented)
+    readonly loc: {
+        readonly start: { readonly line: number; readonly column: number };
+        readonly end: { readonly line: number; readonly column: number };
+    };
+    // (undocumented)
+    readonly loop?: ShLoopNode;
+    // (undocumented)
+    readonly range: readonly [number, number];
+    // (undocumented)
+    readonly type: 'ForClause';
+}
+
+// @public
+interface ShFuncDeclNode {
+    // (undocumented)
+    [field: string]: unknown;
+    // (undocumented)
+    readonly body?: ShStmtNode;
+    // (undocumented)
+    readonly loc: {
+        readonly start: { readonly line: number; readonly column: number };
+        readonly end: { readonly line: number; readonly column: number };
+    };
+    // (undocumented)
+    readonly name?: ShLitNode;
+    // (undocumented)
+    readonly names: readonly ShLitNode[];
+    // (undocumented)
+    readonly range: readonly [number, number];
+    // (undocumented)
+    readonly type: 'FuncDecl';
+}
+
+// @public
+interface ShIfClauseNode {
+    // (undocumented)
+    [field: string]: unknown;
+    // (undocumented)
+    readonly cond: readonly ShStmtNode[];
+    // (undocumented)
+    readonly condlast: readonly ShCommentNode[];
+    // (undocumented)
+    readonly else?: ShIfClauseNode;
+    // (undocumented)
+    readonly last: readonly ShCommentNode[];
+    // (undocumented)
+    readonly loc: {
+        readonly start: { readonly line: number; readonly column: number };
+        readonly end: { readonly line: number; readonly column: number };
+    };
+    // (undocumented)
+    readonly range: readonly [number, number];
+    // (undocumented)
+    readonly then: readonly ShStmtNode[];
+    // (undocumented)
+    readonly thenlast: readonly ShCommentNode[];
+    // (undocumented)
+    readonly type: 'IfClause';
+}
+
+// @public
 export class ShInvalidDialectError extends ShBridgeError {
     constructor(dialect: string, supportedDialects: readonly ShellDialect[]);
     // (undocumented)
     readonly code = "ESLINT_SH_INVALID_DIALECT";
     readonly dialect: string;
 }
+
+// @public
+interface ShLetClauseNode {
+    // (undocumented)
+    [field: string]: unknown;
+    // (undocumented)
+    readonly exprs: readonly ShArithmExprNode[];
+    // (undocumented)
+    readonly loc: {
+        readonly start: { readonly line: number; readonly column: number };
+        readonly end: { readonly line: number; readonly column: number };
+    };
+    // (undocumented)
+    readonly range: readonly [number, number];
+    // (undocumented)
+    readonly type: 'LetClause';
+}
+
+// @public
+interface ShLitNode {
+    // (undocumented)
+    [field: string]: unknown;
+    // (undocumented)
+    readonly loc: {
+        readonly start: { readonly line: number; readonly column: number };
+        readonly end: { readonly line: number; readonly column: number };
+    };
+    // (undocumented)
+    readonly range: readonly [number, number];
+    // (undocumented)
+    readonly type: 'Lit';
+}
+
+// @public
+type ShLoopNode = ShCStyleLoopNode | ShWordIterNode;
 
 // @public
 export interface ShNode {
@@ -65,6 +676,178 @@ export interface ShNode {
     readonly range: readonly [number, number];
     // (undocumented)
     readonly type: string;
+}
+
+declare namespace ShNodes {
+    export {
+        ShArithmCmdNode,
+        ShArithmExpNode,
+        ShArrayElemNode,
+        ShArrayExprNode,
+        ShAssignNode,
+        ShBinaryArithmNode,
+        ShBinaryCmdNode,
+        ShBinaryTestNode,
+        ShBlockNode,
+        ShBraceExpNode,
+        ShCStyleLoopNode,
+        ShCallExprNode,
+        ShCaseClauseNode,
+        ShCaseItemNode,
+        ShCmdSubstNode,
+        ShCommentNode,
+        ShCoprocClauseNode,
+        ShDblQuotedNode,
+        ShDeclClauseNode,
+        ShExpansionNode,
+        ShExtGlobNode,
+        ShFileNode,
+        ShFlagsArithmNode,
+        ShForClauseNode,
+        ShFuncDeclNode,
+        ShIfClauseNode,
+        ShLetClauseNode,
+        ShLitNode,
+        ShParamExpNode,
+        ShParenArithmNode,
+        ShParenTestNode,
+        ShProcSubstNode,
+        ShRedirectNode,
+        ShReplaceNode,
+        ShSglQuotedNode,
+        ShSliceNode,
+        ShStmtNode,
+        ShSubshellNode,
+        ShTestClauseNode,
+        ShTestDeclNode,
+        ShTimeClauseNode,
+        ShUnaryArithmNode,
+        ShUnaryTestNode,
+        ShWhileClauseNode,
+        ShWordNode,
+        ShWordIterNode,
+        ShArithmExprNode,
+        ShCommandNode,
+        ShLoopNode,
+        ShTestExprNode,
+        ShWordPartNode,
+        ShAnyNode,
+        ShNodeTypeName
+    }
+}
+
+// @public
+type ShNodeTypeName =
+| 'ArithmCmd'
+| 'ArithmExp'
+| 'ArrayElem'
+| 'ArrayExpr'
+| 'Assign'
+| 'BinaryArithm'
+| 'BinaryCmd'
+| 'BinaryTest'
+| 'Block'
+| 'BraceExp'
+| 'CStyleLoop'
+| 'CallExpr'
+| 'CaseClause'
+| 'CaseItem'
+| 'CmdSubst'
+| 'Comment'
+| 'CoprocClause'
+| 'DblQuoted'
+| 'DeclClause'
+| 'Expansion'
+| 'ExtGlob'
+| 'File'
+| 'FlagsArithm'
+| 'ForClause'
+| 'FuncDecl'
+| 'IfClause'
+| 'LetClause'
+| 'Lit'
+| 'ParamExp'
+| 'ParenArithm'
+| 'ParenTest'
+| 'ProcSubst'
+| 'Redirect'
+| 'Replace'
+| 'SglQuoted'
+| 'Slice'
+| 'Stmt'
+| 'Subshell'
+| 'TestClause'
+| 'TestDecl'
+| 'TimeClause'
+| 'UnaryArithm'
+| 'UnaryTest'
+| 'WhileClause'
+| 'Word'
+| 'WordIter';
+
+// @public
+interface ShParamExpNode {
+    // (undocumented)
+    [field: string]: unknown;
+    // (undocumented)
+    readonly exp?: ShExpansionNode;
+    // (undocumented)
+    readonly flags?: ShLitNode;
+    // (undocumented)
+    readonly index?: ShArithmExprNode;
+    // (undocumented)
+    readonly loc: {
+        readonly start: { readonly line: number; readonly column: number };
+        readonly end: { readonly line: number; readonly column: number };
+    };
+    // (undocumented)
+    readonly modifiers: readonly ShLitNode[];
+    // (undocumented)
+    readonly nestedparam?: ShWordPartNode;
+    // (undocumented)
+    readonly param?: ShLitNode;
+    // (undocumented)
+    readonly range: readonly [number, number];
+    // (undocumented)
+    readonly repl?: ShReplaceNode;
+    // (undocumented)
+    readonly slice?: ShSliceNode;
+    // (undocumented)
+    readonly type: 'ParamExp';
+}
+
+// @public
+interface ShParenArithmNode {
+    // (undocumented)
+    [field: string]: unknown;
+    // (undocumented)
+    readonly loc: {
+        readonly start: { readonly line: number; readonly column: number };
+        readonly end: { readonly line: number; readonly column: number };
+    };
+    // (undocumented)
+    readonly range: readonly [number, number];
+    // (undocumented)
+    readonly type: 'ParenArithm';
+    // (undocumented)
+    readonly x?: ShArithmExprNode;
+}
+
+// @public
+interface ShParenTestNode {
+    // (undocumented)
+    [field: string]: unknown;
+    // (undocumented)
+    readonly loc: {
+        readonly start: { readonly line: number; readonly column: number };
+        readonly end: { readonly line: number; readonly column: number };
+    };
+    // (undocumented)
+    readonly range: readonly [number, number];
+    // (undocumented)
+    readonly type: 'ParenTest';
+    // (undocumented)
+    readonly x?: ShTestExprNode;
 }
 
 // @public
@@ -86,6 +869,300 @@ export interface ShParseErrorInfo {
     filename: string;
     line: number;
 }
+
+// @public
+interface ShProcSubstNode {
+    // (undocumented)
+    [field: string]: unknown;
+    // (undocumented)
+    readonly last: readonly ShCommentNode[];
+    // (undocumented)
+    readonly loc: {
+        readonly start: { readonly line: number; readonly column: number };
+        readonly end: { readonly line: number; readonly column: number };
+    };
+    // (undocumented)
+    readonly range: readonly [number, number];
+    // (undocumented)
+    readonly stmts: readonly ShStmtNode[];
+    // (undocumented)
+    readonly type: 'ProcSubst';
+}
+
+// @public
+interface ShRedirectNode {
+    // (undocumented)
+    [field: string]: unknown;
+    // (undocumented)
+    readonly hdoc?: ShWordNode;
+    // (undocumented)
+    readonly loc: {
+        readonly start: { readonly line: number; readonly column: number };
+        readonly end: { readonly line: number; readonly column: number };
+    };
+    // (undocumented)
+    readonly n?: ShLitNode;
+    // (undocumented)
+    readonly range: readonly [number, number];
+    // (undocumented)
+    readonly type: 'Redirect';
+    // (undocumented)
+    readonly word?: ShWordNode;
+}
+
+// @public
+interface ShReplaceNode {
+    // (undocumented)
+    [field: string]: unknown;
+    // (undocumented)
+    readonly loc: {
+        readonly start: { readonly line: number; readonly column: number };
+        readonly end: { readonly line: number; readonly column: number };
+    };
+    // (undocumented)
+    readonly orig?: ShWordNode;
+    // (undocumented)
+    readonly range: readonly [number, number];
+    // (undocumented)
+    readonly type: 'Replace';
+    // (undocumented)
+    readonly with?: ShWordNode;
+}
+
+// @public
+interface ShSglQuotedNode {
+    // (undocumented)
+    [field: string]: unknown;
+    // (undocumented)
+    readonly loc: {
+        readonly start: { readonly line: number; readonly column: number };
+        readonly end: { readonly line: number; readonly column: number };
+    };
+    // (undocumented)
+    readonly range: readonly [number, number];
+    // (undocumented)
+    readonly type: 'SglQuoted';
+}
+
+// @public
+interface ShSliceNode {
+    // (undocumented)
+    [field: string]: unknown;
+    // (undocumented)
+    readonly length?: ShArithmExprNode;
+    // (undocumented)
+    readonly loc: {
+        readonly start: { readonly line: number; readonly column: number };
+        readonly end: { readonly line: number; readonly column: number };
+    };
+    // (undocumented)
+    readonly offset?: ShArithmExprNode;
+    // (undocumented)
+    readonly range: readonly [number, number];
+    // (undocumented)
+    readonly type: 'Slice';
+}
+
+// @public
+interface ShStmtNode {
+    // (undocumented)
+    [field: string]: unknown;
+    // (undocumented)
+    readonly cmd?: ShCommandNode;
+    // (undocumented)
+    readonly comments: readonly ShCommentNode[];
+    // (undocumented)
+    readonly loc: {
+        readonly start: { readonly line: number; readonly column: number };
+        readonly end: { readonly line: number; readonly column: number };
+    };
+    // (undocumented)
+    readonly range: readonly [number, number];
+    // (undocumented)
+    readonly redirs: readonly ShRedirectNode[];
+    // (undocumented)
+    readonly type: 'Stmt';
+}
+
+// @public
+interface ShSubshellNode {
+    // (undocumented)
+    [field: string]: unknown;
+    // (undocumented)
+    readonly last: readonly ShCommentNode[];
+    // (undocumented)
+    readonly loc: {
+        readonly start: { readonly line: number; readonly column: number };
+        readonly end: { readonly line: number; readonly column: number };
+    };
+    // (undocumented)
+    readonly range: readonly [number, number];
+    // (undocumented)
+    readonly stmts: readonly ShStmtNode[];
+    // (undocumented)
+    readonly type: 'Subshell';
+}
+
+// @public
+interface ShTestClauseNode {
+    // (undocumented)
+    [field: string]: unknown;
+    // (undocumented)
+    readonly loc: {
+        readonly start: { readonly line: number; readonly column: number };
+        readonly end: { readonly line: number; readonly column: number };
+    };
+    // (undocumented)
+    readonly range: readonly [number, number];
+    // (undocumented)
+    readonly type: 'TestClause';
+    // (undocumented)
+    readonly x?: ShTestExprNode;
+}
+
+// @public
+interface ShTestDeclNode {
+    // (undocumented)
+    [field: string]: unknown;
+    // (undocumented)
+    readonly body?: ShStmtNode;
+    // (undocumented)
+    readonly description?: ShWordNode;
+    // (undocumented)
+    readonly loc: {
+        readonly start: { readonly line: number; readonly column: number };
+        readonly end: { readonly line: number; readonly column: number };
+    };
+    // (undocumented)
+    readonly range: readonly [number, number];
+    // (undocumented)
+    readonly type: 'TestDecl';
+}
+
+// @public
+type ShTestExprNode = ShBinaryTestNode | ShParenTestNode | ShUnaryTestNode | ShWordNode;
+
+// @public
+interface ShTimeClauseNode {
+    // (undocumented)
+    [field: string]: unknown;
+    // (undocumented)
+    readonly loc: {
+        readonly start: { readonly line: number; readonly column: number };
+        readonly end: { readonly line: number; readonly column: number };
+    };
+    // (undocumented)
+    readonly range: readonly [number, number];
+    // (undocumented)
+    readonly stmt?: ShStmtNode;
+    // (undocumented)
+    readonly type: 'TimeClause';
+}
+
+// @public
+interface ShUnaryArithmNode {
+    // (undocumented)
+    [field: string]: unknown;
+    // (undocumented)
+    readonly loc: {
+        readonly start: { readonly line: number; readonly column: number };
+        readonly end: { readonly line: number; readonly column: number };
+    };
+    // (undocumented)
+    readonly range: readonly [number, number];
+    // (undocumented)
+    readonly type: 'UnaryArithm';
+    // (undocumented)
+    readonly x?: ShArithmExprNode;
+}
+
+// @public
+interface ShUnaryTestNode {
+    // (undocumented)
+    [field: string]: unknown;
+    // (undocumented)
+    readonly loc: {
+        readonly start: { readonly line: number; readonly column: number };
+        readonly end: { readonly line: number; readonly column: number };
+    };
+    // (undocumented)
+    readonly range: readonly [number, number];
+    // (undocumented)
+    readonly type: 'UnaryTest';
+    // (undocumented)
+    readonly x?: ShTestExprNode;
+}
+
+// @public
+interface ShWhileClauseNode {
+    // (undocumented)
+    [field: string]: unknown;
+    // (undocumented)
+    readonly cond: readonly ShStmtNode[];
+    // (undocumented)
+    readonly condlast: readonly ShCommentNode[];
+    // (undocumented)
+    readonly do: readonly ShStmtNode[];
+    // (undocumented)
+    readonly dolast: readonly ShCommentNode[];
+    // (undocumented)
+    readonly loc: {
+        readonly start: { readonly line: number; readonly column: number };
+        readonly end: { readonly line: number; readonly column: number };
+    };
+    // (undocumented)
+    readonly range: readonly [number, number];
+    // (undocumented)
+    readonly type: 'WhileClause';
+}
+
+// @public
+interface ShWordIterNode {
+    // (undocumented)
+    [field: string]: unknown;
+    // (undocumented)
+    readonly items: readonly ShWordNode[];
+    // (undocumented)
+    readonly loc: {
+        readonly start: { readonly line: number; readonly column: number };
+        readonly end: { readonly line: number; readonly column: number };
+    };
+    // (undocumented)
+    readonly name?: ShLitNode;
+    // (undocumented)
+    readonly range: readonly [number, number];
+    // (undocumented)
+    readonly type: 'WordIter';
+}
+
+// @public
+interface ShWordNode {
+    // (undocumented)
+    [field: string]: unknown;
+    // (undocumented)
+    readonly loc: {
+        readonly start: { readonly line: number; readonly column: number };
+        readonly end: { readonly line: number; readonly column: number };
+    };
+    // (undocumented)
+    readonly parts: readonly ShWordPartNode[];
+    // (undocumented)
+    readonly range: readonly [number, number];
+    // (undocumented)
+    readonly type: 'Word';
+}
+
+// @public
+type ShWordPartNode =
+| ShArithmExpNode
+| ShBraceExpNode
+| ShCmdSubstNode
+| ShDblQuotedNode
+| ShExtGlobNode
+| ShLitNode
+| ShParamExpNode
+| ShProcSubstNode
+| ShSglQuotedNode;
 
 // @public
 export const visitorKeys: Readonly<Record<string, readonly string[]>>;
