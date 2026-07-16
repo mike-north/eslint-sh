@@ -1,0 +1,1 @@
+# @eslint-sh/eslint-plugin

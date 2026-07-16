@@ -10,9 +10,27 @@ This package is not yet published. Once it is, install it as a dev dependency:
 npm install --save-dev eslint-sh
 ```
 
+## Usage
+
+```js
+// eslint.config.js
+import { defineConfig } from 'eslint/config';
+import sh from 'eslint-sh'; // equivalent to: import sh from '@eslint-sh/eslint-plugin'
+
+export default defineConfig([
+  {
+    files: ['**/*.sh', '**/*.bash'],
+    plugins: { sh },
+    language: 'sh/sh',
+    languageOptions: { dialect: 'bash', shellVersion: '3.2' },
+  },
+]);
+```
+
 ## Status
 
-**Placeholder only.** This is currently a scaffolding-only release: it exports a single stub
-function of its own to prove out the build/lint/typecheck/API-report/test pipeline across the
-workspace. It will eventually re-export the `@eslint-sh/eslint-plugin` plugin object, per
-`design/PACKAGES.md`. No real shell-linting rules have landed yet.
+Thin umbrella re-exporting `@eslint-sh/eslint-plugin`'s plugin object unchanged as this
+package's default export, per `design/PACKAGES.md`'s Naming decision — `import sh from
+"eslint-sh"` and `import sh from "@eslint-sh/eslint-plugin"` refer to the same object.
+`@eslint-sh/eslint-plugin` currently ships `ShellLanguage`/`ShellSourceCode` only; rules and
+shared configs are a later milestone (`design/MILESTONES.md`, M3).

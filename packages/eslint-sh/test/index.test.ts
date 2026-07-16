@@ -1,8 +1,68 @@
+/**
+ * Criterion 6 of https://github.com/mike-north/eslint-sh/issues/20: the
+ * `eslint-sh` umbrella's default export must be usable identically to
+ * `@eslint-sh/eslint-plugin`'s — this is the *same* integration scenario
+ * (real ESLint 10 `Linter.verify`, a rule that fires on a nested node) run
+ * twice, once through each import, with the two message arrays compared for
+ * equality.
+ *
+ * @see design/PACKAGES.md — "the already-reserved unscoped `eslint-sh`
+ *   ships as a thin umbrella that re-exports the plugin (`import sh from
+ *   "eslint-sh"` and `import sh from "@eslint-sh/eslint-plugin"` are
+ *   equivalent)"
+ */
+import { Linter } from 'eslint';
 import { describe, expect, it } from 'vitest';
-import { eslintShPlaceholder } from '../src/index.js';
+import shFromUmbrella from '../src/index.js';
+import shFromPlugin from '@eslint-sh/eslint-plugin';
 
-describe('eslint-sh (umbrella placeholder)', () => {
-  it('exports its own eslintShPlaceholder pending the @eslint-sh/eslint-plugin re-export', () => {
-    expect(eslintShPlaceholder()).toBe('eslint-sh');
+const fixture = 'echo hello\n';
+
+const litProbeRule = {
+  create(context: { report: (descriptor: { node: unknown; message: string }) => void }) {
+    return {
+      Lit(node: unknown) {
+        context.report({ node, message: `lit:${String((node as { value: unknown }).value)}` });
+      },
+    };
+  },
+};
+
+function lintWith(sh: typeof shFromPlugin) {
+  const linter = new Linter();
+  return linter.verify(
+    fixture,
+    {
+      files: ['**/*.sh'],
+      plugins: { sh, probe: { rules: { 'lit-probe': litProbeRule } } },
+      language: 'sh/sh',
+      rules: { 'probe/lit-probe': 'error' },
+    },
+    { filename: 'test.sh' },
+  );
+}
+
+describe('eslint-sh umbrella default export (criterion 6)', () => {
+  it("is the same plugin object as @eslint-sh/eslint-plugin's default export", () => {
+    expect(shFromUmbrella).toBe(shFromPlugin);
+  });
+
+  it('lints identically through both imports (same messages, same positions)', () => {
+    const messagesViaUmbrella = lintWith(shFromUmbrella);
+    const messagesViaPlugin = lintWith(shFromPlugin);
+
+    expect(messagesViaUmbrella.length).toBeGreaterThan(0);
+    expect(messagesViaUmbrella).toEqual(messagesViaPlugin);
+
+    // Concretely: the nested Lit inside `echo hello`'s CallExpr fires
+    // through both imports, at the same position.
+    const echoMessage = messagesViaUmbrella.find((m) => m.message === 'lit:echo');
+    expect(echoMessage).toBeDefined();
+    expect(echoMessage?.line).toBe(1);
+    expect(echoMessage?.column).toBe(1);
+  });
+
+  it('exposes plugin.meta identically (name, namespace, version) through both imports', () => {
+    expect(shFromUmbrella.meta).toEqual(shFromPlugin.meta);
   });
 });

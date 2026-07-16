@@ -1,0 +1,79 @@
+{
+  "name": "@eslint-sh/eslint-plugin",
+  "description": "ESLint plugin for shell scripts: ShellLanguage/ShellSourceCode core, backed by @eslint-sh/bridge.",
+  "version": "0.0.0",
+  "author": "Mike North <michael.l.north@gmail.com>",
+  "dependencies": {
+    "@eslint-sh/bridge": "workspace:*",
+    "@eslint/core": "^1.2.1",
+    "@eslint/plugin-kit": "^0.7.2"
+  },
+  "devDependencies": {
+    "eslint": "^10.7.0"
+  },
+  "peerDependencies": {
+    "eslint": "^10.0.0"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/eslint-plugin.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "license": "MIT",
+  "main": "./dist/index.js",
+  "nx": {
+    "targets": {
+      "build": {
+        "outputs": [
+          "{projectRoot}/dist/**/*.js",
+          "{projectRoot}/dist/**/*.js.map",
+          "{projectRoot}/dist/**/*.d.ts",
+          "{projectRoot}/dist/**/*.d.ts.map",
+          "!{projectRoot}/dist/eslint-plugin.d.ts"
+        ]
+      },
+      "check:api-report": {
+        "outputs": [
+          "{projectRoot}/api-report",
+          "{projectRoot}/temp",
+          "{projectRoot}/dist/eslint-plugin.d.ts"
+        ]
+      },
+      "uplevel-api-reports": {
+        "dependsOn": [
+          "check:api-report"
+        ],
+        "cache": true,
+        "inputs": [
+          "{projectRoot}/api-report/**",
+          "{projectRoot}/temp/**"
+        ],
+        "outputs": [
+          "{workspaceRoot}/api-report-combined/eslint-plugin.api.md",
+          "{workspaceRoot}/api-docs-temp/eslint-plugin.api.json"
+        ]
+      }
+    }
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "check": "concurrently -n lint,types,api-report \"pnpm run check:lint-ts\" \"pnpm run check:typecheck\" \"pnpm run check:api-report\"",
+    "check:api-report": "api-extractor run",
+    "check:lint-ts": "eslint .",
+    "check:typecheck": "tsc --noEmit",
+    "fix:api-report": "api-extractor run --local",
+    "fix:lint-ts": "eslint . --fix",
+    "prepack": "api-extractor run",
+    "test": "vitest run",
+    "uplevel-api-reports": "mkdir -p ../../api-report-combined ../../api-docs-temp && cp api-report/eslint-plugin.api.md ../../api-report-combined/ && cp temp/eslint-plugin.api.json ../../api-docs-temp/"
+  },
+  "type": "module",
+  "types": "./dist/eslint-plugin.d.ts"
+}

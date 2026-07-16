@@ -1,4 +1,10 @@
 {
-  "versionGroups": [],
+  "versionGroups": [
+    {
+      "dependencies": ["eslint"],
+      "isIgnored": true,
+      "label": "eslint: the workspace root lints this repo's own source at v9; @eslint-sh/eslint-plugin and eslint-sh target ESLint v10 as their peer/test dependency (design/ARCHITECTURE.md) — two semantically distinct concerns, not a version drift to unify"
+    }
+  ],
   "semverGroups": []
 }
