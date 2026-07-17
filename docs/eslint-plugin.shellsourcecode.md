@@ -6,7 +6,7 @@
 
 `ShellSourceCode` — the `SourceCode` object ESLint uses to work with a parsed shell file (design/ARCHITECTURE.md, "SourceCode and Language objects"). Extends `@eslint/plugin-kit`<!-- -->'s `TextSourceCodeBase`<!-- -->, which already implements `getLoc`<!-- -->/`getRange`<!-- -->/`getText`<!-- -->/`lines` (both by reading the normalized node's own `loc`<!-- -->/`range` fields — see `@eslint-sh/bridge`<!-- -->'s "Normalized node shape"), `getLocFromIndex`<!-- -->, and `getIndexFromLoc`<!-- -->; this class adds the two members the base class deliberately leaves unimplemented: `traverse()` (base throws "Not implemented") and `getParent()` (base throws "Not implemented", and `getAncestors()` — already implemented generically in terms of `getParent()` — falls out for free).
 
-Directive/inline-config support (`getDisableDirectives`<!-- -->, `getInlineConfigNodes`<!-- -->, `applyInlineConfig`<!-- -->) and selector-class support (`matchesSelectorClass`<!-- -->, on `ShellLanguage`<!-- -->) are explicitly out of scope for this milestone — see design/MILESTONES.md and the issue that introduced this class.
+Directive/inline-config support (`getDisableDirectives`<!-- -->, `getInlineConfigNodes`<!-- -->, `applyInlineConfig`<!-- -->) remains explicitly out of scope for this milestone — see design/MILESTONES.md and the issue that introduced this class. Selector-class support (`matchesSelectorClass`<!-- -->, the six launch esquery classes) is implemented on `ShellLanguage` — see `shell-language.ts` and `selector-classes.ts`<!-- -->.
 
 **Signature:**
 

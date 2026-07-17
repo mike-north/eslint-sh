@@ -20,11 +20,12 @@ export default defineConfig([
 
 ## Status
 
-`ShellLanguage`/`ShellSourceCode` core per `design/PACKAGES.md` §`@eslint-sh/eslint-plugin` and
-`design/ARCHITECTURE.md` §"SourceCode and Language objects". Rules and shared `configs` are a
-later milestone (`design/MILESTONES.md`, M3) — `plugin.rules` is intentionally empty here.
-Disable directives / inline config and selector classes are also out of scope for this
-milestone; see the design docs for status.
+`ShellLanguage`/`ShellSourceCode` core, plus the six launch esquery selector classes, per
+`design/PACKAGES.md` §`@eslint-sh/eslint-plugin` and `design/ARCHITECTURE.md` §"SourceCode and
+Language objects" — see `docs/selectors.md` for the selector cookbook. Rules and shared `configs`
+are a later milestone (`design/MILESTONES.md`, M3) — `plugin.rules` is intentionally empty here.
+Disable directives / inline config are also out of scope for this milestone; see the design docs
+for status.
 
 ## Public API
 
@@ -33,7 +34,9 @@ ShellLanguage }, rules: {} }`. `meta.version` always matches this package's `pac
 - `ShellLanguage` — the `@eslint/core` `Language` implementation: `fileType: "text"`,
   `lineStart`/`columnStart: 1`, `nodeTypeKey: "type"`, the bridge's generated `visitorKeys`,
   `validateLanguageOptions`/`normalizeLanguageOptions` for the `{dialect, shellVersion}` schema,
-  `parse`/`createSourceCode`.
+  `parse`/`createSourceCode`, and `matchesSelectorClass` for the six launch esquery selector
+  classes (`:command`, `:loop`, `:conditional`, `:expansion`, `:quoted`, `:function` — see
+  `docs/selectors.md`).
 - `ShellSourceCode` — extends `@eslint/plugin-kit`'s `TextSourceCodeBase`; implements `traverse()`
   (driven by the bridge's `visitorKeys`, yielding two-phase `VisitNodeStep`s) and `getParent()`.
 - `ShellLanguageOptions` / `NormalizedShellLanguageOptions` / `ShellLanguageOptionsJSON` — the

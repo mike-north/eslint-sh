@@ -100,7 +100,7 @@ interface ShellLanguageOptions {
 
 `ShellLanguage` declares `fileType: "text"`, `lineStart: 1`, `columnStart: 1`, `nodeTypeKey: "type"`, the generated `visitorKeys`, `validateLanguageOptions`, `parse`, and `createSourceCode`.
 
-`matchesSelectorClass` exposes selector classes so rules and end users can write esquery selectors against shell trees. Initial class set (extensible): `:command` (CallExpr), `:loop` (For/While), `:conditional` (If/Case), `:expansion` (ParamExp/CmdSubst/ArithmExp/ProcSubst), `:quoted` (SglQuoted/DblQuoted), `:function` (FuncDecl). Selector-first rule authoring (`CallExpr[args.0.parts.0.value='jq']`-style) is a headline feature and gets its own docs page with a cookbook.
+`matchesSelectorClass` exposes selector classes so rules and end users can write esquery selectors against shell trees. Class set: `:command` (CallExpr), `:loop` (For/While — the AST's own node names are `ForClause`/`WhileClause`, not bare `For`/`While`; `CStyleLoop` is `ForClause.loop`'s nested arithmetic header, not itself a loop statement, so it is excluded), `:conditional` (If/Case, i.e. `IfClause`/`CaseClause`), `:expansion` (ParamExp/CmdSubst/ArithmExp/ProcSubst), `:quoted` (SglQuoted/DblQuoted), `:function` (FuncDecl). Selector-first rule authoring (`CallExpr[args.0.parts.0.value='jq']`-style) is a headline feature and has its own docs page with a cookbook (`packages/eslint-plugin/docs/selectors.md`).
 
 ## Performance (measured, M2 fix landed)
 

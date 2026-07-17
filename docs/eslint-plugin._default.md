@@ -6,7 +6,7 @@
 
 The `@eslint-sh/eslint-plugin` plugin object (design/PACKAGES.md, `@eslint-sh/eslint-plugin`<!-- -->): `languages.sh` provides `ShellLanguage` / `ShellSourceCode` (design/ARCHITECTURE.md, "SourceCode and Language objects"), selected in a flat config via `language: "sh/sh"` (`namespace: "sh"`<!-- -->). `meta.version` is read from this package's own `package.json` at runtime — never hardcoded (see `version.ts`<!-- -->).
 
-`rules` is empty at this milestone (M2 — `ShellLanguage`<!-- -->/`ShellSourceCode` core only); rules and shared `configs` are Milestone 3 (design/MILESTONES.md). Adding them later is additive, not a breaking change to this object's shape.
+`rules` is empty at this milestone (M2 — `ShellLanguage`<!-- -->/`ShellSourceCode` core, plus the six launch esquery selector classes); rules and shared `configs` are Milestone 3 (design/MILESTONES.md). Adding them later is additive, not a breaking change to this object's shape.
 
 Re-exported, unchanged, as the default export of the `eslint-sh` umbrella package (design/PACKAGES.md's Naming decision): importing this package or the umbrella package both yield the same plugin object.
 

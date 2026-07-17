@@ -37,10 +37,11 @@ function isShNode(value: unknown): value is ShNode {
  * `getParent()` — falls out for free).
  *
  * Directive/inline-config support (`getDisableDirectives`,
- * `getInlineConfigNodes`, `applyInlineConfig`) and selector-class support
- * (`matchesSelectorClass`, on `ShellLanguage`) are explicitly out of scope
- * for this milestone — see design/MILESTONES.md and the issue that
- * introduced this class.
+ * `getInlineConfigNodes`, `applyInlineConfig`) remains explicitly out of
+ * scope for this milestone — see design/MILESTONES.md and the issue that
+ * introduced this class. Selector-class support (`matchesSelectorClass`,
+ * the six launch esquery classes) is implemented on `ShellLanguage` — see
+ * `shell-language.ts` and `selector-classes.ts`.
  *
  * @public
  */

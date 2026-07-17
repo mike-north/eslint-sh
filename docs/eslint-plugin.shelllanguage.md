@@ -6,7 +6,7 @@
 
 `ShellLanguage` — the `@eslint/core` `Language` implementation for shell scripts (design/ARCHITECTURE.md, "SourceCode and Language objects"; design/PACKAGES.md, `@eslint-sh/eslint-plugin`<!-- -->). Registered by the plugin as `languages.sh`<!-- -->, so consumers select it via `language: "sh/sh"`<!-- -->.
 
-Deliberately does not implement `matchesSelectorClass` (selector classes) or the `SourceCode` directive members (`getDisableDirectives`<!-- -->, etc.) — both are separate, later milestones (see design/MILESTONES.md and the issue that introduced this class).
+Implements `matchesSelectorClass` (the six launch esquery selector classes — see `./selector-classes.js`<!-- -->), so rules and end users can write class-based selectors (`:command`<!-- -->, `:loop`<!-- -->, `:conditional`<!-- -->, `:expansion`<!-- -->, `:quoted`<!-- -->, `:function`<!-- -->) against shell trees. The `SourceCode` directive members (`getDisableDirectives`<!-- -->, etc.) remain a separate, later milestone (see design/MILESTONES.md and the issue that introduced this class).
 
 **Signature:**
 
@@ -183,6 +183,20 @@ Description
 </td><td>
 
 Creates the `ShellSourceCode` ESLint uses to run rules against `ast`<!-- -->.
+
+
+</td></tr>
+<tr><td>
+
+[matchesSelectorClass(className, node, \_ancestry)](./eslint-plugin.shelllanguage.matchesselectorclass.md)
+
+
+</td><td>
+
+
+</td><td>
+
+`@eslint/core`<!-- -->'s esquery hook: lets a selector's leading `:` "class" (e.g. `:command` in `CallExpr[args.0.parts.0.value='jq']` isn't even needed there, but `:loop :command` is) match a whole family of node types instead of one literal type name. Delegates to `./selector-classes.js`<!-- -->'s `SELECTOR_CLASS_NODE_TYPES` table for the six launch classes (design/ARCHITECTURE.md, "SourceCode and Language objects"); `ancestry` is unused today because none of the six launch classes need ancestor context, but the parameter is accepted to match `Language.matchesSelectorClass`<!-- -->'s signature exactly.
 
 
 </td></tr>
