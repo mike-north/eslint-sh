@@ -4,7 +4,7 @@
 
 ## ShellLanguageOptionsJSON interface
 
-The plain-data shape [NormalizedShellLanguageOptions.toJSON()](./eslint-plugin.normalizedshelllanguageoptions.tojson.md) returns: `dialect` always present (defaulted), `shellVersion` present only when the caller supplied one. Keys are always emitted in this fixed order so that two logically-identical inputs serialize identically regardless of the key order the caller happened to use — the property this type exists to guarantee for cache-key stability (see [NormalizedShellLanguageOptions](./eslint-plugin.normalizedshelllanguageoptions.md)<!-- -->).
+The plain-data shape [NormalizedShellLanguageOptions.toJSON()](./eslint-plugin.normalizedshelllanguageoptions.tojson.md) returns: `dialect` and `directivePrefix` always present (both defaulted), `shellVersion` present only when the caller supplied one. Keys are always emitted in this fixed order so that two logically-identical inputs serialize identically regardless of the key order the caller happened to use — the property this type exists to guarantee for cache-key stability (see [NormalizedShellLanguageOptions](./eslint-plugin.normalizedshelllanguageoptions.md)<!-- -->). `directivePrefix` is included unconditionally (like `dialect`<!-- -->, unlike `shellVersion`<!-- -->) because — like `dialect` and unlike `shellVersion` — it always has a concrete effect on linting results (which comments the `SourceCode` recognizes as directives) whether or not the caller supplied one, so two configs that differ only in an \*implicit\* default vs. an \*explicit\* `directivePrefix: "eslint"` must still cache-key identically.
 
 **Signature:**
 
@@ -48,6 +48,25 @@ Description
 </td><td>
 
 [ShellDialect](./bridge.shelldialect.md)
+
+
+</td><td>
+
+
+</td></tr>
+<tr><td>
+
+[directivePrefix](./eslint-plugin.shelllanguageoptionsjson.directiveprefix.md)
+
+
+</td><td>
+
+`readonly`
+
+
+</td><td>
+
+string
 
 
 </td><td>

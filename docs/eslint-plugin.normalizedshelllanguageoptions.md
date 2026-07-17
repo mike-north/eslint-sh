@@ -4,7 +4,7 @@
 
 ## NormalizedShellLanguageOptions interface
 
-The result of [ShellLanguage.normalizeLanguageOptions()](./eslint-plugin.shelllanguage.normalizelanguageoptions.md)<!-- -->: `dialect` is always resolved to a concrete value (defaulted to `"bash"` when the caller didn't specify one), and `toJSON()` provides the "custom serialization" ESLint's languages guide recommends (https://eslint.org/docs/latest/extend/languages, "normalizeLanguageOptions") so that config caching keyed off `JSON.stringify(languageOptions)` is stable irrespective of the input object's own key order — `JSON.stringify` calls `toJSON()` automatically when present.
+The result of [ShellLanguage.normalizeLanguageOptions()](./eslint-plugin.shelllanguage.normalizelanguageoptions.md)<!-- -->: `dialect` and `directivePrefix` are always resolved to concrete values (defaulted when the caller didn't specify them), and `toJSON()` provides the "custom serialization" ESLint's languages guide recommends (https://eslint.org/docs/latest/extend/languages, "normalizeLanguageOptions") so that config caching keyed off `JSON.stringify(languageOptions)` is stable irrespective of the input object's own key order — `JSON.stringify` calls `toJSON()` automatically when present.
 
 **Signature:**
 
@@ -49,6 +49,25 @@ Description
 </td><td>
 
 [ShellDialect](./bridge.shelldialect.md)
+
+
+</td><td>
+
+
+</td></tr>
+<tr><td>
+
+[directivePrefix](./eslint-plugin.normalizedshelllanguageoptions.directiveprefix.md)
+
+
+</td><td>
+
+`readonly`
+
+
+</td><td>
+
+string
 
 
 </td><td>

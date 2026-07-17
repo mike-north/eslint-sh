@@ -61,6 +61,27 @@ _(Optional)_
 </td></tr>
 <tr><td>
 
+[directivePrefix?](./eslint-plugin.shelllanguageoptions.directiveprefix.md)
+
+
+</td><td>
+
+`readonly`
+
+
+</td><td>
+
+string
+
+
+</td><td>
+
+_(Optional)_ The prefix directive/inline-config comments must start with — e.g. the default `"eslint"` recognizes `# eslint-disable-next-line ...` and `# eslint <rule-config>`<!-- -->. Consumers who embed shell-linting inside a larger toolchain that already overloads `#eslint-*` comments for something else can configure a different prefix (design/ARCHITECTURE.md, "SourceCode and Language objects").
+
+
+</td></tr>
+<tr><td>
+
 [shellVersion?](./eslint-plugin.shelllanguageoptions.shellversion.md)
 
 
