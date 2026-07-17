@@ -6,7 +6,7 @@
 
 `ShellLanguage` — the `@eslint/core` `Language` implementation for shell scripts (design/ARCHITECTURE.md, "SourceCode and Language objects"; design/PACKAGES.md, `@eslint-sh/eslint-plugin`<!-- -->). Registered by the plugin as `languages.sh`<!-- -->, so consumers select it via `language: "sh/sh"`<!-- -->.
 
-Implements `matchesSelectorClass` (the six launch esquery selector classes — see `./selector-classes.js`<!-- -->), so rules and end users can write class-based selectors (`:command`<!-- -->, `:loop`<!-- -->, `:conditional`<!-- -->, `:expansion`<!-- -->, `:quoted`<!-- -->, `:function`<!-- -->) against shell trees. The `SourceCode` directive members (`getDisableDirectives`<!-- -->, etc.) remain a separate, later milestone (see design/MILESTONES.md and the issue that introduced this class).
+Implements `matchesSelectorClass` (the six launch esquery selector classes — see `./selector-classes.js`<!-- -->), so rules and end users can write class-based selectors (`:command`<!-- -->, `:loop`<!-- -->, `:conditional`<!-- -->, `:expansion`<!-- -->, `:quoted`<!-- -->, `:function`<!-- -->) against shell trees. The `SourceCode` directive members (`getDisableDirectives`<!-- -->, `getInlineConfigNodes`<!-- -->, `applyInlineConfig`<!-- -->) are implemented on `ShellSourceCode` itself; see shell-source-code.ts.
 
 **Signature:**
 
@@ -174,7 +174,7 @@ Description
 </th></tr></thead>
 <tbody><tr><td>
 
-[createSourceCode(file, parseResult)](./eslint-plugin.shelllanguage.createsourcecode.md)
+[createSourceCode(file, parseResult, context)](./eslint-plugin.shelllanguage.createsourcecode.md)
 
 
 </td><td>
@@ -182,7 +182,7 @@ Description
 
 </td><td>
 
-Creates the `ShellSourceCode` ESLint uses to run rules against `ast`<!-- -->.
+Creates the `ShellSourceCode` ESLint uses to run rules against `ast`<!-- -->. `context.languageOptions` is ESLint's already-normalized copy (see `packages/eslint-plugin/test/language-options.test.ts` and `eslint`<!-- -->'s `Config#finalize`<!-- -->, which replaces `languageOptions` with `normalizeLanguageOptions`<!-- -->'s return value before either `parse` or `createSourceCode` is called) — `directivePrefix` is therefore always present, but `?? 'eslint'` stays as an explicit, honest fallback for direct construction (e.g. tests that skip the `Language` normalization step), mirroring `parse()`<!-- -->'s `dialect` default above.
 
 
 </td></tr>
