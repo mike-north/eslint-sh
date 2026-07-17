@@ -19,12 +19,60 @@ Description
 </th></tr></thead>
 <tbody><tr><td>
 
+[ShBridgeInternalError](./bridge.shbridgeinternalerror.md)
+
+
+</td><td>
+
+Thrown by [parseSync()](./bridge.parsesync.md) for failures that should never happen given a correctly-behaving WASM shim: a malformed result envelope, an unexpected root node type, or any other shim contract violation. Distinct from [ShInvalidDialectError](./bridge.shinvaliddialecterror.md) and [ShParseError](./bridge.shparseerror.md)<!-- -->, both of which indicate a foreseeable, actionable user mistake rather than an internal defect.
+
+
+</td></tr>
+<tr><td>
+
+[ShInvalidDialectError](./bridge.shinvaliddialecterror.md)
+
+
+</td><td>
+
+Thrown by [parseSync()](./bridge.parsesync.md) when [ParseOptions.dialect](./bridge.parseoptions.dialect.md) is not one of the supported [ShellDialect](./bridge.shelldialect.md) values. Carries the rejected value as `.dialect`<!-- -->; `.message` lists the supported dialects. A foreseeable, actionable user mistake — never an instance of [ShParseError](./bridge.shparseerror.md)<!-- -->.
+
+
+</td></tr>
+<tr><td>
+
 [ShParseError](./bridge.shparseerror.md)
 
 
 </td><td>
 
 Thrown by [parseSync()](./bridge.parsesync.md) when shell source fails to parse. Carries the real position mvdan/sh reported — never 1:1 placeholders: `.line` is 1-based exactly as mvdan/sh reports it, and `.column` is converted to UTF-16 code units so it agrees with [ShNode.loc](./bridge.shnode.loc.md)<!-- -->'s columns (mvdan/sh itself reports `column` as a byte count on the source line — see [ShParseErrorInfo.column](./bridge.shparseerrorinfo.column.md)<!-- -->). The unconverted, raw byte-column position appears only inside `.message`<!-- -->, mvdan/sh's own formatted string, verbatim.
+
+
+</td></tr>
+</tbody></table>
+
+## Abstract Classes
+
+<table><thead><tr><th>
+
+Abstract Class
+
+
+</th><th>
+
+Description
+
+
+</th></tr></thead>
+<tbody><tr><td>
+
+[ShBridgeError](./bridge.shbridgeerror.md)
+
+
+</td><td>
+
+Common base class for every error [parseSync()](./bridge.parsesync.md) can throw. Provides a stable, documented `code` discriminator (e.g. `"ESLINT_SH_PARSE_ERROR"`<!-- -->) alongside the usual `instanceof` narrowing, so consumers can branch on failure kind programmatically without parsing `.message` strings. Never thrown directly — only via its concrete subclasses ([ShParseError](./bridge.shparseerror.md)<!-- -->, [ShInvalidDialectError](./bridge.shinvaliddialecterror.md)<!-- -->, [ShBridgeInternalError](./bridge.shbridgeinternalerror.md)<!-- -->).
 
 
 </td></tr>
@@ -54,7 +102,7 @@ Synchronously parses shell source into a normalized AST.
 
 The first call instantiates the WASM shim synchronously (Node-only); the instance is reused across subsequent calls, so repeated calls do not re-instantiate (see design/ARCHITECTURE.md).
 
-Throws [ShParseError](./bridge.shparseerror.md) on a shell syntax error, carrying the position mvdan/sh reported: `.line` is 1-based exactly as mvdan/sh reports it; `.column` is converted to UTF-16 code units so it agrees with [ShNode.loc](./bridge.shnode.loc.md)<!-- -->'s columns (mvdan/sh itself reports `column` as a byte count — see [ShParseErrorInfo.column](./bridge.shparseerrorinfo.column.md)<!-- -->). That unconverted, raw position appears only inside `.message`<!-- -->, which is mvdan/sh's own formatted string, verbatim. Throws a plain `Error` for configuration failures that carry no source position — currently, an unrecognized [ParseOptions.dialect](./bridge.parseoptions.dialect.md)<!-- -->.
+Throws [ShParseError](./bridge.shparseerror.md) on a shell syntax error, carrying the position mvdan/sh reported: `.line` is 1-based exactly as mvdan/sh reports it; `.column` is converted to UTF-16 code units so it agrees with [ShNode.loc](./bridge.shnode.loc.md)<!-- -->'s columns (mvdan/sh itself reports `column` as a byte count — see [ShParseErrorInfo.column](./bridge.shparseerrorinfo.column.md)<!-- -->). That unconverted, raw position appears only inside `.message`<!-- -->, which is mvdan/sh's own formatted string, verbatim. Throws [ShInvalidDialectError](./bridge.shinvaliddialecterror.md) when [ParseOptions.dialect](./bridge.parseoptions.dialect.md) is not a supported dialect. Throws [ShBridgeInternalError](./bridge.shbridgeinternalerror.md) for failures that should never happen given a correctly-behaving shim (malformed envelope, unexpected root node type, shim contract violations).
 
 
 </td></tr>
@@ -145,6 +193,30 @@ Position info attached to a [ShParseError](./bridge.shparseerror.md)<!-- -->.
 </td></tr>
 </tbody></table>
 
+## Namespaces
+
+<table><thead><tr><th>
+
+Namespace
+
+
+</th><th>
+
+Description
+
+
+</th></tr></thead>
+<tbody><tr><td>
+
+[ShNodes](./bridge.shnodes.md)
+
+
+</td><td>
+
+
+</td></tr>
+</tbody></table>
+
 ## Variables
 
 <table><thead><tr><th>
@@ -167,7 +239,7 @@ Description
 
 Maps each normalized node `type` to the field names (lowercased, matching the normalized node shape produced by `normalize`<!-- -->) whose values hold child nodes.
 
-Hand-maintained pending the schema generator tracked in design/MILESTONES.md M1 (out of scope for this package). [walk()](./bridge.walk.md) does not depend on this table for correctness — it discovers children structurally — so any gap here affects only external consumers that choose to traverse via this table (e.g. a future ESLint language plugin).
+Generated from mvdan/sh's `syntax` package struct definitions by `tools/gen-visitor-keys` (see design/ARCHITECTURE.md, "The schema table is generated, not hand-written") — this module only re-exports the generated table under the public name, frozen. [walk()](./bridge.walk.md) does not depend on this table for correctness — it discovers children structurally — so any gap here (there shouldn't be one; the kitchen-sink golden test guards it) affects only external consumers that choose to traverse via this table.
 
 Frozen (including each per-type field-name array) so immutability of this shared, module-scoped table is a contract, not just a convention any importer happens to honor.
 

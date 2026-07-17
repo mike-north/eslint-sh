@@ -68,6 +68,7 @@
     "check:api-report": "api-extractor run",
     "check:lint-ts": "eslint .",
     "check:typecheck": "tsc --noEmit",
+    "clean": "rimraf --glob dist \"temp/*\" \"*.tsbuildinfo\"",
     "fix:api-report": "api-extractor run --local",
     "fix:lint-ts": "eslint . --fix",
     "prepack": "api-extractor run",

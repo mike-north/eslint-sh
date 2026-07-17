@@ -9,9 +9,9 @@ Thrown by [parseSync()](./bridge.parsesync.md) when shell source fails to parse.
 **Signature:**
 
 ```typescript
-export declare class ShParseError extends Error 
+export declare class ShParseError extends ShBridgeError 
 ```
-**Extends:** Error
+**Extends:** [ShBridgeError](./bridge.shbridgeerror.md)
 
 ## Constructors
 
@@ -71,6 +71,25 @@ Description
 
 </th></tr></thead>
 <tbody><tr><td>
+
+[code](./bridge.shparseerror.code.md)
+
+
+</td><td>
+
+`readonly`
+
+
+</td><td>
+
+(not declared)
+
+
+</td><td>
+
+
+</td></tr>
+<tr><td>
 
 [column](./bridge.shparseerror.column.md)
 
