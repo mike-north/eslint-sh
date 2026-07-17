@@ -19,9 +19,9 @@ export type {
  * `package.json` at runtime — never hardcoded (see `version.ts`).
  *
  * `rules` is empty at this milestone (M2 — `ShellLanguage`/`ShellSourceCode`
- * core only); rules and shared `configs` are Milestone 3
- * (design/MILESTONES.md). Adding them later is additive, not a breaking
- * change to this object's shape.
+ * core, plus the six launch esquery selector classes); rules and shared
+ * `configs` are Milestone 3 (design/MILESTONES.md). Adding them later is
+ * additive, not a breaking change to this object's shape.
  *
  * Re-exported, unchanged, as the default export of the `eslint-sh` umbrella
  * package (design/PACKAGES.md's Naming decision): importing this package or

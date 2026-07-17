@@ -49,6 +49,7 @@ export class ShellLanguage implements Language {
     readonly fileType: "text";
     // (undocumented)
     readonly lineStart: 1;
+    matchesSelectorClass(className: string, node: ShNode, _ancestry: ShNode[]): boolean;
     // (undocumented)
     readonly nodeTypeKey: string;
     normalizeLanguageOptions(languageOptions: ShellLanguageOptions): NormalizedShellLanguageOptions;

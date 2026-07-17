@@ -26,7 +26,7 @@ Description
 
 `ShellLanguage` — the `@eslint/core` `Language` implementation for shell scripts (design/ARCHITECTURE.md, "SourceCode and Language objects"; design/PACKAGES.md, `@eslint-sh/eslint-plugin`<!-- -->). Registered by the plugin as `languages.sh`<!-- -->, so consumers select it via `language: "sh/sh"`<!-- -->.
 
-Deliberately does not implement `matchesSelectorClass` (selector classes) or the `SourceCode` directive members (`getDisableDirectives`<!-- -->, etc.) — both are separate, later milestones (see design/MILESTONES.md and the issue that introduced this class).
+Implements `matchesSelectorClass` (the six launch esquery selector classes — see `./selector-classes.js`<!-- -->), so rules and end users can write class-based selectors (`:command`<!-- -->, `:loop`<!-- -->, `:conditional`<!-- -->, `:expansion`<!-- -->, `:quoted`<!-- -->, `:function`<!-- -->) against shell trees. The `SourceCode` directive members (`getDisableDirectives`<!-- -->, etc.) remain a separate, later milestone (see design/MILESTONES.md and the issue that introduced this class).
 
 
 </td></tr>
@@ -39,7 +39,7 @@ Deliberately does not implement `matchesSelectorClass` (selector classes) or the
 
 `ShellSourceCode` — the `SourceCode` object ESLint uses to work with a parsed shell file (design/ARCHITECTURE.md, "SourceCode and Language objects"). Extends `@eslint/plugin-kit`<!-- -->'s `TextSourceCodeBase`<!-- -->, which already implements `getLoc`<!-- -->/`getRange`<!-- -->/`getText`<!-- -->/`lines` (both by reading the normalized node's own `loc`<!-- -->/`range` fields — see `@eslint-sh/bridge`<!-- -->'s "Normalized node shape"), `getLocFromIndex`<!-- -->, and `getIndexFromLoc`<!-- -->; this class adds the two members the base class deliberately leaves unimplemented: `traverse()` (base throws "Not implemented") and `getParent()` (base throws "Not implemented", and `getAncestors()` — already implemented generically in terms of `getParent()` — falls out for free).
 
-Directive/inline-config support (`getDisableDirectives`<!-- -->, `getInlineConfigNodes`<!-- -->, `applyInlineConfig`<!-- -->) and selector-class support (`matchesSelectorClass`<!-- -->, on `ShellLanguage`<!-- -->) are explicitly out of scope for this milestone — see design/MILESTONES.md and the issue that introduced this class.
+Directive/inline-config support (`getDisableDirectives`<!-- -->, `getInlineConfigNodes`<!-- -->, `applyInlineConfig`<!-- -->) remains explicitly out of scope for this milestone — see design/MILESTONES.md and the issue that introduced this class. Selector-class support (`matchesSelectorClass`<!-- -->, the six launch esquery classes) is implemented on `ShellLanguage` — see `shell-language.ts` and `selector-classes.ts`<!-- -->.
 
 
 </td></tr>
@@ -117,7 +117,7 @@ Description
 
 The `@eslint-sh/eslint-plugin` plugin object (design/PACKAGES.md, `@eslint-sh/eslint-plugin`<!-- -->): `languages.sh` provides `ShellLanguage` / `ShellSourceCode` (design/ARCHITECTURE.md, "SourceCode and Language objects"), selected in a flat config via `language: "sh/sh"` (`namespace: "sh"`<!-- -->). `meta.version` is read from this package's own `package.json` at runtime — never hardcoded (see `version.ts`<!-- -->).
 
-`rules` is empty at this milestone (M2 — `ShellLanguage`<!-- -->/`ShellSourceCode` core only); rules and shared `configs` are Milestone 3 (design/MILESTONES.md). Adding them later is additive, not a breaking change to this object's shape.
+`rules` is empty at this milestone (M2 — `ShellLanguage`<!-- -->/`ShellSourceCode` core, plus the six launch esquery selector classes); rules and shared `configs` are Milestone 3 (design/MILESTONES.md). Adding them later is additive, not a breaking change to this object's shape.
 
 Re-exported, unchanged, as the default export of the `eslint-sh` umbrella package (design/PACKAGES.md's Naming decision): importing this package or the umbrella package both yield the same plugin object.
 
