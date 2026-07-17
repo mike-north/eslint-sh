@@ -4,6 +4,14 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+env:
+  # Pinned binaryen release providing wasm-opt — see packages/bridge/shim's
+  # README.md "The WASM shim" for why wasm-opt is part of the build and why
+  # its version must be pinned (a different wasm-opt version can produce a
+  # different, still-correct optimization, which would break byte-for-byte
+  # reproducibility here).
+  BINARYEN_VERSION: version_131
+  BINARYEN_SHA256: b5bf1f0eaf17c63ee588ff7a5954dc8f6ce2c26989051c66f24dfe9ece3e46db
 jobs:
   rebuild-match:
     runs-on: ubuntu-latest
@@ -15,13 +23,22 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: packages/bridge/shim/go.mod
+      - name: Run the shim's Go test suite
+        run: go test ./...
+      - name: Install pinned wasm-opt (binaryen)
+        run: |
+          curl -sL -o binaryen.tar.gz "https://github.com/WebAssembly/binaryen/releases/download/${BINARYEN_VERSION}/binaryen-${BINARYEN_VERSION}-x86_64-linux.tar.gz"
+          echo "${BINARYEN_SHA256}  binaryen.tar.gz" | sha256sum -c -
+          tar -xzf binaryen.tar.gz
+          echo "$PWD/binaryen-${BINARYEN_VERSION}/bin" >> "$GITHUB_PATH"
       - name: Rebuild the WASM shim
         run: |
           cp eslint-sh.wasm /tmp/eslint-sh.committed.wasm
-          GOOS=js GOARCH=wasm go build -buildvcs=false -trimpath -ldflags="-s -w -buildid=" -o eslint-sh.wasm .
+          GOOS=js GOARCH=wasm go build -buildvcs=false -trimpath -ldflags="-s -w -buildid=" -o /tmp/eslint-sh.rebuilt.wasm .
+          wasm-opt -Oz --enable-bulk-memory-opt --enable-nontrapping-float-to-int /tmp/eslint-sh.rebuilt.wasm -o eslint-sh.wasm
       - name: Verify rebuild matches the committed artifact
         run: |
           if ! cmp -s eslint-sh.wasm /tmp/eslint-sh.committed.wasm; then
-            echo "::error::packages/bridge/shim/eslint-sh.wasm does not match a fresh rebuild. Run 'GOOS=js GOARCH=wasm go build -buildvcs=false -trimpath -ldflags=\"-s -w -buildid=\" -o eslint-sh.wasm .' from packages/bridge/shim and commit the result." >&2
+            echo "::error::packages/bridge/shim/eslint-sh.wasm does not match a fresh rebuild. See packages/bridge/README.md's \"The WASM shim\" for the exact rebuild command and commit the result." >&2
             exit 1
           fi

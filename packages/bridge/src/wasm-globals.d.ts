@@ -1,8 +1,10 @@
 // Ambient declarations for the vendored Go WASM runtime glue at
 // `../shim/wasm_exec.js` (copied verbatim from `go env GOROOT`/lib/wasm/).
 // It is a plain script with no ES module exports: importing it for its side
-// effects attaches `globalThis.Go`, and `packages/bridge/shim/main.go`
-// registers `globalThis.__eslint_sh_parse` once the Go runtime starts.
+// effects attaches `globalThis.Go`. `packages/bridge/shim/main.go` exposes
+// its parse entry point as linear-memory WASM exports (`alloc`/`process`/
+// `free`/`mem`) read off `instance.exports` directly — see
+// `wasm-instance.ts`'s `ShimExports` — rather than a `globalThis` global.
 
 declare module '*/shim/wasm_exec.js';
 
@@ -18,9 +20,6 @@ declare global {
   type GoConstructor = new () => GoWasmRuntime;
 
   var Go: GoConstructor;
-
-  /** Registered by `shim/main.go` via `js.Global().Set` once the runtime starts. */
-  var __eslint_sh_parse: ((text: string, dialect: string, filename: string) => string) | undefined;
 }
 
 export {};
