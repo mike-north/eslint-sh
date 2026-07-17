@@ -19,6 +19,29 @@ function isShellDialect(value: unknown): value is ShellDialect {
 }
 
 /**
+ * Default for {@link ShellLanguageOptions.directivePrefix} — the
+ * ESLint-conventional spelling (design/ARCHITECTURE.md, "SourceCode and
+ * Language objects": "The directive prefix is configurable but defaults to
+ * the ESLint-conventional spelling").
+ */
+const DEFAULT_DIRECTIVE_PREFIX = 'eslint';
+
+/**
+ * Matches `@eslint/plugin-kit`'s `ConfigCommentParser` internal
+ * `directivesPattern` (`/^([a-z]+(?:-[a-z]+)*)(?:\s|$)/u`) for the label
+ * portion alone: a `directivePrefix` that doesn't fit this shape could never
+ * combine with a `-disable`/`-enable`/`-disable-line`/`-disable-next-line`
+ * suffix into a label that parser can ever recognize, so rejecting it here
+ * (rather than silently accepting a prefix that can never match anything)
+ * is a strict improvement.
+ */
+const DIRECTIVE_PREFIX_PATTERN = /^[a-z]+(?:-[a-z]+)*$/u;
+
+function isValidDirectivePrefix(value: unknown): value is string {
+  return typeof value === 'string' && DIRECTIVE_PREFIX_PATTERN.test(value);
+}
+
+/**
  * `languageOptions` accepted by {@link ShellLanguage} (design/PACKAGES.md's
  * `languageOptions` schema): `dialect` selects mvdan/sh's `LangVariant` by
  * string name (default `"bash"`); `shellVersion` is consumed by the
@@ -38,28 +61,46 @@ function isShellDialect(value: unknown): value is ShellDialect {
 export interface ShellLanguageOptions extends Record<string, unknown> {
   readonly dialect?: ShellDialect;
   readonly shellVersion?: string;
+
+  /**
+   * The prefix directive/inline-config comments must start with — e.g. the
+   * default `"eslint"` recognizes `# eslint-disable-next-line ...` and
+   * `# eslint <rule-config>`. Consumers who embed shell-linting inside a
+   * larger toolchain that already overloads `#eslint-*` comments for
+   * something else can configure a different prefix (design/ARCHITECTURE.md,
+   * "SourceCode and Language objects").
+   * @defaultValue `"eslint"`
+   */
+  readonly directivePrefix?: string;
 }
 
 /**
  * The plain-data shape {@link NormalizedShellLanguageOptions.toJSON} returns:
- * `dialect` always present (defaulted), `shellVersion` present only when the
- * caller supplied one. Keys are always emitted in this fixed order so that
- * two logically-identical inputs serialize identically regardless of the
- * key order the caller happened to use — the property this type exists to
- * guarantee for cache-key stability (see
- * {@link NormalizedShellLanguageOptions}).
+ * `dialect` and `directivePrefix` always present (both defaulted), `shellVersion`
+ * present only when the caller supplied one. Keys are always emitted in this
+ * fixed order so that two logically-identical inputs serialize identically
+ * regardless of the key order the caller happened to use — the property this
+ * type exists to guarantee for cache-key stability (see
+ * {@link NormalizedShellLanguageOptions}). `directivePrefix` is included
+ * unconditionally (like `dialect`, unlike `shellVersion`) because — like
+ * `dialect` and unlike `shellVersion` — it always has a concrete effect on
+ * linting results (which comments the `SourceCode` recognizes as directives)
+ * whether or not the caller supplied one, so two configs that differ only in
+ * an *implicit* default vs. an *explicit* `directivePrefix: "eslint"` must
+ * still cache-key identically.
  *
  * @public
  */
 export interface ShellLanguageOptionsJSON {
   readonly dialect: ShellDialect;
+  readonly directivePrefix: string;
   readonly shellVersion?: string;
 }
 
 /**
- * The result of {@link ShellLanguage.normalizeLanguageOptions}: `dialect` is
- * always resolved to a concrete value (defaulted to `"bash"` when the
- * caller didn't specify one), and `toJSON()` provides the "custom
+ * The result of {@link ShellLanguage.normalizeLanguageOptions}: `dialect` and
+ * `directivePrefix` are always resolved to concrete values (defaulted when
+ * the caller didn't specify them), and `toJSON()` provides the "custom
  * serialization" ESLint's languages guide recommends
  * (https://eslint.org/docs/latest/extend/languages, "normalizeLanguageOptions")
  * so that config caching keyed off `JSON.stringify(languageOptions)` is
@@ -70,6 +111,7 @@ export interface ShellLanguageOptionsJSON {
  */
 export interface NormalizedShellLanguageOptions extends Record<string, unknown> {
   readonly dialect: ShellDialect;
+  readonly directivePrefix: string;
   readonly shellVersion?: string;
   toJSON(): ShellLanguageOptionsJSON;
 }
@@ -77,9 +119,11 @@ export interface NormalizedShellLanguageOptions extends Record<string, unknown> 
 /**
  * Validates `languageOptions` for {@link ShellLanguage}. Throws a
  * `TypeError` when `dialect` is present but not one of the five supported
- * dialects, or when `shellVersion` is present but not a string. Unknown
- * keys are silently ignored, per the ESLint `Language` contract
- * (design/ARCHITECTURE.md's `languageOptions` schema comment).
+ * dialects, when `shellVersion` is present but not a string, or when
+ * `directivePrefix` is present but not a valid directive-comment label (see
+ * {@link DIRECTIVE_PREFIX_PATTERN}). Unknown keys are silently ignored, per
+ * the ESLint `Language` contract (design/ARCHITECTURE.md's `languageOptions`
+ * schema comment).
  *
  * The parameter is treated as `Record<string, unknown>` internally (rather
  * than trusting {@link ShellLanguageOptions}'s declared field types) because
@@ -89,7 +133,7 @@ export interface NormalizedShellLanguageOptions extends Record<string, unknown> 
  * @public
  */
 export function validateShellLanguageOptions(languageOptions: Record<string, unknown>): void {
-  const { dialect, shellVersion } = languageOptions;
+  const { dialect, shellVersion, directivePrefix } = languageOptions;
   if (dialect !== undefined && !isShellDialect(dialect)) {
     throw new TypeError(
       `@eslint-sh/eslint-plugin: languageOptions.dialect must be one of ${SUPPORTED_SHELL_DIALECTS.join(
@@ -104,15 +148,22 @@ export function validateShellLanguageOptions(languageOptions: Record<string, unk
       )}.`,
     );
   }
+  if (directivePrefix !== undefined && !isValidDirectivePrefix(directivePrefix)) {
+    throw new TypeError(
+      `@eslint-sh/eslint-plugin: languageOptions.directivePrefix must be one or more lowercase, hyphen-separated words (e.g. "eslint", "shellcheck-sh"); received ${JSON.stringify(
+        directivePrefix,
+      )}.`,
+    );
+  }
 }
 
 /**
  * Normalizes `languageOptions` for {@link ShellLanguage}: resolves `dialect`
- * to its default (`"bash"`) when unset, and attaches a `toJSON()` method
- * whose key order never depends on the input object's own key order (see
- * {@link NormalizedShellLanguageOptions}). Callers are expected to have
- * already run {@link validateShellLanguageOptions} — this function does not
- * re-validate.
+ * and `directivePrefix` to their defaults (`"bash"` / `"eslint"`) when
+ * unset, and attaches a `toJSON()` method whose key order never depends on
+ * the input object's own key order (see {@link NormalizedShellLanguageOptions}).
+ * Callers are expected to have already run {@link validateShellLanguageOptions}
+ * — this function does not re-validate.
  *
  * @public
  */
@@ -120,15 +171,20 @@ export function normalizeShellLanguageOptions(
   languageOptions: Record<string, unknown>,
 ): NormalizedShellLanguageOptions {
   const dialect = (languageOptions.dialect as ShellDialect | undefined) ?? 'bash';
+  const directivePrefix =
+    (languageOptions.directivePrefix as string | undefined) ?? DEFAULT_DIRECTIVE_PREFIX;
   const shellVersion = languageOptions.shellVersion as string | undefined;
   return {
     dialect,
+    directivePrefix,
     // `exactOptionalPropertyTypes` forbids assigning `undefined` to an
     // optional property directly — omit the key entirely rather than set it
     // to `undefined` when the caller didn't supply a shellVersion.
     ...(shellVersion === undefined ? {} : { shellVersion }),
     toJSON(): ShellLanguageOptionsJSON {
-      return shellVersion === undefined ? { dialect } : { dialect, shellVersion };
+      return shellVersion === undefined
+        ? { dialect, directivePrefix }
+        : { dialect, directivePrefix, shellVersion };
     },
   };
 }

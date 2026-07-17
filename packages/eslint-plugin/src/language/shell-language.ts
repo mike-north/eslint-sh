@@ -63,8 +63,9 @@ function toFileError(error: unknown): FileError {
  * classes — see `./selector-classes.js`), so rules and end users can write
  * class-based selectors (`:command`, `:loop`, `:conditional`, `:expansion`,
  * `:quoted`, `:function`) against shell trees. The `SourceCode` directive
- * members (`getDisableDirectives`, etc.) remain a separate, later milestone
- * (see design/MILESTONES.md and the issue that introduced this class).
+ * members (`getDisableDirectives`, `getInlineConfigNodes`,
+ * `applyInlineConfig`) are implemented on `ShellSourceCode` itself; see
+ * shell-source-code.ts.
  *
  * @public
  */
@@ -135,8 +136,24 @@ export class ShellLanguage implements Language {
 
   /**
    * Creates the `ShellSourceCode` ESLint uses to run rules against `ast`.
+   * `context.languageOptions` is ESLint's already-normalized copy (see
+   * `packages/eslint-plugin/test/language-options.test.ts` and
+   * `eslint`'s `Config#finalize`, which replaces `languageOptions` with
+   * `normalizeLanguageOptions`'s return value before either `parse` or
+   * `createSourceCode` is called) — `directivePrefix` is therefore always
+   * present, but `?? 'eslint'` stays as an explicit, honest fallback for
+   * direct construction (e.g. tests that skip the `Language` normalization
+   * step), mirroring `parse()`'s `dialect` default above.
    */
-  createSourceCode(file: File, parseResult: OkParseResult<ShFile>): ShellSourceCode {
-    return new ShellSourceCode({ text: file.body as string, ast: parseResult.ast });
+  createSourceCode(
+    file: File,
+    parseResult: OkParseResult<ShFile>,
+    context: { languageOptions: ShellLanguageOptions },
+  ): ShellSourceCode {
+    return new ShellSourceCode({
+      text: file.body as string,
+      ast: parseResult.ast,
+      directivePrefix: context.languageOptions.directivePrefix ?? 'eslint',
+    });
   }
 }

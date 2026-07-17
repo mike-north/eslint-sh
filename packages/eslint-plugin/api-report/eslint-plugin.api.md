@@ -4,13 +4,18 @@
 
 ```ts
 
+import type { Directive } from '@eslint/core';
 import type { File as File_2 } from '@eslint/core';
+import type { FileProblem } from '@eslint/core';
 import type { Language } from '@eslint/core';
 import type { OkParseResult } from '@eslint/core';
 import type { ParseResult } from '@eslint/core';
+import type { RulesConfig } from '@eslint/core';
 import type { ShellDialect } from '@eslint-sh/bridge';
 import type { ShFile } from '@eslint-sh/bridge';
 import type { ShNode } from '@eslint-sh/bridge';
+import type { ShNodes } from '@eslint-sh/bridge';
+import type { SourceLocation } from '@eslint/core';
 import { TextSourceCodeBase } from '@eslint/plugin-kit';
 import type { TraversalStep } from '@eslint/core';
 
@@ -33,6 +38,8 @@ export interface NormalizedShellLanguageOptions extends Record<string, unknown> 
     // (undocumented)
     readonly dialect: ShellDialect;
     // (undocumented)
+    readonly directivePrefix: string;
+    // (undocumented)
     readonly shellVersion?: string;
     // (undocumented)
     toJSON(): ShellLanguageOptionsJSON;
@@ -42,7 +49,9 @@ export interface NormalizedShellLanguageOptions extends Record<string, unknown> 
 export class ShellLanguage implements Language {
     // (undocumented)
     readonly columnStart: 1;
-    createSourceCode(file: File_2, parseResult: OkParseResult<ShFile>): ShellSourceCode;
+    createSourceCode(file: File_2, parseResult: OkParseResult<ShFile>, context: {
+        languageOptions: ShellLanguageOptions;
+    }): ShellSourceCode;
     // (undocumented)
     readonly defaultLanguageOptions: ShellLanguageOptions;
     // (undocumented)
@@ -65,6 +74,7 @@ export class ShellLanguage implements Language {
 export interface ShellLanguageOptions extends Record<string, unknown> {
     // (undocumented)
     readonly dialect?: ShellDialect;
+    readonly directivePrefix?: string;
     // (undocumented)
     readonly shellVersion?: string;
 }
@@ -74,6 +84,8 @@ export interface ShellLanguageOptionsJSON {
     // (undocumented)
     readonly dialect: ShellDialect;
     // (undocumented)
+    readonly directivePrefix: string;
+    // (undocumented)
     readonly shellVersion?: string;
 }
 
@@ -82,8 +94,27 @@ export class ShellSourceCode extends TextSourceCodeBase<{
     LangOptions: ShellLanguageOptions;
     RootNode: ShFile;
     SyntaxElementWithLoc: ShNode;
-    ConfigNode: never;
+    ConfigNode: ShNodes.ShCommentNode;
 }> {
+    constructor(options: {
+        text: string;
+        ast: ShFile;
+        directivePrefix?: string;
+    });
+    applyInlineConfig(): {
+        configs: {
+            config: {
+                rules: RulesConfig;
+            };
+            loc: SourceLocation;
+        }[];
+        problems: FileProblem[];
+    };
+    getDisableDirectives(): {
+        directives: Directive[];
+        problems: FileProblem[];
+    };
+    getInlineConfigNodes(): ShNodes.ShCommentNode[];
     getParent(node: ShNode): ShNode | undefined;
     traverse(): Iterable<TraversalStep>;
 }

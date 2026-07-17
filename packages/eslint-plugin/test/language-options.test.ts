@@ -5,8 +5,16 @@
  * `normalizeLanguageOptions(...).toJSON()` is stable for ESLint's config
  * caching regardless of the input object's key order.
  *
+ * Also covers `directivePrefix` validation/normalization for
+ * https://github.com/mike-north/eslint-sh/issues/22 — the language-option
+ * half of criterion 5 (a configured non-default directive prefix); the
+ * end-to-end half (a custom prefix actually suppressing through a real
+ * `Linter.verify()`) lives in `directives.test.ts`.
+ *
  * @see design/PACKAGES.md — `languageOptions` schema (`dialect`,
  *   `shellVersion`)
+ * @see design/ARCHITECTURE.md — "SourceCode and Language objects" (directive
+ *   prefix configurability)
  * @see https://eslint.org/docs/latest/extend/languages —
  *   "normalizeLanguageOptions(languageOptions) ... helpful ... to add
  *   custom serialization with a toJSON() method"
@@ -71,6 +79,30 @@ describe('validateShellLanguageOptions', () => {
       validateShellLanguageOptions({ dialect: 5 });
     }).toThrow(/dialect/);
   });
+
+  it('accepts a lowercase, hyphenated directivePrefix', () => {
+    expect(() => {
+      validateShellLanguageOptions({ directivePrefix: 'shellint-sh' });
+    }).not.toThrow();
+  });
+
+  it('negative: rejects a directivePrefix containing uppercase characters', () => {
+    expect(() => {
+      validateShellLanguageOptions({ directivePrefix: 'ESLint' });
+    }).toThrow(/directivePrefix/);
+  });
+
+  it('negative: rejects an empty-string directivePrefix', () => {
+    expect(() => {
+      validateShellLanguageOptions({ directivePrefix: '' });
+    }).toThrow(/directivePrefix/);
+  });
+
+  it('negative: rejects a non-string directivePrefix', () => {
+    expect(() => {
+      validateShellLanguageOptions({ directivePrefix: 42 });
+    }).toThrow(/directivePrefix/);
+  });
 });
 
 describe('normalizeShellLanguageOptions', () => {
@@ -97,13 +129,25 @@ describe('normalizeShellLanguageOptions', () => {
     // JSON.stringify calls .toJSON() automatically when present — this is
     // exactly the mechanism ESLint's config-caching machinery relies on.
     expect(JSON.stringify(optionsInOneOrder)).toBe(JSON.stringify(optionsInAnotherOrder));
-    expect(JSON.stringify(optionsInOneOrder)).toBe('{"dialect":"bash","shellVersion":"3.2"}');
+    expect(JSON.stringify(optionsInOneOrder)).toBe(
+      '{"dialect":"bash","directivePrefix":"eslint","shellVersion":"3.2"}',
+    );
   });
 
-  it('toJSON() omits shellVersion entirely when it was never set (not present as `undefined`)', () => {
+  it('toJSON() omits shellVersion entirely when it was never set (not present as `undefined`), but always includes directivePrefix', () => {
     const normalized = normalizeShellLanguageOptions({});
-    expect(JSON.stringify(normalized)).toBe('{"dialect":"bash"}');
-    expect(Object.keys(normalized.toJSON())).toEqual(['dialect']);
+    expect(JSON.stringify(normalized)).toBe('{"dialect":"bash","directivePrefix":"eslint"}');
+    expect(Object.keys(normalized.toJSON())).toEqual(['dialect', 'directivePrefix']);
+  });
+
+  it('defaults directivePrefix to "eslint" when unset', () => {
+    expect(normalizeShellLanguageOptions({}).directivePrefix).toBe('eslint');
+  });
+
+  it('preserves an explicit directivePrefix', () => {
+    expect(normalizeShellLanguageOptions({ directivePrefix: 'shellint' }).directivePrefix).toBe(
+      'shellint',
+    );
   });
 });
 
@@ -128,6 +172,6 @@ describe('ShellLanguage delegates to the shared validate/normalize functions', (
   it('normalizeLanguageOptions returns a stable, defaulted result via the Language object', () => {
     const normalized = language.normalizeLanguageOptions({});
     expect(normalized.dialect).toBe('bash');
-    expect(JSON.stringify(normalized)).toBe('{"dialect":"bash"}');
+    expect(JSON.stringify(normalized)).toBe('{"dialect":"bash","directivePrefix":"eslint"}');
   });
 });
