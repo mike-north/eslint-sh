@@ -285,6 +285,35 @@ echo two
   });
 });
 
+describe('regression: comments are returned in source order regardless of AST field ordering (Copilot review, PR #29)', () => {
+  it('getDisableDirectives() returns directives in source order even when a later-in-source comment is attached to an AST field visited before an earlier-in-source comment nested deeper in the tree', () => {
+    // `Stmt`'s own trailing comment (`comments`) is a field visited *before*
+    // `Stmt.cmd` is recursed into (verified against a real parse — see the
+    // PR description). So an assignment statement whose command
+    // substitution contains its own trailing comment, plus a trailing
+    // comment on the assignment statement itself (physically *after* the
+    // substitution's closing paren), produces exactly this mismatch: the
+    // structurally-outer, source-later comment is discovered by `walk()`
+    // before the structurally-nested, source-earlier one.
+    const source = sh`x=$(
+  echo two
+  # eslint-disable-next-line probe/inner -- nested
+) # eslint-disable-next-line probe/outer -- outer
+echo three
+`;
+    const ast = parseSync(source, { dialect: 'bash' });
+    const sourceCode = new ShellSourceCode({ text: source, ast });
+
+    const inlineConfigNodes = sourceCode.getInlineConfigNodes();
+    // Ascending by range start — i.e. source order, not AST-field order.
+    const starts = inlineConfigNodes.map((node) => node.range[0]);
+    expect(starts).toEqual([...starts].sort((a, b) => a - b));
+
+    const { directives } = sourceCode.getDisableDirectives();
+    expect(directives.map((d) => d.value)).toEqual(['probe/inner', 'probe/outer']);
+  });
+});
+
 describe('criterion 3: reportUnusedDisableDirectives reports an unused directive with no plugin-side special-casing', () => {
   it('flags a disable-next-line directive that suppressed nothing as unused', () => {
     const fixture = sh`printf hi

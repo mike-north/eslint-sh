@@ -247,9 +247,22 @@ export class ShellSourceCode extends TextSourceCodeBase<{
   }
 
   /**
-   * Returns every `Comment` node in the AST, gathering them (once, cached)
-   * via `@eslint-sh/bridge`'s structural `walk()` rather than `traverse()`
-   * — see `#comments`'s doc comment for why.
+   * Returns every `Comment` node in the AST, in source order, gathering them
+   * (once, cached) via `@eslint-sh/bridge`'s structural `walk()` rather than
+   * `traverse()` — see `#comments`'s doc comment for why.
+   *
+   * `walk()` discovers children in AST field/insertion order (e.g.
+   * `Stmt.comments` before descending into `Stmt.cmd`'s own nested
+   * comments), which is not guaranteed to match *source* order — a comment
+   * trailing an early statement can be visited after a comment buried
+   * inside a later command substitution's own sub-tree, depending on field
+   * layout. `getDisableDirectives()`'s `disable`/`enable` ranges happen to
+   * be safe regardless (ESLint core re-sorts directives by location
+   * internally), but `applyInlineConfig()`'s "last inline-config comment
+   * wins" semantics for a repeated whole-file rule config, and any external
+   * caller of `getInlineConfigNodes()`, both depend on source order. Sorting
+   * once here — rather than requiring every consumer to re-sort — is the
+   * fix that's correct regardless of how `walk()` happens to traverse.
    */
   #getComments(): ShNodes.ShCommentNode[] {
     if (!this.#comments) {
@@ -259,6 +272,7 @@ export class ShellSourceCode extends TextSourceCodeBase<{
           comments.push(node as unknown as ShNodes.ShCommentNode);
         }
       });
+      comments.sort((a, b) => a.range[0] - b.range[0] || a.range[1] - b.range[1]);
       this.#comments = comments;
     }
     return this.#comments;
