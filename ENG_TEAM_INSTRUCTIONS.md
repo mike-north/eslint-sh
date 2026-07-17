@@ -17,6 +17,9 @@ the same PR.
   issue before building around it.
 - Reference issues with `Refs #N`, never `Closes #N`. Implementers **stop at PR-open**:
   open the PR, comment its link on the issue, stop. The orchestrator runs review and merge.
+- Copilot review requests can drop silently, especially on binary-heavy PRs (e.g. shipping
+  the wasm). Verify a review actually landed before treating it as requested; re-request if
+  it vanished.
 - Blocked or descoping? Comment why and release the claim. Never go silent on a claim.
 - Main moves under you — that's normal. Branch as late as possible; expect to rebase any
   in-flight PR touching the same package whenever something lands on main. GitHub runs NO
@@ -43,7 +46,9 @@ the same PR.
   human approval; the clean scripts are the approved, complete path. Note the bare form
   `pnpm --filter <pkg> clean` errors — include `run`.
 - Public-surface changes: regenerate the API report (`pnpm --filter <pkg> fix:api-report`)
-  and commit it.
+  and commit it. Also run `pnpm build:docs` and commit the regenerated `docs/` — no CI gate
+  covers committed docs, so a new package or API change silently ships stale docs otherwise.
+  Same applies when adding a package.
 - Changesets required for any published-package behavior or public-type change (not docs/CI).
   Never a `major` bump without an issue explicitly authorizing it.
 - Commit author: `Mike North <michael.l.north@gmail.com>` (`--author` on every commit).
