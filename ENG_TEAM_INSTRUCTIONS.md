@@ -34,8 +34,14 @@ the same PR.
   template): `@eslint-sh/<name>` under `packages/<name>`, `type: module`, `files: ["dist"]`,
   exports → `dist/<name>.d.ts` + `dist/index.js`; tsconfig extends `../../tsconfig.base.json`
   with `references` to workspace deps **and** an entry in root `tsconfig.json` references;
-  the standard script set (build=tsc, check trio, `api-extractor` report, vitest test);
-  `api-extractor.json` with the three filenames swapped; commit `api-report/<name>.api.md`.
+  the standard script set (build=tsc, check trio, `api-extractor` report, vitest test, and
+  `clean` = `rimraf --glob dist "temp/*" "*.tsbuildinfo"`); `api-extractor.json` with the
+  three filenames swapped; commit `api-report/<name>.api.md`.
+- **Never use `rm`/`rm -rf` on build outputs.** Use the clean scripts: `pnpm run clean`
+  (workspace-wide, includes the Nx cache) or `pnpm --filter <pkg> run clean` (one package).
+  Hand-rolled `rm` risks half-cleaned state (stale outputs elsewhere) and requires per-call
+  human approval; the clean scripts are the approved, complete path. Note the bare form
+  `pnpm --filter <pkg> clean` errors — include `run`.
 - Public-surface changes: regenerate the API report (`pnpm --filter <pkg> fix:api-report`)
   and commit it.
 - Changesets required for any published-package behavior or public-type change (not docs/CI).

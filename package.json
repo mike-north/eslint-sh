@@ -53,7 +53,7 @@
     "check:packages": "NX_TUI=false nx run-many -t check --exclude=eslint-sh-workspace",
     "check:syncpack": "syncpack lint",
     "check:workspace": "concurrently -n format,knip,syncpack --prefix \"[{name}]\" \"pnpm run check:format\" \"pnpm run check:knip\" \"pnpm run check:syncpack\"",
-    "clean": "rimraf --glob \"packages/*/dist\" \"packages/*/temp\" \"packages/*/*.tsbuildinfo\" \"api-report-combined\" \"api-docs-temp\" \".nx\"",
+    "clean": "rimraf --glob \"packages/*/dist\" \"packages/*/temp/*\" \"packages/*/*.tsbuildinfo\" \"api-report-combined\" \"api-docs-temp\" \".nx\"",
     "fix": "concurrently -n packages,format,syncpack \"pnpm run fix:packages\" \"pnpm run fix:format\" \"pnpm run fix:syncpack\"",
     "fix:format": "prettier --write .",
     "fix:packages": "NX_TUI=false nx run-many -t fix --exclude=eslint-sh-workspace",
