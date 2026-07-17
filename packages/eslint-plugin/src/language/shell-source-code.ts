@@ -1,8 +1,70 @@
-import { TextSourceCodeBase, VisitNodeStep } from '@eslint/plugin-kit';
-import { visitorKeys as shellVisitorKeys } from '@eslint-sh/bridge';
-import type { ShFile, ShNode } from '@eslint-sh/bridge';
-import type { TraversalStep } from '@eslint/core';
+import {
+  ConfigCommentParser,
+  Directive,
+  TextSourceCodeBase,
+  VisitNodeStep,
+} from '@eslint/plugin-kit';
+import { visitorKeys as shellVisitorKeys, walk } from '@eslint-sh/bridge';
+import type { ShFile, ShNode, ShNodes } from '@eslint-sh/bridge';
+import type {
+  Directive as IDirective,
+  DirectiveType,
+  FileProblem,
+  RulesConfig,
+  SourceLocation,
+  TraversalStep,
+} from '@eslint/core';
 import type { ShellLanguageOptions } from './shell-language-options.js';
+
+/**
+ * Shared instance — `ConfigCommentParser` is stateless (see
+ * `@eslint/plugin-kit`'s implementation), so every `ShellSourceCode`
+ * instance can safely reuse one parser rather than constructing its own.
+ */
+const commentParser = new ConfigCommentParser();
+
+/**
+ * Builds the regex that selects which `Comment` nodes are directive/inline-
+ * config candidates at all, for a given `directivePrefix`. Mirrors
+ * `@eslint/json`'s `JSONSourceCode` `INLINE_CONFIG` constant
+ * (`/^\s*eslint(?:-enable|-disable(?:(?:-next)?-line)?)?(?:\s|$)/u`)
+ * generalized to an arbitrary prefix instead of the literal `"eslint"` —
+ * this is what makes `directivePrefix` configurable end to end rather than
+ * only in `getDisableDirectives`/`applyInlineConfig`'s own label matching.
+ */
+function buildInlineConfigPattern(directivePrefix: string): RegExp {
+  const escapedPrefix = directivePrefix.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+  return new RegExp(`^\\s*${escapedPrefix}(?:-enable|-disable(?:(?:-next)?-line)?)?(?:\\s|$)`, 'u');
+}
+
+/**
+ * Maps each of the four recognized directive labels (`<prefix>-disable`,
+ * `<prefix>-enable`, `<prefix>-disable-next-line`, `<prefix>-disable-line`)
+ * to the `DirectiveType` ESLint core expects — computed once per
+ * `directivePrefix` rather than re-templated on every comment.
+ */
+function buildDirectiveLabels(directivePrefix: string): ReadonlyMap<string, DirectiveType> {
+  return new Map<string, DirectiveType>([
+    [`${directivePrefix}-disable`, 'disable'],
+    [`${directivePrefix}-enable`, 'enable'],
+    [`${directivePrefix}-disable-next-line`, 'disable-next-line'],
+    [`${directivePrefix}-disable-line`, 'disable-line'],
+  ]);
+}
+
+/**
+ * Reads a `Comment` node's text (mvdan/sh's `syntax.Comment.Text`,
+ * normalized/lowercased to `text` — verified against a real `parseSync`
+ * call: the leading `#` is already excluded, e.g. the source
+ * `# eslint-disable-next-line sh/foo -- reason` produces
+ * `comment.text === " eslint-disable-next-line sh/foo -- reason"`).
+ * `ShNode`'s index signature types every field `unknown`, so this narrows
+ * defensively rather than assuming the shape.
+ */
+function getCommentText(comment: ShNode): string {
+  const { text } = comment;
+  return typeof text === 'string' ? text : '';
+}
 
 /**
  * Narrows an unknown field value to a normalized `ShNode` — used while
@@ -36,12 +98,20 @@ function isShNode(value: unknown): value is ShNode {
  * `getAncestors()` — already implemented generically in terms of
  * `getParent()` — falls out for free).
  *
- * Directive/inline-config support (`getDisableDirectives`,
- * `getInlineConfigNodes`, `applyInlineConfig`) remains explicitly out of
- * scope for this milestone — see design/MILESTONES.md and the issue that
- * introduced this class. Selector-class support (`matchesSelectorClass`,
- * the six launch esquery classes) is implemented on `ShellLanguage` — see
- * `shell-language.ts` and `selector-classes.ts`.
+ * Directive support (`getDisableDirectives`, `getInlineConfigNodes`,
+ * `applyInlineConfig`) recognizes all four disable-comment forms
+ * (`<prefix>-disable`, `<prefix>-enable`, `<prefix>-disable-line`,
+ * `<prefix>-disable-next-line`) plus whole-file inline rule config
+ * (bare `<prefix> <rule-config>`), sourced from `Comment` nodes gathered via
+ * `@eslint-sh/bridge`'s structural `walk()` and parsed with
+ * `@eslint/plugin-kit`'s `ConfigCommentParser` — the same building blocks
+ * `@eslint/json`'s `JSONSourceCode` uses, generalized so the `<prefix>` is
+ * configurable (default `"eslint"`; see `ShellLanguageOptions.directivePrefix`)
+ * rather than hardcoded to `"eslint"`.
+ *
+ * Selector-class support (`matchesSelectorClass`, the six launch esquery
+ * classes) is implemented on `ShellLanguage` — see `shell-language.ts` and
+ * `selector-classes.ts`.
  *
  * @public
  */
@@ -49,7 +119,7 @@ export class ShellSourceCode extends TextSourceCodeBase<{
   LangOptions: ShellLanguageOptions;
   RootNode: ShFile;
   SyntaxElementWithLoc: ShNode;
-  ConfigNode: never;
+  ConfigNode: ShNodes.ShCommentNode;
 }> {
   /**
    * Parent-node lookup populated the first time `traverse()` runs. Keyed by
@@ -65,6 +135,56 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    * `@eslint/json`'s `JSONSourceCode`).
    */
   #steps: VisitNodeStep[] | undefined;
+
+  /**
+   * The prefix directive/inline-config comments must start with (see
+   * `ShellLanguageOptions.directivePrefix`; resolved/defaulted by
+   * `ShellLanguage.createSourceCode` before this constructor ever runs).
+   */
+  readonly #directivePrefix: string;
+
+  /**
+   * `<prefix>-disable`/`-enable`/`-disable-line`/`-disable-next-line` → the
+   * `DirectiveType` ESLint core expects — computed once from
+   * `#directivePrefix` rather than re-templated per comment.
+   */
+  readonly #directiveLabels: ReadonlyMap<string, DirectiveType>;
+
+  /**
+   * Selects which `Comment` nodes are directive/inline-config candidates at
+   * all, before `ConfigCommentParser.parseDirective` is even invoked.
+   */
+  readonly #inlineConfigPattern: RegExp;
+
+  /**
+   * Every `Comment` node in the AST, gathered once (cached) via
+   * `@eslint-sh/bridge`'s `walk()` — deliberately *not* derived from
+   * `traverse()`/`visitorKeys` even though, verified against a real parse,
+   * `comments` and `last` already appear in the generated `visitorKeys`
+   * table (so `traverse()` does visit `Comment` nodes today too). `walk()`
+   * discovers children structurally rather than through that table (see its
+   * own doc comment: the hand-written table once missed a field and
+   * silently under-walked), so comment collection keeps working even if a
+   * future `visitorKeys` regeneration omits a comment-bearing field.
+   */
+  #comments: ShNodes.ShCommentNode[] | undefined;
+
+  /**
+   * Cached result of {@link ShellSourceCode.getInlineConfigNodes} — ESLint core calls it up
+   * to twice per lint run (once directly when warning about disabled inline
+   * config, once indirectly via `getDisableDirectives`/`applyInlineConfig`).
+   */
+  #inlineConfigNodes: ShNodes.ShCommentNode[] | undefined;
+
+  constructor(options: { text: string; ast: ShFile; directivePrefix?: string }) {
+    super(options);
+    // Defensive default for direct construction outside the `ShellLanguage`
+    // pipeline (e.g. unit tests) — `ShellLanguage.createSourceCode` always
+    // supplies the already-normalized, defaulted value.
+    this.#directivePrefix = options.directivePrefix ?? 'eslint';
+    this.#directiveLabels = buildDirectiveLabels(this.#directivePrefix);
+    this.#inlineConfigPattern = buildInlineConfigPattern(this.#directivePrefix);
+  }
 
   /**
    * Returns the parent of `node`, or `undefined` for the root `File` node
@@ -124,5 +244,132 @@ export class ShellSourceCode extends TextSourceCodeBase<{
     visit(this.ast, undefined);
 
     return steps.values();
+  }
+
+  /**
+   * Returns every `Comment` node in the AST, in source order, gathering them
+   * (once, cached) via `@eslint-sh/bridge`'s structural `walk()` rather than
+   * `traverse()` — see `#comments`'s doc comment for why.
+   *
+   * `walk()` discovers children in AST field/insertion order (e.g.
+   * `Stmt.comments` before descending into `Stmt.cmd`'s own nested
+   * comments), which is not guaranteed to match *source* order — a comment
+   * trailing an early statement can be visited after a comment buried
+   * inside a later command substitution's own sub-tree, depending on field
+   * layout. `getDisableDirectives()`'s `disable`/`enable` ranges happen to
+   * be safe regardless (ESLint core re-sorts directives by location
+   * internally), but `applyInlineConfig()`'s "last inline-config comment
+   * wins" semantics for a repeated whole-file rule config, and any external
+   * caller of `getInlineConfigNodes()`, both depend on source order. Sorting
+   * once here — rather than requiring every consumer to re-sort — is the
+   * fix that's correct regardless of how `walk()` happens to traverse.
+   */
+  #getComments(): ShNodes.ShCommentNode[] {
+    if (!this.#comments) {
+      const comments: ShNodes.ShCommentNode[] = [];
+      walk(this.ast, (node) => {
+        if (node.type === 'Comment') {
+          comments.push(node as unknown as ShNodes.ShCommentNode);
+        }
+      });
+      comments.sort((a, b) => a.range[0] - b.range[0] || a.range[1] - b.range[1]);
+      this.#comments = comments;
+    }
+    return this.#comments;
+  }
+
+  /**
+   * Returns every `Comment` node whose text is a directive or inline-config
+   * candidate for this source code's `directivePrefix` — the pool both
+   * {@link ShellSourceCode.getDisableDirectives} and {@link ShellSourceCode.applyInlineConfig} draw from,
+   * and the array ESLint core itself asks for directly (to warn "has no
+   * effect" when `linterOptions.noInlineConfig` is set — see
+   * `eslint`'s `lib/linter/linter.js`, the `warnInlineConfig` branch).
+   */
+  getInlineConfigNodes(): ShNodes.ShCommentNode[] {
+    this.#inlineConfigNodes ??= this.#getComments().filter((comment) =>
+      this.#inlineConfigPattern.test(getCommentText(comment)),
+    );
+    return this.#inlineConfigNodes;
+  }
+
+  /**
+   * Returns the disable/enable directives found among
+   * {@link ShellSourceCode.getInlineConfigNodes}'s comments, recognizing all four forms —
+   * `<prefix>-disable`, `<prefix>-enable`, `<prefix>-disable-line`,
+   * `<prefix>-disable-next-line` — with `-- justification` capture, per the
+   * `@eslint/core` `Directive` contract. Mirrors `@eslint/json`'s
+   * `JSONSourceCode.getDisableDirectives` (verified against its published
+   * source as the named ecosystem precedent), generalized to a configurable
+   * prefix instead of the hardcoded `"eslint"` label.
+   *
+   * Unlike `JSONSourceCode` (whose block comments can span multiple
+   * physical lines, making `<prefix>-disable-line` spanning lines a real,
+   * reportable problem), mvdan/sh's `#` line comments cannot contain an
+   * embedded newline — the parser always terminates a comment at end of
+   * line — so that particular problem can never arise here and is not
+   * checked for.
+   */
+  getDisableDirectives(): { directives: IDirective[]; problems: FileProblem[] } {
+    const problems: FileProblem[] = [];
+    const directives: IDirective[] = [];
+
+    for (const comment of this.getInlineConfigNodes()) {
+      const parsed = commentParser.parseDirective(getCommentText(comment));
+      if (!parsed) {
+        continue;
+      }
+
+      const directiveType = this.#directiveLabels.get(parsed.label);
+      if (directiveType) {
+        directives.push(
+          new Directive({
+            type: directiveType,
+            node: comment,
+            value: parsed.value,
+            justification: parsed.justification,
+          }),
+        );
+      }
+    }
+
+    return { problems, directives };
+  }
+
+  /**
+   * Returns the whole-file inline rule configuration found among
+   * {@link ShellSourceCode.getInlineConfigNodes}'s comments — a bare `<prefix> <rule-config>`
+   * comment (e.g. `# eslint sh/rule-a: "error"`), parsed with
+   * `ConfigCommentParser.parseJSONLikeConfig`. Mirrors `@eslint/json`'s
+   * `JSONSourceCode.applyInlineConfig`. This is the surface
+   * `linterOptions.noInlineConfig: true` suppresses (ESLint core skips
+   * calling this method — and `getDisableDirectives`, together, since both
+   * are gated by the same flag in `eslint`'s own `linter.js` — and instead
+   * calls `getInlineConfigNodes` to emit a "has no effect" warning per
+   * comment; see design/ARCHITECTURE.md, "SourceCode and Language objects").
+   */
+  applyInlineConfig(): {
+    configs: { config: { rules: RulesConfig }; loc: SourceLocation }[];
+    problems: FileProblem[];
+  } {
+    const problems: FileProblem[] = [];
+    const configs: { config: { rules: RulesConfig }; loc: SourceLocation }[] = [];
+
+    for (const comment of this.getInlineConfigNodes()) {
+      const parsed = commentParser.parseDirective(getCommentText(comment));
+      if (parsed?.label !== this.#directivePrefix) {
+        continue;
+      }
+
+      const parseResult = commentParser.parseJSONLikeConfig(parsed.value);
+      const loc = this.getLoc(comment);
+      if (parseResult.ok) {
+        configs.push({ config: { rules: parseResult.config }, loc });
+      } else {
+        problems.push({ ruleId: null, message: parseResult.error.message, loc });
+      }
+    }
+
+    return { configs, problems };
   }
 }

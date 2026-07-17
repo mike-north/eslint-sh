@@ -4,12 +4,14 @@
 
 ## ShellLanguage.createSourceCode() method
 
-Creates the `ShellSourceCode` ESLint uses to run rules against `ast`<!-- -->.
+Creates the `ShellSourceCode` ESLint uses to run rules against `ast`<!-- -->. `context.languageOptions` is ESLint's already-normalized copy (see `packages/eslint-plugin/test/language-options.test.ts` and `eslint`<!-- -->'s `Config#finalize`<!-- -->, which replaces `languageOptions` with `normalizeLanguageOptions`<!-- -->'s return value before either `parse` or `createSourceCode` is called) — `directivePrefix` is therefore always present, but `?? 'eslint'` stays as an explicit, honest fallback for direct construction (e.g. tests that skip the `Language` normalization step), mirroring `parse()`<!-- -->'s `dialect` default above.
 
 **Signature:**
 
 ```typescript
-createSourceCode(file: File, parseResult: OkParseResult<ShFile>): ShellSourceCode;
+createSourceCode(file: File, parseResult: OkParseResult<ShFile>, context: {
+        languageOptions: ShellLanguageOptions;
+    }): ShellSourceCode;
 ```
 
 ## Parameters
@@ -52,6 +54,20 @@ parseResult
 </td><td>
 
 OkParseResult&lt;[ShFile](./bridge.shfile.md)<!-- -->&gt;
+
+
+</td><td>
+
+
+</td></tr>
+<tr><td>
+
+context
+
+
+</td><td>
+
+{ languageOptions: [ShellLanguageOptions](./eslint-plugin.shelllanguageoptions.md)<!-- -->; }
 
 
 </td><td>

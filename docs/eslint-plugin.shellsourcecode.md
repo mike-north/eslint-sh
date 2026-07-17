@@ -6,7 +6,9 @@
 
 `ShellSourceCode` — the `SourceCode` object ESLint uses to work with a parsed shell file (design/ARCHITECTURE.md, "SourceCode and Language objects"). Extends `@eslint/plugin-kit`<!-- -->'s `TextSourceCodeBase`<!-- -->, which already implements `getLoc`<!-- -->/`getRange`<!-- -->/`getText`<!-- -->/`lines` (both by reading the normalized node's own `loc`<!-- -->/`range` fields — see `@eslint-sh/bridge`<!-- -->'s "Normalized node shape"), `getLocFromIndex`<!-- -->, and `getIndexFromLoc`<!-- -->; this class adds the two members the base class deliberately leaves unimplemented: `traverse()` (base throws "Not implemented") and `getParent()` (base throws "Not implemented", and `getAncestors()` — already implemented generically in terms of `getParent()` — falls out for free).
 
-Directive/inline-config support (`getDisableDirectives`<!-- -->, `getInlineConfigNodes`<!-- -->, `applyInlineConfig`<!-- -->) remains explicitly out of scope for this milestone — see design/MILESTONES.md and the issue that introduced this class. Selector-class support (`matchesSelectorClass`<!-- -->, the six launch esquery classes) is implemented on `ShellLanguage` — see `shell-language.ts` and `selector-classes.ts`<!-- -->.
+Directive support (`getDisableDirectives`<!-- -->, `getInlineConfigNodes`<!-- -->, `applyInlineConfig`<!-- -->) recognizes all four disable-comment forms (`<prefix>-disable`<!-- -->, `<prefix>-enable`<!-- -->, `<prefix>-disable-line`<!-- -->, `<prefix>-disable-next-line`<!-- -->) plus whole-file inline rule config (bare `<prefix> <rule-config>`<!-- -->), sourced from `Comment` nodes gathered via `@eslint-sh/bridge`<!-- -->'s structural `walk()` and parsed with `@eslint/plugin-kit`<!-- -->'s `ConfigCommentParser` — the same building blocks `@eslint/json`<!-- -->'s `JSONSourceCode` uses, generalized so the `<prefix>` is configurable (default `"eslint"`<!-- -->; see `ShellLanguageOptions.directivePrefix`<!-- -->) rather than hardcoded to `"eslint"`<!-- -->.
+
+Selector-class support (`matchesSelectorClass`<!-- -->, the six launch esquery classes) is implemented on `ShellLanguage` — see `shell-language.ts` and `selector-classes.ts`<!-- -->.
 
 **Signature:**
 
@@ -15,10 +17,44 @@ export declare class ShellSourceCode extends TextSourceCodeBase<{
     LangOptions: ShellLanguageOptions;
     RootNode: ShFile;
     SyntaxElementWithLoc: ShNode;
-    ConfigNode: never;
+    ConfigNode: ShNodes.ShCommentNode;
 }> 
 ```
-**Extends:** TextSourceCodeBase&lt;{ LangOptions: [ShellLanguageOptions](./eslint-plugin.shelllanguageoptions.md)<!-- -->; RootNode: [ShFile](./bridge.shfile.md)<!-- -->; SyntaxElementWithLoc: [ShNode](./bridge.shnode.md)<!-- -->; ConfigNode: never; }&gt;
+**Extends:** TextSourceCodeBase&lt;{ LangOptions: [ShellLanguageOptions](./eslint-plugin.shelllanguageoptions.md)<!-- -->; RootNode: [ShFile](./bridge.shfile.md)<!-- -->; SyntaxElementWithLoc: [ShNode](./bridge.shnode.md)<!-- -->; ConfigNode: ShNodes.ShCommentNode; }&gt;
+
+## Constructors
+
+<table><thead><tr><th>
+
+Constructor
+
+
+</th><th>
+
+Modifiers
+
+
+</th><th>
+
+Description
+
+
+</th></tr></thead>
+<tbody><tr><td>
+
+[(constructor)(options)](./eslint-plugin.shellsourcecode._constructor_.md)
+
+
+</td><td>
+
+
+</td><td>
+
+Constructs a new instance of the `ShellSourceCode` class
+
+
+</td></tr>
+</tbody></table>
 
 ## Methods
 
@@ -39,6 +75,50 @@ Description
 
 </th></tr></thead>
 <tbody><tr><td>
+
+[applyInlineConfig()](./eslint-plugin.shellsourcecode.applyinlineconfig.md)
+
+
+</td><td>
+
+
+</td><td>
+
+Returns the whole-file inline rule configuration found among [ShellSourceCode.getInlineConfigNodes()](./eslint-plugin.shellsourcecode.getinlineconfignodes.md)<!-- -->'s comments — a bare `<prefix> <rule-config>` comment (e.g. `# eslint sh/rule-a: "error"`<!-- -->), parsed with `ConfigCommentParser.parseJSONLikeConfig`<!-- -->. Mirrors `@eslint/json`<!-- -->'s `JSONSourceCode.applyInlineConfig`<!-- -->. This is the surface `linterOptions.noInlineConfig: true` suppresses (ESLint core skips calling this method — and `getDisableDirectives`<!-- -->, together, since both are gated by the same flag in `eslint`<!-- -->'s own `linter.js` — and instead calls `getInlineConfigNodes` to emit a "has no effect" warning per comment; see design/ARCHITECTURE.md, "SourceCode and Language objects").
+
+
+</td></tr>
+<tr><td>
+
+[getDisableDirectives()](./eslint-plugin.shellsourcecode.getdisabledirectives.md)
+
+
+</td><td>
+
+
+</td><td>
+
+Returns the disable/enable directives found among [ShellSourceCode.getInlineConfigNodes()](./eslint-plugin.shellsourcecode.getinlineconfignodes.md)<!-- -->'s comments, recognizing all four forms — `<prefix>-disable`<!-- -->, `<prefix>-enable`<!-- -->, `<prefix>-disable-line`<!-- -->, `<prefix>-disable-next-line` — with `-- justification` capture, per the `@eslint/core` `Directive` contract. Mirrors `@eslint/json`<!-- -->'s `JSONSourceCode.getDisableDirectives` (verified against its published source as the named ecosystem precedent), generalized to a configurable prefix instead of the hardcoded `"eslint"` label.
+
+Unlike `JSONSourceCode` (whose block comments can span multiple physical lines, making `<prefix>-disable-line` spanning lines a real, reportable problem), mvdan/sh's `#` line comments cannot contain an embedded newline — the parser always terminates a comment at end of line — so that particular problem can never arise here and is not checked for.
+
+
+</td></tr>
+<tr><td>
+
+[getInlineConfigNodes()](./eslint-plugin.shellsourcecode.getinlineconfignodes.md)
+
+
+</td><td>
+
+
+</td><td>
+
+Returns every `Comment` node whose text is a directive or inline-config candidate for this source code's `directivePrefix` — the pool both [ShellSourceCode.getDisableDirectives()](./eslint-plugin.shellsourcecode.getdisabledirectives.md) and [ShellSourceCode.applyInlineConfig()](./eslint-plugin.shellsourcecode.applyinlineconfig.md) draw from, and the array ESLint core itself asks for directly (to warn "has no effect" when `linterOptions.noInlineConfig` is set — see `eslint`<!-- -->'s `lib/linter/linter.js`<!-- -->, the `warnInlineConfig` branch).
+
+
+</td></tr>
+<tr><td>
 
 [getParent(node)](./eslint-plugin.shellsourcecode.getparent.md)
 

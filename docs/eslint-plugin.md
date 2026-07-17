@@ -26,7 +26,7 @@ Description
 
 `ShellLanguage` — the `@eslint/core` `Language` implementation for shell scripts (design/ARCHITECTURE.md, "SourceCode and Language objects"; design/PACKAGES.md, `@eslint-sh/eslint-plugin`<!-- -->). Registered by the plugin as `languages.sh`<!-- -->, so consumers select it via `language: "sh/sh"`<!-- -->.
 
-Implements `matchesSelectorClass` (the six launch esquery selector classes — see `./selector-classes.js`<!-- -->), so rules and end users can write class-based selectors (`:command`<!-- -->, `:loop`<!-- -->, `:conditional`<!-- -->, `:expansion`<!-- -->, `:quoted`<!-- -->, `:function`<!-- -->) against shell trees. The `SourceCode` directive members (`getDisableDirectives`<!-- -->, etc.) remain a separate, later milestone (see design/MILESTONES.md and the issue that introduced this class).
+Implements `matchesSelectorClass` (the six launch esquery selector classes — see `./selector-classes.js`<!-- -->), so rules and end users can write class-based selectors (`:command`<!-- -->, `:loop`<!-- -->, `:conditional`<!-- -->, `:expansion`<!-- -->, `:quoted`<!-- -->, `:function`<!-- -->) against shell trees. The `SourceCode` directive members (`getDisableDirectives`<!-- -->, `getInlineConfigNodes`<!-- -->, `applyInlineConfig`<!-- -->) are implemented on `ShellSourceCode` itself; see shell-source-code.ts.
 
 
 </td></tr>
@@ -39,7 +39,9 @@ Implements `matchesSelectorClass` (the six launch esquery selector classes — s
 
 `ShellSourceCode` — the `SourceCode` object ESLint uses to work with a parsed shell file (design/ARCHITECTURE.md, "SourceCode and Language objects"). Extends `@eslint/plugin-kit`<!-- -->'s `TextSourceCodeBase`<!-- -->, which already implements `getLoc`<!-- -->/`getRange`<!-- -->/`getText`<!-- -->/`lines` (both by reading the normalized node's own `loc`<!-- -->/`range` fields — see `@eslint-sh/bridge`<!-- -->'s "Normalized node shape"), `getLocFromIndex`<!-- -->, and `getIndexFromLoc`<!-- -->; this class adds the two members the base class deliberately leaves unimplemented: `traverse()` (base throws "Not implemented") and `getParent()` (base throws "Not implemented", and `getAncestors()` — already implemented generically in terms of `getParent()` — falls out for free).
 
-Directive/inline-config support (`getDisableDirectives`<!-- -->, `getInlineConfigNodes`<!-- -->, `applyInlineConfig`<!-- -->) remains explicitly out of scope for this milestone — see design/MILESTONES.md and the issue that introduced this class. Selector-class support (`matchesSelectorClass`<!-- -->, the six launch esquery classes) is implemented on `ShellLanguage` — see `shell-language.ts` and `selector-classes.ts`<!-- -->.
+Directive support (`getDisableDirectives`<!-- -->, `getInlineConfigNodes`<!-- -->, `applyInlineConfig`<!-- -->) recognizes all four disable-comment forms (`<prefix>-disable`<!-- -->, `<prefix>-enable`<!-- -->, `<prefix>-disable-line`<!-- -->, `<prefix>-disable-next-line`<!-- -->) plus whole-file inline rule config (bare `<prefix> <rule-config>`<!-- -->), sourced from `Comment` nodes gathered via `@eslint-sh/bridge`<!-- -->'s structural `walk()` and parsed with `@eslint/plugin-kit`<!-- -->'s `ConfigCommentParser` — the same building blocks `@eslint/json`<!-- -->'s `JSONSourceCode` uses, generalized so the `<prefix>` is configurable (default `"eslint"`<!-- -->; see `ShellLanguageOptions.directivePrefix`<!-- -->) rather than hardcoded to `"eslint"`<!-- -->.
+
+Selector-class support (`matchesSelectorClass`<!-- -->, the six launch esquery classes) is implemented on `ShellLanguage` — see `shell-language.ts` and `selector-classes.ts`<!-- -->.
 
 
 </td></tr>
@@ -65,7 +67,7 @@ Description
 
 </td><td>
 
-The result of [ShellLanguage.normalizeLanguageOptions()](./eslint-plugin.shelllanguage.normalizelanguageoptions.md)<!-- -->: `dialect` is always resolved to a concrete value (defaulted to `"bash"` when the caller didn't specify one), and `toJSON()` provides the "custom serialization" ESLint's languages guide recommends (https://eslint.org/docs/latest/extend/languages, "normalizeLanguageOptions") so that config caching keyed off `JSON.stringify(languageOptions)` is stable irrespective of the input object's own key order — `JSON.stringify` calls `toJSON()` automatically when present.
+The result of [ShellLanguage.normalizeLanguageOptions()](./eslint-plugin.shelllanguage.normalizelanguageoptions.md)<!-- -->: `dialect` and `directivePrefix` are always resolved to concrete values (defaulted when the caller didn't specify them), and `toJSON()` provides the "custom serialization" ESLint's languages guide recommends (https://eslint.org/docs/latest/extend/languages, "normalizeLanguageOptions") so that config caching keyed off `JSON.stringify(languageOptions)` is stable irrespective of the input object's own key order — `JSON.stringify` calls `toJSON()` automatically when present.
 
 
 </td></tr>
@@ -89,7 +91,7 @@ Extends `Record<string, unknown>` (rather than a bare interface) so this type sa
 
 </td><td>
 
-The plain-data shape [NormalizedShellLanguageOptions.toJSON()](./eslint-plugin.normalizedshelllanguageoptions.tojson.md) returns: `dialect` always present (defaulted), `shellVersion` present only when the caller supplied one. Keys are always emitted in this fixed order so that two logically-identical inputs serialize identically regardless of the key order the caller happened to use — the property this type exists to guarantee for cache-key stability (see [NormalizedShellLanguageOptions](./eslint-plugin.normalizedshelllanguageoptions.md)<!-- -->).
+The plain-data shape [NormalizedShellLanguageOptions.toJSON()](./eslint-plugin.normalizedshelllanguageoptions.tojson.md) returns: `dialect` and `directivePrefix` always present (both defaulted), `shellVersion` present only when the caller supplied one. Keys are always emitted in this fixed order so that two logically-identical inputs serialize identically regardless of the key order the caller happened to use — the property this type exists to guarantee for cache-key stability (see [NormalizedShellLanguageOptions](./eslint-plugin.normalizedshelllanguageoptions.md)<!-- -->). `directivePrefix` is included unconditionally (like `dialect`<!-- -->, unlike `shellVersion`<!-- -->) because — like `dialect` and unlike `shellVersion` — it always has a concrete effect on linting results (which comments the `SourceCode` recognizes as directives) whether or not the caller supplied one, so two configs that differ only in an \*implicit\* default vs. an \*explicit\* `directivePrefix: "eslint"` must still cache-key identically.
 
 
 </td></tr>
