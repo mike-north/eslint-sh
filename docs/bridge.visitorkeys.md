@@ -6,7 +6,7 @@
 
 Maps each normalized node `type` to the field names (lowercased, matching the normalized node shape produced by `normalize`<!-- -->) whose values hold child nodes.
 
-Hand-maintained pending the schema generator tracked in design/MILESTONES.md M1 (out of scope for this package). [walk()](./bridge.walk.md) does not depend on this table for correctness — it discovers children structurally — so any gap here affects only external consumers that choose to traverse via this table (e.g. a future ESLint language plugin).
+Generated from mvdan/sh's `syntax` package struct definitions by `tools/gen-visitor-keys` (see design/ARCHITECTURE.md, "The schema table is generated, not hand-written") — this module only re-exports the generated table under the public name, frozen. [walk()](./bridge.walk.md) does not depend on this table for correctness — it discovers children structurally — so any gap here (there shouldn't be one; the kitchen-sink golden test guards it) affects only external consumers that choose to traverse via this table.
 
 Frozen (including each per-type field-name array) so immutability of this shared, module-scoped table is a contract, not just a convention any importer happens to honor.
 

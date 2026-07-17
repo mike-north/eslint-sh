@@ -4,8 +4,9 @@
 
 ```ts
 
-// @public
-export function eslintShPlaceholder(): string;
+import sh from '@eslint-sh/eslint-plugin';
+
+export default sh;
 
 // (No @packageDocumentation comment for this package)
 

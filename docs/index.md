@@ -28,6 +28,15 @@ Description
 </td></tr>
 <tr><td>
 
+[@eslint-sh/eslint-plugin](./eslint-plugin.md)
+
+
+</td><td>
+
+
+</td></tr>
+<tr><td>
+
 [eslint-sh](./eslint-sh.md)
 
 
