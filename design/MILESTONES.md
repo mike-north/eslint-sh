@@ -4,7 +4,7 @@ Status: draft v0.1 · 2026-07-15. Ordering principle: the bridge contract harden
 
 ## M0 — Repo bootstrap (small)
 
-Monorepo scaffolding (pnpm workspaces, changesets, TypeScript, CI matrix on Node LTS versions × ESLint 10), the Go toolchain pinned in CI for shim builds, license (mvdan/sh is BSD-3 — compatible, attribution documented), and the spike imported as the seed of `@eslint-sh/bridge`. Exit: `pnpm test` runs a copy of the spike's lint test green in CI.
+Monorepo scaffolding (pnpm workspaces, changesets, TypeScript, CI matrix on Node LTS versions × ESLint 10), the Go toolchain pinned in CI for shim builds, license (mvdan/sh is BSD-3 — compatible, attribution documented), and the spike imported as the seed of `sh-ast`. Exit: `pnpm test` runs a copy of the spike's lint test green in CI.
 
 ## M1 — Bridge 1.0: the contract, hardened
 

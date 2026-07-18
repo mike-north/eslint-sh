@@ -41,7 +41,7 @@ options
 
 </td><td>
 
-{ text: string; ast: [ShFile](./bridge.shfile.md)<!-- -->; directivePrefix?: string; }
+{ text: string; ast: ShFile; directivePrefix?: string; }
 
 
 </td><td>

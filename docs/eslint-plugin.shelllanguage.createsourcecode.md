@@ -53,7 +53,7 @@ parseResult
 
 </td><td>
 
-OkParseResult&lt;[ShFile](./bridge.shfile.md)<!-- -->&gt;
+OkParseResult&lt;ShFile&gt;
 
 
 </td><td>

@@ -19,15 +19,6 @@ Description
 </th></tr></thead>
 <tbody><tr><td>
 
-[@eslint-sh/bridge](./bridge.md)
-
-
-</td><td>
-
-
-</td></tr>
-<tr><td>
-
 [@eslint-sh/eslint-plugin](./eslint-plugin.md)
 
 

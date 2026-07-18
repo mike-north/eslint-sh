@@ -37,7 +37,7 @@ node
 
 </td><td>
 
-[ShNode](./bridge.shnode.md)
+ShNode
 
 
 </td><td>
@@ -48,5 +48,5 @@ node
 
 **Returns:**
 
-[ShNode](./bridge.shnode.md) \| undefined
+ShNode \| undefined
 

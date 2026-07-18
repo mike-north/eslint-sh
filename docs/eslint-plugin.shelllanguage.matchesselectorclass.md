@@ -51,7 +51,7 @@ node
 
 </td><td>
 
-[ShNode](./bridge.shnode.md)
+ShNode
 
 
 </td><td>
@@ -65,7 +65,7 @@ node
 
 </td><td>
 
-[ShNode](./bridge.shnode.md)<!-- -->\[\]
+ShNode\[\]
 
 
 </td><td>
