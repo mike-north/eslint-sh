@@ -10,7 +10,18 @@ This package is not yet published. Once it is, install it as a dev dependency:
 npm install --save-dev eslint-sh
 ```
 
+## `languageOptions` reference
+
+| Option            | Allowed values                                                          | Default    | Effect                                                                                                                            |
+| ----------------- | ----------------------------------------------------------------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `dialect`         | `"bash"`, `"posix"`, `"mksh"`, `"bats"`, `"zsh"`                        | `"bash"`   | Selects which shell grammar the parser accepts; parsing a construct outside the chosen dialect produces a parse error.            |
+| `shellVersion`    | A string, e.g. `"3.2"`                                                  | unset      | Reserved for the rule layer (e.g. a future bash-3.2 compatibility check); has no effect on parsing today since no rules ship yet. |
+| `directivePrefix` | Lowercase, hyphen-separated words, e.g. `"eslint"` or `"shellcheck-sh"` | `"eslint"` | The prefix directive/inline-config comments must start with — e.g. the default recognizes `# eslint-disable-next-line ...`.       |
+
 ## Usage
+
+This release reports shell syntax (parse) errors only — no lint rules ship yet, so a "0 problems"
+result means the script parsed without a syntax error, not that it is problem-free.
 
 ```js
 // eslint.config.mjs
@@ -30,11 +41,10 @@ export default defineConfig([
 ## Status
 
 Thin umbrella re-exporting `@eslint-sh/eslint-plugin`'s plugin object unchanged as this
-package's default export, per `design/PACKAGES.md`'s Naming decision — `import sh from
-"eslint-sh"` and `import sh from "@eslint-sh/eslint-plugin"` refer to the same object.
-`@eslint-sh/eslint-plugin` currently ships `ShellLanguage`/`ShellSourceCode` only; rules and
-shared configs are a later milestone (`design/MILESTONES.md`, M3). Disable directives / inline
-config are implemented and live. No lint rules ship yet, so the rule id is illustrative: after
-you register a custom rule as `sh/your-rule`,
+package's default export — `import sh from "eslint-sh"` and `import sh from "@eslint-sh/eslint-plugin"`
+refer to the same object. `@eslint-sh/eslint-plugin` currently ships `ShellLanguage`/
+`ShellSourceCode` only; rules and shared configs are not implemented yet. Disable directives /
+inline config are implemented and live. No lint rules ship yet, so the rule id is illustrative:
+after you register a custom rule as `sh/your-rule`,
 `# eslint-disable-next-line sh/your-rule -- justification` suppresses it on the following line;
 see `@eslint-sh/eslint-plugin`'s README for the full directive surface.
