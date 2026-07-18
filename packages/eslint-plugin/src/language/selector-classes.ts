@@ -1,4 +1,4 @@
-import type { ShNode, ShNodes } from '@eslint-sh/bridge';
+import type { ShNode, ShNodes } from 'sh-ast';
 
 /**
  * The six launch esquery selector classes `ShellLanguage.matchesSelectorClass`

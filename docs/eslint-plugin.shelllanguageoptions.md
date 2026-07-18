@@ -50,7 +50,7 @@ Description
 
 </td><td>
 
-[ShellDialect](./bridge.shelldialect.md)
+ShellDialect
 
 
 </td><td>

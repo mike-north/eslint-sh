@@ -1,7 +1,7 @@
 # @eslint-sh/eslint-plugin
 
 ESLint plugin for shell scripts. Provides the `ShellLanguage` / `ShellSourceCode` core that lets
-ESLint parse and traverse `.sh`/`.bash` files, backed by `@eslint-sh/bridge`.
+ESLint parse and traverse `.sh`/`.bash` files, backed by `sh-ast`.
 
 ```js
 // eslint.config.js
@@ -43,4 +43,4 @@ ShellLanguage }, rules: {} }`. `meta.version` always matches this package's `pac
   `languageOptions` types (`dialect`, `shellVersion`).
 
 Parse failures surface as fatal lint messages at mvdan/sh's real reported position (never a 1:1
-placeholder) — see `ShParseError` in `@eslint-sh/bridge`.
+placeholder) — see `ShParseError` in `sh-ast`.

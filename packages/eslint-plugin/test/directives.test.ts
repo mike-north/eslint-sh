@@ -27,7 +27,7 @@
  * the assertion is about the *shape* of the data our `SourceCode` returns
  * (justification text, rule-list values) rather than about suppression
  * happening, `ShellSourceCode` is constructed directly against
- * `@eslint-sh/bridge`'s real `parseSync` output — this asserts our
+ * `sh-ast`'s real `parseSync` output — this asserts our
  * object's return shape against the `@eslint/core` `Directive` contract
  * directly, which a `Linter.verify()` run cannot observe (ESLint never
  * surfaces `justification` in its own lint messages).
@@ -41,8 +41,8 @@
  */
 import { Linter } from 'eslint';
 import type { Linter as LinterNS } from 'eslint';
-import { parseSync } from '@eslint-sh/bridge';
-import type { ShNode } from '@eslint-sh/bridge';
+import { parseSync } from 'sh-ast';
+import type { ShNode } from 'sh-ast';
 import { describe, expect, it } from 'vitest';
 import shPlugin from '../src/index.js';
 import { ShellSourceCode } from '../src/language/shell-source-code.js';

@@ -4,7 +4,7 @@
 
 ## ShellSourceCode.traverse() method
 
-Traverses the AST pre-order, yielding a `VisitNodeStep` on node enter (`phase: 1`<!-- -->) and another on node exit (`phase: 2`<!-- -->) for every node — exactly the two-phase shape `@eslint/json`<!-- -->/`@eslint/css` produce, which is what lets rule listeners use `NodeType` and `NodeType:exit` esquery selectors. Children are discovered via `@eslint-sh/bridge`<!-- -->'s generated, frozen `visitorKeys` table (per node `type`<!-- -->) — \*\*not\*\* structurally (contrast `@eslint-sh/bridge`<!-- -->'s own `walk()`<!-- -->, which deliberately walks structurally so its correctness never depends on that table) — because ESLint's traversal contract is defined in terms of a language's declared `visitorKeys`<!-- -->, and this class's whole job is to honor that contract for shell ASTs.
+Traverses the AST pre-order, yielding a `VisitNodeStep` on node enter (`phase: 1`<!-- -->) and another on node exit (`phase: 2`<!-- -->) for every node — exactly the two-phase shape `@eslint/json`<!-- -->/`@eslint/css` produce, which is what lets rule listeners use `NodeType` and `NodeType:exit` esquery selectors. Children are discovered via `sh-ast`<!-- -->'s generated, frozen `visitorKeys` table (per node `type`<!-- -->) — \*\*not\*\* structurally (contrast `sh-ast`<!-- -->'s own `walk()`<!-- -->, which deliberately walks structurally so its correctness never depends on that table) — because ESLint's traversal contract is defined in terms of a language's declared `visitorKeys`<!-- -->, and this class's whole job is to honor that contract for shell ASTs.
 
 **Signature:**
 

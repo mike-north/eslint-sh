@@ -10,7 +10,7 @@
  * The expected position (line 1, column 10) is not derived from this
  * package's own implementation — it is mvdan/sh's real reported position
  * for this exact fixture, independently verified two ways:
- *   1. `@eslint-sh/bridge`'s own `test/errors.test.ts` asserts the same
+ *   1. `sh-ast`'s own `test/errors.test.ts` asserts the same
  *      `parseSync('if true; then\n', { filename: 'b.sh' })` throws
  *      `ShParseError` with `.line === 1` and `.column === 10`.
  *   2. design/ARCHITECTURE.md, "Parse errors and dialects", cites mvdan/sh's

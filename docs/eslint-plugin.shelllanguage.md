@@ -224,7 +224,7 @@ Resolves `dialect` to its default (`"bash"`<!-- -->) when unset and attaches a `
 
 </td><td>
 
-Parses `file.body` (guaranteed to be a `string`<!-- -->, since `fileType` is `"text"`<!-- -->) via `@eslint-sh/bridge`<!-- -->'s `parseSync`<!-- -->, mapping the result to the `{ok: true, ast}` / `{ok: false, errors}` shape `Language.parse` is required to return. Never throws — parse failures are reported as fatal lint messages, per the `Language` contract (design/ARCHITECTURE.md, "Parse errors and dialects").
+Parses `file.body` (guaranteed to be a `string`<!-- -->, since `fileType` is `"text"`<!-- -->) via `sh-ast`<!-- -->'s `parseSync`<!-- -->, mapping the result to the `{ok: true, ast}` / `{ok: false, errors}` shape `Language.parse` is required to return. Never throws — parse failures are reported as fatal lint messages, per the `Language` contract (design/ARCHITECTURE.md, "Parse errors and dialects").
 
 
 </td></tr>

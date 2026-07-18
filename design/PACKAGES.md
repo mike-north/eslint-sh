@@ -4,29 +4,26 @@ Status: draft v0.1 · 2026-07-15
 
 ## Layout decision
 
-The brief proposed three packages (`@eslint-sh/language`, `@eslint-sh/rules`, `@eslint-sh/ast-services`). After studying the ecosystem precedents (`@eslint/json`, `@eslint/markdown`, `@eslint/css`, `@html-eslint/eslint-plugin` all ship **language + rules in one plugin package**), the layout is amended: users configure one plugin object carrying both `languages` and `rules`; splitting them forces every consumer to install and version-match two packages for zero benefit, and ESLint's `meta.namespace` machinery assumes plugin-granularity anyway. The bridge, however, _is_ worth its own package: `ast-services` needs the parser without any ESLint dependency, and attestation-minded consumers want to pin the parser contract independently of rule findings.
+The brief proposed three packages (`@eslint-sh/language`, `@eslint-sh/rules`, `@eslint-sh/ast-services`). After studying the ecosystem precedents (`@eslint/json`, `@eslint/markdown`, `@eslint/css`, `@html-eslint/eslint-plugin` all ship **language + rules in one plugin package**), the layout is amended: users configure one plugin object carrying both `languages` and `rules`; splitting them forces every consumer to install and version-match two packages for zero benefit, and ESLint's `meta.namespace` machinery assumes plugin-granularity anyway. The parser, however, _was_ worth its own package: `ast-services` needs it without any ESLint dependency, and attestation-minded consumers want to pin the parser contract independently of rule findings. That parser now ships as its own standalone project — **`sh-ast`** (github.com/mike-north/sh-ast, published to npm as `sh-ast`) — rather than an in-repo package here, so other consumers outside the eslint-sh ecosystem can depend on it directly.
 
 ```
 eslint-sh/                        # monorepo (pnpm workspaces + changesets)
 ├── packages/
-│   ├── bridge/                   # @eslint-sh/bridge — parser, no ESLint dependency
-│   │   ├── shim/                 #   Go source for the WASM shim (+ go.mod pinning mvdan/sh)
-│   │   ├── generated/            #   visitor-keys.js, child-type-schema.js (checked in)
-│   │   └── src/                  #   parseSync, normalize, byte↔UTF-16, printSync (M3)
 │   ├── eslint-plugin/            # @eslint-sh/eslint-plugin — THE plugin: language + rules + configs
 │   │   ├── src/language/         #   ShellLanguage, ShellSourceCode, directives, selectors
 │   │   ├── src/rules/            #   one file per rule + colocated fixtures
 │   │   └── src/configs/          #   recommended, agent-authored, bash-3.2, posix-portable
 │   └── ast-services/             # @eslint-sh/ast-services — format, harvest, codemod
-├── tools/gen-visitor-keys/       # Go generator: syntax structs → both tables
 └── docs/
 ```
 
+The parser (`sh-ast`, github.com/mike-north/sh-ast) is a separate repository/package, consumed as a registry dependency — its Go/WASM shim and visitor-keys generator live there, not in this monorepo.
+
 Naming (decided 2026-07-16): the plugin publishes as **`@eslint-sh/eslint-plugin`**, the scoped conventional form (à la `@typescript-eslint/eslint-plugin`). The unscoped `eslint-plugin-sh` was rejected: npm's name-similarity rules put a new publish at risk of rejection against the existing `eslint-plugin-shell`, and discovering that at first-publish time is unacceptable given the versioning/attestation commitments. The already-reserved unscoped **`eslint-sh`** ships as a thin umbrella that re-exports the plugin (`import sh from "eslint-sh"` and `import sh from "@eslint-sh/eslint-plugin"` are equivalent); changesets that touch the plugin must include the umbrella. Namespace is `sh` regardless, so configs read `language: "sh/sh"` and rules read `sh/no-dynamic-invocation`.
 
-## `@eslint-sh/bridge`
+## `sh-ast`
 
-The parser as a library. No ESLint imports anywhere.
+The parser as a library, published from its own repository (github.com/mike-north/sh-ast) as the npm package `sh-ast`. No ESLint imports anywhere; `@eslint-sh/eslint-plugin` depends on it as an ordinary registry dependency.
 
 ```ts
 export interface ParseOptions {
@@ -52,7 +49,7 @@ export const visitorKeys: Readonly<Record<string, readonly string[]>>;      // g
 export function walk(node: ShNode, visit: (node: ShNode, parent: ShNode | null) => void): void;
 ```
 
-Versioning note: the bridge's minor version bumps whenever the pinned mvdan/sh version or the normalized-node contract changes, and the changelog names the mvdan/sh version explicitly — consumers hashing "linter + ruleset" into attestations need this visible.
+Versioning note: `sh-ast`'s minor version bumps whenever the pinned mvdan/sh version or the normalized-node contract changes, and its changelog names the mvdan/sh version explicitly — consumers hashing "linter + ruleset" into attestations need this visible.
 
 ## `@eslint-sh/eslint-plugin`
 
@@ -107,7 +104,7 @@ Rules `sh/no-undeclared-commands` and `sh/no-unused-declarations` consume it; th
 
 ## `@eslint-sh/ast-services`
 
-Same bridge, non-lint jobs. ESLint's fix model is text-range patches; whole-file reprinting and harvest jobs fight that grain, so they live here.
+Same `sh-ast` parser, non-lint jobs. ESLint's fix model is text-range patches; whole-file reprinting and harvest jobs fight that grain, so they live here.
 
 ```ts
 // Formatting — thin wrapper over mvdan's printer, exposed through our shim (M3).
@@ -146,8 +143,8 @@ export function createEditor(
 
 ## Shared engineering conventions
 
-Testing runs on ESLint's `RuleTester` for every rule (it works with custom languages via the `language`/`plugins` options in the tester config), plus bridge-level golden tests: a kitchen-sink fixture exercising every node type (guards the generated tables), multibyte fixtures (emoji, CJK, combining marks) asserting slice-fidelity and fix placement, and a corpus test that parses a directory of real-world scripts without normalization errors.
+Testing runs on ESLint's `RuleTester` for every rule (it works with custom languages via the `language`/`plugins` options in the tester config), plus parser-level golden tests living in `sh-ast` itself: a kitchen-sink fixture exercising every node type (guards the generated tables), multibyte fixtures (emoji, CJK, combining marks) asserting slice-fidelity and fix placement, and a corpus test that parses a directory of real-world scripts without normalization errors.
 
-Semver discipline: any change to a rule's findings on unchanged input is at least a **minor**; bumping the pinned mvdan/sh version is at least a minor of the bridge and the plugin; the normalized-node contract is public API. CI publishes via changesets so every release has a human-readable delta — this is a documented commitment in the README because downstream attestation schemes hash linter+ruleset versions.
+Semver discipline: any change to a rule's findings on unchanged input is at least a **minor**; bumping the pinned mvdan/sh version is at least a minor of `sh-ast` and the plugin; the normalized-node contract is public API. CI publishes via changesets so every release has a human-readable delta — this is a documented commitment in the README because downstream attestation schemes hash linter+ruleset versions.
 
 TypeScript throughout, ESM-first with CJS compatibility via conditional exports (the sync-instantiation path works identically in both; only browsers need the deferred top-level-await variant).

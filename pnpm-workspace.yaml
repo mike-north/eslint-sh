@@ -2,3 +2,5 @@ packages:
   - 'packages/*'
 allowBuilds:
   nx: true
+minimumReleaseAgeExclude:
+  - sh-ast@0.1.0

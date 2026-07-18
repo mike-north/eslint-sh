@@ -46,7 +46,7 @@ It is not primarily a formatter; canonical shfmt-style formatting lives in the c
 
 ## Packages
 
-`@eslint-sh/eslint-plugin` — the ESLint plugin: the `sh` language plus rules and shared configs (`recommended`, `agent-authored`, `bash-3.2`, `posix-portable`). `eslint-sh` — the unscoped umbrella, a thin re-export of the plugin for the short import. `@eslint-sh/bridge` — the parser as a standalone library (synchronous parse, normalized AST, no ESLint dependency). `@eslint-sh/ast-services` — formatting, command harvest, codemods.
+`@eslint-sh/eslint-plugin` — the ESLint plugin: the `sh` language plus rules and shared configs (`recommended`, `agent-authored`, `bash-3.2`, `posix-portable`). `eslint-sh` — the unscoped umbrella, a thin re-export of the plugin for the short import. `sh-ast` — the parser as a standalone library (synchronous parse, normalized AST, no ESLint dependency), published from its own repository and consumed as a registry dependency. `@eslint-sh/ast-services` — formatting, command harvest, codemods.
 
 ## Versioning commitment
 
@@ -54,4 +54,4 @@ Some consumers pin linter and ruleset versions as part of cryptographic attestat
 
 ## Status
 
-Design phase. See `design/ARCHITECTURE.md` (bridge contract and verified design findings), `design/PACKAGES.md` (APIs), `design/RULES.md` (rule catalog), `design/MILESTONES.md` (plan). The original spike proved the approach — real ESLint 10 linting real bash, with autofix and disable directives, through a synchronous mvdan/sh WASM bridge — and has since been productized as `packages/bridge`.
+Design phase. See `design/ARCHITECTURE.md` (bridge contract and verified design findings), `design/PACKAGES.md` (APIs), `design/RULES.md` (rule catalog), `design/MILESTONES.md` (plan). The original spike proved the approach — real ESLint 10 linting real bash, with autofix and disable directives, through a synchronous mvdan/sh WASM bridge — and has since been productized and published as the standalone `sh-ast` package.

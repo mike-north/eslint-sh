@@ -1,10 +1,5 @@
-import {
-  ShBridgeError,
-  ShParseError,
-  parseSync,
-  visitorKeys as shellVisitorKeys,
-} from '@eslint-sh/bridge';
-import type { ShFile, ShellDialect, ShNode } from '@eslint-sh/bridge';
+import { ShBridgeError, ShParseError, parseSync, visitorKeys as shellVisitorKeys } from 'sh-ast';
+import type { ShFile, ShellDialect, ShNode } from 'sh-ast';
 import type { File, FileError, Language, OkParseResult, ParseResult } from '@eslint/core';
 import { matchesSelectorClass as matchesShellSelectorClass } from './selector-classes.js';
 import { ShellSourceCode } from './shell-source-code.js';
@@ -16,7 +11,7 @@ import {
 } from './shell-language-options.js';
 
 /**
- * `@eslint-sh/bridge`'s `visitorKeys` is deep-frozen and typed with
+ * `sh-ast`'s `visitorKeys` is deep-frozen and typed with
  * `readonly string[]` arrays (a shared, immutable table safe to hand to any
  * number of consumers). `@eslint/core`'s `Language.visitorKeys` types this
  * property as mutable `Record<string, string[]>` for historical reasons,
@@ -32,7 +27,7 @@ const mutableShellVisitorKeys: Record<string, string[]> = Object.fromEntries(
  * Converts a caught `parseSync` failure into the `FileError` ESLint expects
  * from a `NotOkParseResult`. A `ShParseError` carries mvdan/sh's *real*
  * reported position (`.line`/`.column`, already UTF-16 — see
- * `@eslint-sh/bridge`'s `ShParseError` doc comment) and is used verbatim;
+ * `sh-ast`'s `ShParseError` doc comment) and is used verbatim;
  * this is the fix for the retired spike's known flaw (`spike/language.mjs`
  * hardcoded `{ line: 1, column: 1 }` for every parse failure, discarding the
  * position mvdan/sh actually reported).
@@ -116,7 +111,7 @@ export class ShellLanguage implements Language {
 
   /**
    * Parses `file.body` (guaranteed to be a `string`, since `fileType` is
-   * `"text"`) via `@eslint-sh/bridge`'s `parseSync`, mapping the result to
+   * `"text"`) via `sh-ast`'s `parseSync`, mapping the result to
    * the `{ok: true, ast}` / `{ok: false, errors}` shape `Language.parse` is
    * required to return. Never throws — parse failures are reported as
    * fatal lint messages, per the `Language` contract
