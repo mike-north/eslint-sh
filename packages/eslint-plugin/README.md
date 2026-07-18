@@ -64,3 +64,10 @@ ShellLanguage }, rules: {} }`. `meta.version` always matches this package's `pac
 
 Parse failures surface as fatal lint messages at mvdan/sh's real reported position (never a 1:1
 placeholder) — see `ShParseError` in `sh-ast`.
+
+## Writing your own rules
+
+Want to write a custom rule against the shell AST? See the [custom-rule
+tutorial](https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-plugin/docs/custom-rule-tutorial.md)
+for a complete, CI-tested walkthrough: a selector from the cookbook, a full `{ meta,
+create(context) }` rule module with `context.report`, and the flat-config wiring to run it.
