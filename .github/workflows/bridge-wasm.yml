@@ -20,7 +20,7 @@ jobs:
         working-directory: packages/bridge/shim
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version-file: packages/bridge/shim/go.mod
       - name: Run the shim's Go test suite

@@ -14,7 +14,7 @@ jobs:
         with:
           node-version-file: '.nvmrc'
           cache: pnpm
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version-file: tools/gen-visitor-keys/go.mod
       - run: pnpm install --frozen-lockfile
