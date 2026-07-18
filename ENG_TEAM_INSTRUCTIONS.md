@@ -17,9 +17,12 @@ the same PR.
   issue before building around it.
 - Reference issues with `Refs #N`, never `Closes #N`. Implementers **stop at PR-open**:
   open the PR, comment its link on the issue, stop. The orchestrator runs review and merge.
-- Copilot review requests can drop silently, especially on binary-heavy PRs (e.g. shipping
-  the wasm). Verify a review actually landed before treating it as requested; re-request if
-  it vanished.
+- **Copilot review is currently unavailable on this repo** — requesting it 404s (no reviewer
+  configured), so no review will ever land here. Do NOT spend cycles requesting/re-requesting
+  it; use a documented manual substantive review from the start (trace the change against the
+  issue's criteria, verify claimed fixes are present _and correct_ in the diff). If the
+  maintainer later enables Copilot in repo settings, revisit this. (Merges route to the
+  human/Reviewer since gh-merge's Copilot-review guard can't be satisfied here.)
 - Blocked or descoping? Comment why and release the claim. Never go silent on a claim.
 - Main moves under you — that's normal. Branch as late as possible; expect to rebase any
   in-flight PR touching the same package whenever something lands on main. GitHub runs NO
