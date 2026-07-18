@@ -73,14 +73,34 @@ describe('tutorial code fences match the canonical source (no drift) — criteri
     expect(raw).toContain('./selectors.md');
   });
 
-  it("the tutorial's eslint.config.mjs fence shows plugins, rules, and language wiring", () => {
+  it("the tutorial's eslint.config.mjs fence wires the sh plugin, the tutorial rule, and the shell files glob", () => {
     const raw = readFileSync(join(docsDir, 'custom-rule-tutorial.md'), 'utf8');
     const configFence = /```js\n([\s\S]*?)\n```/.exec(raw)?.[1];
     expect(configFence).toBeDefined();
-    expect(configFence).toContain('plugins');
-    expect(configFence).toContain("language: 'sh/sh'");
-    expect(configFence).toContain('rules');
-    expect(configFence).toContain("'my-rules/no-rm-rf': 'error'");
+    const config = configFence ?? '';
+
+    // The `files` glob step 3 claims to target (`**/*.sh`, `**/*.bash`) —
+    // the same glob `helpers.ts`'s `verifyShell` uses, so the "wiring shown
+    // in step 3 actually runs" test below is exercising the real thing.
+    expect(config).toMatch(/files:\s*\[\s*'\*\*\/\*\.sh',\s*'\*\*\/\*\.bash'\s*\]/);
+
+    // `plugins.sh` — the `@eslint-sh/eslint-plugin` import bound to the
+    // `sh` shorthand — is what makes `language: 'sh/sh'` resolvable at
+    // all; losing this line silently breaks the whole config.
+    expect(config).toMatch(/plugins:\s*\{[^}]*\bsh\b/);
+    expect(config).toContain("language: 'sh/sh'");
+
+    // `'my-rules'` must register the tutorial's own rule under the exact
+    // key (`no-rm-rf`) bound to the exact import (`noRmRf`) the rule-module
+    // fence exports as its default — not some other identifier.
+    expect(config).toMatch(/'my-rules':\s*\{\s*rules:\s*\{\s*'no-rm-rf':\s*noRmRf\s*\}\s*\}/);
+
+    // `rules['my-rules/no-rm-rf']` is what actually turns the rule on.
+    expect(config).toContain("'my-rules/no-rm-rf': 'error'");
+
+    // The import binds the identifier the rule-registration line above
+    // depends on.
+    expect(config).toMatch(/import\s+noRmRf\s+from\s+'\.\/rules\/no-rm-rf\.js'/);
   });
 });
 
