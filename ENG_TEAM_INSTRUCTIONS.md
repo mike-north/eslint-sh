@@ -32,7 +32,8 @@ the same PR.
 ## Building
 
 - Toolchain: Node 22 (`.nvmrc` pins 22.13 — pnpm 11.12 requires Node ≥22.13; `engine-strict`
-  is on). Go ≥1.25 for the WASM shim (`packages/bridge/shim/go.mod` pins mvdan/sh v3.13.1).
+  is on). No Go/WASM in this repo — the parser is the external `sh-ast` npm dependency
+  (published from `mike-north/sh-ast`); this repo just consumes it.
 - Commands: `pnpm install` → `pnpm build` → `pnpm check` → `pnpm test` (root, Nx-cached).
   All three must be green before every push. Run the formatter before pushing — a prettier
   slip fails CI fast and masks whether tests passed.
@@ -56,9 +57,6 @@ the same PR.
   Never a `major` bump without an issue explicitly authorizing it.
 - Commit author: `Mike North <michael.l.north@gmail.com>` (`--author` on every commit).
   No AI-attribution trailers.
-- Committed build artifacts must be byte-reproducible in CI. For Go/WASM that means building
-  with `-buildvcs=false -trimpath -ldflags="-s -w -buildid="` — `-buildvcs=auto` stamps the
-  VCS revision, and PR CI builds from a synthesized merge commit, so it can never match.
 - Never `prettier --write` the `design/` specs — they are curated prose whose tables prettier
   corrupts; `design/` is prettier-ignored on purpose.
 - Known-heavy tests (WASM warm-up, large fixtures) get an explicit vitest timeout — the 5s
