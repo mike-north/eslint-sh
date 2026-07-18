@@ -1,6 +1,9 @@
 # eslint-sh
 
-Lint your shell scripts with ESLint.
+Shell script parsing and syntax-error reporting for ESLint, with custom-rule authoring over a
+typed shell AST.
+
+**Roadmap:** built-in lint rules and shared configs are planned but not implemented yet.
 
 ## Installation
 
