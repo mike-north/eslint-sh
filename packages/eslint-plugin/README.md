@@ -36,10 +36,10 @@ the following line.
 ShellLanguage }, rules: {} }`. `meta.version` always matches this package's `package.json`.
 - `ShellLanguage` — the `@eslint/core` `Language` implementation: `fileType: "text"`,
   `lineStart`/`columnStart: 1`, `nodeTypeKey: "type"`, the bridge's generated `visitorKeys`,
-  `validateLanguageOptions`/`normalizeLanguageOptions` for the `{dialect, shellVersion,
-directivePrefix}` schema, `parse`/`createSourceCode`, and `matchesSelectorClass` for the six
-  launch esquery selector classes (`:command`, `:loop`, `:conditional`, `:expansion`, `:quoted`,
-  `:function` — see `docs/selectors.md`).
+  `validateLanguageOptions`/`normalizeLanguageOptions` for the
+  `{dialect, shellVersion, directivePrefix}` schema, `parse`/`createSourceCode`, and
+  `matchesSelectorClass` for the six launch esquery selector classes (`:command`, `:loop`,
+  `:conditional`, `:expansion`, `:quoted`, `:function` — see `docs/selectors.md`).
 - `ShellSourceCode` — extends `@eslint/plugin-kit`'s `TextSourceCodeBase`; implements `traverse()`
   (driven by the bridge's `visitorKeys`, yielding two-phase `VisitNodeStep`s), `getParent()`, and
   the disable-directive surface (`getDisableDirectives()`, `getInlineConfigNodes()`,
@@ -47,7 +47,7 @@ directivePrefix}` schema, `parse`/`createSourceCode`, and `matchesSelectorClass`
 - `ShellLanguageOptions` / `NormalizedShellLanguageOptions` / `ShellLanguageOptionsJSON` — the
   `languageOptions` types (`dialect`, `shellVersion`, `directivePrefix`). `directivePrefix` is the
   prefix directive/inline-config comments must start with — e.g. the default `"eslint"` recognizes
-  `# eslint-disable-next-line ...`; consumers who already overload `#eslint-*` comments for
+  `# eslint-disable-next-line ...`; consumers who already overload `# eslint-*` comments for
   something else can configure a different prefix (e.g. `directivePrefix: 'shellcheck-sh'`).
 
 Parse failures surface as fatal lint messages at mvdan/sh's real reported position (never a 1:1
