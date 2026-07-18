@@ -131,9 +131,9 @@ describe('validateShellLanguageOptions', () => {
       },
     );
 
-    it('negative: rejects a non-string shellVersion (number)', () => {
+    it('negative: rejects a non-string shellVersion (null)', () => {
       expect(() => {
-        validateShellLanguageOptions({ shellVersion: 3.2 });
+        validateShellLanguageOptions({ shellVersion: null });
       }).toThrow(/shellVersion/);
     });
   });

@@ -43,7 +43,7 @@ function isValidDirectivePrefix(value: unknown): value is string {
 
 /**
  * Matches the `MAJOR[.MINOR]` numeric shape {@link validateShellLanguageOptions}
- * requires of `shellVersion` (issue #34: the sibling `dialect` option throws
+ * requires `shellVersion` to have (issue #34: the sibling `dialect` option throws
  * an exemplary enum-listing TypeError, while `shellVersion` accepted any
  * string — including `''` and `'not-a-version'` — with zero feedback). This
  * validates *shape only*, not membership in a known-versions list: a
