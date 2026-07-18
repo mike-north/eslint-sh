@@ -24,13 +24,55 @@ const mutableShellVisitorKeys: Record<string, string[]> = Object.fromEntries(
 );
 
 /**
+ * Escapes every regex-special character in `value` so it can be embedded
+ * literally inside a `RegExp` source string. Used by
+ * {@link stripPositionPrefix} to build a filename-specific prefix pattern
+ * without the filename's own characters (e.g. `.` in `b.sh`, or any
+ * sandbox-path characters) being interpreted as regex metacharacters.
+ */
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * Strips mvdan/sh's own `<filename>:<line>:<col>: ` prefix from a
+ * `ShParseError.message`, if present. mvdan/sh's `.message` is its own
+ * formatted error string (`sh-ast`'s `parse.ts` passes
+ * `result.parseError.message` to `ShParseError` verbatim — see that file's
+ * doc comment), which already embeds the same `filename:line:col` ESLint's
+ * own fatal-message header prints from `FileError.line`/`.column` — see
+ * issue #36. Left un-stripped, ESLint's console formatter (and any other
+ * consumer that reads `message.message`) shows the position twice and
+ * exposes the sandbox-absolute `file.path` a second time inside the message
+ * body.
+ *
+ * Only strips a prefix that names *this exact* `filename` (escaped, so the
+ * filename's own characters can't be misread as regex syntax), matched
+ * against `\d+:\d+` for line/column — mvdan/sh's message uses its own raw
+ * byte column, which is not always numerically identical to
+ * `ShParseError.column` (UTF-16-converted; see `ShParseErrorInfo.column`'s
+ * doc comment). A message that doesn't start with that exact prefix (e.g.
+ * mvdan/sh changes its format, or `filename` doesn't appear verbatim) is
+ * returned unchanged rather than mangled.
+ */
+function stripPositionPrefix(message: string, filename: string): string {
+  const prefixPattern = new RegExp(`^${escapeRegExp(filename)}:\\d+:\\d+:\\s*`);
+  return message.replace(prefixPattern, '');
+}
+
+/**
  * Converts a caught `parseSync` failure into the `FileError` ESLint expects
  * from a `NotOkParseResult`. A `ShParseError` carries mvdan/sh's *real*
  * reported position (`.line`/`.column`, already UTF-16 — see
  * `sh-ast`'s `ShParseError` doc comment) and is used verbatim;
  * this is the fix for the retired spike's known flaw (`spike/language.mjs`
  * hardcoded `{ line: 1, column: 1 }` for every parse failure, discarding the
- * position mvdan/sh actually reported).
+ * position mvdan/sh actually reported). The message text has its duplicated
+ * `filename:line:col:` prefix stripped (see {@link stripPositionPrefix}) —
+ * ESLint already renders that position from `.line`/`.column` in its own
+ * fatal-message header, so embedding it again in the message body is both
+ * noisy and, for absolute `file.path` values, an unwanted disclosure of the
+ * sandbox-absolute path (issue #36).
  *
  * Any other error reaching here (`ShInvalidDialectError` — unreachable in
  * practice, since `validateLanguageOptions` rejects a bad dialect before
@@ -41,7 +83,11 @@ const mutableShellVisitorKeys: Record<string, string[]> = Object.fromEntries(
  */
 function toFileError(error: unknown): FileError {
   if (error instanceof ShParseError) {
-    return { message: error.message, line: error.line, column: error.column };
+    return {
+      message: stripPositionPrefix(error.message, error.filename),
+      line: error.line,
+      column: error.column,
+    };
   }
   const message =
     error instanceof ShBridgeError || error instanceof Error ? error.message : String(error);
