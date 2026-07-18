@@ -4,8 +4,8 @@ import {
   TextSourceCodeBase,
   VisitNodeStep,
 } from '@eslint/plugin-kit';
-import { visitorKeys as shellVisitorKeys, walk } from '@eslint-sh/bridge';
-import type { ShFile, ShNode, ShNodes } from '@eslint-sh/bridge';
+import { visitorKeys as shellVisitorKeys, walk } from 'sh-ast';
+import type { ShFile, ShNode, ShNodes } from 'sh-ast';
 import type {
   Directive as IDirective,
   DirectiveType,
@@ -75,7 +75,7 @@ function getCommentText(comment: ShNode): string {
  * `ShellLanguage.nodeTypeKey`) rather than re-validating the full `ShNode`
  * shape — every value reachable through a `visitorKeys` field on a bridge
  * AST is either a normalized node or absent, by construction of
- * `@eslint-sh/bridge`'s `normalize()`.
+ * `sh-ast`'s `normalize()`.
  */
 function isShNode(value: unknown): value is ShNode {
   return (
@@ -91,7 +91,7 @@ function isShNode(value: unknown): value is ShNode {
  * objects"). Extends `@eslint/plugin-kit`'s `TextSourceCodeBase`, which
  * already implements `getLoc`/`getRange`/`getText`/`lines` (both by reading
  * the normalized node's own `loc`/`range` fields — see
- * `@eslint-sh/bridge`'s "Normalized node shape"), `getLocFromIndex`, and
+ * `sh-ast`'s "Normalized node shape"), `getLocFromIndex`, and
  * `getIndexFromLoc`; this class adds the two members the base class
  * deliberately leaves unimplemented: `traverse()` (base throws "Not
  * implemented") and `getParent()` (base throws "Not implemented", and
@@ -103,7 +103,7 @@ function isShNode(value: unknown): value is ShNode {
  * (`<prefix>-disable`, `<prefix>-enable`, `<prefix>-disable-line`,
  * `<prefix>-disable-next-line`) plus whole-file inline rule config
  * (bare `<prefix> <rule-config>`), sourced from `Comment` nodes gathered via
- * `@eslint-sh/bridge`'s structural `walk()` and parsed with
+ * `sh-ast`'s structural `walk()` and parsed with
  * `@eslint/plugin-kit`'s `ConfigCommentParser` — the same building blocks
  * `@eslint/json`'s `JSONSourceCode` uses, generalized so the `<prefix>` is
  * configurable (default `"eslint"`; see `ShellLanguageOptions.directivePrefix`)
@@ -158,7 +158,7 @@ export class ShellSourceCode extends TextSourceCodeBase<{
 
   /**
    * Every `Comment` node in the AST, gathered once (cached) via
-   * `@eslint-sh/bridge`'s `walk()` — deliberately *not* derived from
+   * `sh-ast`'s `walk()` — deliberately *not* derived from
    * `traverse()`/`visitorKeys` even though, verified against a real parse,
    * `comments` and `last` already appear in the generated `visitorKeys`
    * table (so `traverse()` does visit `Comment` nodes today too). `walk()`
@@ -202,9 +202,9 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    * (`phase: 1`) and another on node exit (`phase: 2`) for every node —
    * exactly the two-phase shape `@eslint/json`/`@eslint/css` produce, which
    * is what lets rule listeners use `NodeType` and `NodeType:exit` esquery
-   * selectors. Children are discovered via `@eslint-sh/bridge`'s generated,
+   * selectors. Children are discovered via `sh-ast`'s generated,
    * frozen `visitorKeys` table (per node `type`) — **not** structurally
-   * (contrast `@eslint-sh/bridge`'s own `walk()`, which deliberately walks
+   * (contrast `sh-ast`'s own `walk()`, which deliberately walks
    * structurally so its correctness never depends on that table) — because
    * ESLint's traversal contract is defined in terms of a language's
    * declared `visitorKeys`, and this class's whole job is to honor that
@@ -248,7 +248,7 @@ export class ShellSourceCode extends TextSourceCodeBase<{
 
   /**
    * Returns every `Comment` node in the AST, in source order, gathering them
-   * (once, cached) via `@eslint-sh/bridge`'s structural `walk()` rather than
+   * (once, cached) via `sh-ast`'s structural `walk()` rather than
    * `traverse()` — see `#comments`'s doc comment for why.
    *
    * `walk()` discovers children in AST field/insertion order (e.g.

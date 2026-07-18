@@ -1,9 +1,9 @@
-import type { ShellDialect } from '@eslint-sh/bridge';
+import type { ShellDialect } from 'sh-ast';
 
 /**
  * The full set of dialects {@link ShellLanguage.validateLanguageOptions}
  * accepts, in the order surfaced by its error message. Mirrors
- * `@eslint-sh/bridge`'s `SUPPORTED_SHELL_DIALECTS` (see
+ * `sh-ast`'s `SUPPORTED_SHELL_DIALECTS` (see
  * design/ARCHITECTURE.md, "Parse errors and dialects", and
  * design/PACKAGES.md's `languageOptions` schema) — kept as an independent
  * constant here (rather than imported) because the bridge does not export

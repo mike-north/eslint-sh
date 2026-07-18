@@ -20,7 +20,6 @@
     "prettier": "^3.9.5",
     "rimraf": "^6.1.3",
     "syncpack": "^15.3.2",
-    "tsd": "^0.33.0",
     "typescript": "6.0.3",
     "typescript-eslint": "^8.64.0",
     "vitest": "^4.1.10"
@@ -58,7 +57,6 @@
     "fix:format": "prettier --write .",
     "fix:packages": "NX_TUI=false nx run-many -t fix --exclude=eslint-sh-workspace",
     "fix:syncpack": "syncpack fix && syncpack format",
-    "generate:bridge-schema": "go run -C tools/gen-visitor-keys . -out ../../packages/bridge/generated && prettier --write packages/bridge/generated",
     "prepare": "husky",
     "release": "pnpm build && changeset publish",
     "test": "NX_TUI=false nx run-many -t test --exclude=eslint-sh-workspace",

@@ -20,7 +20,7 @@
  *   custom serialization with a toJSON() method"
  */
 import { describe, expect, it } from 'vitest';
-import type { ShellDialect } from '@eslint-sh/bridge';
+import type { ShellDialect } from 'sh-ast';
 import {
   normalizeShellLanguageOptions,
   validateShellLanguageOptions,

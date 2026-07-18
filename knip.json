@@ -1,7 +1,5 @@
 {
   "$schema": "https://unpkg.com/knip@5/schema.json",
-  "ignore": ["packages/bridge/generated/*.d.ts"],
-  "ignoreBinaries": ["go"],
   "workspaces": {
     "packages/*": {}
   }
