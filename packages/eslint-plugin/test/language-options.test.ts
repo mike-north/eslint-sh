@@ -11,6 +11,10 @@
  * end-to-end half (a custom prefix actually suppressing through a real
  * `Linter.verify()`) lives in `directives.test.ts`.
  *
+ * Also covers `shellVersion` shape validation for
+ * https://github.com/mike-north/eslint-sh/issues/34 — `shellVersion` no
+ * longer silently accepts garbage; see the "issue #34" describe block below.
+ *
  * @see design/PACKAGES.md — `languageOptions` schema (`dialect`,
  *   `shellVersion`)
  * @see design/ARCHITECTURE.md — "SourceCode and Language objects" (directive
@@ -72,6 +76,66 @@ describe('validateShellLanguageOptions', () => {
     expect(() => {
       validateShellLanguageOptions({ shellVersion: 3.2 });
     }).toThrow(/shellVersion/);
+  });
+
+  /**
+   * https://github.com/mike-north/eslint-sh/issues/34: `shellVersion`
+   * accepted any string — `'99.99'`, `'not-a-version'`, `''` — with exit 0
+   * and zero feedback. These cases pin the fix: shape-valid values (MAJOR or
+   * MAJOR.MINOR, numeric) continue to normalize exactly as before, and each
+   * example from the study is validated per the acceptance criteria (a
+   * shape-valid but nonexistent version like `'99.99'` remains accepted —
+   * the check is shape, not a known-versions list).
+   */
+  describe('issue #34: shellVersion shape validation', () => {
+    it.each(['3.2', '5', '10.14', '0', '0.0'])(
+      'accepts shape-valid shellVersion %j',
+      (shellVersion) => {
+        expect(() => {
+          validateShellLanguageOptions({ shellVersion });
+        }).not.toThrow();
+      },
+    );
+
+    it('accepts "99.99" — shape-valid though not a real known version', () => {
+      expect(() => {
+        validateShellLanguageOptions({ shellVersion: '99.99' });
+      }).not.toThrow();
+    });
+
+    it('negative: rejects "not-a-version" with a message naming the option, value, and accepted shape', () => {
+      expect.assertions(4);
+      try {
+        validateShellLanguageOptions({ shellVersion: 'not-a-version' });
+      } catch (error) {
+        const message = (error as Error).message;
+        expect(message).toContain('shellVersion');
+        expect(message).toContain('not-a-version');
+        expect(message).toMatch(/MAJOR/);
+        expect(error).toBeInstanceOf(TypeError);
+      }
+    });
+
+    it('negative: rejects an empty-string shellVersion', () => {
+      expect(() => {
+        validateShellLanguageOptions({ shellVersion: '' });
+      }).toThrow(/shellVersion/);
+    });
+
+    it.each(['3.', '.2', '3.2.1', 'v3.2', '3.2-rc1', ' 3.2', '3.2 '])(
+      'negative: rejects malformed shellVersion shape %j',
+      (shellVersion) => {
+        expect(() => {
+          validateShellLanguageOptions({ shellVersion });
+        }).toThrow(TypeError);
+      },
+    );
+
+    it('negative: rejects a non-string shellVersion (number)', () => {
+      expect(() => {
+        validateShellLanguageOptions({ shellVersion: 3.2 });
+      }).toThrow(/shellVersion/);
+    });
   });
 
   it('negative: rejects a dialect that is a number rather than a string', () => {
