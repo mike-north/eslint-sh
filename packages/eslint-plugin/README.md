@@ -68,6 +68,8 @@ placeholder) — see `ShParseError` in `sh-ast`.
 ## Writing your own rules
 
 Want to write a custom rule against the shell AST? See the [custom-rule
-tutorial](https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-plugin/docs/custom-rule-tutorial.md)
-for a complete, CI-tested walkthrough: a selector from the cookbook, a full `{ meta,
-create(context) }` rule module with `context.report`, and the flat-config wiring to run it.
+tutorial](./docs/custom-rule-tutorial.md) for a complete, CI-tested walkthrough: a selector from
+the cookbook, a full `{ meta, create(context) }` rule module with `context.report`, and the
+flat-config wiring to run it. `docs/` ships with this package (see `package.json#files`), so the
+tutorial and its example files (`docs/examples/`) are available in every installed copy — not just
+on GitHub.
