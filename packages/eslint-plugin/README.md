@@ -26,9 +26,11 @@ Language objects" — see `docs/selectors.md` for the selector cookbook. Rules a
 are a later milestone (`design/MILESTONES.md`, M3) — `plugin.rules` is intentionally empty here.
 Disable directives / inline config are implemented and live: all four `# eslint-disable*` comment
 forms, unused-directive detection, and `linterOptions.noInlineConfig` interplay work through
-ESLint's native machinery (`design/ARCHITECTURE.md` §"SourceCode and Language objects"). For
-example, `# eslint-disable-next-line sh/some-rule -- justification` suppresses `sh/some-rule` for
-the following line.
+ESLint's native machinery (`design/ARCHITECTURE.md` §"SourceCode and Language objects"). No lint
+rules ship with this package yet, so the rule id below is illustrative — but once you register a
+custom rule of your own, the directives suppress it: for a rule you've configured as
+`sh/your-rule`, `# eslint-disable-next-line sh/your-rule -- justification` suppresses it on the
+following line.
 
 ## Public API
 
