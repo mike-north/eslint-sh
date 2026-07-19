@@ -13,7 +13,7 @@ npm install --save-dev eslint-sh
 ## Usage
 
 ```js
-// eslint.config.js
+// eslint.config.mjs
 import { defineConfig } from 'eslint/config';
 import sh from 'eslint-sh'; // equivalent to: import sh from '@eslint-sh/eslint-plugin'
 

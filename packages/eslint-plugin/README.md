@@ -4,7 +4,7 @@ ESLint plugin for shell scripts. Provides the `ShellLanguage` / `ShellSourceCode
 ESLint parse and traverse `.sh`/`.bash` files, backed by `sh-ast`.
 
 ```js
-// eslint.config.js
+// eslint.config.mjs
 import { defineConfig } from 'eslint/config';
 import sh from '@eslint-sh/eslint-plugin'; // or the umbrella: import sh from "eslint-sh"
 
