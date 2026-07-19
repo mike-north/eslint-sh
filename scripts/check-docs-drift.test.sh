@@ -47,7 +47,7 @@ git init -q
 git -c user.email=test@example.com -c user.name=test add -A
 node generate-docs.js
 git -c user.email=test@example.com -c user.name=test add -A
-git -c user.email=test@example.com -c user.name=test commit -q -m "initial in-sync docs"
+git -c user.email=test@example.com -c user.name=test -c commit.gpgsign=false commit -q -m "initial in-sync docs"
 
 # Scenario 1: docs are in sync with the generator -> exit 0.
 if ! bash scripts/check-docs-drift.sh >"$TMP_DIR/out.log" 2>&1; then
@@ -67,7 +67,7 @@ fs.writeFileSync(
 );
 JS
 git -c user.email=test@example.com -c user.name=test add generate-docs.js
-git -c user.email=test@example.com -c user.name=test commit -q -m "source change without regeneration"
+git -c user.email=test@example.com -c user.name=test -c commit.gpgsign=false commit -q -m "source change without regeneration"
 
 set +e
 OUTPUT="$(bash scripts/check-docs-drift.sh 2>&1)"
