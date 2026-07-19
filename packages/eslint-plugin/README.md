@@ -51,7 +51,7 @@ ShellLanguage }, rules: {} }`. `meta.version` always matches this package's `pac
   `{dialect, shellVersion, directivePrefix}` schema, `parse`/`createSourceCode`, and
   `matchesSelectorClass` for the six launch esquery selector classes (`:command`, `:loop`,
   `:conditional`, `:expansion`, `:quoted`, `:function` — see the
-  [selector cookbook](https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-plugin/docs/selectors.md)).
+  [selector cookbook](./docs/selectors.md)).
 - `ShellSourceCode` — extends `@eslint/plugin-kit`'s `TextSourceCodeBase`; implements `traverse()`
   (driven by the bridge's `visitorKeys`, yielding two-phase `VisitNodeStep`s), `getParent()`, and
   the disable-directive surface (`getDisableDirectives()`, `getInlineConfigNodes()`,
