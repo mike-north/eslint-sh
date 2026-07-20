@@ -42,6 +42,23 @@ function isValidDirectivePrefix(value: unknown): value is string {
 }
 
 /**
+ * Matches the `MAJOR[.MINOR]` numeric shape {@link validateShellLanguageOptions}
+ * requires `shellVersion` to have (issue #34: the sibling `dialect` option throws
+ * an exemplary enum-listing TypeError, while `shellVersion` accepted any
+ * string — including `''` and `'not-a-version'` — with zero feedback). This
+ * validates *shape only*, not membership in a known-versions list: a
+ * shape-valid but nonexistent version like `'99.99'` is intentionally
+ * accepted, per this issue's acceptance criteria and non-goals (deciding
+ * `shellVersion`'s consumption semantics, and per-dialect known-version
+ * allowlists, are separate concerns left to the rule layer).
+ */
+const SHELL_VERSION_PATTERN = /^\d+(?:\.\d+)?$/u;
+
+function isValidShellVersionShape(value: string): boolean {
+  return SHELL_VERSION_PATTERN.test(value);
+}
+
+/**
  * `languageOptions` accepted by {@link ShellLanguage} (design/PACKAGES.md's
  * `languageOptions` schema): `dialect` selects mvdan/sh's `LangVariant` by
  * string name (default `"bash"`); `shellVersion` is consumed by the
@@ -119,11 +136,14 @@ export interface NormalizedShellLanguageOptions extends Record<string, unknown> 
 /**
  * Validates `languageOptions` for {@link ShellLanguage}. Throws a
  * `TypeError` when `dialect` is present but not one of the five supported
- * dialects, when `shellVersion` is present but not a string, or when
- * `directivePrefix` is present but not a valid directive-comment label (see
- * {@link DIRECTIVE_PREFIX_PATTERN}). Unknown keys are silently ignored, per
- * the ESLint `Language` contract (design/ARCHITECTURE.md's `languageOptions`
- * schema comment).
+ * dialects, when `shellVersion` is present but not a string or does not
+ * match the `MAJOR[.MINOR]` numeric shape (see {@link SHELL_VERSION_PATTERN};
+ * e.g. `''` and `'not-a-version'` are rejected, but a shape-valid,
+ * nonexistent version like `'99.99'` is accepted — shape is validated, not
+ * membership in a known-versions list), or when `directivePrefix` is present
+ * but not a valid directive-comment label (see {@link DIRECTIVE_PREFIX_PATTERN}).
+ * Unknown keys are silently ignored, per the ESLint `Language` contract
+ * (design/ARCHITECTURE.md's `languageOptions` schema comment).
  *
  * The parameter is treated as `Record<string, unknown>` internally (rather
  * than trusting {@link ShellLanguageOptions}'s declared field types) because
@@ -144,6 +164,13 @@ export function validateShellLanguageOptions(languageOptions: Record<string, unk
   if (shellVersion !== undefined && typeof shellVersion !== 'string') {
     throw new TypeError(
       `@eslint-sh/eslint-plugin: languageOptions.shellVersion must be a string (e.g. "3.2"); received ${JSON.stringify(
+        shellVersion,
+      )}.`,
+    );
+  }
+  if (typeof shellVersion === 'string' && !isValidShellVersionShape(shellVersion)) {
+    throw new TypeError(
+      `@eslint-sh/eslint-plugin: languageOptions.shellVersion must match the shape MAJOR[.MINOR] (e.g. "3.2", "5"); received ${JSON.stringify(
         shellVersion,
       )}.`,
     );
