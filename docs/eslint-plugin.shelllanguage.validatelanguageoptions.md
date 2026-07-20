@@ -4,7 +4,7 @@
 
 ## ShellLanguage.validateLanguageOptions() method
 
-Validates `languageOptions.dialect` (must be one of the five supported dialects, if present) and `languageOptions.shellVersion` (must be a string matching the `MAJOR[.MINOR]` numeric shape, if present). Unknown keys are silently ignored, per the `Language` contract. See `shell-language-options.ts`<!-- -->'s `validateShellLanguageOptions` for the full rationale.
+Validates `languageOptions.dialect` (must be one of the five supported dialects, if present), `languageOptions.shellVersion` (must be a string matching the `MAJOR[.MINOR]` numeric shape, if present), and `languageOptions.directivePrefix` (must be a valid directive-comment label, if present). Unknown keys are silently ignored, per the `Language` contract. See `shell-language-options.ts`<!-- -->'s `validateShellLanguageOptions` for the full rationale.
 
 **Signature:**
 
