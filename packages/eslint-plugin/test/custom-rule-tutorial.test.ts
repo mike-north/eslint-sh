@@ -1,0 +1,219 @@
+/**
+ * Coverage for https://github.com/mike-north/eslint-sh/issues/37: a
+ * complete, copy-paste-runnable custom-rule tutorial, bridging a cookbook
+ * selector (`:command`, `docs/selectors.md`) to a firing
+ * `{ meta, create(context) }` rule, exercised in CI so it cannot drift.
+ *
+ * Every assertion below imports and runs the *real*, shipped example files
+ * (`docs/examples/no-rm-rf-rule.js`, `docs/examples/eslint.config.mjs`) —
+ * not a reconstruction of their shape — through a real `eslint` `Linter`,
+ * so "copy-paste this tutorial" is genuinely tested end to end.
+ *
+ * Criterion → test mapping:
+ *   - "a full rule module ... keyed on a cookbook selector ... plus the
+ *     exact `eslint.config.mjs` wiring" -> `describe('tutorial code fences
+ *     match the shipped example files (no drift)')` (mechanical
+ *     text-equality between the doc's fences and `docs/examples/*`) plus
+ *     `describe('the shipped example config actually runs')` (the real
+ *     `docs/examples/eslint.config.mjs` default export, run through a real
+ *     `Linter`).
+ *   - "the rule fires on a fixture script, and does not fire on a clean
+ *     one" -> `describe('the rule fires exactly as the tutorial claims')`.
+ *
+ * @see ../docs/custom-rule-tutorial.md — the tutorial this suite backs
+ * @see ../docs/examples/no-rm-rf-rule.js — the shipped, canonical rule module
+ * @see ../docs/examples/eslint.config.mjs — the shipped, canonical flat config
+ */
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Linter } from 'eslint';
+import type { Linter as LinterNS } from 'eslint';
+import { describe, expect, it } from 'vitest';
+
+const sh = String.raw;
+
+const testDir = dirname(fileURLToPath(import.meta.url));
+const docsDir = join(testDir, '..', 'docs');
+const examplesDir = join(docsDir, 'examples');
+
+const tutorialMarkdown = readFileSync(join(docsDir, 'custom-rule-tutorial.md'), 'utf8');
+const canonicalRuleSource = readFileSync(join(examplesDir, 'no-rm-rf-rule.js'), 'utf8').trimEnd();
+const canonicalConfigSource = readFileSync(
+  join(examplesDir, 'eslint.config.mjs'),
+  'utf8',
+).trimEnd();
+
+/**
+ * Extracts every ```js fenced code block from the tutorial markdown, in
+ * document order.
+ */
+function readJsFences(): string[] {
+  return [...tutorialMarkdown.matchAll(/```js\n([\s\S]*?)\n```/g)].map((match) => match[1]);
+}
+
+// Real, dynamic imports of the shipped example files — the same files the
+// tutorial's code fences quote and `docs/examples/` ships to consumers.
+// Both are plain `.js` with no type declarations, so the import result is
+// `any`; the explicit `as` assertions below are a deliberate, one-time
+// "trust this shape" boundary, not an implicit any-flow.
+const noRmRfModule = (await import('../docs/examples/no-rm-rf-rule.js')) as { default: unknown };
+const configModule = (await import('../docs/examples/eslint.config.mjs')) as {
+  default: LinterNS.Config[];
+};
+
+function verifyWithExampleConfig(code: string, filename = 'test.sh'): LinterNS.LintMessage[] {
+  const linter = new Linter();
+  return linter.verify(code, configModule.default, { filename });
+}
+
+describe('tutorial code fences match the shipped example files (no drift) — criterion 1', () => {
+  it("the tutorial's rule-module fence is byte-for-byte identical to docs/examples/no-rm-rf-rule.js", () => {
+    const fences = readJsFences();
+    expect(fences[0]?.trimEnd()).toBe(canonicalRuleSource);
+  });
+
+  it("the tutorial's eslint.config.mjs fence is byte-for-byte identical to docs/examples/eslint.config.mjs", () => {
+    const fences = readJsFences();
+    expect(fences[1]?.trimEnd()).toBe(canonicalConfigSource);
+  });
+
+  it('the tutorial links to the selector cookbook', () => {
+    expect(tutorialMarkdown).toContain('./selectors.md');
+  });
+
+  it('docs/examples/eslint.config.mjs wires the sh plugin, the tutorial rule, and the shell files glob', () => {
+    // Assert against the shipped file's real text, not a substring probe
+    // against the doc — the doc is already proven byte-identical to this
+    // file above, so this pins down the specific wiring both must show.
+    expect(canonicalConfigSource).toMatch(/files:\s*\[\s*'\*\*\/\*\.sh',\s*'\*\*\/\*\.bash'\s*\]/);
+    expect(canonicalConfigSource).toMatch(/plugins:\s*\{[^}]*\bsh\b/);
+    expect(canonicalConfigSource).toContain("language: 'sh/sh'");
+    expect(canonicalConfigSource).toMatch(
+      /'my-rules':\s*\{\s*rules:\s*\{\s*'no-rm-rf':\s*noRmRf\s*\}\s*\}/,
+    );
+    expect(canonicalConfigSource).toContain("'my-rules/no-rm-rf': 'error'");
+    expect(canonicalConfigSource).toMatch(/import\s+noRmRf\s+from\s+'\.\/no-rm-rf-rule\.js'/);
+  });
+});
+
+describe('the shipped example config actually runs — criterion 1', () => {
+  it('docs/examples/eslint.config.mjs default-exports a real flat config array that registers the rule', () => {
+    expect(Array.isArray(configModule.default)).toBe(true);
+    expect(configModule.default).toHaveLength(1);
+  });
+
+  it('the rule module default-exports the {meta, create} shape docs/custom-rule-tutorial.md describes', () => {
+    const rule = noRmRfModule.default as {
+      meta: { type: string; messages: Record<string, string> };
+      create: unknown;
+    };
+    expect(rule.meta.type).toBe('problem');
+    expect(typeof rule.meta.messages.rmRf).toBe('string');
+    expect(typeof rule.create).toBe('function');
+  });
+
+  it('registers and fires the rule through docs/examples/eslint.config.mjs, unmodified', () => {
+    const messages = verifyWithExampleConfig(sh`rm -rf "$BUILD_DIR"\n`);
+
+    expect(messages.some((m) => m.fatal)).toBe(false);
+    expect(messages).toHaveLength(1);
+  });
+});
+
+describe('the rule fires exactly as the tutorial claims — criterion 2', () => {
+  it('fires on `rm -rf <path>`, reporting the documented message at a real location', () => {
+    const fixture = sh`rm -rf "$BUILD_DIR"\n`;
+
+    const messages = verifyWithExampleConfig(fixture);
+
+    expect(messages.some((m) => m.fatal)).toBe(false);
+    expect(messages).toHaveLength(1);
+    expect(messages[0]?.message).toBe(
+      'Avoid `rm -rf`; it silently deletes data with no confirmation. Prefer a scoped, reviewed removal.',
+    );
+    expect(messages[0]?.line).toBe(1);
+    expect(messages[0]?.column).toBe(1);
+  });
+
+  it('fires on the combined-flag spelling `rm -fr <path>` too', () => {
+    const messages = verifyWithExampleConfig(sh`rm -fr build\n`);
+
+    expect(messages.some((m) => m.fatal)).toBe(false);
+    expect(messages).toHaveLength(1);
+  });
+
+  it('does not fire on a clean script with no `rm -rf`/`rm -fr` invocation', () => {
+    const fixture = sh`echo "building..."
+mkdir -p "$BUILD_DIR"
+rm "$BUILD_DIR/stale.log"
+`;
+
+    const messages = verifyWithExampleConfig(fixture);
+
+    expect(messages.some((m) => m.fatal)).toBe(false);
+    expect(messages).toHaveLength(0);
+  });
+
+  it('does not fire on an unrelated command that merely mentions "rf" or "rm" in an argument', () => {
+    const fixture = sh`echo rm-rf-is-not-a-flag\n`;
+
+    const messages = verifyWithExampleConfig(fixture);
+
+    expect(messages.some((m) => m.fatal)).toBe(false);
+    expect(messages).toHaveLength(0);
+  });
+
+  describe('static-word resolution (design/PACKAGES.md static-word contract)', () => {
+    it('does not fire when the command word itself is dynamic (e.g. `r"$CMD"m -rf build`)', () => {
+      // The command word contains a ParamExp, so it is not statically
+      // "rm" — a rule using resolveWord must not invent a match, even
+      // though the *concatenated* text would happen to spell "rm".
+      const messages = verifyWithExampleConfig(sh`r"$CMD"m -rf build\n`);
+
+      expect(messages.some((m) => m.fatal)).toBe(false);
+      expect(messages).toHaveLength(0);
+    });
+
+    it('does not fire when a flag word is partly dynamic (e.g. `rm -r"$MODE"f build`)', () => {
+      // The flag word contains a ParamExp mid-word; its static text is
+      // unknown, so it must not be treated as a match for "-rf"/"-fr".
+      const messages = verifyWithExampleConfig(sh`rm -r"$MODE"f build\n`);
+
+      expect(messages.some((m) => m.fatal)).toBe(false);
+      expect(messages).toHaveLength(0);
+    });
+
+    it('fires when the flag is a quoted-literal concatenation (e.g. `rm "-rf" build`)', () => {
+      // A fully-quoted literal is still statically known text — quoting
+      // alone must not hide a real `-rf` flag from the rule.
+      const messages = verifyWithExampleConfig(sh`rm "-rf" build\n`);
+
+      expect(messages.some((m) => m.fatal)).toBe(false);
+      expect(messages).toHaveLength(1);
+    });
+  });
+
+  describe('"--" end-of-options handling (POSIX Utility Syntax Guidelines, guideline 10)', () => {
+    it('does not fire on `rm -- -rf` (the `-rf` after `--` is an operand, not a flag)', () => {
+      const messages = verifyWithExampleConfig(sh`rm -- -rf\n`);
+
+      expect(messages.some((m) => m.fatal)).toBe(false);
+      expect(messages).toHaveLength(0);
+    });
+
+    it('does not fire on `rm build -- -rf` (same rule, with an operand before `--` too)', () => {
+      const messages = verifyWithExampleConfig(sh`rm build -- -rf\n`);
+
+      expect(messages.some((m) => m.fatal)).toBe(false);
+      expect(messages).toHaveLength(0);
+    });
+
+    it('still fires when the real `-rf` flag precedes `--`', () => {
+      const messages = verifyWithExampleConfig(sh`rm -rf -- build\n`);
+
+      expect(messages.some((m) => m.fatal)).toBe(false);
+      expect(messages).toHaveLength(1);
+    });
+  });
+});

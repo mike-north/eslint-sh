@@ -1,0 +1,74 @@
+/**
+ * Packaging-boundary regression test for
+ * https://github.com/mike-north/eslint-sh/issues/37's shipped-package
+ * reachability criterion: the custom-rule tutorial, the selector cookbook,
+ * and both of the tutorial's example files must actually be present in the
+ * real npm tarball, not merely in the source tree.
+ *
+ * This spawns a real `npm pack --dry-run --json` against
+ * `packages/eslint-plugin` (the packaging boundary — a UAT/integration
+ * check by nature, since it exercises the actual `npm` packing pipeline
+ * and `package.json`'s `files` field, not a hand-built approximation of
+ * either) and asserts the packed file list contains all four targets.
+ * Removing `"docs"` from `package.json#files` (or any of the four files)
+ * fails this test — verified manually before landing this test by
+ * temporarily removing `"docs"` from `files` and confirming the assertions
+ * fail, then restoring it.
+ *
+ * `--ignore-scripts` skips this package's `prepack` (`api-extractor run`):
+ * the packed *file list* doesn't depend on regenerating `dist/*.d.ts`, and
+ * skipping it keeps `npm pack`'s stdout limited to the JSON payload this
+ * test parses (api-extractor's own banner output otherwise precedes it).
+ *
+ * @see ../docs/custom-rule-tutorial.md
+ * @see ../docs/selectors.md
+ * @see ../docs/examples/no-rm-rf-rule.js
+ * @see ../docs/examples/eslint.config.mjs
+ * @see https://docs.npmjs.com/cli/v10/commands/npm-pack — `--json` output shape
+ */
+import { execFileSync } from 'node:child_process';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+
+const packageDir = join(dirname(fileURLToPath(import.meta.url)), '..');
+
+interface NpmPackEntry {
+  readonly path: string;
+}
+
+interface NpmPackResult {
+  readonly files: readonly NpmPackEntry[];
+}
+
+/**
+ * Runs `npm pack --dry-run --json --ignore-scripts` in `packageDir` and
+ * returns the packed file paths. `npm pack --json`'s stdout is documented
+ * to be the JSON array itself, but this locates the first `[` defensively
+ * in case anything (a shell init script, an npm notice) precedes it.
+ */
+function readPackedPaths(): string[] {
+  const stdout = execFileSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], {
+    cwd: packageDir,
+    encoding: 'utf8',
+  });
+
+  const jsonStart = stdout.indexOf('[');
+  if (jsonStart === -1) {
+    throw new Error(`npm pack --json produced no JSON array:\n${stdout}`);
+  }
+
+  const parsed = JSON.parse(stdout.slice(jsonStart)) as [NpmPackResult, ...NpmPackResult[]];
+  return parsed[0].files.map((file) => file.path);
+}
+
+describe('the real npm tarball ships the custom-rule tutorial (criterion 4, packaging boundary)', () => {
+  it('packs docs/custom-rule-tutorial.md, docs/selectors.md, and both tutorial example files', () => {
+    const packedPaths = readPackedPaths();
+
+    expect(packedPaths).toContain('docs/custom-rule-tutorial.md');
+    expect(packedPaths).toContain('docs/selectors.md');
+    expect(packedPaths).toContain('docs/examples/no-rm-rf-rule.js');
+    expect(packedPaths).toContain('docs/examples/eslint.config.mjs');
+  }, 60_000);
+});

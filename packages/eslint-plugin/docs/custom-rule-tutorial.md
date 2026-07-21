@@ -1,0 +1,169 @@
+# Custom-rule tutorial: from a cookbook selector to a firing rule
+
+The [selector cookbook](./selectors.md) is a reference for selector strings; this page bridges
+one of those selectors to a complete, runnable ESLint rule: a `{ meta, create(context) }` module,
+a `context.report` call with a message and location, and the exact flat-config (`eslint.config.mjs`)
+wiring — `plugins`, `rules`, `language` — needed to run it.
+
+Every code block on this page is the literal, shipped file it names — not a paraphrase — and both
+files are executed verbatim in CI (`test/custom-rule-tutorial.test.ts` imports
+[`examples/no-rm-rf-rule.js`](./examples/no-rm-rf-rule.js) and
+[`examples/eslint.config.mjs`](./examples/eslint.config.mjs) directly and runs them through a real
+`eslint` `Linter.verify()`): the rule fires on a fixture script and does not fire on a clean one,
+so this tutorial cannot silently drift from working code. Both example files ship with this
+package (`docs/examples/`), so you can copy them into your own project as-is.
+
+## 1. Pick a selector from the cookbook
+
+The cookbook's `:command` [launch class](./selectors.md#the-six-launch-classes) matches every
+`CallExpr` node — every shell command invocation. That's the selector this tutorial's rule listens
+on; `create()` then narrows further (is the command `rm`? does it pass a combined `-rf`/`-fr`
+flag?) the same way a hand-written rule narrows any other selector-first ESLint rule.
+
+## 2. Write the rule module
+
+`docs/examples/no-rm-rf-rule.js`:
+
+```js
+/**
+ * The complete "flag `rm -rf`" custom rule from the custom-rule tutorial
+ * (`../custom-rule-tutorial.md`). Plain, directly-runnable JavaScript (no
+ * compile step) — this file *is* the tutorial's rule-module code fence,
+ * copy-paste-verbatim; `test/custom-rule-tutorial.test.ts` imports this
+ * exact file (not a reconstruction) and asserts the markdown fence matches
+ * it byte-for-byte, so the two can't silently drift.
+ *
+ * Built on the `:command` launch class from the selector cookbook
+ * (`../selectors.md`) — `:command` matches every `CallExpr`, so `create()`
+ * narrows further by inspecting the command word and its flag arguments,
+ * exactly the pattern the cookbook's intro describes ("writing a rule as a
+ * selector string rather than a `create()` full of manual type checks" —
+ * here the selector does the node-type narrowing, `create()` only does the
+ * domain-specific check).
+ *
+ * Flag words are resolved with `sh-ast/analyze`'s `resolveWord` rather than
+ * a hand-rolled scan: a word is only ever treated as the literal text
+ * `-rf`/`-fr` when it is *statically* that string (bare or quoted literal
+ * concatenations); a word containing a `ParamExp`/`CmdSubst`/`ArithmExp`/
+ * `ProcSubst` resolves to `null` ("unknown") rather than being silently
+ * erased into a static match or a static non-match — the same static-word
+ * contract `design/PACKAGES.md` documents for `resolveWordText`.
+ *
+ * @see ../custom-rule-tutorial.md — the tutorial this rule backs
+ * @see ../selectors.md — the `:command` launch class
+ */
+import { resolveWord } from 'sh-ast/analyze';
+
+const noRmRf = {
+  meta: {
+    type: 'problem',
+    docs: {
+      description: 'disallow `rm -rf`/`rm -fr` invocations',
+    },
+    schema: [],
+    messages: {
+      rmRf: 'Avoid `rm -rf`; it silently deletes data with no confirmation. Prefer a scoped, reviewed removal.',
+    },
+  },
+  create(context) {
+    return {
+      ':command'(node) {
+        const args = node.args ?? [];
+        const words = args.map((arg) => {
+          const resolved = resolveWord(arg, { context: 'command-argument' });
+          return resolved.static ? resolved.text : null;
+        });
+
+        if (words[0] !== 'rm') {
+          return;
+        }
+
+        // `rm -- -rf` and `rm build -- -rf` are not `rm -rf` — everything
+        // after a `--` end-of-options marker is an operand (a filename),
+        // never a flag (POSIX Utility Syntax Guidelines, guideline 10).
+        const endOfOptions = words.indexOf('--');
+        const flagCandidates = words.slice(1, endOfOptions === -1 ? undefined : endOfOptions);
+
+        const isRecursiveForce = flagCandidates.some(
+          (word) =>
+            word !== null &&
+            (/^-[a-z]*r[a-z]*f[a-z]*$/i.test(word) || /^-[a-z]*f[a-z]*r[a-z]*$/i.test(word)),
+        );
+
+        if (isRecursiveForce) {
+          context.report({ node, loc: node.loc, messageId: 'rmRf' });
+        }
+      },
+    };
+  },
+};
+
+export default noRmRf;
+```
+
+A few things worth calling out:
+
+- The listener key, `':command'`, is a selector string — one of the [six launch
+  classes](./selectors.md#the-six-launch-classes) — not a bare node-type name. ESLint's
+  `esquery`-based rule-listener matching (via `ShellLanguage.matchesSelectorClass`) treats it
+  exactly like any other selector key such as `CallExpr` or `CallExpr[args.0.parts.0.value='jq']`.
+- `resolveWord(arg, { context: 'command-argument' })` — from `sh-ast/analyze` — is the correct way
+  to ask "is this word statically the string X": it returns `{ static: true, text }` for a bare or
+  quoted literal (`rm`, `'r'm`, `"-rf"` all resolve), and `{ static: false, reason }` the moment any
+  part of the word depends on a `ParamExp`/`CmdSubst`/`ArithmExp`/`ProcSubst` — never inventing a
+  value for a dynamic word.
+- `context.report({ node, loc: node.loc, messageId: 'rmRf' })` reports with both a message (via
+  `meta.messages.rmRf`) and an explicit location (`node.loc`, `ShellSourceCode`'s
+  `{ start: { line, column }, end: { line, column } }` shape) — the two pieces every ESLint lint
+  message needs.
+
+## 3. Wire it into a flat config
+
+`docs/examples/eslint.config.mjs`:
+
+```js
+// eslint.config.mjs
+//
+// The custom-rule tutorial's exact flat-config wiring
+// (`../custom-rule-tutorial.md`, step 3). `test/custom-rule-tutorial.test.ts`
+// imports this file's default export directly and runs it through a real
+// `eslint` `Linter.verify()` — not a reconstruction of this shape — so the
+// documented wiring is genuinely tested.
+import sh from '@eslint-sh/eslint-plugin'; // or the umbrella: import sh from 'eslint-sh'
+import noRmRf from './no-rm-rf-rule.js';
+
+export default [
+  {
+    files: ['**/*.sh', '**/*.bash'],
+    plugins: {
+      sh,
+      'my-rules': { rules: { 'no-rm-rf': noRmRf } },
+    },
+    language: 'sh/sh',
+    rules: {
+      'my-rules/no-rm-rf': 'error',
+    },
+  },
+];
+```
+
+- `plugins.sh` supplies `languages.sh` (the `ShellLanguage`/`ShellSourceCode` core) — required for
+  `language: 'sh/sh'` to resolve.
+- `plugins['my-rules']` is a second, minimal plugin object whose only job is to register the rule
+  module from step 2 under a name (`no-rm-rf`); any plugin key works, `'my-rules'` is just a
+  placeholder for your own project's or plugin's namespace.
+- `rules['my-rules/no-rm-rf']` turns the rule on, the same as any other ESLint rule entry.
+
+## 4. What "firing" looks like
+
+Given
+
+```sh
+rm -rf "$BUILD_DIR"
+```
+
+the rule reports once, at the `CallExpr`'s location, with the message text from
+`meta.messages.rmRf`. Given a clean script with no `rm -rf`/`rm -fr` invocation, the rule produces
+no messages at all — both cases are asserted in `test/custom-rule-tutorial.test.ts` against a real
+`eslint` `Linter.verify()` run (not a hand-built approximation of one), using the real
+`docs/examples/eslint.config.mjs` shown in step 3.

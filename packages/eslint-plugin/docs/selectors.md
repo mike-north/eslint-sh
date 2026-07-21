@@ -8,6 +8,10 @@ rather than a `create()` full of manual type checks — is a headline feature of
 page is a copy-paste cookbook of real selectors, each backed by a passing test (see
 `test/selectors-cookbook.test.ts`) so the examples can't silently rot as the plugin evolves.
 
+Looking for a complete, runnable `create()` that uses one of these selectors — the full
+`{ meta, create(context) }` rule module, `context.report`, and the `eslint.config.mjs`
+`plugins`/`rules`/`language` wiring? See the [custom-rule tutorial](./custom-rule-tutorial.md).
+
 ## The six launch classes
 
 | Class          | Matches                                             |
