@@ -1,1 +1,85 @@
 # @eslint-sh/eslint-plugin
+
+## 0.1.0
+
+### Minor Changes
+
+- [#29](https://github.com/mike-north/eslint-sh/pull/29) [`bdd55b3`](https://github.com/mike-north/eslint-sh/commit/bdd55b339540fe765ac9ee62abd55d19236fe7d3) Thanks [@mike-north](https://github.com/mike-north)! - `ShellSourceCode` now implements the suppression and inline-config surface: `getDisableDirectives()`
+  recognizes all four disable-comment forms (`# eslint-disable`, `# eslint-enable`,
+  `# eslint-disable-line`, `# eslint-disable-next-line`) with rule lists and `-- justification`
+  capture, and `getInlineConfigNodes()`/`applyInlineConfig()` support whole-file inline rule config
+  (`# eslint rule-a: "error"`). `languageOptions.directivePrefix` lets consumers configure a
+  non-default directive prefix (default `"eslint"`). `linterOptions.reportUnusedDisableDirectives`
+  now reports unused directives with no plugin-side special-casing, matching `@eslint/json`'s
+  `JSONSourceCode` precedent.
+
+- [#24](https://github.com/mike-north/eslint-sh/pull/24) [`53b5c37`](https://github.com/mike-north/eslint-sh/commit/53b5c373407d9a77d3e4a2295b1c262956b3e4ba) Thanks [@mike-north](https://github.com/mike-north)! - Add `@eslint-sh/eslint-plugin`: the `ShellLanguage`/`ShellSourceCode` core that lets ESLint 10
+  parse and traverse shell scripts via `language: "sh/sh"`, backed by `sh-ast`. Parse
+  failures surface as fatal lint messages at mvdan/sh's real reported position; `languageOptions`
+  supports `dialect` (`bash`/`posix`/`mksh`/`bats`/`zsh`) and `shellVersion`. `plugin.rules` is
+  empty at this milestone — rules and shared configs land in a later milestone. The `eslint-sh`
+  umbrella now re-exports this plugin object as its default export (replacing the placeholder).
+
+- [#28](https://github.com/mike-north/eslint-sh/pull/28) [`ef91168`](https://github.com/mike-north/eslint-sh/commit/ef91168876a4971df6fc6b96f5b28e2f5bb652fe) Thanks [@mike-north](https://github.com/mike-north)! - `ShellLanguage` now implements `matchesSelectorClass`, adding the six launch esquery selector
+  classes for selector-first rule authoring against shell trees: `:command` (`CallExpr`), `:loop`
+  (`ForClause`/`WhileClause`), `:conditional` (`IfClause`/`CaseClause`), `:expansion` (`ParamExp`/
+  `CmdSubst`/`ArithmExp`/`ProcSubst`), `:quoted` (`SglQuoted`/`DblQuoted`), and `:function`
+  (`FuncDecl`). A copy-paste selector cookbook ships alongside it at
+  `packages/eslint-plugin/docs/selectors.md`.
+
+- [#31](https://github.com/mike-north/eslint-sh/pull/31) [`8d21f54`](https://github.com/mike-north/eslint-sh/commit/8d21f54249abba17ec4e61fa1752945ed293f076) Thanks [@mike-north](https://github.com/mike-north)! - The plugin now parses shell scripts via the `sh-ast` registry dependency (a standalone,
+  mvdan/sh-backed parser package) instead of an in-repo parser. `sh-ast@0.1.0` carries normalizer
+  fixes not present in the previous in-repo copy — most notably, loop bodies (`for`/`while`) are
+  now correctly populated and traversed, so rules that visit inside a loop body will now see those
+  nodes. The public `ShellLanguage`/`ShellSourceCode` surface, node type names, and normalized AST
+  shape are unchanged.
+
+- [#40](https://github.com/mike-north/eslint-sh/pull/40) [`bdaf168`](https://github.com/mike-north/eslint-sh/commit/bdaf168f3bb0b5013348024ab16ac868a09e1e91) Thanks [@mike-north](https://github.com/mike-north)! - `languageOptions.shellVersion` is now validated to a `MAJOR[.MINOR]` numeric shape. Previously any
+  string — including `''` and `'not-a-version'` — was silently accepted; invalid values now throw a
+  `TypeError` naming the option, the received value, and the accepted shape, matching the existing
+  `dialect` validator's style. This is a behavior change for configs that were relying on invalid
+  `shellVersion` values being silently ignored, so it ships as a minor release per this project's 0.x
+  semver policy (breaking changes ship as minor, never major, before 1.0).
+
+### Patch Changes
+
+- [#46](https://github.com/mike-north/eslint-sh/pull/46) [`1052e44`](https://github.com/mike-north/eslint-sh/commit/1052e44f17295316103548073445b433aace7b23) Thanks [@mike-north](https://github.com/mike-north)! - Documented the `languageOptions` schema (`dialect`, `shellVersion`, `directivePrefix`) in a
+  reference table in both READMEs, listing the allowed values, default, and effect of each option.
+  Added a plain-language note above the usage example clarifying that this release reports shell
+  syntax (parse) errors only, so a "0 problems" result means the script parsed, not that it is
+  free of problems. Shipped the selector cookbook with `@eslint-sh/eslint-plugin`, changed README
+  references to package-relative links that resolve for registry users, and removed internal design
+  and milestone terminology from the published README prose.
+
+- [#48](https://github.com/mike-north/eslint-sh/pull/48) [`5cefa3d`](https://github.com/mike-north/eslint-sh/commit/5cefa3d78a9cde8f7138a1354e48586d161b9fec) Thanks [@mike-north](https://github.com/mike-north)! - Updated the npm description and README taglines to describe what ships today: shell script
+  parsing and syntax-error reporting for ESLint, with custom-rule authoring over a typed shell
+  AST. Previously the tagline read "Lint your shell scripts with ESLint", which could be misread
+  as promising built-in lint rules that are not implemented yet. Added a short Roadmap note to
+  each README indicating that built-in lint rules and shared configs are planned.
+
+- [#45](https://github.com/mike-north/eslint-sh/pull/45) [`4879c20`](https://github.com/mike-north/eslint-sh/commit/4879c207d29af54131d4942ae824cdab1d9248bb) Thanks [@mike-north](https://github.com/mike-north)! - Add a step-by-step tutorial for writing your own lint rules, showing how to turn a selector from
+  the cookbook into a complete, working rule and wire it into your ESLint config. The tutorial and
+  its runnable example files now ship with the package itself, and are linked from the selector
+  cookbook and the package README.
+
+- [#43](https://github.com/mike-north/eslint-sh/pull/43) [`3b93b4b`](https://github.com/mike-north/eslint-sh/commit/3b93b4b72a6077ac22fa07e84d649ce214a7bde4) Thanks [@mike-north](https://github.com/mike-north)! - Fixed the `eslint-sh` and `@eslint-sh/eslint-plugin` READMEs' Status sections, which falsely
+  claimed disable directives / inline config were out of scope for this milestone — that surface
+  (`getDisableDirectives()`, `getInlineConfigNodes()`, `applyInlineConfig()`, all four
+  `# eslint-disable*` forms, `noInlineConfig` interplay) is implemented and works through ESLint's
+  native machinery. Also documented the previously-undocumented
+  `languageOptions.directivePrefix` option and aligned the `validateLanguageOptions` doc comment
+  with `validateShellLanguageOptions`'s option list.
+
+- [#41](https://github.com/mike-north/eslint-sh/pull/41) [`0ac38ae`](https://github.com/mike-north/eslint-sh/commit/0ac38ae594bd4c552dbd684b712a7a3fd6e91785) Thanks [@mike-north](https://github.com/mike-north)! - Renamed the quick-start config example in the `eslint-sh` and `@eslint-sh/eslint-plugin`
+  READMEs from `eslint.config.js` to `eslint.config.mjs`. The documented `import`-based example
+  crashed with `SyntaxError: Cannot use import statement outside a module` in the common case of a
+  fresh CommonJS project (`npm init -y`); `.mjs` is always parsed as ESM regardless of the
+  project's `"type"` field, so the copy-paste example now works without also requiring
+  `"type": "module"`.
+
+- [#42](https://github.com/mike-north/eslint-sh/pull/42) [`8184ebb`](https://github.com/mike-north/eslint-sh/commit/8184ebb58e0c4f04a4ecd401e51d17107d09e69d) Thanks [@mike-north](https://github.com/mike-north)! - Fatal parse-error lint messages no longer embed a duplicated `path:line:col:` prefix in the
+  message text. mvdan/sh's formatted error string already carries that prefix, but ESLint separately
+  renders the same position from the lint message's `line`/`column` fields — the prefix was
+  appearing twice and, for absolute file paths, exposing the sandbox-absolute path a second time
+  inside the message body. The reported `line`/`column` are unchanged; only the message text is
+  cleaned up.
