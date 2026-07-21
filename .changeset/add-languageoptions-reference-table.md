@@ -7,6 +7,6 @@ Documented the `languageOptions` schema (`dialect`, `shellVersion`, `directivePr
 reference table in both READMEs, listing the allowed values, default, and effect of each option.
 Added a plain-language note above the usage example clarifying that this release reports shell
 syntax (parse) errors only, so a "0 problems" result means the script parsed, not that it is
-free of problems. Replaced repo-relative design-doc links with public GitHub URLs so they resolve
-for registry users who only have the published README, and removed internal milestone
-terminology from the README prose.
+free of problems. Shipped the selector cookbook with `@eslint-sh/eslint-plugin`, changed README
+references to package-relative links that resolve for registry users, and removed internal design
+and milestone terminology from the published README prose.
