@@ -3,6 +3,17 @@
 ESLint plugin for shell scripts. Provides the `ShellLanguage` / `ShellSourceCode` core that lets
 ESLint parse and traverse `.sh`/`.bash` files, backed by `sh-ast`.
 
+## `languageOptions` reference
+
+| Option            | Allowed values                                                          | Default    | Effect                                                                                                                            |
+| ----------------- | ----------------------------------------------------------------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `dialect`         | `"bash"`, `"posix"`, `"mksh"`, `"bats"`, `"zsh"`                        | `"bash"`   | Selects which shell grammar the parser accepts; parsing a construct outside the chosen dialect produces a parse error.            |
+| `shellVersion`    | A numeric `MAJOR` or `MAJOR.MINOR` string, e.g. `"5"` or `"3.2"`        | unset      | Reserved for the rule layer (e.g. a future bash-3.2 compatibility check); has no effect on parsing today since no rules ship yet. |
+| `directivePrefix` | Lowercase, hyphen-separated words, e.g. `"eslint"` or `"shellcheck-sh"` | `"eslint"` | The prefix directive/inline-config comments must start with — e.g. the default recognizes `# eslint-disable-next-line ...`.       |
+
+This release reports shell syntax (parse) errors only — no lint rules ship yet, so a "0 problems"
+result means the script parsed without a syntax error, not that it is problem-free.
+
 ```js
 // eslint.config.mjs
 import { defineConfig } from 'eslint/config';
@@ -20,17 +31,15 @@ export default defineConfig([
 
 ## Status
 
-`ShellLanguage`/`ShellSourceCode` core, plus the six launch esquery selector classes, per
-`design/PACKAGES.md` §`@eslint-sh/eslint-plugin` and `design/ARCHITECTURE.md` §"SourceCode and
-Language objects" — see `docs/selectors.md` for the selector cookbook. Rules and shared `configs`
-are a later milestone (`design/MILESTONES.md`, M3) — `plugin.rules` is intentionally empty here.
-Disable directives / inline config are implemented and live: all four `# eslint-disable*` comment
-forms, unused-directive detection, and `linterOptions.noInlineConfig` interplay work through
-ESLint's native machinery (`design/ARCHITECTURE.md` §"SourceCode and Language objects"). No lint
-rules ship with this package yet, so the rule id below is illustrative — but once you register a
-custom rule of your own, the directives suppress it: for a rule you've configured as
-`sh/your-rule`, `# eslint-disable-next-line sh/your-rule -- justification` suppresses it on the
-following line.
+`ShellLanguage`/`ShellSourceCode` core, plus the six launch esquery selector classes — see the
+[selector cookbook](./docs/selectors.md) (shipped with this package) for ready-made selector
+recipes. Rules and shared `configs` are not implemented yet — `plugin.rules` is intentionally
+empty here. Disable directives / inline config are implemented and live: all four
+`# eslint-disable*` comment forms, unused-directive detection, and `linterOptions.noInlineConfig`
+interplay work through ESLint's native machinery. No lint rules ship with this package yet, so the
+rule id below is illustrative — but once you register a custom rule of your own, the directives
+suppress it: for a rule you've configured as `sh/your-rule`,
+`# eslint-disable-next-line sh/your-rule -- justification` suppresses it on the following line.
 
 ## Public API
 
@@ -41,7 +50,8 @@ ShellLanguage }, rules: {} }`. `meta.version` always matches this package's `pac
   `validateLanguageOptions`/`normalizeLanguageOptions` for the
   `{dialect, shellVersion, directivePrefix}` schema, `parse`/`createSourceCode`, and
   `matchesSelectorClass` for the six launch esquery selector classes (`:command`, `:loop`,
-  `:conditional`, `:expansion`, `:quoted`, `:function` — see `docs/selectors.md`).
+  `:conditional`, `:expansion`, `:quoted`, `:function` — see the
+  [selector cookbook](./docs/selectors.md)).
 - `ShellSourceCode` — extends `@eslint/plugin-kit`'s `TextSourceCodeBase`; implements `traverse()`
   (driven by the bridge's `visitorKeys`, yielding two-phase `VisitNodeStep`s), `getParent()`, and
   the disable-directive surface (`getDisableDirectives()`, `getInlineConfigNodes()`,
