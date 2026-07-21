@@ -1,7 +1,10 @@
 # @eslint-sh/eslint-plugin
 
-ESLint plugin for shell scripts. Provides the `ShellLanguage` / `ShellSourceCode` core that lets
-ESLint parse and traverse `.sh`/`.bash` files, backed by `sh-ast`.
+Shell script parsing and syntax-error reporting for ESLint, with custom-rule authoring over a
+typed shell AST. Provides the `ShellLanguage` / `ShellSourceCode` core that lets ESLint parse and
+traverse `.sh`/`.bash` files, backed by `sh-ast`.
+
+**Roadmap:** built-in lint rules and shared configs are planned but not implemented yet.
 
 ## `languageOptions` reference
 

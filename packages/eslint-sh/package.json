@@ -1,6 +1,6 @@
 {
   "name": "eslint-sh",
-  "description": "Lint your shell scripts with ESLint",
+  "description": "Shell script parsing and syntax-error reporting for ESLint, with custom-rule authoring over a typed shell AST",
   "version": "0.0.0",
   "author": "Mike North <michael.l.north@gmail.com>",
   "dependencies": {

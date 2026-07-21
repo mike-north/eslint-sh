@@ -1,6 +1,6 @@
 {
   "name": "@eslint-sh/eslint-plugin",
-  "description": "ESLint plugin for shell scripts: ShellLanguage/ShellSourceCode core, backed by sh-ast.",
+  "description": "Shell script parsing and syntax-error reporting for ESLint, with custom-rule authoring over a typed shell AST, backed by sh-ast.",
   "version": "0.0.0",
   "author": "Mike North <michael.l.north@gmail.com>",
   "dependencies": {
