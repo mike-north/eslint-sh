@@ -44,13 +44,32 @@ export default defineConfig([
 
 ## Troubleshooting
 
-- **ESLint doesn't seem to look at my `.sh`/`.bash` files at all.** Confirm the config object's
-  `files` glob actually matches them, and that `language: 'sh/sh'` is set alongside
-  `plugins: { sh }` — without both, ESLint won't route the file through this plugin's language.
+- **Getting `Parsing error: Unexpected token` or `Unexpected key "dialect"` on shell files.**
+  Both errors mean the config object is missing `language: 'sh/sh'` — without it, ESLint doesn't
+  route the file through this plugin's language at all, even if `plugins: { sh }` and
+  `files` are set correctly. There are two ways this shows up, depending on whether
+  `languageOptions` is also present:
+  - **No `languageOptions` set:** ESLint falls back to its default JS parser on the shell file,
+    which fails on shell syntax with no mention of eslint-sh at all, e.g.:
+    ```text
+    Parsing error: Unexpected token [
+    ```
+  - **`languageOptions` is set (e.g. `{ dialect: 'bash' }`) but `language` is not:** ESLint
+    validates `languageOptions` against its own built-in JS language schema (since no shell
+    `language` was selected to own that key), which doesn't recognize `dialect`, and throws:
+    ```text
+    TypeError: Key "languageOptions": Unexpected key "dialect" found.
+    ```
+  The fix for both is the same one-line addition: set `language: 'sh/sh'` alongside
+  `plugins: { sh }` in the config object.
 - **A script I believe is valid reports a parse error.** The parser is dialect-sensitive: a
-  construct that's valid in one shell grammar (e.g. `[[ ... ]]` in bash) is a parse error in
-  another (e.g. `posix`). Set `languageOptions.dialect` to match the shell the script is actually
-  written for.
+  construct that's valid in one shell grammar may be rejected in another. For example,
+  `arr=(1 2 3)` (a bash array literal) is a parse error under `languageOptions: { dialect:
+'posix' }`:
+  ```text
+  Parsing error: arrays are a bash/mksh/zsh feature; tried parsing as posix
+  ```
+  Set `languageOptions.dialect` to match the shell the script is actually written for.
 - **Setting `shellVersion` doesn't change anything.** That's expected today — see the
   `languageOptions` reference table above: `shellVersion` is reserved for a future rule layer and
   has no effect on parsing while no lint rules ship.
