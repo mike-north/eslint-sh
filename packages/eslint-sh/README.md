@@ -64,8 +64,7 @@ export default defineConfig([
   `plugins: { sh }` in the config object.
 - **A script I believe is valid reports a parse error.** The parser is dialect-sensitive: a
   construct that's valid in one shell grammar may be rejected in another. For example,
-  `arr=(1 2 3)` (a bash array literal) is a parse error under `languageOptions: { dialect:
-'posix' }`:
+  `arr=(1 2 3)` (a bash array literal) is a parse error under `languageOptions: { dialect: 'posix' }`:
   ```text
   Parsing error: arrays are a bash/mksh/zsh feature; tried parsing as posix
   ```

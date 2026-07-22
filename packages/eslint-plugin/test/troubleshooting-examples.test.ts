@@ -157,7 +157,18 @@ describe("the missing-language entry's two real failure modes — issue #62", ()
 
 describe('the missing-language entry is retitled by symptom — issue #62', () => {
   it('the heading contains both error substrings so a symptom search lands on it', () => {
-    const headingMatch = /^-\s+\*\*(.+)\*\*/m.exec(readme);
+    // Scope to the Troubleshooting section's own content (from its heading
+    // up to the next `## `-level heading, or end of file) before extracting
+    // the first bullet heading, so this stays correct even if another bold
+    // bullet list is added elsewhere in the README before Troubleshooting.
+    const sectionStart = readme.indexOf('## Troubleshooting');
+    expect(sectionStart).toBeGreaterThanOrEqual(0);
+    const afterHeading = readme.slice(sectionStart + '## Troubleshooting'.length);
+    const nextHeadingIndex = afterHeading.search(/\n## /);
+    const troubleshootingSection =
+      nextHeadingIndex === -1 ? afterHeading : afterHeading.slice(0, nextHeadingIndex);
+
+    const headingMatch = /^-\s+\*\*(.+)\*\*/m.exec(troubleshootingSection);
     expect(headingMatch).not.toBeNull();
     const heading = headingMatch?.[1] ?? '';
 
