@@ -1,5 +1,18 @@
 # eslint-sh
 
+## 0.1.1
+
+### Patch Changes
+
+- [#53](https://github.com/mike-north/eslint-sh/pull/53) [`5a7b84c`](https://github.com/mike-north/eslint-sh/commit/5a7b84c756b682250912d8aa19b831771d43310a) Thanks [@mike-north](https://github.com/mike-north)! - Consolidated the install steps, config example, `languageOptions` reference table, and
+  capability note into a single quickstart in the `eslint-sh` package's README, added a new
+  troubleshooting section there, and trimmed the `@eslint-sh/eslint-plugin` README down to a
+  one-line pointer plus its plugin-specific API reference and rule-authoring content, so the
+  same setup steps aren't repeated (and don't drift) across multiple READMEs. Removed leftover
+  "not yet published" placeholder language now that publishing is imminent.
+- Updated dependencies [[`5a7b84c`](https://github.com/mike-north/eslint-sh/commit/5a7b84c756b682250912d8aa19b831771d43310a)]:
+  - @eslint-sh/eslint-plugin@0.1.1
+
 ## 0.1.0
 
 ### Minor Changes
