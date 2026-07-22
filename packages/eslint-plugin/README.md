@@ -6,7 +6,7 @@ syntax-error reporting for ESLint, with custom-rule authoring over a typed shell
 backed by `sh-ast`.
 
 For installation, the config example, the `languageOptions` reference table, the capability
-caveat, and troubleshooting, see the [`eslint-sh` package's README](https://www.npmjs.com/package/eslint-sh) —
+caveat, and troubleshooting, see the [`eslint-sh` package's README](https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-sh/README.md) —
 that's the canonical quickstart for this project, and applies whether you install `eslint-sh` or
 this package directly.
 
