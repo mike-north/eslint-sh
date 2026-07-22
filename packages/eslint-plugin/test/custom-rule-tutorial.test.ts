@@ -48,7 +48,7 @@ const canonicalConfigSource = readFileSync(
  * Extracts every ```mjs fenced code block from the tutorial markdown, in
  * document order.
  */
-function readJsFences(): string[] {
+function readMjsFences(): string[] {
   return [...tutorialMarkdown.matchAll(/```mjs\n([\s\S]*?)\n```/g)].map((match) => match[1]);
 }
 
@@ -69,12 +69,12 @@ function verifyWithExampleConfig(code: string, filename = 'test.sh'): LinterNS.L
 
 describe('tutorial code fences match the shipped example files (no drift) — criterion 1', () => {
   it("the tutorial's rule-module fence is byte-for-byte identical to docs/examples/no-rm-rf-rule.mjs", () => {
-    const fences = readJsFences();
+    const fences = readMjsFences();
     expect(fences[0]?.trimEnd()).toBe(canonicalRuleSource);
   });
 
   it("the tutorial's eslint.config.mjs fence is byte-for-byte identical to docs/examples/eslint.config.mjs", () => {
-    const fences = readJsFences();
+    const fences = readMjsFences();
     expect(fences[1]?.trimEnd()).toBe(canonicalConfigSource);
   });
 
