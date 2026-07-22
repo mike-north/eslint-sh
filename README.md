@@ -3,8 +3,6 @@
 Shell script parsing and syntax-error reporting for ESLint, with custom-rule authoring over a
 typed shell AST.
 
-**Roadmap:** built-in lint rules and shared configs are planned but not implemented yet.
-
 ## Get started
 
 Install the [`eslint-sh`](./packages/eslint-sh/README.md) package — its README is the canonical
