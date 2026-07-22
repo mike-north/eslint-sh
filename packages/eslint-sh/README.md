@@ -68,7 +68,12 @@ export default defineConfig([
   ```text
   Parsing error: arrays are a bash/mksh/zsh feature; tried parsing as posix
   ```
-  Set `languageOptions.dialect` to match the shell the script is actually written for.
+  Set `languageOptions.dialect` to match the shell the script is actually written for. Note that
+  dialect enforcement is partial by design: some bash-isms — notably `[[ ... ]]` and `let` — are
+  not parse errors under `dialect: 'posix'`; they silently parse as ordinary commands instead, so
+  a clean `posix` run does not by itself prove a script is POSIX-compliant. See the
+  [per-dialect construct enforcement audit](https://github.com/mike-north/sh-ast/pull/28) in
+  `sh-ast` for the full accept/reject matrix and rationale.
 - **Setting `shellVersion` doesn't change anything.** That's expected today — see the
   `languageOptions` reference table above: `shellVersion` is reserved for a future rule layer and
   has no effect on parsing while no lint rules ship.
