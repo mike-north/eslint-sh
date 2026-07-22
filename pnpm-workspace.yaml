@@ -3,4 +3,4 @@ packages:
 allowBuilds:
   nx: true
 minimumReleaseAgeExclude:
-  - sh-ast@0.1.0
+  - sh-ast@0.3.0
