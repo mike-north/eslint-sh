@@ -11,6 +11,17 @@ export type {
 } from './language/shell-language-options.js';
 
 /**
+ * Re-exported from `sh-ast/analyze` so a project that installs only
+ * `@eslint-sh/eslint-plugin` can write custom rules that resolve static
+ * shell words (e.g. `docs/custom-rule-tutorial.md`'s `no-rm-rf` example)
+ * without a separate `sh-ast` install or relying on npm hoisting to make
+ * `sh-ast` resolvable from the consumer's own `node_modules`.
+ *
+ * @public
+ */
+export { resolveWord } from 'sh-ast/analyze';
+
+/**
  * The `@eslint-sh/eslint-plugin` plugin object (design/PACKAGES.md,
  * `@eslint-sh/eslint-plugin`): `languages.sh` provides `ShellLanguage` /
  * `ShellSourceCode` (design/ARCHITECTURE.md, "SourceCode and Language

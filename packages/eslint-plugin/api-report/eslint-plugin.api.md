@@ -10,6 +10,7 @@ import type { FileProblem } from '@eslint/core';
 import type { Language } from '@eslint/core';
 import type { OkParseResult } from '@eslint/core';
 import type { ParseResult } from '@eslint/core';
+import { resolveWord } from 'sh-ast/analyze';
 import type { RulesConfig } from '@eslint/core';
 import type { ShellDialect } from 'sh-ast';
 import type { ShFile } from 'sh-ast';
@@ -44,6 +45,8 @@ export interface NormalizedShellLanguageOptions extends Record<string, unknown> 
     // (undocumented)
     toJSON(): ShellLanguageOptionsJSON;
 }
+
+export { resolveWord }
 
 // @public
 export class ShellLanguage implements Language {

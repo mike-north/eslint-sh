@@ -7,11 +7,16 @@ wiring — `plugins`, `rules`, `language` — needed to run it.
 
 Every code block on this page is the literal, shipped file it names — not a paraphrase — and both
 files are executed verbatim in CI (`test/custom-rule-tutorial.test.ts` imports
-[`examples/no-rm-rf-rule.js`](./examples/no-rm-rf-rule.js) and
+[`examples/no-rm-rf-rule.mjs`](./examples/no-rm-rf-rule.mjs) and
 [`examples/eslint.config.mjs`](./examples/eslint.config.mjs) directly and runs them through a real
 `eslint` `Linter.verify()`): the rule fires on a fixture script and does not fire on a clean one,
 so this tutorial cannot silently drift from working code. Both example files ship with this
-package (`docs/examples/`), so you can copy them into your own project as-is.
+package (`docs/examples/`), so you can copy them into your own project as-is. Both use the `.mjs`
+extension deliberately: they are ES modules (`import`/`export`), and a default `npm init -y`
+project is CommonJS, so a plain `.js` extension would make Node — and ESLint's own config
+loader — try to parse them as CommonJS and fail with `SyntaxError: Cannot use import statement
+outside a module`. `.mjs` marks each file as an ES module regardless of the surrounding project's
+`"type"` field.
 
 ## 1. Pick a selector from the cookbook
 
@@ -22,9 +27,9 @@ flag?) the same way a hand-written rule narrows any other selector-first ESLint 
 
 ## 2. Write the rule module
 
-`docs/examples/no-rm-rf-rule.js`:
+`docs/examples/no-rm-rf-rule.mjs`:
 
-```js
+```mjs
 /**
  * The complete "flag `rm -rf`" custom rule from the custom-rule tutorial
  * (`../custom-rule-tutorial.md`). Plain, directly-runnable JavaScript (no
@@ -41,18 +46,23 @@ flag?) the same way a hand-written rule narrows any other selector-first ESLint 
  * here the selector does the node-type narrowing, `create()` only does the
  * domain-specific check).
  *
- * Flag words are resolved with `sh-ast/analyze`'s `resolveWord` rather than
- * a hand-rolled scan: a word is only ever treated as the literal text
+ * Flag words are resolved with `@eslint-sh/eslint-plugin`'s re-exported
+ * `resolveWord` (originally from `sh-ast/analyze`) rather than a
+ * hand-rolled scan: a word is only ever treated as the literal text
  * `-rf`/`-fr` when it is *statically* that string (bare or quoted literal
  * concatenations); a word containing a `ParamExp`/`CmdSubst`/`ArithmExp`/
  * `ProcSubst` resolves to `null` ("unknown") rather than being silently
  * erased into a static match or a static non-match — the same static-word
- * contract `design/PACKAGES.md` documents for `resolveWordText`.
+ * contract `design/PACKAGES.md` documents for `resolveWordText`. Importing
+ * it from the plugin package (rather than `sh-ast/analyze` directly) means
+ * a project that installs only `@eslint-sh/eslint-plugin` has everything
+ * this rule needs, with no separate `sh-ast` install or npm-hoisting
+ * reliance.
  *
  * @see ../custom-rule-tutorial.md — the tutorial this rule backs
  * @see ../selectors.md — the `:command` launch class
  */
-import { resolveWord } from 'sh-ast/analyze';
+import { resolveWord } from '@eslint-sh/eslint-plugin';
 
 const noRmRf = {
   meta: {
@@ -107,8 +117,9 @@ A few things worth calling out:
   classes](./selectors.md#the-six-launch-classes) — not a bare node-type name. ESLint's
   `esquery`-based rule-listener matching (via `ShellLanguage.matchesSelectorClass`) treats it
   exactly like any other selector key such as `CallExpr` or `CallExpr[args.0.parts.0.value='jq']`.
-- `resolveWord(arg, { context: 'command-argument' })` — from `sh-ast/analyze` — is the correct way
-  to ask "is this word statically the string X": it returns `{ static: true, text }` for a bare or
+- `resolveWord(arg, { context: 'command-argument' })` — re-exported from `@eslint-sh/eslint-plugin`
+  (originally `sh-ast/analyze`) — is the correct way to ask "is this word statically the string X":
+  it returns `{ static: true, text }` for a bare or
   quoted literal (`rm`, `'r'm`, `"-rf"` all resolve), and `{ static: false, reason }` the moment any
   part of the word depends on a `ParamExp`/`CmdSubst`/`ArithmExp`/`ProcSubst` — never inventing a
   value for a dynamic word.
@@ -121,7 +132,7 @@ A few things worth calling out:
 
 `docs/examples/eslint.config.mjs`:
 
-```js
+```mjs
 // eslint.config.mjs
 //
 // The custom-rule tutorial's exact flat-config wiring
@@ -130,7 +141,7 @@ A few things worth calling out:
 // `eslint` `Linter.verify()` — not a reconstruction of this shape — so the
 // documented wiring is genuinely tested.
 import sh from '@eslint-sh/eslint-plugin'; // or the umbrella: import sh from 'eslint-sh'
-import noRmRf from './no-rm-rf-rule.js';
+import noRmRf from './no-rm-rf-rule.mjs';
 
 export default [
   {

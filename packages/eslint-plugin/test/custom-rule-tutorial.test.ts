@@ -5,7 +5,7 @@
  * `{ meta, create(context) }` rule, exercised in CI so it cannot drift.
  *
  * Every assertion below imports and runs the *real*, shipped example files
- * (`docs/examples/no-rm-rf-rule.js`, `docs/examples/eslint.config.mjs`) —
+ * (`docs/examples/no-rm-rf-rule.mjs`, `docs/examples/eslint.config.mjs`) —
  * not a reconstruction of their shape — through a real `eslint` `Linter`,
  * so "copy-paste this tutorial" is genuinely tested end to end.
  *
@@ -21,7 +21,7 @@
  *     one" -> `describe('the rule fires exactly as the tutorial claims')`.
  *
  * @see ../docs/custom-rule-tutorial.md — the tutorial this suite backs
- * @see ../docs/examples/no-rm-rf-rule.js — the shipped, canonical rule module
+ * @see ../docs/examples/no-rm-rf-rule.mjs — the shipped, canonical rule module
  * @see ../docs/examples/eslint.config.mjs — the shipped, canonical flat config
  */
 import { readFileSync } from 'node:fs';
@@ -38,26 +38,26 @@ const docsDir = join(testDir, '..', 'docs');
 const examplesDir = join(docsDir, 'examples');
 
 const tutorialMarkdown = readFileSync(join(docsDir, 'custom-rule-tutorial.md'), 'utf8');
-const canonicalRuleSource = readFileSync(join(examplesDir, 'no-rm-rf-rule.js'), 'utf8').trimEnd();
+const canonicalRuleSource = readFileSync(join(examplesDir, 'no-rm-rf-rule.mjs'), 'utf8').trimEnd();
 const canonicalConfigSource = readFileSync(
   join(examplesDir, 'eslint.config.mjs'),
   'utf8',
 ).trimEnd();
 
 /**
- * Extracts every ```js fenced code block from the tutorial markdown, in
+ * Extracts every ```mjs fenced code block from the tutorial markdown, in
  * document order.
  */
 function readJsFences(): string[] {
-  return [...tutorialMarkdown.matchAll(/```js\n([\s\S]*?)\n```/g)].map((match) => match[1]);
+  return [...tutorialMarkdown.matchAll(/```mjs\n([\s\S]*?)\n```/g)].map((match) => match[1]);
 }
 
 // Real, dynamic imports of the shipped example files — the same files the
 // tutorial's code fences quote and `docs/examples/` ships to consumers.
-// Both are plain `.js` with no type declarations, so the import result is
+// Both are plain `.mjs` with no type declarations, so the import result is
 // `any`; the explicit `as` assertions below are a deliberate, one-time
 // "trust this shape" boundary, not an implicit any-flow.
-const noRmRfModule = (await import('../docs/examples/no-rm-rf-rule.js')) as { default: unknown };
+const noRmRfModule = (await import('../docs/examples/no-rm-rf-rule.mjs')) as { default: unknown };
 const configModule = (await import('../docs/examples/eslint.config.mjs')) as {
   default: LinterNS.Config[];
 };
@@ -68,7 +68,7 @@ function verifyWithExampleConfig(code: string, filename = 'test.sh'): LinterNS.L
 }
 
 describe('tutorial code fences match the shipped example files (no drift) — criterion 1', () => {
-  it("the tutorial's rule-module fence is byte-for-byte identical to docs/examples/no-rm-rf-rule.js", () => {
+  it("the tutorial's rule-module fence is byte-for-byte identical to docs/examples/no-rm-rf-rule.mjs", () => {
     const fences = readJsFences();
     expect(fences[0]?.trimEnd()).toBe(canonicalRuleSource);
   });
@@ -93,7 +93,7 @@ describe('tutorial code fences match the shipped example files (no drift) — cr
       /'my-rules':\s*\{\s*rules:\s*\{\s*'no-rm-rf':\s*noRmRf\s*\}\s*\}/,
     );
     expect(canonicalConfigSource).toContain("'my-rules/no-rm-rf': 'error'");
-    expect(canonicalConfigSource).toMatch(/import\s+noRmRf\s+from\s+'\.\/no-rm-rf-rule\.js'/);
+    expect(canonicalConfigSource).toMatch(/import\s+noRmRf\s+from\s+'\.\/no-rm-rf-rule\.mjs'/);
   });
 });
 
