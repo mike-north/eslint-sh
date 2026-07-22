@@ -1,4 +1,4 @@
-import { ShBridgeError, ShParseError, parseSync, visitorKeys as shellVisitorKeys } from 'sh-ast';
+import { ShAstError, ShParseError, parseSync, visitorKeys as shellVisitorKeys } from 'sh-ast';
 import type { ShFile, ShellDialect, ShNode } from 'sh-ast';
 import type { File, FileError, Language, OkParseResult, ParseResult } from '@eslint/core';
 import { matchesSelectorClass as matchesShellSelectorClass } from './selector-classes.js';
@@ -76,7 +76,7 @@ function stripPositionPrefix(message: string, filename: string): string {
  *
  * Any other error reaching here (`ShInvalidDialectError` — unreachable in
  * practice, since `validateLanguageOptions` rejects a bad dialect before
- * ESLint ever calls `parse()`; or `ShBridgeInternalError` — a shim contract
+ * ESLint ever calls `parse()`; or `ShInternalError` — a shim contract
  * violation) has no real source position to report, so `1:1` is used as an
  * explicit, honest fallback for the "no position available" case — not a
  * stand-in for an actual parse error's position.
@@ -90,7 +90,7 @@ function toFileError(error: unknown): FileError {
     };
   }
   const message =
-    error instanceof ShBridgeError || error instanceof Error ? error.message : String(error);
+    error instanceof ShAstError || error instanceof Error ? error.message : String(error);
   return { message, line: 1, column: 1 };
 }
 
