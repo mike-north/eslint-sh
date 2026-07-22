@@ -1,5 +1,12 @@
 # @eslint-sh/eslint-plugin
 
+## 0.2.0
+
+### Minor Changes
+
+- [#58](https://github.com/mike-north/eslint-sh/pull/58) [`a07289b`](https://github.com/mike-north/eslint-sh/commit/a07289bfd212d029c02e7290cbbc050c838f48f0) Thanks [@mike-north](https://github.com/mike-north)! - Upgrade the underlying `sh-ast` shell parser to version 0.3.0. Parsing and linting behavior is
+  unchanged; this just picks up the parser's latest release.
+
 ## 0.1.1
 
 ### Patch Changes
