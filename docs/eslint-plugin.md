@@ -125,5 +125,16 @@ Re-exported, unchanged, as the default export of the `eslint-sh` umbrella packag
 
 
 </td></tr>
+<tr><td>
+
+[resolveWord](./eslint-plugin.resolveword.md)
+
+
+</td><td>
+
+Re-exported from `sh-ast/analyze` so a project that installs only `@eslint-sh/eslint-plugin` can write custom rules that resolve static shell words (e.g. `docs/custom-rule-tutorial.md`<!-- -->'s `no-rm-rf` example) without a separate `sh-ast` install or relying on npm hoisting to make `sh-ast` resolvable from the consumer's own `node_modules`<!-- -->. Declared locally (instead of a bare re-export statement) so API Extractor attaches this doc comment and its public release tag to the committed api-report instead of emitting it as an untagged export.
+
+
+</td></tr>
 </tbody></table>
 

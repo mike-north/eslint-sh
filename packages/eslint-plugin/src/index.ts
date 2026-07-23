@@ -1,4 +1,5 @@
 import type { Plugin } from '@eslint/core';
+import { resolveWord as shAstResolveWord } from 'sh-ast/analyze';
 import { ShellLanguage } from './language/shell-language.js';
 import { readPackageVersion } from './version.js';
 
@@ -15,11 +16,14 @@ export type {
  * `@eslint-sh/eslint-plugin` can write custom rules that resolve static
  * shell words (e.g. `docs/custom-rule-tutorial.md`'s `no-rm-rf` example)
  * without a separate `sh-ast` install or relying on npm hoisting to make
- * `sh-ast` resolvable from the consumer's own `node_modules`.
+ * `sh-ast` resolvable from the consumer's own `node_modules`. Declared
+ * locally (instead of a bare re-export statement) so API Extractor
+ * attaches this doc comment and its public release tag to the committed
+ * api-report instead of emitting it as an untagged export.
  *
  * @public
  */
-export { resolveWord } from 'sh-ast/analyze';
+export const resolveWord = shAstResolveWord;
 
 /**
  * The `@eslint-sh/eslint-plugin` plugin object (design/PACKAGES.md,
