@@ -6,7 +6,7 @@
 // `eslint` `Linter.verify()` — not a reconstruction of this shape — so the
 // documented wiring is genuinely tested.
 import sh from '@eslint-sh/eslint-plugin'; // or the umbrella: import sh from 'eslint-sh'
-import noRmRf from './no-rm-rf-rule.js';
+import noRmRf from './no-rm-rf-rule.mjs';
 
 export default [
   {

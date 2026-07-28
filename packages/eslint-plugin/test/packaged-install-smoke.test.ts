@@ -1,0 +1,158 @@
+/**
+ * Packaged-install smoke test (UAT layer) for
+ * https://github.com/mike-north/eslint-sh/issues/61: the custom-rule
+ * tutorial's shipped example (`docs/examples/no-rm-rf-rule.mjs`) must be
+ * copy-paste-runnable in the exact environment the tutorial targets — a
+ * default `npm init -y` (CommonJS, no `"type": "module"`) project that has
+ * installed only `@eslint-sh/eslint-plugin` (no separate `sh-ast` install).
+ *
+ * This is a real subprocess pipeline, not a hand-built approximation of
+ * one: `npm pack` the real tarball, `npm init -y` + `npm install` it (plus
+ * `eslint`) into a fresh temp directory, copy both example files out of the
+ * *installed* package verbatim (exactly as the tutorial instructs), and run
+ * the real `eslint` CLI binary against fixture scripts.
+ *
+ * Before the fix (plain `.js` importing `sh-ast/analyze`, `no-rm-rf-rule.js`
+ * unrenamed), this suite fails: Node's CommonJS loader rejects the shipped
+ * file's `import` statement with `SyntaxError: Cannot use import statement
+ * outside a module` and `eslint` exits 2 — verified manually before adding
+ * this test by packing a pre-fix build and running the same steps below,
+ * reproducing that exact crash. After the fix (`.mjs` extension,
+ * `resolveWord` re-exported from `@eslint-sh/eslint-plugin`), the rule
+ * loads, fires on `rm -rf`, and stays silent on a clean script.
+ *
+ * Criterion → test mapping:
+ *   - "install only @eslint-sh/eslint-plugin into a default CommonJS
+ *     project, copy both example files verbatim, run eslint" -> the
+ *     `beforeAll` setup below (real `npm pack`/`npm install`/file copy).
+ *   - "the rule FIRES (and does not fire on a clean script)" ->
+ *     `describe('the rule fires through a real packaged install')`.
+ *
+ * @see ../docs/custom-rule-tutorial.md — the tutorial this suite backs
+ * @see ../docs/examples/no-rm-rf-rule.mjs — the shipped, canonical rule module
+ * @see ../docs/examples/eslint.config.mjs — the shipped, canonical flat config
+ * @see https://docs.npmjs.com/cli/v10/commands/npm-pack — `--json` output shape
+ */
+import { execFileSync, spawnSync } from 'node:child_process';
+import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+const packageDir = join(dirname(fileURLToPath(import.meta.url)), '..');
+
+interface NpmPackEntry {
+  readonly filename: string;
+}
+
+let projectDir: string;
+let tarballAbsPath: string;
+
+/**
+ * Runs a real `eslint <file>` in `projectDir` using the project's own
+ * locally-installed binary (not this repo's), and returns the exit status
+ * plus combined output — the same thing a tutorial reader would see in
+ * their terminal.
+ */
+function runEslint(fixture: string): { status: number | null; output: string } {
+  const result = spawnSync(join(projectDir, 'node_modules', '.bin', 'eslint'), [fixture], {
+    cwd: projectDir,
+    encoding: 'utf8',
+  });
+  return { status: result.status, output: `${result.stdout}\n${result.stderr}` };
+}
+
+describe('packaged-install smoke test: the custom-rule tutorial in a real npm init -y project', () => {
+  beforeAll(() => {
+    // Real `npm pack` (not --dry-run): produces the actual tarball a
+    // consumer would `npm install`, including `docs/` per `files` in
+    // package.json. `--ignore-scripts` skips `prepack` (`api-extractor
+    // run`) so its own banner output doesn't precede the JSON payload this
+    // parses — this test cares about the packed *runtime* JS/docs files,
+    // not regenerating `dist/*.d.ts` (see `packed-artifact.test.ts`).
+    const stdout = execFileSync('npm', ['pack', '--json', '--ignore-scripts'], {
+      cwd: packageDir,
+      encoding: 'utf8',
+    });
+    const jsonStart = stdout.indexOf('[');
+    if (jsonStart === -1) {
+      throw new Error(`npm pack --json produced no JSON array:\n${stdout}`);
+    }
+    const [packed] = JSON.parse(stdout.slice(jsonStart)) as [NpmPackEntry, ...NpmPackEntry[]];
+    tarballAbsPath = join(packageDir, packed.filename);
+
+    // A fresh, default `npm init -y` project: CommonJS, no "type": "module".
+    projectDir = mkdtempSync(join(tmpdir(), 'eslint-sh-packaged-install-'));
+    execFileSync('npm', ['init', '-y'], { cwd: projectDir, encoding: 'utf8' });
+
+    // Install eslint (the tutorial's peer dependency) and the real,
+    // packed @eslint-sh/eslint-plugin tarball — nothing else. In
+    // particular, `sh-ast` is never installed directly here: this is the
+    // reachability check for criterion 3 (resolveWord must be usable via
+    // the plugin's own re-export, not npm hoisting).
+    execFileSync('npm', ['install', '--no-audit', '--no-fund', 'eslint@^10', tarballAbsPath], {
+      cwd: projectDir,
+      encoding: 'utf8',
+    });
+
+    // Copy both example files out of the *installed* package, verbatim,
+    // exactly as docs/custom-rule-tutorial.md instructs — not a
+    // reconstruction of their shape.
+    const installedExamplesDir = join(
+      projectDir,
+      'node_modules',
+      '@eslint-sh',
+      'eslint-plugin',
+      'docs',
+      'examples',
+    );
+    copyFileSync(
+      join(installedExamplesDir, 'no-rm-rf-rule.mjs'),
+      join(projectDir, 'no-rm-rf-rule.mjs'),
+    );
+    copyFileSync(
+      join(installedExamplesDir, 'eslint.config.mjs'),
+      join(projectDir, 'eslint.config.mjs'),
+    );
+
+    writeFileSync(join(projectDir, 'dirty.sh'), 'rm -rf "$BUILD_DIR"\n');
+    writeFileSync(join(projectDir, 'clean.sh'), 'echo "building..."\nmkdir -p "$BUILD_DIR"\n');
+  }, 180_000);
+
+  afterAll(() => {
+    if (tarballAbsPath) {
+      rmSync(tarballAbsPath, { force: true });
+    }
+    if (projectDir) {
+      rmSync(projectDir, { recursive: true, force: true });
+    }
+  });
+
+  describe('the rule fires through a real packaged install', () => {
+    it('does not crash on load: eslint runs the copy-pasted example files without a module-type SyntaxError', () => {
+      const { status, output } = runEslint('dirty.sh');
+
+      // A `.js` example in a CommonJS project crashes with exit code 2
+      // ("Cannot use import statement outside a module") — this is the
+      // exact pre-fix failure this test exists to catch.
+      expect(status).not.toBe(2);
+      expect(output).not.toContain('Cannot use import statement outside a module');
+    });
+
+    it('fires the no-rm-rf rule on a script containing `rm -rf`', () => {
+      const { status, output } = runEslint('dirty.sh');
+
+      expect(status).toBe(1);
+      expect(output).toContain('my-rules/no-rm-rf');
+      expect(output).toContain('Avoid `rm -rf`');
+    });
+
+    it('does not fire on a clean script with no `rm -rf`/`rm -fr` invocation', () => {
+      const { status, output } = runEslint('clean.sh');
+
+      expect(status).toBe(0);
+      expect(output).not.toContain('my-rules/no-rm-rf');
+    });
+  });
+});

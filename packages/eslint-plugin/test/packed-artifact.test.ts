@@ -22,7 +22,7 @@
  *
  * @see ../docs/custom-rule-tutorial.md
  * @see ../docs/selectors.md
- * @see ../docs/examples/no-rm-rf-rule.js
+ * @see ../docs/examples/no-rm-rf-rule.mjs
  * @see ../docs/examples/eslint.config.mjs
  * @see https://docs.npmjs.com/cli/v10/commands/npm-pack — `--json` output shape
  */
@@ -68,7 +68,7 @@ describe('the real npm tarball ships the custom-rule tutorial (criterion 4, pack
 
     expect(packedPaths).toContain('docs/custom-rule-tutorial.md');
     expect(packedPaths).toContain('docs/selectors.md');
-    expect(packedPaths).toContain('docs/examples/no-rm-rf-rule.js');
+    expect(packedPaths).toContain('docs/examples/no-rm-rf-rule.mjs');
     expect(packedPaths).toContain('docs/examples/eslint.config.mjs');
   }, 60_000);
 });
