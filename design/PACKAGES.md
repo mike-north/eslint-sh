@@ -86,7 +86,9 @@ declare const plugin: {
 export default plugin;
 ```
 
-`ShellSourceCode` public surface for rule authors (beyond the SourceCode contract): `getCommandName(callExpr): string | null` (resolves the static command word or null if dynamic), `resolveWordText(word): string | null` (literal text of a word iff statically known), `getComments(node)`, and `shellVersion`/`dialect` accessors mirroring language options. These helpers are the crux of shell-rule ergonomics — "is this word statically the string `jq`" is the question every command-level rule asks, and it must be answered identically everywhere (single quoting, concatenated literals, `DblQuoted` with no expansions all count as static; anything containing `ParamExp`/`CmdSubst` does not).
+`ShellSourceCode` public surface for rule authors (beyond the SourceCode contract): `getCommandName(callExpr): string | null` (resolves the static command word or null if dynamic), `resolveWordText(word): string | null` (literal text of a word iff statically known), `getComments(node)`, and `shellVersion`/`dialect` accessors mirroring language options. These helpers are the crux of shell-rule ergonomics — "is this word statically the string `jq`" is the question every command-level rule asks, and it must be answered identically everywhere (single quoting, concatenated literals, `DblQuoted` with no expansions all count as static; anything containing `ParamExp`/`CmdSubst` does not). `resolveWordText` is a planned `ShellSourceCode` method — not yet implemented.
+
+What actually ships today: `@eslint-sh/eslint-plugin` re-exports `sh-ast/analyze`'s `resolveWord` directly from the package root (`import { resolveWord } from '@eslint-sh/eslint-plugin'`), so a project that installs only this package can resolve static shell words in custom rules without a separate `sh-ast` install. This is a distinct, already-shipped export — not the planned `ShellSourceCode.resolveWordText` method above.
 
 ### Pluggable declaration-convention interface
 

@@ -42,6 +42,10 @@ ShellLanguage }, rules: {} }`. `meta.version` always matches this package's `pac
   prefix directive/inline-config comments must start with — e.g. the default `"eslint"` recognizes
   `# eslint-disable-next-line ...`; consumers who already overload `# eslint-*` comments for
   something else can configure a different prefix (e.g. `directivePrefix: 'shellcheck-sh'`).
+- `resolveWord` — re-export of `sh-ast`'s word-resolution helper, so a project that installs only
+  this package can write custom rules that resolve static shell words (e.g. the `no-rm-rf` example
+  in the [custom-rule tutorial](./docs/custom-rule-tutorial.md)) without a separate `sh-ast`
+  install.
 
 Parse failures surface as fatal lint messages at mvdan/sh's real reported position (never a 1:1
 placeholder) — see `ShParseError` in `sh-ast`.
