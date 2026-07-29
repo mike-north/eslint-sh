@@ -97,6 +97,13 @@ from what the plugin actually does.
   The fix for both is the same one-line addition: set `language: 'sh/sh'` alongside
   `plugins: { sh }` in the config object.
 
+  Neither error can be improved by this plugin: in both cases ESLint's own default
+  JavaScript language runs (and either throws or fails to parse) before any plugin code is
+  reached — see the doc comment on `validateShellLanguageOptions` in
+  `@eslint-sh/eslint-plugin`'s `shell-language-options.ts` for the investigation, and the
+  upstream feature request asking ESLint core to name the missing `language` key itself:
+  <https://github.com/eslint/eslint/issues/21170>.
+
 - **A script I believe is valid reports a parse error.** The parser is dialect-sensitive: a
   construct that's valid in one shell grammar may be rejected in another. Given this config:
 

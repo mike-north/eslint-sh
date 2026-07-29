@@ -134,6 +134,28 @@ export interface NormalizedShellLanguageOptions extends Record<string, unknown> 
 }
 
 /**
+ * A note on what this function *cannot* do: it is only ever invoked once a
+ * config object has already selected `language: "sh/sh"`
+ * ({@link ShellLanguage.validateLanguageOptions} only runs for a config's
+ * *resolved* language — see `eslint`'s own `Config` constructor,
+ * `lib/config/config.js`, which picks the language from the `language` key
+ * before calling into it). A config object that references this plugin
+ * (`plugins: { sh }`) but omits `language: "sh/sh"` never reaches this
+ * function at all — ESLint's own default `"@/js"` `Language` owns
+ * `languageOptions` validation and `parse()` for that config object
+ * instead, and either throws `Unexpected key "dialect"` (when
+ * `languageOptions` uses this plugin's keys) or fails with a misleading
+ * `Parsing error` (when it doesn't), entirely inside `eslint` core, before
+ * any code in this package ever runs. Investigated in
+ * https://github.com/mike-north/eslint-sh/issues/63 (see
+ * `packages/eslint-plugin/test/missing-language-diagnostic.test.ts` for the
+ * reproductions and stack-trace proof); filed upstream as
+ * https://github.com/eslint/eslint/issues/21170, proposing `eslint` core
+ * name the missing `language` key in both failure modes (something only
+ * core, not a plugin, has the information to do). Until that lands, the
+ * `eslint-sh` README's Troubleshooting section documents both failure modes
+ * and the one-line fix.
+ *
  * Validates `languageOptions` for {@link ShellLanguage}. Throws a
  * `TypeError` when `dialect` is present but not one of the five supported
  * dialects, when `shellVersion` is present but not a string or does not
