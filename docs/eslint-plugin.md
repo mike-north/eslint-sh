@@ -24,7 +24,7 @@ Description
 
 </td><td>
 
-`ShellLanguage` — the `@eslint/core` `Language` implementation for shell scripts (design/ARCHITECTURE.md, "SourceCode and Language objects"; design/PACKAGES.md, `@eslint-sh/eslint-plugin`<!-- -->). Registered by the plugin as `languages.sh`<!-- -->, so consumers select it via `language: "sh/sh"`<!-- -->.
+`ShellLanguage` — the `@eslint/core` `Language` implementation for shell scripts. Registered by the plugin as `languages.sh`<!-- -->, so consumers select it via `language: "sh/sh"`<!-- -->.
 
 Implements `matchesSelectorClass` (the six launch esquery selector classes — see `./selector-classes.js`<!-- -->), so rules and end users can write class-based selectors (`:command`<!-- -->, `:loop`<!-- -->, `:conditional`<!-- -->, `:expansion`<!-- -->, `:quoted`<!-- -->, `:function`<!-- -->) against shell trees. The `SourceCode` directive members (`getDisableDirectives`<!-- -->, `getInlineConfigNodes`<!-- -->, `applyInlineConfig`<!-- -->) are implemented on `ShellSourceCode` itself; see shell-source-code.ts.
 
@@ -37,7 +37,7 @@ Implements `matchesSelectorClass` (the six launch esquery selector classes — s
 
 </td><td>
 
-`ShellSourceCode` — the `SourceCode` object ESLint uses to work with a parsed shell file (design/ARCHITECTURE.md, "SourceCode and Language objects"). Extends `@eslint/plugin-kit`<!-- -->'s `TextSourceCodeBase`<!-- -->, which already implements `getLoc`<!-- -->/`getRange`<!-- -->/`getText`<!-- -->/`lines` (both by reading the normalized node's own `loc`<!-- -->/`range` fields — see `sh-ast`<!-- -->'s "Normalized node shape"), `getLocFromIndex`<!-- -->, and `getIndexFromLoc`<!-- -->; this class adds the two members the base class deliberately leaves unimplemented: `traverse()` (base throws "Not implemented") and `getParent()` (base throws "Not implemented", and `getAncestors()` — already implemented generically in terms of `getParent()` — falls out for free).
+`ShellSourceCode` — the `SourceCode` object ESLint uses to work with a parsed shell file. Extends `@eslint/plugin-kit`<!-- -->'s `TextSourceCodeBase`<!-- -->, which already implements `getLoc`<!-- -->/`getRange`<!-- -->/`getText`<!-- -->/`lines` (both by reading the normalized node's own `loc`<!-- -->/`range` fields — see `sh-ast`<!-- -->'s "Normalized node shape"), `getLocFromIndex`<!-- -->, and `getIndexFromLoc`<!-- -->; this class adds the two members the base class deliberately leaves unimplemented: `traverse()` (base throws "Not implemented") and `getParent()` (base throws "Not implemented", and `getAncestors()` — already implemented generically in terms of `getParent()` — falls out for free).
 
 Directive support (`getDisableDirectives`<!-- -->, `getInlineConfigNodes`<!-- -->, `applyInlineConfig`<!-- -->) recognizes all four disable-comment forms (`<prefix>-disable`<!-- -->, `<prefix>-enable`<!-- -->, `<prefix>-disable-line`<!-- -->, `<prefix>-disable-next-line`<!-- -->) plus whole-file inline rule config (bare `<prefix> <rule-config>`<!-- -->), sourced from `Comment` nodes gathered via `sh-ast`<!-- -->'s structural `walk()` and parsed with `@eslint/plugin-kit`<!-- -->'s `ConfigCommentParser` — the same building blocks `@eslint/json`<!-- -->'s `JSONSourceCode` uses, generalized so the `<prefix>` is configurable (default `"eslint"`<!-- -->; see `ShellLanguageOptions.directivePrefix`<!-- -->) rather than hardcoded to `"eslint"`<!-- -->.
 
@@ -78,7 +78,7 @@ The result of [ShellLanguage.normalizeLanguageOptions()](./eslint-plugin.shellla
 
 </td><td>
 
-`languageOptions` accepted by [ShellLanguage](./eslint-plugin.shelllanguage.md) (design/PACKAGES.md's `languageOptions` schema): `dialect` selects mvdan/sh's `LangVariant` by string name (default `"bash"`<!-- -->); `shellVersion` is consumed by the rule layer (e.g. the bash-3.2 compatibility pack), never by the parser itself (see design/ARCHITECTURE.md, "A verified nuance worth stating loudly").
+`languageOptions` accepted by [ShellLanguage](./eslint-plugin.shelllanguage.md)<!-- -->: `dialect` selects mvdan/sh's `LangVariant` by string name (default `"bash"`<!-- -->); `shellVersion` is consumed by the rule layer (e.g. the bash-3.2 compatibility pack), never by the parser itself.
 
 Extends `Record<string, unknown>` (rather than a bare interface) so this type satisfies the `@eslint/core` package's `LanguageOptions` bound (itself `Record<string, unknown>`<!-- -->) wherever it is used as a `Language`<!-- -->/`SourceCode` type parameter — ESLint's own contract for language options is that they are arbitrary user-supplied records, not a closed shape.
 
@@ -117,11 +117,11 @@ Description
 
 </td><td>
 
-The `@eslint-sh/eslint-plugin` plugin object (design/PACKAGES.md, `@eslint-sh/eslint-plugin`<!-- -->): `languages.sh` provides `ShellLanguage` / `ShellSourceCode` (design/ARCHITECTURE.md, "SourceCode and Language objects"), selected in a flat config via `language: "sh/sh"` (`namespace: "sh"`<!-- -->). `meta.version` is read from this package's own `package.json` at runtime — never hardcoded (see `version.ts`<!-- -->).
+The `@eslint-sh/eslint-plugin` plugin object: `languages.sh` provides `ShellLanguage` / `ShellSourceCode`<!-- -->, selected in a flat config via `language: "sh/sh"` (`namespace: "sh"`<!-- -->). `meta.version` is read from this package's own `package.json` at runtime — never hardcoded (see `version.ts`<!-- -->).
 
-`rules` is empty at this milestone (M2 — `ShellLanguage`<!-- -->/`ShellSourceCode` core, plus the six launch esquery selector classes); rules and shared `configs` are Milestone 3 (design/MILESTONES.md). Adding them later is additive, not a breaking change to this object's shape.
+`rules` is empty at this milestone (`ShellLanguage`<!-- -->/`ShellSourceCode` core, plus the six launch esquery selector classes); rules and shared `configs` are planned for a future release. Adding them later is additive, not a breaking change to this object's shape.
 
-Re-exported, unchanged, as the default export of the `eslint-sh` umbrella package (design/PACKAGES.md's Naming decision): importing this package or the umbrella package both yield the same plugin object.
+Re-exported, unchanged, as the default export of the `eslint-sh` umbrella package: importing this package or the umbrella package both yield the same plugin object.
 
 
 </td></tr>

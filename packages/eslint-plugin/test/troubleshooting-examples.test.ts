@@ -238,6 +238,6 @@ describe('the languageOptions reference table reconciles with the dialect-enforc
     expect(dialectRow).toBeDefined();
 
     expect(dialectRow).toMatch(/partial/i);
-    expect(dialectRow).toContain('sh-ast/pull/28');
+    expect(dialectRow).toContain('sh-ast/blob/main/packages/sh-ast/README.md#dialect-enforcement');
   });
 });
