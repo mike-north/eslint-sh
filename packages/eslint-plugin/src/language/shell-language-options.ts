@@ -134,19 +134,25 @@ export interface NormalizedShellLanguageOptions extends Record<string, unknown> 
 }
 
 /**
- * A note on what this function *cannot* do: it is only ever invoked once a
- * config object has already selected `language: "sh/sh"`
+ * A note on what this function *cannot* do: it is only ever invoked for a
+ * *resolved* config whose `language` key is `"sh/sh"`
  * ({@link ShellLanguage.validateLanguageOptions} only runs for a config's
- * *resolved* language — see `eslint`'s own `Config` constructor,
- * `lib/config/config.js`, which picks the language from the `language` key
- * before calling into it). A config object that references this plugin
- * (`plugins: { sh }`) but omits `language: "sh/sh"` never reaches this
- * function at all — ESLint's own default `"@/js"` `Language` owns
- * `languageOptions` validation and `parse()` for that config object
- * instead, and either throws `Unexpected key "dialect"` (when
- * `languageOptions` uses this plugin's keys) or fails with a misleading
- * `Parsing error` (when it doesn't), entirely inside `eslint` core, before
- * any code in this package ever runs. Investigated in
+ * resolved language — see `eslint`'s own `Config` constructor,
+ * `lib/config/config.js`, which picks the language from the resolved
+ * `language` key before calling into it). Flat-config entries that match
+ * the same file are merged, not either-or, so `language: "sh/sh"` can be
+ * set by a *different* matching entry than the one registering
+ * `plugins: { sh }` or the sh `languageOptions` keys — in that case this
+ * function still runs normally. What this function cannot do is validate a
+ * config whose *resolved* matching config never sets `language` to
+ * `"sh/sh"` at all: when every entry matching a file that references this
+ * plugin (`plugins: { sh }`) omits `language: "sh/sh"`, the resolved config
+ * remains on ESLint's own default `"@/js"` `Language`, which owns
+ * `languageOptions` validation and `parse()` for that file instead, and
+ * either throws `Unexpected key "dialect"` (when `languageOptions` uses
+ * this plugin's keys) or fails with a misleading `Parsing error` (when it
+ * doesn't), entirely inside `eslint` core, before any code in this package
+ * ever runs. Investigated in
  * https://github.com/mike-north/eslint-sh/issues/63 (see
  * `packages/eslint-plugin/test/missing-language-diagnostic.test.ts` for the
  * reproductions and stack-trace proof); filed upstream as
