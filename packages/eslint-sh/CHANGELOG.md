@@ -1,5 +1,26 @@
 # eslint-sh
 
+## 0.3.0
+
+### Minor Changes
+
+- [#66](https://github.com/mike-north/eslint-sh/pull/66) [`6d2ba00`](https://github.com/mike-north/eslint-sh/commit/6d2ba00cc90b6431ec749020e45f5b46fc878a1f) Thanks [@mike-north](https://github.com/mike-north)! - Fix the custom-rule tutorial's example rule so it actually works when copied into a real
+  project. The shipped example file is now named `no-rm-rf-rule.mjs` instead of `.js`, so it
+  still loads correctly in a default new project (which treats `.js` files as CommonJS and would
+  otherwise crash on the example's `import` statement). The example also now imports
+  `resolveWord` directly from `@eslint-sh/eslint-plugin`, which now re-exports it, so following
+  the tutorial no longer requires installing `sh-ast` separately.
+
+### Patch Changes
+
+- [#65](https://github.com/mike-north/eslint-sh/pull/65) [`25d03fd`](https://github.com/mike-north/eslint-sh/commit/25d03fd409aa18d8fbdab0962105ac94f12d961e) Thanks [@mike-north](https://github.com/mike-north)! - Fix two inaccurate examples in the README's Troubleshooting section: the dialect example now
+  shows a construct that genuinely fails under `dialect: 'posix'` (a bash array literal) with its
+  real error message, and the missing-`language` entry now documents both real failure modes you
+  can hit (a silent fallback to JS parsing, or a hard crash) along with their exact error text and
+  the one-line fix.
+- Updated dependencies [[`6d2ba00`](https://github.com/mike-north/eslint-sh/commit/6d2ba00cc90b6431ec749020e45f5b46fc878a1f), [`25d03fd`](https://github.com/mike-north/eslint-sh/commit/25d03fd409aa18d8fbdab0962105ac94f12d961e)]:
+  - @eslint-sh/eslint-plugin@0.3.0
+
 ## 0.2.0
 
 ### Minor Changes
