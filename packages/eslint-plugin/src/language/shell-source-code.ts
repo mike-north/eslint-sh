@@ -67,6 +67,82 @@ function getCommentText(comment: ShNode): string {
 }
 
 /**
+ * Computes the `.range` to hand `@eslint/plugin-kit`'s `Directive` as its
+ * backing `node` (see {@link ShellSourceCode.getDisableDirectives}) so that
+ * ESLint core's unused-directive `--fix` (issue #64, criterion 7) removes a
+ * whole-line directive comment cleanly instead of leaving a stray
+ * whitespace-only line.
+ *
+ * ESLint core's `apply-disable-directives.js` (`createDirectiveRemoval`)
+ * always replaces whatever range `sourceCode.getRange(directive.node)`
+ * reports with a single literal `" "` — this is hardcoded, not something a
+ * `Language`/`SourceCode` can override. Reporting the comment's own bare
+ * range (`[start, end)`, spanning only the `#...` text) therefore autofixes
+ * `"echo hi\n# eslint-disable-next-line sh/foo -- x\necho bye\n"` into
+ * `"echo hi\n \necho bye\n"`: the forced space lands where the comment was,
+ * and the newlines on both sides of it are untouched, leaving a line that
+ * contains nothing but that one space.
+ *
+ * Widening the reported range to also swallow **one** adjacent newline
+ * turns that same forced single-space insertion into a harmless leading (or
+ * trailing) space on a real line instead of a line of its own — shell
+ * ignores leading whitespace before a command, so this has no effect on the
+ * fixed script's behavior:
+ * - If a newline immediately follows the comment (the common case: more
+ *   script follows), widen forward to `[start, end + 1)` — the forced space
+ *   becomes a leading space on the next line.
+ * - Otherwise (the directive is the file's last line, no trailing newline)
+ *   and a newline precedes the comment's line, widen backward to
+ *   `[lineStart - 1, end)` — the forced space becomes a trailing space on
+ *   the previous line.
+ * - If neither newline exists (the directive is the file's only line),
+ *   fall back to the bare range; there is no stray line to begin with.
+ *
+ * Only ever widens when the comment is genuinely alone on its source line
+ * (nothing but leading whitespace precedes it — mvdan/sh's `#` comments
+ * always run to end of line, so nothing but the line terminator can follow
+ * it). A directive trailing real code on the same line (e.g.
+ * `echo hi # eslint-disable-line sh/foo -- x`) keeps the bare range: the
+ * existing "single space where the comment was, code stays on the line"
+ * behavior is already correct there, and widening would eat into the
+ * following line's content instead.
+ */
+function computeUnusedDirectiveFixRange(comment: ShNode, text: string): readonly [number, number] {
+  const [start, end] = comment.range;
+  const lineStart = text.lastIndexOf('\n', start - 1) + 1;
+  const textBeforeOnLine = text.slice(lineStart, start);
+
+  if (!/^[ \t]*$/u.test(textBeforeOnLine)) {
+    return comment.range;
+  }
+
+  if (text[end] === '\n') {
+    return [start, end + 1];
+  }
+
+  if (lineStart > 0) {
+    return [lineStart - 1, end];
+  }
+
+  return comment.range;
+}
+
+/**
+ * Wraps `comment` in a shallow copy whose `.range` is
+ * {@link computeUnusedDirectiveFixRange}'s (possibly widened) range, while
+ * every other property — critically `.loc`, which ESLint core also reads
+ * off this same object to compute both the "unused directive" warning's
+ * reported location and a `disable-next-line` directive's target line — is
+ * byte-for-byte `comment`'s own. Widening only `.range` therefore changes
+ * what the unused-directive autofix removes without changing where
+ * anything is *reported*.
+ */
+function withUnusedDirectiveFixRange(comment: ShNode, text: string): ShNode {
+  const range = computeUnusedDirectiveFixRange(comment, text);
+  return range === comment.range ? comment : { ...comment, range };
+}
+
+/**
  * Narrows an unknown field value to a normalized `ShNode` — used while
  * traversing (see `ShellSourceCode.traverse()` below) to tell an actual
  * child node apart from a scalar field (e.g. `Lit.value: string`) or
@@ -87,8 +163,7 @@ function isShNode(value: unknown): value is ShNode {
 
 /**
  * `ShellSourceCode` — the `SourceCode` object ESLint uses to work with a
- * parsed shell file (design/ARCHITECTURE.md, "SourceCode and Language
- * objects"). Extends `@eslint/plugin-kit`'s `TextSourceCodeBase`, which
+ * parsed shell file. Extends `@eslint/plugin-kit`'s `TextSourceCodeBase`, which
  * already implements `getLoc`/`getRange`/`getText`/`lines` (both by reading
  * the normalized node's own `loc`/`range` fields — see
  * `sh-ast`'s "Normalized node shape"), `getLocFromIndex`, and
@@ -325,7 +400,7 @@ export class ShellSourceCode extends TextSourceCodeBase<{
         directives.push(
           new Directive({
             type: directiveType,
-            node: comment,
+            node: withUnusedDirectiveFixRange(comment, this.text),
             value: parsed.value,
             justification: parsed.justification,
           }),
@@ -346,7 +421,7 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    * calling this method — and `getDisableDirectives`, together, since both
    * are gated by the same flag in `eslint`'s own `linter.js` — and instead
    * calls `getInlineConfigNodes` to emit a "has no effect" warning per
-   * comment; see design/ARCHITECTURE.md, "SourceCode and Language objects").
+   * comment).
    */
   applyInlineConfig(): {
     configs: { config: { rules: RulesConfig }; loc: SourceLocation }[];
