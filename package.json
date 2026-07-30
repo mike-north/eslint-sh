@@ -8,7 +8,7 @@
     "@changesets/changelog-github": "^0.7.0",
     "@changesets/cli": "^2.31.0",
     "@microsoft/api-documenter": "^7.30.7",
-    "@microsoft/api-extractor": "^7.58.9",
+    "@microsoft/api-extractor": "^7.58.12",
     "@types/node": "^26.1.1",
     "concurrently": "^10.0.3",
     "eslint": "^9.39.5",
