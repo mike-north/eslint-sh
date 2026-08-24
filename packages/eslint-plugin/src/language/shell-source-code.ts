@@ -67,11 +67,27 @@ function getCommentText(comment: ShNode): string {
 }
 
 /**
+ * Length of the line terminator starting at `text[index]` — `2` for `\r\n`,
+ * `1` for a lone `\n` or a lone `\r` (classic-Mac style), `0` if `index`
+ * isn't the start of a line terminator at all (including end of string).
+ * Shared by both the forward-widening check and the preceding-line
+ * continuation check in {@link computeUnusedDirectiveFixRange} so both
+ * agree on what counts as "a newline" regardless of the file's line-ending
+ * convention.
+ */
+function newlineLengthAt(text: string, index: number): 0 | 1 | 2 {
+  if (text[index] === '\n') return 1;
+  if (text[index] === '\r') return text[index + 1] === '\n' ? 2 : 1;
+  return 0;
+}
+
+/**
  * Computes the `.range` to hand `@eslint/plugin-kit`'s `Directive` as its
  * backing `node` (see {@link ShellSourceCode.getDisableDirectives}) so that
  * ESLint core's unused-directive `--fix` (issue #64, criterion 7) removes a
  * whole-line directive comment cleanly instead of leaving a stray
- * whitespace-only line.
+ * whitespace-only line, in the cases where that can be done **without
+ * risking a change to the fixed script's behavior**.
  *
  * ESLint core's `apply-disable-directives.js` (`createDirectiveRemoval`)
  * always replaces whatever range `sourceCode.getRange(directive.node)`
@@ -83,29 +99,62 @@ function getCommentText(comment: ShNode): string {
  * and the newlines on both sides of it are untouched, leaving a line that
  * contains nothing but that one space.
  *
- * Widening the reported range to also swallow **one** adjacent newline
- * turns that same forced single-space insertion into a harmless leading (or
- * trailing) space on a real line instead of a line of its own — shell
- * ignores leading whitespace before a command, so this has no effect on the
- * fixed script's behavior:
- * - If a newline immediately follows the comment (the common case: more
- *   script follows), widen forward to `[start, end + 1)` — the forced space
- *   becomes a leading space on the next line.
- * - Otherwise (the directive is the file's last line, no trailing newline)
- *   and a newline precedes the comment's line, widen backward to
- *   `[lineStart - 1, end)` — the forced space becomes a trailing space on
- *   the previous line.
- * - If neither newline exists (the directive is the file's only line),
- *   fall back to the bare range; there is no stray line to begin with.
+ * Widening the reported range forward to also swallow the newline
+ * *immediately following* the comment turns that same forced single-space
+ * insertion into a harmless leading space on the next real line instead of
+ * a line of its own — shell ignores leading whitespace before a command, so
+ * this has no effect on the fixed script's behavior. This is the **only**
+ * direction ever widened, and only when every one of the following holds:
  *
- * Only ever widens when the comment is genuinely alone on its source line
- * (nothing but leading whitespace precedes it — mvdan/sh's `#` comments
- * always run to end of line, so nothing but the line terminator can follow
- * it). A directive trailing real code on the same line (e.g.
- * `echo hi # eslint-disable-line sh/foo -- x`) keeps the bare range: the
- * existing "single space where the comment was, code stays on the line"
- * behavior is already correct there, and widening would eat into the
- * following line's content instead.
+ * - The comment is genuinely alone on its source line (nothing but leading
+ *   whitespace precedes it — mvdan/sh's `#` comments always run to end of
+ *   line, so nothing but the line terminator can follow it). A directive
+ *   trailing real code on the same line (e.g.
+ *   `echo hi # eslint-disable-line sh/foo -- x`) keeps the bare range: the
+ *   existing "single space where the comment was, code stays on the line"
+ *   behavior is already correct there, and widening would eat into the
+ *   following line's content instead.
+ * - A line terminator (`\n`, `\r\n`, or a lone `\r`) immediately follows the
+ *   comment, *and* real content follows that terminator. A directive on the
+ *   file's last line with a trailing terminator but nothing after it (e.g.
+ *   `"echo hi\n# directive\n"`, EOF right after) has nothing for the forced
+ *   space to attach to as a leading space — widening there would only move
+ *   the stray-whitespace problem from a line of its own to a trailing space
+ *   with no line terminator at all, which is no better.
+ * - The physical line immediately preceding the comment's own line does
+ *   **not** end in an unescaped (odd count of trailing `\`) line-
+ *   continuation backslash. If it does, the comment's line is not a fresh
+ *   statement — it's a continuation of the previous logical line — and the
+ *   terminator right after the comment is what finally closes that still-
+ *   open logical line. Swallowing it would splice whatever follows into
+ *   that statement instead of starting a new one (reproduced: a `printf`
+ *   command continued with `\` onto a line holding only the directive
+ *   comment, followed by `echo bye`, autofixes from printing `<hi>` then
+ *   `bye` to printing `<hi>`, `<echo>`, `<bye>` — `echo` and `bye` become
+ *   extra `printf` arguments instead of a separate command).
+ *
+ * Backward widening (attaching the forced space as a *trailing* space on
+ * the *previous* line, for a directive on the file's last line with no
+ * trailing terminator at all) is deliberately never attempted, even though
+ * it would close that one remaining gap: joining the directive's line into
+ * whatever precedes it is not generally safe to do from text alone. A
+ * heredoc terminator line immediately before the directive is the sharpest
+ * counterexample — `"cat <<EOF\nbody\nEOF\n# eslint-disable-next-line ...".`
+ * (no trailing newline) would widen back across the newline that terminates
+ * the `EOF` line, and the forced single-space replacement respells the
+ * terminator as `"EOF "`, which no longer matches `<<EOF` (bash requires the
+ * terminator alone on its line); the next lint pass reports "unclosed
+ * here-document" and bash itself would read the following content as more
+ * heredoc body. An escaped continuation ending the previous line has the
+ * same problem in the backward direction. Detecting "the previous line is a
+ * heredoc terminator" reliably from text alone isn't tractable here (it
+ * depends on quoting/tab-stripping rules this function has no access to);
+ * fully safe removal in this one last-line/no-trailing-newline case would
+ * need an upstream ESLint core mechanism (e.g. a fixer that can express
+ * "remove and also delete one adjacent newline") rather than range
+ * manipulation, so this function leaves the bare (non-widened) range there
+ * — the pre-existing, but never behavior-changing, whitespace-only-line
+ * outcome — rather than risk corrupting the script.
  */
 function computeUnusedDirectiveFixRange(comment: ShNode, text: string): readonly [number, number] {
   const [start, end] = comment.range;
@@ -116,15 +165,45 @@ function computeUnusedDirectiveFixRange(comment: ShNode, text: string): readonly
     return comment.range;
   }
 
-  if (text[end] === '\n') {
-    return [start, end + 1];
+  const newlineLength = newlineLengthAt(text, end);
+  if (newlineLength === 0) {
+    // Last line, no trailing terminator at all — nothing safe to widen into
+    // (see the doc comment's "Backward widening" section).
+    return comment.range;
+  }
+
+  if (end + newlineLength >= text.length) {
+    // A trailing terminator, but nothing follows it — no next line to
+    // attach the forced space to as harmless leading whitespace.
+    return comment.range;
   }
 
   if (lineStart > 0) {
-    return [lineStart - 1, end];
+    // Find where the *previous* physical line's real content ends (i.e.
+    // strip that line's own terminator, which sits directly before
+    // `lineStart`) so trailing-backslash counting only looks at content,
+    // never at `\n`/`\r`.
+    let previousLineContentEnd = lineStart - 1;
+    if (text[previousLineContentEnd] === '\n' && text[previousLineContentEnd - 1] === '\r') {
+      previousLineContentEnd -= 1;
+    }
+
+    let backslashRun = 0;
+    let cursor = previousLineContentEnd - 1;
+    while (cursor >= 0 && text[cursor] === '\\') {
+      backslashRun += 1;
+      cursor -= 1;
+    }
+
+    if (backslashRun % 2 === 1) {
+      // The previous line ends in an unescaped continuation backslash —
+      // this comment's line isn't a fresh statement (see the doc comment's
+      // continuation bullet).
+      return comment.range;
+    }
   }
 
-  return comment.range;
+  return [start, end + newlineLength];
 }
 
 /**
