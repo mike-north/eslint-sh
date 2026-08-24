@@ -146,21 +146,25 @@ export interface NormalizedShellLanguageOptions extends Record<string, unknown> 
  * function still runs normally. What this function cannot do is validate a
  * config whose *resolved* matching config never sets `language` to
  * `"sh/sh"` at all: when every entry matching a file that references this
- * plugin (`plugins: { sh }`) omits `language: "sh/sh"`, the resolved config
+ * plugin (`plugins: { sh }`) omits `language: "sh/sh"` and no other matching
+ * entry selects a different custom language either, the resolved config
  * remains on ESLint's own default `"@/js"` `Language`, which owns
  * `languageOptions` validation and `parse()` for that file instead, and
  * either throws `Unexpected key "dialect"` (when `languageOptions` uses
  * this plugin's keys) or fails with a misleading `Parsing error` (when it
- * doesn't), entirely inside `eslint` core, before any code in this package
- * ever runs. Investigated in
+ * doesn't) — entirely inside `eslint` core, before any of `ShellLanguage`'s
+ * own `Language` hooks ever run. (If a different matching entry selects some
+ * *other* custom language, that language owns validation/parsing instead;
+ * either way this function is unreachable.) Investigated in
  * https://github.com/mike-north/eslint-sh/issues/63 (see
  * `packages/eslint-plugin/test/missing-language-diagnostic.test.ts` for the
- * reproductions and stack-trace proof); filed upstream as
- * https://github.com/eslint/eslint/issues/21170, proposing `eslint` core
- * name the missing `language` key in both failure modes (something only
- * core, not a plugin, has the information to do). Until that lands, the
- * `eslint-sh` README's Troubleshooting section documents both failure modes
- * and the one-line fix.
+ * reproductions and direct hook-spy proof: none of `ShellLanguage.prototype`'s
+ * four `Language` hooks are ever called in either failure mode). A draft
+ * upstream proposal for `eslint` core to name the missing `language` key in
+ * both failure modes lives at `design/upstream/missing-language-diagnostic.md`
+ * — core, not a plugin, has the information to do this. Until something like
+ * that lands, the `eslint-sh` README's Troubleshooting section documents both
+ * failure modes and the one-line fix.
  *
  * Validates `languageOptions` for {@link ShellLanguage}. Throws a
  * `TypeError` when `dialect` is present but not one of the five supported

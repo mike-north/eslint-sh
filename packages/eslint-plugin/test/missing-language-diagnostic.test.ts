@@ -30,34 +30,41 @@
  * See `composition: two merged config entries` below, which pins that
  * scenario directly (reproduced against `eslint@10.7.0`).
  *
- * Criterion -> test mapping (issue #63):
+ * Criterion -> test mapping (issue #63, current revision):
  *  - "Investigation documented ... what detection is possible plugin-side
  *    vs. what requires ESLint-core changes" -> the `mode 1`/`mode 2`
  *    `describe` blocks below reproduce both modes and prove, via direct
- *    spies on every `ShellLanguage` hook, that none of them run — the
- *    investigation's core finding.
- *  - "If NOT feasible plugin-side: file the upstream ESLint issue ...
- *    link it from a code comment AND the troubleshooting entry" ->
- *    `criterion 3 (issue #63)` below, which scopes its assertions to the
- *    specific JSDoc block and the specific extracted Troubleshooting entry
- *    (not "somewhere in the file").
+ *    spies on every `ShellLanguage` hook relevant to the missing-language
+ *    path, that none of them run — the investigation's core finding.
+ *  - "If NOT feasible plugin-side: write a DRAFT upstream proposal
+ *    (issue/RFC text) into the repo ... for Mike to review and file
+ *    personally if he chooses. Do NOT file anything on eslint/eslint or
+ *    any external repository." -> `criterion 3 (issue #63)` below, which
+ *    asserts the draft lives at `design/upstream/missing-language-diagnostic.md`
+ *    and is linked from the specific JSDoc block and the specific extracted
+ *    Troubleshooting entry (not "somewhere in the file").
  *  - "assess whether config-validation failures can avoid ESLint's ...
  *    crash-banner presentation" -> `the mode-2 crash reaches no plugin-owned
  *    catch, at every layer eslint-sh ships or that this investigation
  *    exercised` below, which exercises `Linter#verify`, `ESLint#lintText`,
  *    and the real `eslint` CLI binary as a subprocess.
  *
+ * Note: an earlier revision of this investigation filed the proposal
+ * directly on `eslint/eslint` (since closed) before issue #63's acceptance
+ * criteria were revised to require a repo-local draft instead. That
+ * external filing is not treated as satisfying criterion 3 here — the
+ * local draft is the deliverable this suite checks for.
+ *
  * @see https://eslint.org/docs/latest/extend/languages — the `Language`
  *   API surface (`validateLanguageOptions`, `parse`, etc.) a plugin can
  *   implement; note there is no hook that fires for a config object
  *   referencing a plugin whose language was *not* selected by *any*
  *   config entry matching the same file.
- * @see https://github.com/eslint/eslint/issues/21170 — the upstream
- *   feature request this investigation produced, proposing ESLint core
- *   (which alone has visibility into every config object's `plugins` map
- *   during config resolution) name the missing `language` key.
+ * @see ../../../design/upstream/missing-language-diagnostic.md — the draft
+ *   upstream proposal this investigation produced, for Mike to review and
+ *   file personally if he chooses.
  * @see ../src/language/shell-language-options.ts — `validateShellLanguageOptions`'s
- *   doc comment, which links back here and to the upstream issue.
+ *   doc comment, which links back here and to the draft proposal.
  * @see ../../eslint-sh/README.md — the "Troubleshooting" section documenting
  *   both failure modes for end users, CI-verified by
  *   `troubleshooting-examples.test.ts`.
@@ -76,9 +83,18 @@ import { ShellLanguage } from '../src/language/shell-language.js';
 
 const packageDir = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
-const UPSTREAM_ISSUE_URL = 'https://github.com/eslint/eslint/issues/21170';
+const UPSTREAM_DRAFT_PATH = 'design/upstream/missing-language-diagnostic.md';
 
-/** Spies on every `@eslint/core` `Language` hook `ShellLanguage` implements. */
+/**
+ * Spies on the four `@eslint/core` `Language` hooks relevant to the
+ * missing-language path this suite exercises: config-resolution
+ * (`validateLanguageOptions`, `normalizeLanguageOptions`) and parsing
+ * (`parse`, `createSourceCode`). `ShellLanguage` also implements
+ * `matchesSelectorClass` (file-extension routing, per
+ * `packages/eslint-plugin/src/language/shell-language.ts`), which is not
+ * spied here because it is not part of the config-resolution/parsing path
+ * these failure modes short-circuit before reaching.
+ */
 function spyOnLanguageHooks() {
   return {
     validateLanguageOptions: vi.spyOn(ShellLanguage.prototype, 'validateLanguageOptions'),
@@ -267,12 +283,14 @@ describe('composition (issue #63 follow-up): two config entries that both match 
   });
 });
 
-describe('criterion 3 (issue #63): the upstream filing is linked from a code comment and the troubleshooting entry', () => {
+describe('criterion 3 (issue #63): a draft upstream proposal exists in-repo and is linked from a code comment and the troubleshooting entry', () => {
+  const repoRoot = join(packageDir, '..', '..', '..');
+
   /**
    * Extracts the JSDoc block immediately preceding
    * `export function validateShellLanguageOptions` — the specific comment
-   * criterion 3 requires the upstream link to live in, not "anywhere in
-   * the file" (which would still pass if the link moved to an unrelated
+   * criterion 3 requires the draft-proposal link to live in, not "anywhere
+   * in the file" (which would still pass if the link moved to an unrelated
    * comment elsewhere in the module).
    */
   function extractValidateShellLanguageOptionsDoc(source: string): string {
@@ -315,18 +333,32 @@ describe('criterion 3 (issue #63): the upstream filing is linked from a code com
       : section.slice(entryStart, entryStart + 1 + nextBulletIndex);
   }
 
-  it('the JSDoc immediately preceding validateShellLanguageOptions links the filed upstream issue', () => {
+  it('a draft upstream proposal document exists in the repo at the expected path', () => {
+    const draft = readFileSync(join(repoRoot, UPSTREAM_DRAFT_PATH), 'utf8');
+    // Structural checks against issue #63's own wording of criterion 3
+    // ("write a DRAFT upstream proposal (issue/RFC text) into the repo"),
+    // not a snapshot of the file's current prose: the draft must describe
+    // the problem being proposed upstream and contain a concrete proposal,
+    // and must not itself claim to have been filed on an external tracker.
+    expect(draft).toMatch(/^# .*upstream proposal/im);
+    expect(draft).toContain('## Proposal');
+    // Criterion 3 requires a DRAFT, not a record of an external filing;
+    // the document must self-identify as a draft awaiting review.
+    expect(draft).toMatch(/status:\s*draft/i);
+  });
+
+  it('the JSDoc immediately preceding validateShellLanguageOptions links the in-repo draft proposal', () => {
     const source = readFileSync(
       join(packageDir, '..', 'src', 'language', 'shell-language-options.ts'),
       'utf8',
     );
     const doc = extractValidateShellLanguageOptionsDoc(source);
-    expect(doc).toContain(UPSTREAM_ISSUE_URL);
+    expect(doc).toContain(UPSTREAM_DRAFT_PATH);
   });
 
-  it('the extracted missing-language Troubleshooting entry links the filed upstream issue', () => {
+  it('the extracted missing-language Troubleshooting entry links the in-repo draft proposal', () => {
     const readme = readFileSync(join(packageDir, '..', '..', 'eslint-sh', 'README.md'), 'utf8');
     const entry = extractMissingLanguageEntry(readme);
-    expect(entry).toContain(UPSTREAM_ISSUE_URL);
+    expect(entry).toContain('missing-language-diagnostic.md');
   });
 });
