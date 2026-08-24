@@ -21,7 +21,7 @@
  * @see https://github.com/eslint/eslint/issues/21171 — the upstream issue
  */
 import { Linter } from 'eslint';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import shPlugin from '../src/index.js';
 
 describe('criterion 1: an invalid `language` id throws from ESLint core, before plugin code runs', () => {
@@ -44,5 +44,43 @@ describe('criterion 1: an invalid `language` id throws from ESLint core, before 
     // The specific gap this criterion documents: the message never lists
     // this plugin's one actually-registered language id ("sh").
     expect((caught as Error).message).not.toContain('sh/sh');
+  });
+
+  it("never invokes any of this plugin's language hooks — the error string alone cannot prove non-invocation", () => {
+    // A message assertion only proves what ESLint core *said*; it says
+    // nothing about whether any of this plugin's own language-hook code
+    // actually ran before the throw. Instrument every hook `Config`'s
+    // validation could plausibly reach and assert zero calls, so a future
+    // ESLint core change that starts probing the language object before
+    // validating its id would fail this test rather than pass silently.
+    const language = shPlugin.languages.sh;
+    const validateLanguageOptions = vi.spyOn(language, 'validateLanguageOptions');
+    const normalizeLanguageOptions = vi.spyOn(language, 'normalizeLanguageOptions');
+    const parse = vi.spyOn(language, 'parse');
+    const createSourceCode = vi.spyOn(language, 'createSourceCode');
+
+    const linter = new Linter();
+
+    let caught: unknown;
+    try {
+      linter.verify(
+        'echo hi\n',
+        { files: ['**/*.sh'], plugins: { sh: shPlugin }, language: 'sh/nope' },
+        { filename: 'a.sh' },
+      );
+    } catch (error) {
+      caught = error;
+    }
+
+    expect(caught).toBeInstanceOf(TypeError);
+    expect(validateLanguageOptions).not.toHaveBeenCalled();
+    expect(normalizeLanguageOptions).not.toHaveBeenCalled();
+    expect(parse).not.toHaveBeenCalled();
+    expect(createSourceCode).not.toHaveBeenCalled();
+
+    validateLanguageOptions.mockRestore();
+    normalizeLanguageOptions.mockRestore();
+    parse.mockRestore();
+    createSourceCode.mockRestore();
   });
 });

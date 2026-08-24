@@ -25,7 +25,7 @@
  * @see https://docs.npmjs.com/cli/v10/commands/npm-pack — `--json` output shape
  */
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -72,9 +72,12 @@ describe.each([
 
     it('none of the packed .d.ts files reference design/', () => {
       const dtsPaths = packedDtsPaths(packageDir);
+      // `readFileSync` throws (failing the test loudly) if `npm pack --json`
+      // reports a path that isn't actually on disk — e.g. a stale build
+      // artifact, or a future `npm pack` output-shape change — rather than
+      // silently filtering it out of the scan and still passing.
       const offenders = dtsPaths
         .map((path) => join(packageDir, path))
-        .filter((absPath) => existsSync(absPath))
         .filter((absPath) => readFileSync(absPath, 'utf8').includes('design/'));
 
       expect(offenders).toEqual([]);
