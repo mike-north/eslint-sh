@@ -37,9 +37,9 @@ export default defineConfig([
 ]);
 ```
 
-`languageOptions` is entirely optional — omitting it is equivalent to `languageOptions: {
-dialect: 'bash' }`, since `dialect` defaults to `"bash"` (see the `languageOptions` reference
-table below). This README's own [custom-rule tutorial](https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-plugin/docs/custom-rule-tutorial.md)
+`languageOptions` is entirely optional — omitting it is equivalent to
+`languageOptions: { dialect: 'bash' }`, since `dialect` defaults to `"bash"` (see the
+`languageOptions` reference table below). This README's own [custom-rule tutorial](https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-plugin/docs/custom-rule-tutorial.md)
 config omits `languageOptions` for exactly that reason — it targets bash, the default, so
 there's nothing to override; add it explicitly (as above) when you need a non-default
 `dialect`, a `shellVersion` hint, or a custom `directivePrefix`.
