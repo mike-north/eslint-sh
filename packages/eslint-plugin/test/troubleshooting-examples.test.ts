@@ -238,6 +238,19 @@ describe('the languageOptions reference table reconciles with the dialect-enforc
     expect(dialectRow).toBeDefined();
 
     expect(dialectRow).toMatch(/partial/i);
-    expect(dialectRow).toContain('sh-ast/pull/28');
+    expect(dialectRow).toContain('sh-ast/blob/main/packages/sh-ast/README.md#dialect-enforcement');
+  });
+
+  // Issue #67 requires BOTH the `languageOptions` table row and the
+  // Troubleshooting section to point at the durable `sh-ast` README anchor,
+  // and requires the old (non-durable) PR link gone from the file entirely —
+  // not just from the one row checked above. A row-only assertion would
+  // still pass if the Troubleshooting link regressed back to the old
+  // `sh-ast/pull/28` URL, so pin the whole-document outcome directly.
+  it('both README references to dialect enforcement use the durable link, and no old PR link remains', () => {
+    const durableUrl = 'sh-ast/blob/main/packages/sh-ast/README.md#dialect-enforcement';
+
+    expect(readme.split(durableUrl)).toHaveLength(3);
+    expect(readme).not.toContain('sh-ast/pull/28');
   });
 });

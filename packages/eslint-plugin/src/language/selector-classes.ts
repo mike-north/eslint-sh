@@ -2,8 +2,7 @@ import type { ShNode, ShNodes } from 'sh-ast';
 
 /**
  * The six launch esquery selector classes `ShellLanguage.matchesSelectorClass`
- * implements (design/ARCHITECTURE.md, "SourceCode and Language objects";
- * the issue that introduced this module). Keys are the *bare* class name —
+ * implements. Keys are the *bare* class name —
  * esquery strips the leading `:` before invoking a language's
  * `matchesSelectorClass` (confirmed against `esquery`'s own `case 'class'`
  * matcher, which calls `options.matchClass(selector.name, node, ancestry)`
@@ -12,8 +11,7 @@ import type { ShNode, ShNodes } from 'sh-ast';
  *
  * `:loop` intentionally matches only `ForClause` and `WhileClause` — the
  * two loop *statement* nodes, exactly as the bridge's generated schema
- * names them (`packages/bridge/generated/visitor-keys.js`), even though
- * design/ARCHITECTURE.md's prose shorthand says "For/While". `CStyleLoop`
+ * names them (`packages/bridge/generated/visitor-keys.js`). `CStyleLoop`
  * is deliberately excluded from `:loop`: it is `ForClause.loop`'s nested
  * C-style arithmetic header (`init`/`cond`/`post` — see
  * `packages/bridge/generated/node-types.d.ts`'s `ShCStyleLoopNode`), not a

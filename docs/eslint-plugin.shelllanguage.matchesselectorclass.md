@@ -4,7 +4,7 @@
 
 ## ShellLanguage.matchesSelectorClass() method
 
-`@eslint/core`<!-- -->'s esquery hook: lets a selector's leading `:` "class" (e.g. `:command` in `CallExpr[args.0.parts.0.value='jq']` isn't even needed there, but `:loop :command` is) match a whole family of node types instead of one literal type name. Delegates to `./selector-classes.js`<!-- -->'s `SELECTOR_CLASS_NODE_TYPES` table for the six launch classes (design/ARCHITECTURE.md, "SourceCode and Language objects"); `ancestry` is unused today because none of the six launch classes need ancestor context, but the parameter is accepted to match `Language.matchesSelectorClass`<!-- -->'s signature exactly.
+`@eslint/core`<!-- -->'s esquery hook: lets a selector's leading `:` "class" (e.g. `:command` in `CallExpr[args.0.parts.0.value='jq']` isn't even needed there, but `:loop :command` is) match a whole family of node types instead of one literal type name. Delegates to `./selector-classes.js`<!-- -->'s `SELECTOR_CLASS_NODE_TYPES` table for the six launch classes; `ancestry` is unused today because none of the six launch classes need ancestor context, but the parameter is accepted to match `Language.matchesSelectorClass`<!-- -->'s signature exactly.
 
 **Signature:**
 

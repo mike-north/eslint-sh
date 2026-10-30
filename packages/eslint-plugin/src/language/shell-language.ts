@@ -96,9 +96,8 @@ function toFileError(error: unknown): FileError {
 
 /**
  * `ShellLanguage` — the `@eslint/core` `Language` implementation for shell
- * scripts (design/ARCHITECTURE.md, "SourceCode and Language objects";
- * design/PACKAGES.md, `@eslint-sh/eslint-plugin`). Registered by the plugin
- * as `languages.sh`, so consumers select it via `language: "sh/sh"`.
+ * scripts. Registered by the plugin as `languages.sh`, so consumers select
+ * it via `language: "sh/sh"`.
  *
  * Implements `matchesSelectorClass` (the six launch esquery selector
  * classes — see `./selector-classes.js`), so rules and end users can write
@@ -148,8 +147,7 @@ export class ShellLanguage implements Language {
    * needed there, but `:loop :command` is) match a whole family of node
    * types instead of one literal type name. Delegates to
    * `./selector-classes.js`'s `SELECTOR_CLASS_NODE_TYPES` table for the six
-   * launch classes (design/ARCHITECTURE.md, "SourceCode and Language
-   * objects"); `ancestry` is unused today because none of the six launch
+   * launch classes; `ancestry` is unused today because none of the six launch
    * classes need ancestor context, but the parameter is accepted to match
    * `Language.matchesSelectorClass`'s signature exactly.
    */
@@ -162,8 +160,7 @@ export class ShellLanguage implements Language {
    * `"text"`) via `sh-ast`'s `parseSync`, mapping the result to
    * the `{ok: true, ast}` / `{ok: false, errors}` shape `Language.parse` is
    * required to return. Never throws — parse failures are reported as
-   * fatal lint messages, per the `Language` contract
-   * (design/ARCHITECTURE.md, "Parse errors and dialects").
+   * fatal lint messages, per the `Language` contract.
    */
   parse(file: File, context: { languageOptions: ShellLanguageOptions }): ParseResult<ShFile> {
     const text = file.body as string;

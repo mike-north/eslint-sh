@@ -208,6 +208,12 @@ echo four
     expect(reportedLines(messages, 'b')).toEqual([1, 3, 4, 6]);
   });
 
+  // Backs the `eslint-sh` README Troubleshooting entry "A disable
+  // directive's rule id doesn't match anything I've registered" — that
+  // entry's exact quoted message and "at the directive's location" claim
+  // are pinned here, not just exercised loosely by a substring/ruleId check.
+  // @see ../../eslint-sh/README.md — "A disable directive's rule id doesn't
+  //   match anything I've registered"
   it('negative: a comment referencing an unrecognized rule id in the disable list reports a config error and does not suppress anything else', () => {
     const fixture = sh`echo one
 # eslint-disable-next-line probe/no-such-rule
@@ -219,12 +225,16 @@ echo two
     });
 
     // ESLint core itself flags the unresolvable rule id in the directive —
-    // not something our SourceCode has to special-case.
-    expect(
-      messages.some(
-        (m) => m.ruleId === 'probe/no-such-rule' && m.message.includes('was not found'),
-      ),
-    ).toBe(true);
+    // not something our SourceCode has to special-case. Pin the exact
+    // message text the README quotes verbatim, and the location: the
+    // directive comment is on line 2, column 1 (whole-line comment, no
+    // indentation) of the fixture above.
+    const notFoundMessage = messages.find((m) => m.ruleId === 'probe/no-such-rule');
+    expect(notFoundMessage).toMatchObject({
+      message: "Definition for rule 'probe/no-such-rule' was not found.",
+      line: 2,
+      column: 1,
+    });
     // Since the directive never resolved to a real rule, `always-a` (which
     // has nothing to do with the bogus directive) still fires everywhere.
     expect(reportedLines(messages, 'a')).toEqual([1, 3]);

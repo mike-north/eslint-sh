@@ -4,7 +4,7 @@
 
 ## ShellLanguageOptions.directivePrefix property
 
-The prefix directive/inline-config comments must start with — e.g. the default `"eslint"` recognizes `# eslint-disable-next-line ...` and `# eslint <rule-config>`<!-- -->. Consumers who embed shell-linting inside a larger toolchain that already overloads `#eslint-*` comments for something else can configure a different prefix (design/ARCHITECTURE.md, "SourceCode and Language objects").
+The prefix directive/inline-config comments must start with — e.g. the default `"eslint"` recognizes `# eslint-disable-next-line ...` and `# eslint <rule-config>`<!-- -->. Consumers who embed shell-linting inside a larger toolchain that already overloads `#eslint-*` comments for something else can configure a different prefix.
 
 **Signature:**
 

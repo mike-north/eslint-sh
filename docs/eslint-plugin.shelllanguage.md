@@ -4,7 +4,7 @@
 
 ## ShellLanguage class
 
-`ShellLanguage` — the `@eslint/core` `Language` implementation for shell scripts (design/ARCHITECTURE.md, "SourceCode and Language objects"; design/PACKAGES.md, `@eslint-sh/eslint-plugin`<!-- -->). Registered by the plugin as `languages.sh`<!-- -->, so consumers select it via `language: "sh/sh"`<!-- -->.
+`ShellLanguage` — the `@eslint/core` `Language` implementation for shell scripts. Registered by the plugin as `languages.sh`<!-- -->, so consumers select it via `language: "sh/sh"`<!-- -->.
 
 Implements `matchesSelectorClass` (the six launch esquery selector classes — see `./selector-classes.js`<!-- -->), so rules and end users can write class-based selectors (`:command`<!-- -->, `:loop`<!-- -->, `:conditional`<!-- -->, `:expansion`<!-- -->, `:quoted`<!-- -->, `:function`<!-- -->) against shell trees. The `SourceCode` directive members (`getDisableDirectives`<!-- -->, `getInlineConfigNodes`<!-- -->, `applyInlineConfig`<!-- -->) are implemented on `ShellSourceCode` itself; see shell-source-code.ts.
 
@@ -196,7 +196,7 @@ Creates the `ShellSourceCode` ESLint uses to run rules against `ast`<!-- -->. `c
 
 </td><td>
 
-`@eslint/core`<!-- -->'s esquery hook: lets a selector's leading `:` "class" (e.g. `:command` in `CallExpr[args.0.parts.0.value='jq']` isn't even needed there, but `:loop :command` is) match a whole family of node types instead of one literal type name. Delegates to `./selector-classes.js`<!-- -->'s `SELECTOR_CLASS_NODE_TYPES` table for the six launch classes (design/ARCHITECTURE.md, "SourceCode and Language objects"); `ancestry` is unused today because none of the six launch classes need ancestor context, but the parameter is accepted to match `Language.matchesSelectorClass`<!-- -->'s signature exactly.
+`@eslint/core`<!-- -->'s esquery hook: lets a selector's leading `:` "class" (e.g. `:command` in `CallExpr[args.0.parts.0.value='jq']` isn't even needed there, but `:loop :command` is) match a whole family of node types instead of one literal type name. Delegates to `./selector-classes.js`<!-- -->'s `SELECTOR_CLASS_NODE_TYPES` table for the six launch classes; `ancestry` is unused today because none of the six launch classes need ancestor context, but the parameter is accepted to match `Language.matchesSelectorClass`<!-- -->'s signature exactly.
 
 
 </td></tr>
@@ -224,7 +224,7 @@ Resolves `dialect` to its default (`"bash"`<!-- -->) when unset and attaches a `
 
 </td><td>
 
-Parses `file.body` (guaranteed to be a `string`<!-- -->, since `fileType` is `"text"`<!-- -->) via `sh-ast`<!-- -->'s `parseSync`<!-- -->, mapping the result to the `{ok: true, ast}` / `{ok: false, errors}` shape `Language.parse` is required to return. Never throws — parse failures are reported as fatal lint messages, per the `Language` contract (design/ARCHITECTURE.md, "Parse errors and dialects").
+Parses `file.body` (guaranteed to be a `string`<!-- -->, since `fileType` is `"text"`<!-- -->) via `sh-ast`<!-- -->'s `parseSync`<!-- -->, mapping the result to the `{ok: true, ast}` / `{ok: false, errors}` shape `Language.parse` is required to return. Never throws — parse failures are reported as fatal lint messages, per the `Language` contract.
 
 
 </td></tr>

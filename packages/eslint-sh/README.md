@@ -10,6 +10,9 @@ here regardless of which of the two packages you install.
 
 ## Installation
 
+Requires `eslint@^10` as a peer dependency (already listed as a peer in `eslint-sh`'s
+`package.json`, so a compatible `eslint` install satisfies it automatically):
+
 ```sh
 npm install --save-dev eslint-sh
 ```
@@ -34,13 +37,20 @@ export default defineConfig([
 ]);
 ```
 
+`languageOptions` is entirely optional — omitting it is equivalent to
+`languageOptions: { dialect: 'bash' }`, since `dialect` defaults to `"bash"` (see the
+`languageOptions` reference table below). This README's own [custom-rule tutorial](https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-plugin/docs/custom-rule-tutorial.md)
+config omits `languageOptions` for exactly that reason — it targets bash, the default, so
+there's nothing to override; add it explicitly (as above) when you need a non-default
+`dialect`, a `shellVersion` hint, or a custom `directivePrefix`.
+
 ## `languageOptions` reference
 
-| Option            | Allowed values                                                          | Default    | Effect                                                                                                                                                                                                                                                                                                                     |
-| ----------------- | ----------------------------------------------------------------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `dialect`         | `"bash"`, `"posix"`, `"mksh"`, `"bats"`, `"zsh"`                        | `"bash"`   | Selects which shell grammar the parser accepts. Enforcement is partial: some non-dialect constructs are rejected (e.g. bash array literals under `posix`), but others (e.g. `[[ ... ]]`, `let`) are accepted as ordinary commands — see the [per-dialect enforcement table](https://github.com/mike-north/sh-ast/pull/28). |
-| `shellVersion`    | A numeric `MAJOR` or `MAJOR.MINOR` string, e.g. `"5"` or `"3.2"`        | unset      | Reserved for the rule layer (e.g. a future bash-3.2 compatibility check); has no effect on parsing today since no rules ship yet.                                                                                                                                                                                          |
-| `directivePrefix` | Lowercase, hyphen-separated words, e.g. `"eslint"` or `"shellcheck-sh"` | `"eslint"` | The prefix directive/inline-config comments must start with — e.g. the default recognizes `# eslint-disable-next-line ...`.                                                                                                                                                                                                |
+| Option            | Allowed values                                                          | Default    | Effect                                                                                                                                                                                                                                                                                                                                                                     |
+| ----------------- | ----------------------------------------------------------------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `dialect`         | `"bash"`, `"posix"`, `"mksh"`, `"bats"`, `"zsh"`                        | `"bash"`   | Selects which shell grammar the parser accepts. Enforcement is partial: some non-dialect constructs are rejected (e.g. bash array literals under `posix`), but others (e.g. `[[ ... ]]`, `let`) are accepted as ordinary commands — see the [per-dialect enforcement table](https://github.com/mike-north/sh-ast/blob/main/packages/sh-ast/README.md#dialect-enforcement). |
+| `shellVersion`    | A numeric `MAJOR` or `MAJOR.MINOR` string, e.g. `"5"` or `"3.2"`        | unset      | Reserved for the rule layer (e.g. a future bash-3.2 compatibility check); has no effect on parsing today since no rules ship yet.                                                                                                                                                                                                                                          |
+| `directivePrefix` | Lowercase, hyphen-separated words, e.g. `"eslint"` or `"shellcheck-sh"` | `"eslint"` | The prefix directive/inline-config comments must start with — e.g. the default recognizes `# eslint-disable-next-line ...`.                                                                                                                                                                                                                                                |
 
 ## Troubleshooting
 
@@ -127,8 +137,8 @@ from what the plugin actually does.
   dialect enforcement is partial by design: some bash-isms — notably `[[ ... ]]` and `let` — are
   not parse errors under `dialect: 'posix'`; they silently parse as ordinary commands instead, so
   a clean `posix` run does not by itself prove a script is POSIX-compliant. See the
-  [per-dialect construct enforcement audit](https://github.com/mike-north/sh-ast/pull/28) in
-  `sh-ast` for the full accept/reject matrix and rationale.
+  [per-dialect construct enforcement audit](https://github.com/mike-north/sh-ast/blob/main/packages/sh-ast/README.md#dialect-enforcement)
+  in `sh-ast` for the full accept/reject matrix and rationale.
 
 - **Setting `shellVersion` doesn't change anything.** That's expected today — see the
   `languageOptions` reference table above: `shellVersion` is reserved for a future rule layer and
@@ -139,6 +149,17 @@ from what the plugin actually does.
   you've registered a custom rule and the directive still isn't recognized, check
   `languageOptions.directivePrefix` — it must match the prefix your comment uses (the default
   `"eslint"` only recognizes `# eslint-disable-next-line ...`, not a custom prefix).
+- **A disable directive's rule id doesn't match anything I've registered.** An unknown rule id in
+  a disable comment (e.g. `# eslint-disable-next-line sh/typo-d-rule`) is a lint-time error, not a
+  silent no-op: ESLint reports `Definition for rule '<rule-id>' was not found.` at the directive's
+  location. Double-check the rule id against the name you registered it under (the `plugins`
+  namespace plus the rule key, e.g. `sh/your-rule`).
+- **`TypeError: Key "language": Could not find "..." in plugin "sh".`** A typo in the
+  `language` value (e.g. `language: 'sh/shell'` instead of the registered `language: 'sh/sh'`).
+  This error is thrown by ESLint core itself (`Config`'s constructor), before any of this
+  plugin's own code runs, and does not currently enumerate the plugin's actually-registered
+  language ids in its message (current ESLint 10.x behavior). This plugin registers exactly one
+  language: `sh` (selected as `language: 'sh/sh'`).
 
 ## Status
 
