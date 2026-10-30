@@ -13,12 +13,11 @@
  * real `eslint` 10 `Linter.verify()` call using this package's real plugin
  * object (not a hand-built approximation of the config-validation
  * pipeline). Since this plugin never gets a chance to intercept or enrich
- * that message, criterion (1) took the "or an upstream issue is filed and
- * linked" branch: https://github.com/eslint/eslint/issues/21171.
+ * that message, the gap is ESLint core's to close; this test pins the
+ * current behavior so a future ESLint that enumerates ids is noticed.
  *
  * @see ../../eslint-sh/README.md — the Troubleshooting entry for this exact
- *   error, which cites the same upstream issue
- * @see https://github.com/eslint/eslint/issues/21171 — the upstream issue
+ *   error
  */
 import { Linter } from 'eslint';
 import { describe, expect, it, vi } from 'vitest';

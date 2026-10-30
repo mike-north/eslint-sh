@@ -158,11 +158,8 @@ from what the plugin actually does.
   `language` value (e.g. `language: 'sh/shell'` instead of the registered `language: 'sh/sh'`).
   This error is thrown by ESLint core itself (`Config`'s constructor), before any of this
   plugin's own code runs, and does not currently enumerate the plugin's actually-registered
-  language ids in its message. Upstream issue
-  [eslint/eslint#21171](https://github.com/eslint/eslint/issues/21171) describes this gap; it was
-  closed without a code change, and current ESLint (10.x) still doesn't enumerate the registered
-  ids, so treat the gap as still open in practice regardless of that issue's tracker state. This
-  plugin registers exactly one language: `sh` (selected as `language: 'sh/sh'`).
+  language ids in its message (current ESLint 10.x behavior). This plugin registers exactly one
+  language: `sh` (selected as `language: 'sh/sh'`).
 
 ## Status
 
