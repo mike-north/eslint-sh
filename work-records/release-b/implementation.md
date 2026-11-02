@@ -1,5 +1,9 @@
 # Release B printed-fix consumer work
 
+Current integration follows [the released-main preparation record](./registry-preparation.md).
+The original branch and unpublished prerequisites below are historical; A is now
+published, its notes are consumed, and only B's minor changeset is active.
+
 This branch starts from Release A consumer `84a85e6efdd236165879104a4e52fb68377f7381` in a separate checkout. Release A's original worktree, PR 104 and acceptance evidence remain unchanged. Release B owns new printed-fix acceptance; an A receipt is not B acceptance.
 
 ## Required behavior
@@ -17,7 +21,7 @@ Both linked and fresh npm-installed probes resolve the parser from the actual pl
 - Both new receipt assertions failed because the old cold probe emitted no printed-fix observation, while all three packaged tutorial cases passed (`receipts-observation-before.log`). The earlier `receipts-before.log` was a missing-build setup failure and is not behavioral evidence.
 - These failures preceded the integrated candidate validation recorded below. The human has since accepted ordinary arrays with explicit traversal-mutation limits; the finalized candidate receipt refresh is recorded below.
 
-## Release and installation prerequisites
+## Original release and installation prerequisites (historical)
 
 The supervisor approved requiring sh-ast `^0.5.0` in this B branch. A 0.4 dependency could satisfy installation while lacking the two public operations required by C5. No parser alias or skipped C5 case is used to obscure that difference. The existing lockfile remains the historical 0.3 artifact until real producer publication; no future registry integrity is invented. Exact candidate overrides permit local validation but do not establish a clean frozen registry installation.
 

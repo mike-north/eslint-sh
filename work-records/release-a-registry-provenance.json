@@ -1,0 +1,25 @@
+{
+  "version": "0.4.0",
+  "registryTarball": "https://registry.npmjs.org/sh-ast/-/sh-ast-0.4.0.tgz",
+  "registryIntegrity": "sha512-hDi3EXVabdlo+ROzVoKgBLkN/oNQSgn+iYmv2C/6SQrr6Vsl/YKhD/V7J4WCSNjnO17sBts76WNGCP6P4M/iJQ==",
+  "registryGitHead": null,
+  "sourceAssociation": "The successful producer Release workflow ran at this merge commit. npm metadata does not provide gitHead; source labels describe the committed CI source, not a source-reproduction proof.",
+  "releaseCommit": "5865f1426095e5dab3a98999036f23cc585616a0",
+  "releaseWorkflow": "https://github.com/mike-north/sh-ast/actions/runs/41414457666",
+  "producerReleasePullRequest": "https://github.com/mike-north/sh-ast/pull/32",
+  "sourcePatchExplanation": "Empty patch and untracked inventory describe the committed release source; all actual shipped assets are independently hashed from the published tarball.",
+  "artifactComparison": {
+    "previousTarballSha256": "2b5d30fcf4ea5790fd759eb879f923bf02007cf864e42246a4290614ff920009",
+    "registryTarballSha256": "16ba4818153950a0e3a5e1c4f96ef87bc6100eba91b05f95b8ebe129d0996f68",
+    "assetCount": 74,
+    "addedAssets": [],
+    "removedAssets": [],
+    "changedAssets": ["package.json"]
+  },
+  "manifestDifferences": [
+    "version 0.3.1 to 0.4.0",
+    "prepack script absent from published manifest",
+    "type, types, and tsd keys reordered",
+    "terminal newline omitted"
+  ]
+}

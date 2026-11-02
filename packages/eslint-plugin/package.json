@@ -1,7 +1,7 @@
 {
   "name": "@eslint-sh/eslint-plugin",
   "description": "Shell script parsing and syntax-error reporting for ESLint, with custom-rule authoring over a typed shell AST, backed by sh-ast.",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "author": "Mike North <michael.l.north@gmail.com>",
   "dependencies": {
     "@eslint/core": "^1.2.1",
@@ -78,5 +78,10 @@
     "test:candidate": "node --experimental-strip-types test/candidate/run.mjs"
   },
   "type": "module",
-  "types": "./dist/eslint-plugin.d.ts"
+  "types": "./dist/eslint-plugin.d.ts",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mike-north/eslint-sh.git",
+    "directory": "packages/eslint-plugin"
+  }
 }

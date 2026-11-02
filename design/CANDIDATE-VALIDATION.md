@@ -95,26 +95,29 @@ candidate receipt assertions. The whole-file printed-fix and Word-range behavior
 cases are unconditional, including in ordinary CI. They are not evidence that a local candidate passed.
 Refresh the receipt after every rebuild; no publication is performed by this gate.
 
-## Unpublished parser integration
+## Registry integration
 
 The Release B consumer requires `sh-ast: ^0.5.0`. Public traversal and printing are
 required by its real rule acceptance cases; keeping a 0.4 floor would allow an
 ordinary lockfile to select a parser without those capabilities. There is no new
 consumer public API, but the dependency floor is a shipped compatibility change.
-Until that producer version is published, the consumer manifest intentionally cannot be resolved by an ordinary
-registry install. The existing lockfile still records the old `^0.3.0` specifier
-and 0.3.0 artifact, so frozen installation is explicitly pending. Candidate checks
-use a supplied exact tarball and local link/override; they do not establish a clean
-registry installation. After producer publication, refresh the lockfile against
-the actual registry integrity and rerun the normal installation and gates before
-merging or releasing this consumer change. Never invent the future integrity or
-retain the old dependency range as if it supported the faithful API.
 
+Release A's producer and consumer 0.4.0 packages are published and their ordinary
+registry installation passed. Its genuine 0.4.0 lockfile and acceptance records
+are retained; see [the parser registry validation](../work-records/2026-11-02-registry-release-a.md)
+and [the published consumer acceptance](../work-records/release-b/release-a-published-acceptance.json).
+Those A records are prerequisites, not evidence for B's traversal and printing.
 
-Release A must publish 0.4 and consume its changesets before B publishes 0.5.
-The consumer follows the same order: its B minor note is staged in
-`work-records/release-b/changeset.md`, outside `.changeset`, until its A release
-consumes the existing notes. Activating both minor notes before one version
-operation would collapse the intended two releases. The B draft targets the A
-consumer branch and must remain unmerged until both upstream release and actual
-registry installation prerequisites are fulfilled.
+Until the producer's real 0.5.0 publication is available, this branch's manifest
+and retained 0.4.0 lockfile intentionally disagree, so frozen registry installation
+is pending. Candidate checks use an exact tarball and local link/override; they do
+not establish registry installation. After publication, refresh the lockfile from
+the actual registry integrity and rerun ordinary installation and all gates before
+merging or releasing B. Never invent future integrity or retain a dependency floor
+that omits the required API.
+
+A's three changesets have been consumed. The staged B minor note is now active at
+`.changeset/printed-fix-consumer.md`, targeting the next 0.5.0 release for both
+consumer packages. PR 105 targets main after A's released main is merged into this
+branch. It remains unmerged until producer publication and actual B registry
+installation and acceptance are complete.
