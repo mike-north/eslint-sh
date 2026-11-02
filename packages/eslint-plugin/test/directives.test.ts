@@ -27,7 +27,7 @@
  * the assertion is about the *shape* of the data our `SourceCode` returns
  * (justification text, rule-list values) rather than about suppression
  * happening, `ShellSourceCode` is constructed directly against
- * `sh-ast`'s real `parseSync` output — this asserts our
+ * `sh-ast`'s real parse-with-positions output — this asserts our
  * object's return shape against the `@eslint/core` `Directive` contract
  * directly, which a `Linter.verify()` run cannot observe (ESLint never
  * surfaces `justification` in its own lint messages).
@@ -41,7 +41,7 @@
  */
 import { Linter } from 'eslint';
 import type { Linter as LinterNS } from 'eslint';
-import { parseSync } from 'sh-ast';
+import { parseWithPositionsSync } from 'sh-ast';
 import { adaptSyntaxFile } from '../src/language/syntax-view.js';
 import type { ShellNode as ShNode } from '../src/index.js';
 import { describe, expect, it } from 'vitest';
@@ -267,7 +267,8 @@ echo three # eslint-disable-line probe/c -- line reason
 echo four
 # eslint-enable probe/d
 `;
-    const ast = adaptSyntaxFile(parseSync(source, { KeepComments: true }), source);
+    const parsed = parseWithPositionsSync(source, { KeepComments: true });
+    const ast = adaptSyntaxFile(parsed.File, source, parsed.Positions);
     const sourceCode = new ShellSourceCode({ text: source, ast });
     const { directives, problems } = sourceCode.getDisableDirectives();
 
@@ -287,7 +288,8 @@ echo four
 # eslint-disable-next-line probe/a
 echo two
 `;
-    const ast = adaptSyntaxFile(parseSync(source, { KeepComments: true }), source);
+    const parsed = parseWithPositionsSync(source, { KeepComments: true });
+    const ast = adaptSyntaxFile(parsed.File, source, parsed.Positions);
     const sourceCode = new ShellSourceCode({ text: source, ast });
     const { directives } = sourceCode.getDisableDirectives();
 
@@ -312,7 +314,8 @@ describe('regression: comments are returned in source order regardless of AST fi
 ) # eslint-disable-next-line probe/outer -- outer
 echo three
 `;
-    const ast = adaptSyntaxFile(parseSync(source, { KeepComments: true }), source);
+    const parsed = parseWithPositionsSync(source, { KeepComments: true });
+    const ast = adaptSyntaxFile(parsed.File, source, parsed.Positions);
     const sourceCode = new ShellSourceCode({ text: source, ast });
 
     const inlineConfigNodes = sourceCode.getInlineConfigNodes();

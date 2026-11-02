@@ -1,14 +1,44 @@
 /** The lint tree is a consumer projection; raw upstream identity and values stay available for analysis and editing. */
-import { parseSync } from 'sh-ast';
-import { describe, expect, it } from 'vitest';
+import { nodeEnd, nodePos, parseSync, parseWithPositionsSync } from 'sh-ast';
+import type { Node } from 'sh-ast';
+import { describe, expect, it, vi } from 'vitest';
 import { adaptSyntaxFile, syntaxForNode, walkShell } from '../src/language/syntax-view.js';
 
 describe('consumer syntax projection', () => {
+  it('requires the source position snapshot instead of silently invoking live bounds', () => {
+    const source = 'echo target\n';
+    const raw = parseSync(source);
+    expect(() => {
+      Reflect.apply(adaptSyntaxFile, undefined, [raw, source]);
+    }).toThrow('source position snapshot');
+  });
+
+  it('rejects a node absent from the supplied snapshot rather than querying current syntax', () => {
+    const source = 'echo target\n';
+    const raw = parseSync(source);
+    expect(() => adaptSyntaxFile(raw, source, { get: () => undefined })).toThrow(
+      'position snapshot has no observation',
+    );
+  });
+
+  it('looks up each real node once while retaining the original source spans', () => {
+    const source = 'echo target\n';
+    const raw = parseSync(source);
+    const get = vi.fn((node: Node) => ({ Pos: nodePos(node), End: nodeEnd(node) }));
+    const view = adaptSyntaxFile(raw, source, { get });
+    // This fixture has one File, Stmt, CallExpr, two Words and two Lits.
+    expect(get).toHaveBeenCalledTimes(7);
+    expect(new Set(get.mock.calls.map(([node]) => node)).size).toBe(7);
+    expect(view.range).toEqual([0, 11]);
+  });
+
   it('keeps raw identity separate from UTF-16 view fields and does not mutate syntax', () => {
     const source = 'echo "🎉" 你好\n';
-    const raw = parseSync(source, { KeepComments: true });
+    const { File: raw, Positions: positions } = parseWithPositionsSync(source, {
+      KeepComments: true,
+    });
     const before = JSON.stringify(raw);
-    const view = adaptSyntaxFile(raw, source);
+    const view = adaptSyntaxFile(raw, source, positions);
     expect(view.type).toBe('File');
     expect(syntaxForNode(view)).toBe(raw);
     const seen: string[] = [];
@@ -27,8 +57,10 @@ describe('consumer syntax projection', () => {
 
   it('gives an empty file a consumer-owned full-source span without changing upstream invalid positions', () => {
     const source = ' \t\n';
-    const raw = parseSync(source, { KeepComments: true });
-    const view = adaptSyntaxFile(raw, source);
+    const { File: raw, Positions: positions } = parseWithPositionsSync(source, {
+      KeepComments: true,
+    });
+    const view = adaptSyntaxFile(raw, source, positions);
     expect(view.range).toEqual([0, source.length]);
     expect(view.stmts).toEqual([]);
     expect(syntaxForNode(view)).toBe(raw);
@@ -36,7 +68,8 @@ describe('consumer syntax projection', () => {
 
   it('adapts auxiliary records explicitly while keeping their actual child nodes reachable', () => {
     const source = 'echo ${name:-fallback} ${name:1:2}\n';
-    const view = adaptSyntaxFile(parseSync(source), source);
+    const parsed = parseWithPositionsSync(source);
+    const view = adaptSyntaxFile(parsed.File, source, parsed.Positions);
     const views: string[] = [];
     walkShell(view, (node) => {
       views.push(node.type);

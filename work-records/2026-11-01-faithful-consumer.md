@@ -59,9 +59,9 @@ package lint passes. Preliminary full uncached checks had also passed after the
 adapter/docs commit, along with three umbrella tests and both docs-drift harness
 cases. Final frozen candidate acceptance remains pending.
 
-## Final frozen candidate validation
+## Pre-optimization frozen candidate validation (superseded)
 
-The final candidate was validated against consumer code commit `c3a592d` (following
+The pre-optimization candidate was validated against consumer code commit `c3a592d` (following
 adapter `7974a51` and gate scaffold `3d1a3aa`). No adapter changes were needed for
 the producer's final typed-nil unions. The tested producer identity is:
 
@@ -106,8 +106,8 @@ candidate gate. Full logs and frozen tarball/package remain under
 path overrides were committed.
 
 The registry integration prerequisite above remains: `^0.4.0` has not been
-published, and the lockfile still describes the previous parser. Candidate
-validation is complete for these exact bytes; ordinary frozen registry
+published, and the lockfile still describes the previous parser. Correctness
+validation passed for these exact bytes, but performance acceptance superseded this candidate; ordinary frozen registry
 installation, consumer merge and release require the real published artifact and
 lockfile refresh. Nothing was published or merged. The isolated branch is prepared for draft review only.
 
@@ -120,3 +120,38 @@ with CRLF after it. `Linter.verify` independently asserts the offered fix is exa
 preserves every surrounding code unit, quotes and CRLF. This is the existing
 fixer case with stronger assertions, so the suite remains 176 plugin tests. The
 six focused faithful-language tests pass without runtime changes.
+
+## Parse-time snapshot correction
+
+Performance review identified repeated whole-subtree work in projection: each real
+node triggered separate live Pos and End operations, including full validation,
+serialization and decoding of every descendant. The d1531f1 / 74011070 candidate
+above retains its correctness evidence but is superseded for final acceptance.
+The old receipt and observed cold processes remain recorded; they do not validate
+the snapshot correction. A new producer artifact and both consumer receipt paths
+must be validated before the updated candidate is accepted.
+
+Before changing the adapter, a deterministic cold nested-lint test observed one
+`parse`, 79 `pos`, and 79 `end` operations through the actual WASM export. It failed
+its required one `parse-with-positions` / zero live-bounds outcome while still
+confirming synchronous completion and the innermost source-node report. Three
+projection tests also failed first: missing snapshot did not throw, absent node
+observations did not throw, and the supplied lookup was called zero rather than
+seven times. Logs remain in `scratch/release-a-candidate/snapshot-*-before*`.
+
+The adapter now takes the original parse's File and PositionSnapshot together,
+looks up each real node once, and never repairs missing observations with live
+operations. Auxiliary view spans and source-coordinate conversion stay consumer
+responsibilities. A later raw edit does not change the immutable original
+observations or the already-built source view; public nodePos/nodeEnd keep their
+separate current-tree contract. New candidate validation is pending.
+
+The preliminary snapshot package (`76c907faa9439ed30cbd478d727bbe699ac6052758f88ac94ec34db54e879f9d`)
+passes the consumer build, 30 focused tests, and the full configured candidate gate:
+180 plugin tests across 26 files plus 3 umbrella tests. The real cold probe now
+emits exactly `operations: ["parse-with-positions"]`, remains synchronous, and
+reports the innermost `snapshot:target` node. The three missing/lookup unit tests
+also pass. Package lint passes and API documentation was regenerated. Evidence
+is under `scratch/snapshot-preliminary/`; its source labels are later observations,
+and its locally built WASM is provisional. This establishes the correction for
+benchmarking, not final canonical artifact acceptance.

@@ -7,7 +7,7 @@ import {
   LangPOSIX,
   LangZsh,
   ParseError,
-  parseSync,
+  parseWithPositionsSync,
 } from 'sh-ast';
 import type { File, FileError, Language, OkParseResult, ParseResult } from '@eslint/core';
 import { matchesSelectorClass as matchesShellSelectorClass } from './selector-classes.js';
@@ -131,7 +131,8 @@ export class ShellLanguage implements Language {
 
   /**
    * Parses `file.body` (guaranteed to be a `string`, since `fileType` is
-   * `"text"`) via `sh-ast`'s `parseSync`, mapping the result to
+   * `"text"`) with one synchronous parse and its original-position snapshot,
+   * mapping the result to
    * the `{ok: true, ast}` / `{ok: false, errors}` shape `Language.parse` is
    * required to return. Never throws — parse failures are reported as
    * fatal lint messages, per the `Language` contract.
@@ -141,12 +142,12 @@ export class ShellLanguage implements Language {
     const dialect: ShellDialect = context.languageOptions.dialect ?? 'bash';
 
     try {
-      const syntax = parseSync(text, {
+      const parsed = parseWithPositionsSync(text, {
         Variant: DIALECT_VARIANTS[dialect],
         Filename: file.path,
         KeepComments: true,
       });
-      const ast = adaptSyntaxFile(syntax, text);
+      const ast = adaptSyntaxFile(parsed.File, text, parsed.Positions);
       return { ok: true, ast };
     } catch (error) {
       return { ok: false, errors: [toFileError(error, text)] };

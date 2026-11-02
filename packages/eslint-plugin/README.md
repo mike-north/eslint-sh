@@ -44,6 +44,8 @@ ShellLanguage }, rules: {} }`. `meta.version` always matches this package's `pac
   something else can configure a different prefix (e.g. `directivePrefix: 'shellcheck-sh'`).
 - `ShellNode` / `ShellFile` / `ShellComment` / `ShellPosition` — the plugin's lint view: lowercase
   fields, UTF-16 ranges, and one-based UTF-16 locations, independent of the raw parser syntax.
+  Locations come from one parse-time position snapshot and remain bound to that original source;
+  projecting the view does not run live bounds operations on every syntax subtree.
 - `resolveWord` — adapts a parsed lint Word to `sh-ast`'s word-resolution helper, so a project that installs only
   this package can write custom rules that resolve static shell words (e.g. the `no-rm-rf` example
   in the [custom-rule tutorial](./docs/custom-rule-tutorial.md)) without a separate `sh-ast`

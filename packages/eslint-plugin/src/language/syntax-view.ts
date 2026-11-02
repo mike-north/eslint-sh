@@ -2,10 +2,11 @@
  * Projects faithful upstream syntax into the source view ESLint's selectors and
  * fixers consume. Lowercase fields, UTF-16 spans, and synthetic auxiliary views
  * are consumer conventions; the original syntax remains untouched and associated
- * by identity. This is neither upstream Walk nor a replacement syntax model.
+ * by identity. Bounds are observations of the original parse, tied to this exact
+ * source. This is neither upstream Walk nor a replacement syntax model.
  */
-import { nodeEnd, nodePos, SYNTAX_INTERFACES, SYNTAX_SCHEMA } from 'sh-ast';
-import type { File, Node as SyntaxNode, SyntaxPos } from 'sh-ast';
+import { SYNTAX_INTERFACES, SYNTAX_SCHEMA } from 'sh-ast';
+import type { File, Node as SyntaxNode, PositionSnapshot, SyntaxPos } from 'sh-ast';
 import { SourceCoordinates } from './source-coordinates.js';
 import type { ISourceCoordinate } from './source-coordinates.js';
 
@@ -118,13 +119,26 @@ interface IViewSpan {
   readonly end: ISourceCoordinate;
 }
 
-/** Builds the consumer view without changing upstream defaults, nil values, or position observations. @internal */
-export function adaptSyntaxFile(file: File, source: string): ShellFile {
+/**
+ * Builds a source-bound view immediately from one parse's File and Positions.
+ * Snapshot bounds describe that original parse, never subsequent syntax edits.
+ * A missing observation indicates a mismatched/incomplete snapshot and cannot be
+ * repaired by querying live syntax without reintroducing repeated subtree work.
+ * @internal
+ */
+export function adaptSyntaxFile(
+  file: File,
+  source: string,
+  positions: PositionSnapshot,
+): ShellFile {
+  if (!isRecord(positions) || typeof positions.get !== 'function') {
+    throw new TypeError('shell view requires a source position snapshot');
+  }
   const coordinates = new SourceCoordinates(source);
   const wholeSource = { start: coordinates.atIndex(0), end: coordinates.atIndex(source.length) };
 
   /** Invalid/recovered positions have no exact text boundary; the enclosing view supplies an explicit consumer fallback. */
-  const position = (raw: SyntaxPos, fallback: ISourceCoordinate): ISourceCoordinate =>
+  const position = (raw: Readonly<SyntaxPos>, fallback: ISourceCoordinate): ISourceCoordinate =>
     raw.IsValid && !raw.IsRecovered ? coordinates.fromByteOffset(raw.Offset) : fallback;
 
   /** Each projected record owns its derived fields, while real syntax nodes retain their original identity. */
@@ -135,9 +149,17 @@ export function adaptSyntaxFile(file: File, source: string): ShellFile {
     const schema = SYNTAX_SCHEMA[raw.Type];
     const realNode = isSyntaxNode(raw);
     // eslint-disable-next-line @api-extractor-tools/forgotten-export -- This span belongs only to the private projection closure, not the exported signature.
-    let span: IViewSpan = realNode
-      ? { start: position(nodePos(raw), fallback.start), end: position(nodeEnd(raw), fallback.end) }
-      : fallback;
+    let span: IViewSpan = fallback;
+    if (realNode) {
+      const observed = positions.get(raw);
+      if (observed === undefined) {
+        throw new TypeError(`shell position snapshot has no observation for ${raw.Type}`);
+      }
+      span = {
+        start: position(observed.Pos, fallback.start),
+        end: position(observed.End, fallback.end),
+      };
+    }
     const fields: Record<string, unknown> = {};
     const children: ShellNode[] = [];
     for (const [name, field] of Object.entries(schema.fields)) {
