@@ -8,7 +8,7 @@
 
 ### Patch Changes
 
-- Updated dependencies []:
+- Updated dependencies:
   - @eslint-sh/eslint-plugin@0.5.0
 
 ## 0.4.0
