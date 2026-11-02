@@ -47,3 +47,14 @@ bytes during validation. Refresh the lockfile from the published artifact and
 rerun an ordinary frozen installation before merging/releasing this consumer.
 No publication, push or merge was performed. Final producer receipt and both
 consumer installation paths remain a separate acceptance step.
+
+## Review correction: overflowed diagnostic text
+
+Independent review reproduced `long.sh:1:?:` in a fatal message after a 17,000-byte
+word. A real-language regression first failed on that leaked prefix while already
+confirming the correct UTF-16 column 17007. Prefix removal now accepts upstream's
+`?` display components as well as numbers; location still comes from the structured
+byte offset. The regression and existing diagnostic cases pass (10 tests), and
+package lint passes. Preliminary full uncached checks had also passed after the
+adapter/docs commit, along with three umbrella tests and both docs-drift harness
+cases. Final frozen candidate acceptance remains pending.

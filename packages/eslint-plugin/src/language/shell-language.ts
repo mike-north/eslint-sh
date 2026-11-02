@@ -37,10 +37,14 @@ const mutableShellVisitorKeys: Record<string, string[]> = Object.fromEntries(
   Object.entries(shellVisitorKeys).map(([type, keys]) => [type, [...keys]]),
 );
 
-/** Strip only the exact upstream filename/position prefix that ESLint will render separately. */
+/**
+ * Strip the exact upstream filename/position prefix ESLint renders separately.
+ * Upstream formats saturated line/column components as `?`; the source byte
+ * offset can still provide an exact UTF-16 location independently of that text.
+ */
 function stripPositionPrefix(message: string, filename: string): string {
   const escaped = filename.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return message.replace(new RegExp(`^${escaped}:\\d+:\\d+:\\s*`), '');
+  return message.replace(new RegExp(`^${escaped}:(?:\\d+|\\?):(?:\\d+|\\?):\\s*`), '');
 }
 
 /** Preserve actual syntax positions while converting byte offsets into this source's UTF-16 diagnostics. */

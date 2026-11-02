@@ -48,6 +48,17 @@ describe('faithful parser through the real language adapter', () => {
     expect(messages[0]?.message).not.toMatch(/^unicode\.sh:\d+:\d+:/);
   });
 
+  it('omits an overflowed upstream column prefix while retaining the exact source diagnostic', () => {
+    const messages = verifyShell(`echo ${'a'.repeat(17000)} "unterminated`, {
+      filename: 'long.sh',
+    });
+    expect(messages).toHaveLength(1);
+    expect(messages[0]).toMatchObject({ fatal: true, line: 1, column: 17007 });
+    expect(messages[0]?.message).toContain('reached EOF');
+    expect(messages[0]?.message).not.toContain('long.sh:');
+    expect(messages[0]?.message).not.toContain('1:?:');
+  });
+
   it('applies a real ESLint fix after emoji and CJK while retaining CRLF and surrounding text', () => {
     const source = 'echo "🎉" 你好 "target"\r\n';
     const linter = new Linter();
