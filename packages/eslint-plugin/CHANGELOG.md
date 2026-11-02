@@ -1,5 +1,31 @@
 # @eslint-sh/eslint-plugin
 
+## 0.4.0
+
+### Minor Changes
+
+- [#104](https://github.com/mike-north/eslint-sh/pull/104) [`7974a51`](https://github.com/mike-north/eslint-sh/commit/7974a517c10063993517af968a3e80a923457740) Thanks [@mike-north](https://github.com/mike-north)! - Adapt the faithful sh-ast 0.4 syntax API into an ESLint-owned view with lowercase fields, UTF-16 ranges and locations, comment traversal, and selector support. Export ShellNode, ShellFile, ShellComment, ShellPosition, and ShellDialect view types; resolveWord now uses the original parsed Word associated with a lint view. Empty and comment-only files remain valid lint inputs, and syntax diagnostics and fixes retain multibyte source coordinates.
+
+  Derive lint locations from one immutable parse-time position snapshot, avoiding repeated whole-subtree position operations while keeping live parser positions responsive to syntax edits.
+
+- [#70](https://github.com/mike-north/eslint-sh/pull/70) [`7412616`](https://github.com/mike-north/eslint-sh/commit/7412616a48428137e16bfe8c61c64be50a7c01fb) Thanks [@mike-north](https://github.com/mike-north)! - Fix `eslint --fix` leaving a stray whitespace-only line when it removes a disable-directive
+  comment that occupies an entire line by itself (e.g. a `# eslint-disable-next-line ...`
+  comment on its own line, with nothing else before or after it). The comment's line is now
+  removed entirely instead of collapsing to a line containing a single leftover space.
+
+### Patch Changes
+
+- [#70](https://github.com/mike-north/eslint-sh/pull/70) [`7412616`](https://github.com/mike-north/eslint-sh/commit/7412616a48428137e16bfe8c61c64be50a7c01fb) Thanks [@mike-north](https://github.com/mike-north)! - Documentation polish: name the `eslint@^10` peer requirement explicitly in Installation, state
+  the `Sh<TypeName>Node` TypeScript-interface ↔ bare selector/`node.type`-name correspondence in
+  the selector cookbook, note that `languageOptions` is optional (defaults to `dialect: 'bash'`)
+  and reconcile the quickstart config with the custom-rule tutorial's config, document that an
+  unknown rule id in a disable directive is a lint-time error, and document (with an upstream
+  issue filed and linked) that the invalid-`language`-id error is thrown by ESLint core before
+  this plugin's own code runs. Also removes every unshipped `design/*.md` citation from JSDoc
+  comments that end up in the published `.d.ts` files. Repoints the two dialect-enforcement
+  caveat links in the README from the now-merged `sh-ast` pull request to the durable `sh-ast`
+  README section it introduced.
+
 ## 0.3.0
 
 ### Minor Changes
