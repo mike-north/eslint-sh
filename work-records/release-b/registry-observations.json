@@ -1,0 +1,62 @@
+{
+  "observations": [
+    {
+      "installation": "workspace-registry-importer",
+      "packageDir": "/Users/mnorth/.codex/worktrees/consumer-printed-fix-b/eslint-sh/node_modules/.pnpm/sh-ast@0.5.0/node_modules/sh-ast",
+      "sourceCommit": "1301d55d0692170a407e96d3a58c6ee561c183b4",
+      "sourcePatchSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "tarballSha256": "ad14e8fbde585f010e75aa4e93ec59ab1d9b368ed120da659ecff81bda49924f",
+      "firstLintSynchronous": true,
+      "operations": ["parse-with-positions"],
+      "printedFix": {
+        "firstFixSynchronous": true,
+        "fixed": true,
+        "output": "printf '%s\\n' 'new 🎉'\n",
+        "arguments": ["printf", "%s\\n", "new 🎉"],
+        "stableSecondPass": true,
+        "originalViewsUnchanged": true,
+        "operations": [
+          "parse-with-positions",
+          "parse",
+          "print",
+          "parse-with-positions",
+          "parse",
+          "parse",
+          "parse-with-positions",
+          "parse"
+        ]
+      },
+      "messages": ["candidate:hello"]
+    },
+    {
+      "installation": "fresh-packed-plugin-registry-tarball",
+      "packageDir": "/private/var/folders/r4/j5y28vpj6258k4_0kn5f33s00000gn/T/eslint-sh-packaged-install-Glh0Nm/node_modules/sh-ast",
+      "sourceCommit": "1301d55d0692170a407e96d3a58c6ee561c183b4",
+      "sourcePatchSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "tarballSha256": "ad14e8fbde585f010e75aa4e93ec59ab1d9b368ed120da659ecff81bda49924f",
+      "firstLintSynchronous": true,
+      "operations": ["parse-with-positions"],
+      "printedFix": {
+        "firstFixSynchronous": true,
+        "fixed": true,
+        "output": "printf '%s\\n' 'new 🎉'\n",
+        "arguments": ["printf", "%s\\n", "new 🎉"],
+        "stableSecondPass": true,
+        "originalViewsUnchanged": true,
+        "operations": [
+          "parse-with-positions",
+          "parse",
+          "print",
+          "parse-with-positions",
+          "parse",
+          "parse",
+          "parse-with-positions",
+          "parse"
+        ]
+      },
+      "messages": ["candidate:hello"]
+    }
+  ],
+  "installedDirectoryLifetime": "The fresh packed-plugin fixture is removed by successful test teardown.",
+  "ordinaryInstallation": "A separate unconfigured full test run used the ordinary registry dependency with no parser override in its packed tutorial fixture."
+}

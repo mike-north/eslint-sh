@@ -108,16 +108,18 @@ are retained; see [the parser registry validation](../work-records/2026-11-02-re
 and [the published consumer acceptance](../work-records/release-b/release-a-published-acceptance.json).
 Those A records are prerequisites, not evidence for B's traversal and printing.
 
-Until the producer's real 0.5.0 publication is available, this branch's manifest
-and retained 0.4.0 lockfile intentionally disagree, so frozen registry installation
-is pending. Candidate checks use an exact tarball and local link/override; they do
-not establish registry installation. After publication, refresh the lockfile from
-the actual registry integrity and rerun ordinary installation and all gates before
-merging or releasing B. Never invent future integrity or retain a dependency floor
-that omits the required API.
+The producer's 0.5.0 package is now published. The lockfile records its actual
+registry integrity, ordinary frozen installation and uncached build/check/test
+pass, and exact-artifact checks bind both the actual plugin importer and a fresh
+packed-plugin installation to that registry tarball. Both cold paths verify the
+whole-File printed fix, intended meaning after reparse, stable second pass, and
+unchanged original views; see [B's registry validation](../work-records/release-b/registry-validation.md).
+Candidate receipts remain historical evidence and are not relabeled as published
+artifacts. Future producer updates require a new genuine registry lock and the
+same installation and acceptance gates; no future integrity is invented.
 
 A's three changesets have been consumed. The staged B minor note is now active at
 `.changeset/printed-fix-consumer.md`, targeting the next 0.5.0 release for both
 consumer packages. PR 105 targets main after A's released main is merged into this
-branch. It remains unmerged until producer publication and actual B registry
-installation and acceptance are complete.
+branch. Its producer-publication and local registry-acceptance prerequisites are now
+satisfied; final remote review/CI and the consumer release remain separate steps.

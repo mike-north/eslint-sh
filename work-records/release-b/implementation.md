@@ -1,8 +1,9 @@
 # Release B printed-fix consumer work
 
-Current integration follows [the released-main preparation record](./registry-preparation.md).
-The original branch and unpublished prerequisites below are historical; A is now
+Current acceptance is [the published 0.5.0 registry validation](./registry-validation.md).
+The original branch and unpublished prerequisites below are historical; A is
 published, its notes are consumed, and only B's minor changeset is active.
+Both ordinary registry gates and the new exact-artifact printed-fix receipts pass.
 
 This branch starts from Release A consumer `84a85e6efdd236165879104a4e52fb68377f7381` in a separate checkout. Release A's original worktree, PR 104 and acceptance evidence remain unchanged. Release B owns new printed-fix acceptance; an A receipt is not B acceptance.
 

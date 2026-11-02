@@ -1,5 +1,9 @@
 # Release B preparation after published consumer A
 
+This preparation snapshot is followed by [completed registry validation](./registry-validation.md).
+The publication and validation prerequisites described below are now satisfied
+locally; final remote review/CI and consumer release are separate steps.
+
 Merged released consumer main `819c00f1888d04e8636edf5c10abda345ce85923`
 into the separate B branch. This carries the published 0.4.0 package versions,
 changelogs, real parser 0.4.0 lockfile, consumed A changesets, repository metadata,
