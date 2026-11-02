@@ -6,36 +6,12 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
+import { observeSyntaxOperations } from './observe-syntax-operations.mjs';
 
 const [importer] = process.argv.slice(2);
 assert.ok(importer, 'plugin importer path is required');
 
-/** The unmodified constructor still creates the real Go/WASM instance. */
-const NativeInstance = WebAssembly.Instance;
-/** Only bridge operation names are observed; payloads still cross the real ABI. */
-const operations = [];
-/** Each native instance keeps a stable export facade throughout Go initialization. */
-const exportFacades = new WeakMap();
-const decoder = new TextDecoder();
-WebAssembly.Instance = class extends NativeInstance {
-  get exports() {
-    let facade = exportFacades.get(this);
-    if (!facade) {
-      const original = super.exports;
-      facade = {
-        ...original,
-        syntaxProcess(operationPtr, operationLength, ...args) {
-          operations.push(
-            decoder.decode(new Uint8Array(original.mem.buffer, operationPtr, operationLength)),
-          );
-          return original.syntaxProcess(operationPtr, operationLength, ...args);
-        },
-      };
-      exportFacades.set(this, facade);
-    }
-    return facade;
-  }
-};
+const operations = observeSyntaxOperations();
 
 const require = createRequire(importer);
 const { Linter } = await import(pathToFileURL(require.resolve('eslint')).href);

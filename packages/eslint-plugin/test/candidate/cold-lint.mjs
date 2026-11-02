@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
+import { observeSyntaxOperations } from './observe-syntax-operations.mjs';
 import {
   assertCandidatePackage,
   readCandidateReceipt,
@@ -21,6 +22,7 @@ const packageDir = assertCandidatePackage(
   resolveCandidatePackage(importer),
   mode === 'linked',
 );
+const operations = observeSyntaxOperations();
 const require = createRequire(importer);
 const { Linter } = await import(pathToFileURL(require.resolve('eslint')).href);
 const { default: plugin } = await import(pathToFileURL(importer).href);
@@ -66,6 +68,7 @@ assert.equal(
   messages.some(({ fatal }) => fatal),
   false,
 );
+assert.deepEqual(operations, ['parse-with-positions'], 'lint repeated live subtree operations');
 console.log(
   JSON.stringify({
     packageDir,
@@ -73,6 +76,7 @@ console.log(
     sourcePatchSha256: receipt.sourcePatchSha256,
     tarballSha256: receipt.tarballSha256,
     firstLintSynchronous: true,
+    operations,
     messages: messages.map(({ message }) => message),
   }),
 );

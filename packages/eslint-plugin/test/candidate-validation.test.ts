@@ -35,6 +35,7 @@ describe.skipIf(!receiptPath)('linked candidate acceptance', () => {
       packageDir,
       tarballSha256: receipt.tarballSha256,
       firstLintSynchronous: true,
+      operations: ['parse-with-positions'],
       messages: ['candidate:hello'],
     });
     console.info(`candidate linked receipt: ${output.trim()}`);

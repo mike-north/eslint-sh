@@ -1,5 +1,11 @@
 # Faithful syntax consumer migration
 
+Current acceptance evidence is the final canonical snapshot validation below:
+producer `6e29227`, tarball `2b5d30fc`, and 180 plugin / 3 umbrella tests. Earlier
+`d1531f1` / `74011070` receipts and provisional snapshot measurements are retained
+as superseded evidence. Registry integration still requires real 0.4.0 publication
+and lockfile refresh before merge or release.
+
 The ESLint adapter owns lowercase field names, UTF-16 source spans/locations,
 comment traversal, selector child relationships, and synthetic views for auxiliary
 syntax records. Real view nodes retain raw syntax identity in a WeakMap without
@@ -155,3 +161,100 @@ also pass. Package lint passes and API documentation was regenerated. Evidence
 is under `scratch/snapshot-preliminary/`; its source labels are later observations,
 and its locally built WASM is provisional. This establishes the correction for
 benchmarking, not final canonical artifact acceptance.
+
+## Preliminary independent performance comparison (superseded for final artifact)
+
+The independent reviewer froze consumer `2a0f260ddfc632949d9f186678ada35ceca0d1cc`
+and preliminary parser tarball `76c907faa9439ed30cbd478d727bbe699ac6052758f88ac94ec34db54e879f9d`
+for an unchanged ten-fixture harness. Each fixture ran in three fresh processes,
+with one cold and three warm real lints per process, on Node 24.14.0, ESLint 10.7.0
+and Apple M5 Max. Baseline measurements were retained unchanged. Timing excludes
+imports; raw evidence retains import time. Every expected node count and nested
+marker was preserved across 120 lints.
+
+| Fixture                        | Older baseline warm median | Before correction warm median | Snapshot warm median | Snapshot cold median |
+| ------------------------------ | -------------------------: | ----------------------------: | -------------------: | -------------------: |
+| Representative 500-line source |                   22.24 ms |                      790.3 ms |             77.18 ms |            129.04 ms |
+| 64 nested blocks               |                    4.70 ms |                      763.3 ms |             32.23 ms |             70.80 ms |
+
+Every instrumented fixture performed one `parse-with-positions` operation and zero
+`pos`/`end` operations. The two headline request payloads were the original 13,120
+and 2,146 source bytes, rather than repeated subtree JSON totaling 15–16 MB. The
+snapshot still costs more than the old parser baseline: approximately 3.5x and
+6.9x warm latency for these cases. These are observed differences, not a new
+acceptance threshold, baseline-parity claim or universal linear-time guarantee.
+The specific repeated-subtree transport defect is corrected; source path handling
+and upstream position methods can still contribute work.
+
+Independent review found no further blocker in the targeted snapshot correction.
+Canonical artifact receipt verification remains separate from this provisional
+performance run. The producer retains the complete report and unchanged harness
+under `scratch/performance-review/SNAPSHOT-RETEST.md`, with
+`snapshot-timings.jsonl`, `snapshot-transport.jsonl`, `snapshot-summary.json` and
+`rerun-snapshot.py` for reproduction.
+
+## Optional review suggestion deferred
+
+Copilot review `5731951842` includes one optional performance suggestion in
+[discussion_r4438797210](https://github.com/mike-north/eslint-sh/pull/104#discussion_r4438797210):
+compute a code point's UTF-8 width arithmetically instead of allocating a temporary
+Uint8Array through TextEncoder for every character in SourceCoordinates. This is
+not a correctness defect. The supervisor limited this correction to eliminating
+repeated whole-subtree bridge operations, so the coordinate-allocation suggestion
+is explicitly deferred together with the measured residual baseline overhead.
+No runtime change is included for that suggestion.
+
+## Final canonical snapshot validation
+
+The corrected consumer runtime is `2a0f260ddfc632949d9f186678ada35ceca0d1cc`;
+subsequent consumer changes strengthen cold-process evidence and documentation.
+The exact final parser identity is:
+
+- Clean producer source: `6e29227f20aa4d6fa26205bd95a134fd198b4948`.
+- Empty source diff SHA-256:
+  `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`; no untracked source.
+- Tarball SHA-256: `2b5d30fcf4ea5790fd759eb879f923bf02007cf864e42246a4290614ff920009`.
+- WASM SHA-256: `a9603b3c9d939e2bca2b093cd7bdbd7ee77fa55a5e882c56db275a7ecb943e4c`.
+- Canonical workflow run `41387546090`, artifact `13116495391`, ZIP SHA-256
+  `b0def4acfbd561c63927c50582f6583c52d66ff965b1b2c22917688040b07b34`.
+- Candidate manifest remains 0.3.1 because release versioning was not performed;
+  the intended published dependency remains ^0.4.0.
+
+Complete provenance, the 74-asset inventory, and both actual cold-process receipts
+are committed in [provenance](./release-a-snapshot-candidate-provenance.json),
+[receipt](./release-a-snapshot-candidate-receipt.json), and
+[observations](./release-a-snapshot-candidate-observations.json). The previous
+receipt files remain unchanged as superseded evidence.
+
+Both the linked package and fresh npm-installed transitive tarball override match
+every asset hash from the plugin's actual importer. Both cold real lints finish
+before a queued microtask, emit the nested `candidate:hello` report, and observe
+exactly one `parse-with-positions` operation with zero live `pos`/`end` calls.
+The shared WASM observer records actual operation names without replacing parser
+behavior. The two receipt assertions failed first when operation observations
+were absent, then passed after adding that observation to the cold probe.
+The separate 12-level nested-lint regression also remains green.
+
+The final build and full uncached check pass, including API/docs drift, lint,
+formatting and dependency checks. The configured candidate gate passes all 180
+plugin tests across 26 files plus all 3 umbrella tests, and both documentation-
+drift harness cases pass. Six focused cold/installed/nested tests additionally
+expose the final receipt JSON in the supervising model's output. The temporary
+installed fixture is removed only after verification. Full logs and frozen bytes
+remain under `scratch/snapshot-release-a-candidate/`.
+
+The independent reviewer also reran all ten fixtures against these exact final
+bytes: 120 real lints preserved node/marker counts, and ten operation probes
+observed one parse-with-positions call each. Final warm/cold medians are
+81.39/129.67 ms for the representative 500-line fixture and 32.59/72.20 ms for
+64 nested blocks. Retained older baseline warm medians are 22.24 and 4.70 ms,
+so residual overhead remains approximately 3.7x and 6.9x. The final producer report
+is `design/validation/performance/FINAL-CANONICAL-RETEST.md`, with raw observations
+alongside it. This supports the specific repeated-subtree correction, not a
+baseline-parity or universal-linear-time claim.
+
+Copilot's optional coordinate-allocation suggestion was acknowledged in reply
+`4438875781` and remains explicitly deferred; it caused no runtime change. The
+consumer PR stays draft. The ^0.4.0 manifest / old ^0.3.0 lockfile prerequisite
+remains unresolved until the real producer publication. Candidate acceptance does
+not imply an ordinary frozen registry install or permission to merge/release.

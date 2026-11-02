@@ -181,6 +181,7 @@ describe('packaged-install smoke test: the custom-rule tutorial in a real npm in
         packageDir: resolved,
         tarballSha256: receipt.tarballSha256,
         firstLintSynchronous: true,
+        operations: ['parse-with-positions'],
       });
       console.info(`candidate installed receipt: ${stdout.trim()}`);
     },
