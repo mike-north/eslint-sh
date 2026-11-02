@@ -77,14 +77,18 @@ Unconfigured ordinary tests remain registry-baseline coverage and skip the two
 candidate-only assertions. They are not evidence that a local candidate passed.
 Refresh the receipt after every rebuild; no publication is performed by this gate.
 
-## Unpublished parser integration
+## Registry integration
 
-The faithful adapter requires `sh-ast: ^0.4.0`. Until that producer version is
-published, the consumer manifest intentionally cannot be resolved by an ordinary
-registry install. The existing lockfile still records the old `^0.3.0` specifier
-and 0.3.0 artifact, so frozen installation is explicitly pending. Candidate checks
-use a supplied exact tarball and local link/override; they do not establish a clean
-registry installation. After producer publication, refresh the lockfile against
-the actual registry integrity and rerun the normal installation and gates before
-merging or releasing this consumer change. Never invent the future integrity or
-retain the old dependency range as if it supported the faithful API.
+The faithful adapter requires `sh-ast: ^0.4.0`. The lockfile now resolves the
+published 0.4.0 artifact using its actual registry integrity. Ordinary frozen
+installation, uncached build/check/test, and the packed tutorial installation
+without a parser override have passed. Exact artifact checks additionally bind
+the real plugin importer and a fresh packed-plugin installation to that published
+tarball; see [the registry validation record](../work-records/2026-11-02-registry-release-a.md).
+
+For future unpublished producer versions, candidate checks use a supplied exact
+tarball and local link/override; they do not establish a clean registry
+installation. After publication, refresh the lockfile against the actual registry
+integrity and rerun the normal installation and gates before merging or releasing
+the consumer change. Never invent future integrity or retain an old dependency
+range as if it supported the new API.

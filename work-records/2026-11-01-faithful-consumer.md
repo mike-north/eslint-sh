@@ -1,10 +1,11 @@
 # Faithful syntax consumer migration
 
-Current acceptance evidence is the final canonical snapshot validation below:
-producer `6e29227`, tarball `2b5d30fc`, and 180 plugin / 3 umbrella tests. Earlier
-`d1531f1` / `74011070` receipts and provisional snapshot measurements are retained
-as superseded evidence. Registry integration still requires real 0.4.0 publication
-and lockfile refresh before merge or release.
+Current registry acceptance is recorded in
+[the published 0.4.0 validation](./2026-11-02-registry-release-a.md): actual frozen
+installation, normal gates, and 180 plugin / 3 umbrella exact-artifact tests pass.
+The final canonical snapshot validation below (producer `6e29227`, tarball
+`2b5d30fc`) remains the prepublication evidence. Earlier `d1531f1` / `74011070`
+receipts and provisional snapshot measurements remain superseded historical evidence.
 
 The ESLint adapter owns lowercase field names, UTF-16 source spans/locations,
 comment traversal, selector child relationships, and synthetic views for auxiliary
@@ -44,7 +45,10 @@ Flat-source smoke timings were 29 ms for cold one-line lint, then 99/434/826 ms 
 100/500/1000 lines. These are local observations, not a performance budget or a
 claim about deeply nested trees; each node-bound operation can serialize a subtree.
 
-## Integration prerequisite
+## Original integration prerequisite (subsequently satisfied)
+
+The prerequisite described here was satisfied by the registry validation linked
+above. The following paragraph records the unpublished candidate state.
 
 The manifest requires sh-ast ^0.4.0. The lockfile still contains the previous
 ^0.3.0 specifier and 0.3.0 artifact because 0.4.0 is not yet published. No future
