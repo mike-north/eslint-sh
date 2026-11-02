@@ -74,7 +74,8 @@
     "fix:lint-ts": "eslint . --fix",
     "prepack": "api-extractor run",
     "test": "vitest run",
-    "uplevel-api-reports": "mkdir -p ../../api-report-combined ../../api-docs-temp && cp api-report/eslint-plugin.api.md ../../api-report-combined/ && cp temp/eslint-plugin.api.json ../../api-docs-temp/"
+    "uplevel-api-reports": "mkdir -p ../../api-report-combined ../../api-docs-temp && cp api-report/eslint-plugin.api.md ../../api-report-combined/ && cp temp/eslint-plugin.api.json ../../api-docs-temp/",
+    "test:candidate": "node --experimental-strip-types test/candidate/run.mjs"
   },
   "type": "module",
   "types": "./dist/eslint-plugin.d.ts"
