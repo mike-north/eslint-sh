@@ -73,14 +73,27 @@ no direct sh-ast dependency, preserving the tutorial's re-export reachability
 check. It verifies hashes from the installed plugin's resolution and repeats the
 fresh-process lint. A workspace link alone cannot establish this boundary.
 
-Unconfigured ordinary tests remain registry-baseline coverage and skip the two
-candidate-only assertions. They are not evidence that a local candidate passed.
+Both processes then import the parser through that same plugin importer and run
+a real printed fix. A separate parse of `printf '%s\n' 'old 🎉'` is edited through
+public `walk`, printed as an entire File through `printSync`, and passed to
+`Linter.verifyAndFix` as a full-source replacement. The probe checks the unchanged
+format argument, the new final argument, original lint-view/cache stability, and a
+stable second fix pass. The observed printer operation is included in each
+receipt. The original first-lint assertion remains exactly one
+`parse-with-positions` operation; editing operations are recorded separately.
+
+Unconfigured ordinary tests use the declared registry dependency and skip only the two
+candidate receipt assertions. The whole-file printed-fix and Word-range behavior
+cases are unconditional, including in ordinary CI. They are not evidence that a local candidate passed.
 Refresh the receipt after every rebuild; no publication is performed by this gate.
 
 ## Unpublished parser integration
 
-The faithful adapter requires `sh-ast: ^0.4.0`. Until that producer version is
-published, the consumer manifest intentionally cannot be resolved by an ordinary
+The Release B consumer requires `sh-ast: ^0.5.0`. Public traversal and printing are
+required by its real rule acceptance cases; keeping a 0.4 floor would allow an
+ordinary lockfile to select a parser without those capabilities. There is no new
+consumer public API, but the dependency floor is a shipped compatibility change.
+Until that producer version is published, the consumer manifest intentionally cannot be resolved by an ordinary
 registry install. The existing lockfile still records the old `^0.3.0` specifier
 and 0.3.0 artifact, so frozen installation is explicitly pending. Candidate checks
 use a supplied exact tarball and local link/override; they do not establish a clean
@@ -88,3 +101,12 @@ registry installation. After producer publication, refresh the lockfile against
 the actual registry integrity and rerun the normal installation and gates before
 merging or releasing this consumer change. Never invent the future integrity or
 retain the old dependency range as if it supported the faithful API.
+
+
+Release A must publish 0.4 and consume its changesets before B publishes 0.5.
+The consumer follows the same order: its B minor note is staged in
+`work-records/release-b/changeset.md`, outside `.changeset`, until its A release
+consumes the existing notes. Activating both minor notes before one version
+operation would collapse the intended two releases. The B draft targets the A
+consumer branch and must remain unmerged until both upstream release and actual
+registry installation prerequisites are fulfilled.

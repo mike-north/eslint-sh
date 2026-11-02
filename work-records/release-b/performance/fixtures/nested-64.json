@@ -1,0 +1,16 @@
+{
+  "name": "nested-64",
+  "source": "# Nested deployment input: 你好 🎉 é\ndeploy() {\nfor item0 in one two; do\nfor item1 in one two; do\nfor item2 in one two; do\nfor item3 in one two; do\nfor item4 in one two; do\nfor item5 in one two; do\nfor item6 in one two; do\nfor item7 in one two; do\nfor item8 in one two; do\nfor item9 in one two; do\nfor item10 in one two; do\nfor item11 in one two; do\nfor item12 in one two; do\nfor item13 in one two; do\nfor item14 in one two; do\nfor item15 in one two; do\nfor item16 in one two; do\nfor item17 in one two; do\nfor item18 in one two; do\nfor item19 in one two; do\nfor item20 in one two; do\nfor item21 in one two; do\nfor item22 in one two; do\nfor item23 in one two; do\nfor item24 in one two; do\nfor item25 in one two; do\nfor item26 in one two; do\nfor item27 in one two; do\nfor item28 in one two; do\nfor item29 in one two; do\nfor item30 in one two; do\nfor item31 in one two; do\nfor item32 in one two; do\nfor item33 in one two; do\nfor item34 in one two; do\nfor item35 in one two; do\nfor item36 in one two; do\nfor item37 in one two; do\nfor item38 in one two; do\nfor item39 in one two; do\nfor item40 in one two; do\nfor item41 in one two; do\nfor item42 in one two; do\nfor item43 in one two; do\nfor item44 in one two; do\nfor item45 in one two; do\nfor item46 in one two; do\nfor item47 in one two; do\nfor item48 in one two; do\nfor item49 in one two; do\nfor item50 in one two; do\nfor item51 in one two; do\nfor item52 in one two; do\nfor item53 in one two; do\nfor item54 in one two; do\nfor item55 in one two; do\nfor item56 in one two; do\nfor item57 in one two; do\nfor item58 in one two; do\nfor item59 in one two; do\nfor item60 in one two; do\nfor item61 in one two; do\nfor item62 in one two; do\nfor item63 in one two; do\nresult=\"$(printf '%s' \"你好🎉\" | sed 's/好/好/g')\"\nprintf '%s\\n' 'old 🎉'\nprintf '%s\\n' \"$result\" BENCHMARK_TOKEN # leaf 🎉\ndone\ndone\ndone\ndone\ndone\ndone\ndone\ndone\ndone\ndone\ndone\ndone\ndone\ndone\ndone\ndone\ndone\ndone\ndone\ndone\ndone\ndone\ndone\ndone\ndone\ndone\ndone\ndone\ndone\ndone\ndone\ndone\ndone\ndone\ndone\ndone\ndone\ndone\ndone\ndone\ndone\ndone\ndone\ndone\ndone\ndone\ndone\ndone\ndone\ndone\ndone\ndone\ndone\ndone\ndone\ndone\ndone\ndone\ndone\ndone\ndone\ndone\ndone\ndone\n}\ndeploy\n",
+  "markers": 1,
+  "dimensions": {
+    "functions": 1,
+    "nestedForLoops": 64,
+    "commandSubstitutions": 1,
+    "pipelineLinks": 1
+  },
+  "originalFixturePath": "/Users/mnorth/.codex/worktrees/e1eb/sh-ast/scratch/performance-review/fixtures/nested-64.json",
+  "originalFixtureSha256": "4994e524807df18f662bc8a0ceaac654c6e9311d27fcc95996613831872655f6",
+  "originalSourceSha256": "da0c9edf2d627c51e5b0c626cf9ac229981d0870787e48b622ee8974f07e1899",
+  "insertedSource": "printf '%s\\n' 'old 🎉'\n",
+  "insertionIndex": 1746
+}

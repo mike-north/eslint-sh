@@ -37,6 +37,14 @@ describe.skipIf(!receiptPath)('linked candidate acceptance', () => {
       firstLintSynchronous: true,
       operations: ['parse-with-positions'],
       messages: ['candidate:hello'],
+      printedFix: {
+        firstFixSynchronous: true,
+        fixed: true,
+        output: "printf '%s\\n' 'new 🎉'\n",
+        arguments: ['printf', '%s\\n', 'new 🎉'],
+        stableSecondPass: true,
+        originalViewsUnchanged: true,
+      },
     });
     console.info(`candidate linked receipt: ${output.trim()}`);
   }, 40_000);
