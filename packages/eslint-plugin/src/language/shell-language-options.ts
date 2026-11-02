@@ -1,15 +1,16 @@
-import type { ShellDialect } from 'sh-ast';
+/** Owns ESLint configuration labels and validates their consumer-facing meaning before parsing. */
+/** The dialect labels understood by ESLint configuration, mapped to upstream numeric variants when parsing. @public */
+export type ShellDialect = 'bash' | 'posix' | 'mksh' | 'bats' | 'zsh';
 
 /**
  * The full set of dialects {@link ShellLanguage.validateLanguageOptions}
  * accepts, in the order surfaced by its error message. Mirrors
- * `sh-ast`'s `SUPPORTED_SHELL_DIALECTS` — kept as an independent
- * constant here (rather than imported) because the bridge does not export
- * its internal list; both lists are exercised by tests that pin the same
- * five dialect names.
+ * the consumer's configuration labels; the syntax interface itself accepts
+ * upstream numeric constants rather than these configuration strings.
  */
 const SUPPORTED_SHELL_DIALECTS: readonly ShellDialect[] = ['bash', 'posix', 'mksh', 'bats', 'zsh'];
 
+/** Narrows configuration labels without treating arbitrary strings as parser variants. */
 function isShellDialect(value: unknown): value is ShellDialect {
   return (
     typeof value === 'string' && (SUPPORTED_SHELL_DIALECTS as readonly string[]).includes(value)
@@ -34,6 +35,7 @@ const DEFAULT_DIRECTIVE_PREFIX = 'eslint';
  */
 const DIRECTIVE_PREFIX_PATTERN = /^[a-z]+(?:-[a-z]+)*$/u;
 
+/** Requires a label that the directive parser can recognize once a command suffix is appended. */
 function isValidDirectivePrefix(value: unknown): value is string {
   return typeof value === 'string' && DIRECTIVE_PREFIX_PATTERN.test(value);
 }
@@ -57,7 +59,7 @@ function isValidShellVersionShape(value: string): boolean {
 
 /**
  * `languageOptions` accepted by {@link ShellLanguage}: `dialect` selects
- * mvdan/sh's `LangVariant` by string name (default `"bash"`); `shellVersion`
+ * mvdan/sh's `LangVariant` through a consumer-owned mapping (default `"bash"`); `shellVersion`
  * is consumed by the rule layer (e.g. the bash-3.2 compatibility pack),
  * never by the parser itself.
  *

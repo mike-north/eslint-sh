@@ -48,7 +48,7 @@ Description
 
 </td><td>
 
-ShellDialect
+[ShellDialect](./eslint-plugin.shelldialect.md)
 
 
 </td><td>

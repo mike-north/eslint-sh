@@ -1,0 +1,68 @@
+/**
+ * The ESLint adapter must preserve observable lint behavior when its parser switches
+ * to upstream-shaped byte positions and defaults. These assertions belong to the
+ * real consumer, rather than a simulated ESLint harness in sh-ast.
+ */
+import { Linter } from 'eslint';
+import { describe, expect, it } from 'vitest';
+import shPlugin from '../src/index.js';
+import { verifyShell } from './helpers.js';
+
+/** A real fixer tests UTF-16 placement without assuming an upstream scalar field spelling. */
+const replacementRule = {
+  meta: { fixable: 'code' as const, schema: [] },
+  create(context: {
+    sourceCode: { getText(node: unknown): string };
+    report(descriptor: {
+      node: unknown;
+      message: string;
+      fix(fixer: { replaceText(node: unknown, text: string): unknown }): unknown;
+    }): void;
+  }) {
+    return {
+      Lit(node: unknown) {
+        if (context.sourceCode.getText(node) === 'target') {
+          context.report({
+            node,
+            message: 'replace target',
+            fix: (fixer) => fixer.replaceText(node, 'fixed'),
+          });
+        }
+      },
+    };
+  },
+};
+
+describe('faithful parser through the real language adapter', () => {
+  it.each(['', ' \t\r\n', '# ordinary comment\n'])(
+    'lints valid empty/comment-only source %j without a fatal error',
+    (source) => {
+      expect(verifyShell(source)).toEqual([]);
+    },
+  );
+
+  it('converts raw byte diagnostics after emoji into the source UTF-16 column', () => {
+    const messages = verifyShell('echo "🎉" "unterminated', { filename: 'unicode.sh' });
+    expect(messages).toHaveLength(1);
+    expect(messages[0]).toMatchObject({ fatal: true, line: 1, column: 11 });
+    expect(messages[0]?.message).not.toMatch(/^unicode\.sh:\d+:\d+:/);
+  });
+
+  it('applies a real ESLint fix after emoji and CJK while retaining CRLF and surrounding text', () => {
+    const source = 'echo "🎉" 你好 "target"\r\n';
+    const linter = new Linter();
+    const result = linter.verifyAndFix(
+      source,
+      {
+        files: ['**/*.sh'],
+        plugins: { sh: shPlugin, probe: { rules: { replace: replacementRule } } },
+        language: 'sh/sh',
+        rules: { 'probe/replace': 'error' },
+      },
+      { filename: 'fix.sh' },
+    );
+    expect(result.fixed).toBe(true);
+    expect(result.output).toBe('echo "🎉" 你好 "fixed"\r\n');
+    expect(result.messages).toEqual([]);
+  });
+});

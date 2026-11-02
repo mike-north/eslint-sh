@@ -29,14 +29,12 @@ C-style arithmetic header (`init`/`cond`/`post`), not a loop statement in its ow
 
 ## Node-type names vs. TypeScript interface names
 
-Selectors and `node.type` always use the **bare** node-type name shown in the table above and
-throughout this cookbook (`CallExpr`, `IfClause`, `FuncDecl`, ...) — that's the literal string
-`sh-ast` puts in a node's `type` field, and what esquery matches against. `sh-ast`'s exported
-**TypeScript interfaces** for those same node shapes are prefixed `Sh` and suffixed `Node`
-instead: `CallExpr`'s node shape is typed as `ShCallExprNode`, `IfClause`'s as `ShIfClauseNode`,
-and so on. A `ShCallExprNode` value's `.type` field is still the literal string `'CallExpr'` — the
-prefix/suffix exists only on the TypeScript type name, never on the runtime `type` value or in a
-selector string.
+Selectors and `node.type` use the **bare** node-type name shown in the table above and
+throughout this cookbook (`CallExpr`, `IfClause`, `FuncDecl`, ...). The plugin's `ShellNode`
+view preserves these discriminator values while supplying lowercase child fields, UTF-16
+ranges, and locations. The underlying `sh-ast` syntax uses its own `Type` discriminator and
+upstream field spellings; rule listeners receive the plugin view. Import view types from
+`@eslint-sh/eslint-plugin` (or `eslint-sh`) when typing a custom rule.
 
 ## Recipes
 

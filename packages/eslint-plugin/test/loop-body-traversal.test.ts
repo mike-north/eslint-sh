@@ -16,7 +16,7 @@
  * @see design/ARCHITECTURE.md — "SourceCode and Language objects"
  */
 import { describe, expect, it } from 'vitest';
-import type { ShNode } from 'sh-ast';
+import type { ShellNode as ShNode } from '../src/index.js';
 import { verifyShell } from './helpers.js';
 
 /** Best-effort literal command name for a `CallExpr`: the text of its first

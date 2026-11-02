@@ -9,7 +9,7 @@
 **Signature:**
 
 ```typescript
-matchesSelectorClass(className: string, node: ShNode, _ancestry: ShNode[]): boolean;
+matchesSelectorClass(className: string, node: ShellNode, _ancestry: ShellNode[]): boolean;
 ```
 
 ## Parameters
@@ -51,7 +51,7 @@ node
 
 </td><td>
 
-ShNode
+[ShellNode](./eslint-plugin.shellnode.md)
 
 
 </td><td>
@@ -65,7 +65,7 @@ ShNode
 
 </td><td>
 
-ShNode\[\]
+[ShellNode](./eslint-plugin.shellnode.md)<!-- -->\[\]
 
 
 </td><td>

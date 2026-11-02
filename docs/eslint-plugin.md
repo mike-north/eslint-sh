@@ -37,11 +37,37 @@ Implements `matchesSelectorClass` (the six launch esquery selector classes — s
 
 </td><td>
 
-`ShellSourceCode` — the `SourceCode` object ESLint uses to work with a parsed shell file. Extends `@eslint/plugin-kit`<!-- -->'s `TextSourceCodeBase`<!-- -->, which already implements `getLoc`<!-- -->/`getRange`<!-- -->/`getText`<!-- -->/`lines` (both by reading the normalized node's own `loc`<!-- -->/`range` fields — see `sh-ast`<!-- -->'s "Normalized node shape"), `getLocFromIndex`<!-- -->, and `getIndexFromLoc`<!-- -->; this class adds the two members the base class deliberately leaves unimplemented: `traverse()` (base throws "Not implemented") and `getParent()` (base throws "Not implemented", and `getAncestors()` — already implemented generically in terms of `getParent()` — falls out for free).
+`ShellSourceCode` — the `SourceCode` object ESLint uses to work with a parsed shell file. Extends `@eslint/plugin-kit`<!-- -->'s `TextSourceCodeBase`<!-- -->, which already implements `getLoc`<!-- -->/`getRange`<!-- -->/`getText`<!-- -->/`lines` (both by reading the normalized node's own `loc`<!-- -->/`range` fields — see the consumer's source-view contract), `getLocFromIndex`<!-- -->, and `getIndexFromLoc`<!-- -->; this class adds the two members the base class deliberately leaves unimplemented: `traverse()` (base throws "Not implemented") and `getParent()` (base throws "Not implemented", and `getAncestors()` — already implemented generically in terms of `getParent()` — falls out for free).
 
-Directive support (`getDisableDirectives`<!-- -->, `getInlineConfigNodes`<!-- -->, `applyInlineConfig`<!-- -->) recognizes all four disable-comment forms (`<prefix>-disable`<!-- -->, `<prefix>-enable`<!-- -->, `<prefix>-disable-line`<!-- -->, `<prefix>-disable-next-line`<!-- -->) plus whole-file inline rule config (bare `<prefix> <rule-config>`<!-- -->), sourced from `Comment` nodes gathered via `sh-ast`<!-- -->'s structural `walk()` and parsed with `@eslint/plugin-kit`<!-- -->'s `ConfigCommentParser` — the same building blocks `@eslint/json`<!-- -->'s `JSONSourceCode` uses, generalized so the `<prefix>` is configurable (default `"eslint"`<!-- -->; see `ShellLanguageOptions.directivePrefix`<!-- -->) rather than hardcoded to `"eslint"`<!-- -->.
+Directive support (`getDisableDirectives`<!-- -->, `getInlineConfigNodes`<!-- -->, `applyInlineConfig`<!-- -->) recognizes all four disable-comment forms (`<prefix>-disable`<!-- -->, `<prefix>-enable`<!-- -->, `<prefix>-disable-line`<!-- -->, `<prefix>-disable-next-line`<!-- -->) plus whole-file inline rule config (bare `<prefix> <rule-config>`<!-- -->), sourced from `Comment` nodes gathered via the consumer's `walkShell()` and parsed with `@eslint/plugin-kit`<!-- -->'s `ConfigCommentParser` — the same building blocks `@eslint/json`<!-- -->'s `JSONSourceCode` uses, generalized so the `<prefix>` is configurable (default `"eslint"`<!-- -->; see `ShellLanguageOptions.directivePrefix`<!-- -->) rather than hardcoded to `"eslint"`<!-- -->.
 
 Selector-class support (`matchesSelectorClass`<!-- -->, the six launch esquery classes) is implemented on `ShellLanguage` — see `shell-language.ts` and `selector-classes.ts`<!-- -->.
+
+
+</td></tr>
+</tbody></table>
+
+## Functions
+
+<table><thead><tr><th>
+
+Function
+
+
+</th><th>
+
+Description
+
+
+</th></tr></thead>
+<tbody><tr><td>
+
+[resolveWord(word, options)](./eslint-plugin.resolveword.md)
+
+
+</td><td>
+
+Resolves a parsed lint Word using the upstream-shaped syntax associated with it. The view supplies locations and selector fields; sh-ast/analyze owns the word interpretation. Fabricated or synthetic view nodes have no source syntax and are rejected instead of being treated as known or unknown shell values.
 
 
 </td></tr>
@@ -73,12 +99,34 @@ The result of [ShellLanguage.normalizeLanguageOptions()](./eslint-plugin.shellla
 </td></tr>
 <tr><td>
 
+[ShellComment](./eslint-plugin.shellcomment.md)
+
+
+</td><td>
+
+Directive processing uses the comment text without its leading shell hash.
+
+
+</td></tr>
+<tr><td>
+
+[ShellFile](./eslint-plugin.shellfile.md)
+
+
+</td><td>
+
+The lint root has a statement collection even when upstream represents it as nil.
+
+
+</td></tr>
+<tr><td>
+
 [ShellLanguageOptions](./eslint-plugin.shelllanguageoptions.md)
 
 
 </td><td>
 
-`languageOptions` accepted by [ShellLanguage](./eslint-plugin.shelllanguage.md)<!-- -->: `dialect` selects mvdan/sh's `LangVariant` by string name (default `"bash"`<!-- -->); `shellVersion` is consumed by the rule layer (e.g. the bash-3.2 compatibility pack), never by the parser itself.
+`languageOptions` accepted by [ShellLanguage](./eslint-plugin.shelllanguage.md)<!-- -->: `dialect` selects mvdan/sh's `LangVariant` through a consumer-owned mapping (default `"bash"`<!-- -->); `shellVersion` is consumed by the rule layer (e.g. the bash-3.2 compatibility pack), never by the parser itself.
 
 Extends `Record<string, unknown>` (rather than a bare interface) so this type satisfies the `@eslint/core` package's `LanguageOptions` bound (itself `Record<string, unknown>`<!-- -->) wherever it is used as a `Language`<!-- -->/`SourceCode` type parameter — ESLint's own contract for language options is that they are arbitrary user-supplied records, not a closed shape.
 
@@ -92,6 +140,28 @@ Extends `Record<string, unknown>` (rather than a bare interface) so this type sa
 </td><td>
 
 The plain-data shape [NormalizedShellLanguageOptions.toJSON()](./eslint-plugin.normalizedshelllanguageoptions.tojson.md) returns: `dialect` and `directivePrefix` always present (both defaulted), `shellVersion` present only when the caller supplied one. Keys are always emitted in this fixed order so that two logically-identical inputs serialize identically regardless of the key order the caller happened to use — the property this type exists to guarantee for cache-key stability (see [NormalizedShellLanguageOptions](./eslint-plugin.normalizedshelllanguageoptions.md)<!-- -->). `directivePrefix` is included unconditionally (like `dialect`<!-- -->, unlike `shellVersion`<!-- -->) because — like `dialect` and unlike `shellVersion` — it always has a concrete effect on linting results (which comments the `SourceCode` recognizes as directives) whether or not the caller supplied one, so two configs that differ only in an \*implicit\* default vs. an \*explicit\* `directivePrefix: "eslint"` must still cache-key identically.
+
+
+</td></tr>
+<tr><td>
+
+[ShellNode](./eslint-plugin.shellnode.md)
+
+
+</td><td>
+
+A node in the consumer's lint view. Scalar/child fields use lowercase upstream spellings; syntax fidelity belongs to the associated upstream tree. Auxiliary view nodes may have spans derived from children and are not upstream Nodes.
+
+
+</td></tr>
+<tr><td>
+
+[ShellPosition](./eslint-plugin.shellposition.md)
+
+
+</td><td>
+
+An ESLint location counts UTF-16 units, with both line and column starting at one.
 
 
 </td></tr>
@@ -119,20 +189,35 @@ Description
 
 The `@eslint-sh/eslint-plugin` plugin object: `languages.sh` provides `ShellLanguage` / `ShellSourceCode`<!-- -->, selected in a flat config via `language: "sh/sh"` (`namespace: "sh"`<!-- -->). `meta.version` is read from this package's own `package.json` at runtime — never hardcoded (see `version.ts`<!-- -->).
 
-`rules` is empty at this milestone (`ShellLanguage`<!-- -->/`ShellSourceCode` core, plus the six launch esquery selector classes); rules and shared `configs` are planned for a future release. Adding them later is additive, not a breaking change to this object's shape.
+The empty `rules` registry lets consumers supply their own rules while sharing parsing, selectors, source coordinates, and directive semantics.
 
 Re-exported, unchanged, as the default export of the `eslint-sh` umbrella package: importing this package or the umbrella package both yield the same plugin object.
 
 
 </td></tr>
-<tr><td>
+</tbody></table>
 
-[resolveWord](./eslint-plugin.resolveword.md)
+## Type Aliases
+
+<table><thead><tr><th>
+
+Type Alias
+
+
+</th><th>
+
+Description
+
+
+</th></tr></thead>
+<tbody><tr><td>
+
+[ShellDialect](./eslint-plugin.shelldialect.md)
 
 
 </td><td>
 
-Re-exported from `sh-ast/analyze` so a project that installs only `@eslint-sh/eslint-plugin` can write custom rules that resolve static shell words (e.g. `docs/custom-rule-tutorial.md`<!-- -->'s `no-rm-rf` example) without a separate `sh-ast` install or relying on npm hoisting to make `sh-ast` resolvable from the consumer's own `node_modules`<!-- -->. Declared locally (instead of a bare re-export statement) so API Extractor attaches this doc comment and its public release tag to the committed api-report instead of emitting it as an untagged export.
+The dialect labels understood by ESLint configuration, mapped to upstream numeric variants when parsing.
 
 
 </td></tr>

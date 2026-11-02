@@ -10,15 +10,12 @@ import type { FileProblem } from '@eslint/core';
 import type { Language } from '@eslint/core';
 import type { OkParseResult } from '@eslint/core';
 import type { ParseResult } from '@eslint/core';
-import { resolveWord as resolveWord_2 } from 'sh-ast/analyze';
+import type { ResolveWordOptions } from 'sh-ast/analyze';
 import type { RulesConfig } from '@eslint/core';
-import type { ShellDialect } from 'sh-ast';
-import type { ShFile } from 'sh-ast';
-import type { ShNode } from 'sh-ast';
-import type { ShNodes } from 'sh-ast';
 import type { SourceLocation } from '@eslint/core';
 import { TextSourceCodeBase } from '@eslint/plugin-kit';
 import type { TraversalStep } from '@eslint/core';
+import type { WordResolution } from 'sh-ast/analyze';
 
 // @public
 const _default: {
@@ -47,13 +44,28 @@ export interface NormalizedShellLanguageOptions extends Record<string, unknown> 
 }
 
 // @public
-export const resolveWord: typeof resolveWord_2;
+export function resolveWord(word: ShellNode, options?: ResolveWordOptions): WordResolution;
+
+// @public
+export interface ShellComment extends ShellNode {
+    readonly text: string;
+    readonly type: 'Comment';
+}
+
+// @public
+export type ShellDialect = 'bash' | 'posix' | 'mksh' | 'bats' | 'zsh';
+
+// @public
+export interface ShellFile extends ShellNode {
+    readonly stmts: readonly ShellNode[];
+    readonly type: 'File';
+}
 
 // @public
 export class ShellLanguage implements Language {
     // (undocumented)
     readonly columnStart: 1;
-    createSourceCode(file: File_2, parseResult: OkParseResult<ShFile>, context: {
+    createSourceCode(file: File_2, parseResult: OkParseResult<ShellFile>, context: {
         languageOptions: ShellLanguageOptions;
     }): ShellSourceCode;
     // (undocumented)
@@ -62,13 +74,13 @@ export class ShellLanguage implements Language {
     readonly fileType: "text";
     // (undocumented)
     readonly lineStart: 1;
-    matchesSelectorClass(className: string, node: ShNode, _ancestry: ShNode[]): boolean;
+    matchesSelectorClass(className: string, node: ShellNode, _ancestry: ShellNode[]): boolean;
     // (undocumented)
     readonly nodeTypeKey: string;
     normalizeLanguageOptions(languageOptions: ShellLanguageOptions): NormalizedShellLanguageOptions;
     parse(file: File_2, context: {
         languageOptions: ShellLanguageOptions;
-    }): ParseResult<ShFile>;
+    }): ParseResult<ShellFile>;
     validateLanguageOptions(languageOptions: ShellLanguageOptions): void;
     // (undocumented)
     readonly visitorKeys: Record<string, string[]>;
@@ -94,15 +106,32 @@ export interface ShellLanguageOptionsJSON {
 }
 
 // @public
+export interface ShellNode {
+    readonly [field: string]: unknown;
+    readonly loc: {
+        readonly start: ShellPosition;
+        readonly end: ShellPosition;
+    };
+    readonly range: readonly [number, number];
+    readonly type: string;
+}
+
+// @public
+export interface ShellPosition {
+    readonly column: number;
+    readonly line: number;
+}
+
+// @public
 export class ShellSourceCode extends TextSourceCodeBase<{
     LangOptions: ShellLanguageOptions;
-    RootNode: ShFile;
-    SyntaxElementWithLoc: ShNode;
-    ConfigNode: ShNodes.ShCommentNode;
+    RootNode: ShellFile;
+    SyntaxElementWithLoc: ShellNode;
+    ConfigNode: ShellComment;
 }> {
     constructor(options: {
         text: string;
-        ast: ShFile;
+        ast: ShellFile;
         directivePrefix?: string;
     });
     applyInlineConfig(): {
@@ -118,8 +147,8 @@ export class ShellSourceCode extends TextSourceCodeBase<{
         directives: Directive[];
         problems: FileProblem[];
     };
-    getInlineConfigNodes(): ShNodes.ShCommentNode[];
-    getParent(node: ShNode): ShNode | undefined;
+    getInlineConfigNodes(): ShellComment[];
+    getParent(node: ShellNode): ShellNode | undefined;
     traverse(): Iterable<TraversalStep>;
 }
 

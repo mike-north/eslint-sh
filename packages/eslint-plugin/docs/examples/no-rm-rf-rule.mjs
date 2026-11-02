@@ -14,8 +14,8 @@
  * here the selector does the node-type narrowing, `create()` only does the
  * domain-specific check).
  *
- * Flag words are resolved with `@eslint-sh/eslint-plugin`'s re-exported
- * `resolveWord` (originally from `sh-ast/analyze`) rather than a
+ * Flag words are resolved with `@eslint-sh/eslint-plugin`'s view-aware
+ * `resolveWord` (backed by `sh-ast/analyze`) rather than a
  * hand-rolled scan: a word is only ever treated as the literal text
  * `-rf`/`-fr` when it is *statically* that string (bare or quoted literal
  * concatenations); a word containing a `ParamExp`/`CmdSubst`/`ArithmExp`/

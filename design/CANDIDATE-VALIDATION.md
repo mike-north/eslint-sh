@@ -48,8 +48,11 @@ must pack the same built bytes and record the tarball hash independently.
    Inventory pnpm's metadata changes and retain them until candidate validation
    finishes. Restoring manifests can trigger pnpm's automatic dependency repair
    on the next command and reset the link to the registry. Receipt assertions
-   detect that reset. Restore the temporary metadata only after validation; do
-   not include it in the committed change.
+   detect that reset. With pnpm 11, `pnpm_config_verify_deps_before_run=false`
+   disables that automatic repair for the process and its nested pnpm commands.
+   Verify the setting with `pnpm config get verifyDepsBeforeRun`, then restore
+   temporary link metadata while retaining the installed link for checks. Keep
+   the receipt assertion active; do not include local path overrides in commits.
 3. Build/check the consumer with Nx caching disabled. For intentional public API
    changes, regenerate API reports and documentation before final checks.
 4. Run `SH_AST_CANDIDATE_RECEIPT=/absolute/receipt.json pnpm run test:candidate`.
@@ -73,3 +76,15 @@ fresh-process lint. A workspace link alone cannot establish this boundary.
 Unconfigured ordinary tests remain registry-baseline coverage and skip the two
 candidate-only assertions. They are not evidence that a local candidate passed.
 Refresh the receipt after every rebuild; no publication is performed by this gate.
+
+## Unpublished parser integration
+
+The faithful adapter requires `sh-ast: ^0.4.0`. Until that producer version is
+published, the consumer manifest intentionally cannot be resolved by an ordinary
+registry install. The existing lockfile still records the old `^0.3.0` specifier
+and 0.3.0 artifact, so frozen installation is explicitly pending. Candidate checks
+use a supplied exact tarball and local link/override; they do not establish a clean
+registry installation. After producer publication, refresh the lockfile against
+the actual registry integrity and rerun the normal installation and gates before
+merging or releasing this consumer change. Never invent the future integrity or
+retain the old dependency range as if it supported the faithful API.

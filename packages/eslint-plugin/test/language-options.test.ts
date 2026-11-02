@@ -24,7 +24,7 @@
  *   custom serialization with a toJSON() method"
  */
 import { describe, expect, it } from 'vitest';
-import type { ShellDialect } from 'sh-ast';
+import type { ShellDialect } from '../src/index.js';
 import {
   normalizeShellLanguageOptions,
   validateShellLanguageOptions,

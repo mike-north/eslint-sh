@@ -11,7 +11,7 @@ Parses `file.body` (guaranteed to be a `string`<!-- -->, since `fileType` is `"t
 ```typescript
 parse(file: File, context: {
         languageOptions: ShellLanguageOptions;
-    }): ParseResult<ShFile>;
+    }): ParseResult<ShellFile>;
 ```
 
 ## Parameters
@@ -64,5 +64,5 @@ context
 
 **Returns:**
 
-ParseResult&lt;ShFile&gt;
+ParseResult&lt;[ShellFile](./eslint-plugin.shellfile.md)<!-- -->&gt;
 

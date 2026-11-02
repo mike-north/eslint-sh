@@ -1,4 +1,6 @@
-import type { ShNode, ShNodes } from 'sh-ast';
+/** Classifies lint-view nodes into documented shell constructs for esquery selectors. */
+import type { Node } from 'sh-ast';
+import type { ShellNode as ShNode } from './syntax-view.js';
 
 /**
  * The six launch esquery selector classes `ShellLanguage.matchesSelectorClass`
@@ -10,17 +12,15 @@ import type { ShNode, ShNodes } from 'sh-ast';
  * `:command` calls this table with `"command"`, not `":command"`.
  *
  * `:loop` intentionally matches only `ForClause` and `WhileClause` — the
- * two loop *statement* nodes, exactly as the bridge's generated schema
- * names them (`packages/bridge/generated/visitor-keys.js`). `CStyleLoop`
+ * two loop *statement* nodes in the upstream syntax schema. `CStyleLoop`
  * is deliberately excluded from `:loop`: it is `ForClause.loop`'s nested
- * C-style arithmetic header (`init`/`cond`/`post` — see
- * `packages/bridge/generated/node-types.d.ts`'s `ShCStyleLoopNode`), not a
+ * C-style arithmetic header (`init`/`cond`/`post`), not a
  * loop statement in its own right. A `for ((i=0;i<3;i++))` loop's outer
  * node is still `ForClause`, so `:loop` already reaches every C-style loop
  * without needing to include `CStyleLoop` itself.
  *
- * `as const satisfies Record<string, readonly ShNodes.ShNodeTypeName[]>`
- * pins every listed node type to a real member of the bridge's generated
+ * `as const satisfies Record<string, readonly Node['Type'][]>`
+ * pins every listed node type to a real member of the parser's generated
  * type union — a typo or a since-renamed node type here is a compile error,
  * not a silent no-op match.
  *
@@ -33,7 +33,7 @@ export const SELECTOR_CLASS_NODE_TYPES = {
   expansion: ['ParamExp', 'CmdSubst', 'ArithmExp', 'ProcSubst'],
   quoted: ['SglQuoted', 'DblQuoted'],
   function: ['FuncDecl'],
-} as const satisfies Record<string, readonly ShNodes.ShNodeTypeName[]>;
+} as const satisfies Record<string, readonly Node['Type'][]>;
 
 /**
  * The six launch class names, bare (no leading `:`) — see
@@ -43,6 +43,7 @@ export const SELECTOR_CLASS_NODE_TYPES = {
  */
 export type SelectorClassName = keyof typeof SELECTOR_CLASS_NODE_TYPES;
 
+/** Membership is independent of syntax field values or source positions. */
 const nodeTypesByClassName: ReadonlyMap<string, ReadonlySet<string>> = new Map(
   Object.entries(SELECTOR_CLASS_NODE_TYPES).map(([className, nodeTypes]) => [
     className,

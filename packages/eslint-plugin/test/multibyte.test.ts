@@ -22,7 +22,7 @@
  * @see design/ARCHITECTURE.md — "Normalized node shape" and "Byte→UTF-16 conversion"
  */
 import { describe, expect, it } from 'vitest';
-import type { ShNode } from 'sh-ast';
+import type { ShellNode as ShNode } from '../src/index.js';
 import { verifyShell } from './helpers.js';
 
 const sh = String.raw;

@@ -27,14 +27,14 @@ suppress it: for a rule you've configured as `sh/your-rule`,
 - `plugin` (default export) — `{ meta: { name, version, namespace: "sh" }, languages: { sh:
 ShellLanguage }, rules: {} }`. `meta.version` always matches this package's `package.json`.
 - `ShellLanguage` — the `@eslint/core` `Language` implementation: `fileType: "text"`,
-  `lineStart`/`columnStart: 1`, `nodeTypeKey: "type"`, the bridge's generated `visitorKeys`,
+  `lineStart`/`columnStart: 1`, `nodeTypeKey: "type"`, the consumer's schema-derived `visitorKeys`,
   `validateLanguageOptions`/`normalizeLanguageOptions` for the
   `{dialect, shellVersion, directivePrefix}` schema, `parse`/`createSourceCode`, and
   `matchesSelectorClass` for the six launch esquery selector classes (`:command`, `:loop`,
   `:conditional`, `:expansion`, `:quoted`, `:function` — see the
   [selector cookbook](./docs/selectors.md)).
 - `ShellSourceCode` — extends `@eslint/plugin-kit`'s `TextSourceCodeBase`; implements `traverse()`
-  (driven by the bridge's `visitorKeys`, yielding two-phase `VisitNodeStep`s), `getParent()`, and
+  (driven by the consumer's `visitorKeys`, yielding two-phase `VisitNodeStep`s), `getParent()`, and
   the disable-directive surface (`getDisableDirectives()`, `getInlineConfigNodes()`,
   `applyInlineConfig()`).
 - `ShellLanguageOptions` / `NormalizedShellLanguageOptions` / `ShellLanguageOptionsJSON` — the
@@ -42,13 +42,15 @@ ShellLanguage }, rules: {} }`. `meta.version` always matches this package's `pac
   prefix directive/inline-config comments must start with — e.g. the default `"eslint"` recognizes
   `# eslint-disable-next-line ...`; consumers who already overload `# eslint-*` comments for
   something else can configure a different prefix (e.g. `directivePrefix: 'shellcheck-sh'`).
-- `resolveWord` — re-export of `sh-ast`'s word-resolution helper, so a project that installs only
+- `ShellNode` / `ShellFile` / `ShellComment` / `ShellPosition` — the plugin's lint view: lowercase
+  fields, UTF-16 ranges, and one-based UTF-16 locations, independent of the raw parser syntax.
+- `resolveWord` — adapts a parsed lint Word to `sh-ast`'s word-resolution helper, so a project that installs only
   this package can write custom rules that resolve static shell words (e.g. the `no-rm-rf` example
   in the [custom-rule tutorial](./docs/custom-rule-tutorial.md)) without a separate `sh-ast`
-  install.
+  install. Fabricated nodes are rejected because they have no original syntax association.
 
-Parse failures surface as fatal lint messages at mvdan/sh's real reported position (never a 1:1
-placeholder) — see `ShParseError` in `sh-ast`.
+Syntax failures surface as fatal lint messages at mvdan/sh's reported byte offset, converted to
+the source's UTF-16 location. Failures without a valid syntax position use a 1:1 fallback.
 
 ## Writing your own rules
 

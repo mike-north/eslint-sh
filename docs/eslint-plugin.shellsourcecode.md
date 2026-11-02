@@ -4,9 +4,9 @@
 
 ## ShellSourceCode class
 
-`ShellSourceCode` — the `SourceCode` object ESLint uses to work with a parsed shell file. Extends `@eslint/plugin-kit`<!-- -->'s `TextSourceCodeBase`<!-- -->, which already implements `getLoc`<!-- -->/`getRange`<!-- -->/`getText`<!-- -->/`lines` (both by reading the normalized node's own `loc`<!-- -->/`range` fields — see `sh-ast`<!-- -->'s "Normalized node shape"), `getLocFromIndex`<!-- -->, and `getIndexFromLoc`<!-- -->; this class adds the two members the base class deliberately leaves unimplemented: `traverse()` (base throws "Not implemented") and `getParent()` (base throws "Not implemented", and `getAncestors()` — already implemented generically in terms of `getParent()` — falls out for free).
+`ShellSourceCode` — the `SourceCode` object ESLint uses to work with a parsed shell file. Extends `@eslint/plugin-kit`<!-- -->'s `TextSourceCodeBase`<!-- -->, which already implements `getLoc`<!-- -->/`getRange`<!-- -->/`getText`<!-- -->/`lines` (both by reading the normalized node's own `loc`<!-- -->/`range` fields — see the consumer's source-view contract), `getLocFromIndex`<!-- -->, and `getIndexFromLoc`<!-- -->; this class adds the two members the base class deliberately leaves unimplemented: `traverse()` (base throws "Not implemented") and `getParent()` (base throws "Not implemented", and `getAncestors()` — already implemented generically in terms of `getParent()` — falls out for free).
 
-Directive support (`getDisableDirectives`<!-- -->, `getInlineConfigNodes`<!-- -->, `applyInlineConfig`<!-- -->) recognizes all four disable-comment forms (`<prefix>-disable`<!-- -->, `<prefix>-enable`<!-- -->, `<prefix>-disable-line`<!-- -->, `<prefix>-disable-next-line`<!-- -->) plus whole-file inline rule config (bare `<prefix> <rule-config>`<!-- -->), sourced from `Comment` nodes gathered via `sh-ast`<!-- -->'s structural `walk()` and parsed with `@eslint/plugin-kit`<!-- -->'s `ConfigCommentParser` — the same building blocks `@eslint/json`<!-- -->'s `JSONSourceCode` uses, generalized so the `<prefix>` is configurable (default `"eslint"`<!-- -->; see `ShellLanguageOptions.directivePrefix`<!-- -->) rather than hardcoded to `"eslint"`<!-- -->.
+Directive support (`getDisableDirectives`<!-- -->, `getInlineConfigNodes`<!-- -->, `applyInlineConfig`<!-- -->) recognizes all four disable-comment forms (`<prefix>-disable`<!-- -->, `<prefix>-enable`<!-- -->, `<prefix>-disable-line`<!-- -->, `<prefix>-disable-next-line`<!-- -->) plus whole-file inline rule config (bare `<prefix> <rule-config>`<!-- -->), sourced from `Comment` nodes gathered via the consumer's `walkShell()` and parsed with `@eslint/plugin-kit`<!-- -->'s `ConfigCommentParser` — the same building blocks `@eslint/json`<!-- -->'s `JSONSourceCode` uses, generalized so the `<prefix>` is configurable (default `"eslint"`<!-- -->; see `ShellLanguageOptions.directivePrefix`<!-- -->) rather than hardcoded to `"eslint"`<!-- -->.
 
 Selector-class support (`matchesSelectorClass`<!-- -->, the six launch esquery classes) is implemented on `ShellLanguage` — see `shell-language.ts` and `selector-classes.ts`<!-- -->.
 
@@ -17,10 +17,10 @@ export declare class ShellSourceCode extends TextSourceCodeBase<{
     LangOptions: ShellLanguageOptions;
     RootNode: ShFile;
     SyntaxElementWithLoc: ShNode;
-    ConfigNode: ShNodes.ShCommentNode;
+    ConfigNode: ShellComment;
 }> 
 ```
-**Extends:** TextSourceCodeBase&lt;{ LangOptions: [ShellLanguageOptions](./eslint-plugin.shelllanguageoptions.md)<!-- -->; RootNode: ShFile; SyntaxElementWithLoc: ShNode; ConfigNode: ShNodes.ShCommentNode; }&gt;
+**Extends:** TextSourceCodeBase&lt;{ LangOptions: [ShellLanguageOptions](./eslint-plugin.shelllanguageoptions.md)<!-- -->; RootNode: [ShFile](./eslint-plugin.shellfile.md)<!-- -->; SyntaxElementWithLoc: [ShNode](./eslint-plugin.shellnode.md)<!-- -->; ConfigNode: [ShellComment](./eslint-plugin.shellcomment.md)<!-- -->; }&gt;
 
 ## Constructors
 
@@ -142,7 +142,7 @@ Returns the parent of `node`<!-- -->, or `undefined` for the root `File` node (o
 
 </td><td>
 
-Traverses the AST pre-order, yielding a `VisitNodeStep` on node enter (`phase: 1`<!-- -->) and another on node exit (`phase: 2`<!-- -->) for every node — exactly the two-phase shape `@eslint/json`<!-- -->/`@eslint/css` produce, which is what lets rule listeners use `NodeType` and `NodeType:exit` esquery selectors. Children are discovered via `sh-ast`<!-- -->'s generated, frozen `visitorKeys` table (per node `type`<!-- -->) — \*\*not\*\* structurally (contrast `sh-ast`<!-- -->'s own `walk()`<!-- -->, which deliberately walks structurally so its correctness never depends on that table) — because ESLint's traversal contract is defined in terms of a language's declared `visitorKeys`<!-- -->, and this class's whole job is to honor that contract for shell ASTs.
+Produces the enter/exit steps ESLint uses for selectors and ancestor lookup. Child keys describe the consumer view, including its auxiliary records. This callback protocol is ESLint's, independent of upstream syntax.Walk.
 
 
 </td></tr>

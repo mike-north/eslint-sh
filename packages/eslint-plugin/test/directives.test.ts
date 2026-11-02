@@ -42,7 +42,8 @@
 import { Linter } from 'eslint';
 import type { Linter as LinterNS } from 'eslint';
 import { parseSync } from 'sh-ast';
-import type { ShNode } from 'sh-ast';
+import { adaptSyntaxFile } from '../src/language/syntax-view.js';
+import type { ShellNode as ShNode } from '../src/index.js';
 import { describe, expect, it } from 'vitest';
 import shPlugin from '../src/index.js';
 import { ShellSourceCode } from '../src/language/shell-source-code.js';
@@ -266,7 +267,7 @@ echo three # eslint-disable-line probe/c -- line reason
 echo four
 # eslint-enable probe/d
 `;
-    const ast = parseSync(source, { dialect: 'bash' });
+    const ast = adaptSyntaxFile(parseSync(source, { KeepComments: true }), source);
     const sourceCode = new ShellSourceCode({ text: source, ast });
     const { directives, problems } = sourceCode.getDisableDirectives();
 
@@ -286,7 +287,7 @@ echo four
 # eslint-disable-next-line probe/a
 echo two
 `;
-    const ast = parseSync(source, { dialect: 'bash' });
+    const ast = adaptSyntaxFile(parseSync(source, { KeepComments: true }), source);
     const sourceCode = new ShellSourceCode({ text: source, ast });
     const { directives } = sourceCode.getDisableDirectives();
 
@@ -311,7 +312,7 @@ describe('regression: comments are returned in source order regardless of AST fi
 ) # eslint-disable-next-line probe/outer -- outer
 echo three
 `;
-    const ast = parseSync(source, { dialect: 'bash' });
+    const ast = adaptSyntaxFile(parseSync(source, { KeepComments: true }), source);
     const sourceCode = new ShellSourceCode({ text: source, ast });
 
     const inlineConfigNodes = sourceCode.getInlineConfigNodes();
