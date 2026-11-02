@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { observeSyntaxOperations } from './observe-syntax-operations.mjs';
+import { createPrintedFixRule } from '../fixtures/printed-fix-rule.ts';
 import {
   assertCandidatePackage,
   readCandidateReceipt,
@@ -69,6 +70,65 @@ assert.equal(
   false,
 );
 assert.deepEqual(operations, ['parse-with-positions'], 'lint repeated live subtree operations');
+// Preserve the original cold parse budget before exercising separate editing and printing.
+const firstLintOperations = [...operations];
+const syntax = await import(pathToFileURL(require.resolve('sh-ast')).href);
+const source = "printf '%s\\n' 'old 🎉'\n";
+let observedEdits = 0;
+const rule = createPrintedFixRule(
+  syntax,
+  'file',
+  ({ sourceCode, originalRoot, originalJson, originalSteps, editableFile }) => {
+    observedEdits += 1;
+    assert.equal(sourceCode.ast, originalRoot);
+    assert.equal(JSON.stringify(sourceCode.ast), originalJson);
+    assert.deepEqual([...sourceCode.traverse()], originalSteps);
+    assert.equal([...sourceCode.traverse()][0], originalSteps[0]);
+    assert.equal(sourceCode.getText(), source);
+    assert.notEqual(editableFile, originalRoot);
+    assert.ok(originalJson.includes('old 🎉'));
+    assert.equal(originalJson.includes('new 🎉'), false);
+    assert.equal(sourceCode.getParent(originalRoot.stmts[0]), originalRoot);
+  },
+);
+const configuration = {
+  files: ['**/*.sh'],
+  plugins: { sh: plugin, printed: { rules: { replace: rule } } },
+  language: 'sh/sh',
+  rules: { 'printed/replace': 'error' },
+};
+let fixMicrotaskRan = false;
+queueMicrotask(() => {
+  fixMicrotaskRan = true;
+});
+const fixed = linter.verifyAndFix(source, configuration, { filename: 'printed.sh' });
+assert.equal(fixMicrotaskRan, false, 'printed fix yielded before producing its result');
+assert.equal(fixed.fixed, true);
+assert.deepEqual(fixed.messages, []);
+assert.equal(fixed.output, "printf '%s\\n' 'new 🎉'\n");
+assert.equal(observedEdits, 1);
+const calls = [];
+syntax.walk(syntax.parseSync(fixed.output), (node) => {
+  if (node?.Type === 'CallExpr') {
+    calls.push(
+      (node.Args ?? []).map((word) => {
+        assert.equal(word?.Parts?.length, 1);
+        const part = word.Parts[0];
+        assert.ok(part?.Type === 'Lit' || part?.Type === 'SglQuoted');
+        return part.Value;
+      }),
+    );
+  }
+  return true;
+});
+assert.deepEqual(calls, [['printf', '%s\\n', 'new 🎉']]);
+const stable = linter.verifyAndFix(fixed.output, configuration, { filename: 'printed.sh' });
+assert.deepEqual(stable, { fixed: false, messages: [], output: fixed.output });
+const printedFixOperations = operations.slice(firstLintOperations.length);
+assert.ok(
+  printedFixOperations.includes('print'),
+  'fix did not use the actual upstream printer bridge',
+);
 console.log(
   JSON.stringify({
     packageDir,
@@ -76,7 +136,16 @@ console.log(
     sourcePatchSha256: receipt.sourcePatchSha256,
     tarballSha256: receipt.tarballSha256,
     firstLintSynchronous: true,
-    operations,
+    operations: firstLintOperations,
+    printedFix: {
+      firstFixSynchronous: true,
+      fixed: fixed.fixed,
+      output: fixed.output,
+      arguments: calls[0],
+      stableSecondPass: true,
+      originalViewsUnchanged: true,
+      operations: printedFixOperations,
+    },
     messages: messages.map(({ message }) => message),
   }),
 );

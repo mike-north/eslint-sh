@@ -73,22 +73,53 @@ no direct sh-ast dependency, preserving the tutorial's re-export reachability
 check. It verifies hashes from the installed plugin's resolution and repeats the
 fresh-process lint. A workspace link alone cannot establish this boundary.
 
-Unconfigured ordinary tests remain registry-baseline coverage and skip the two
-candidate-only assertions. They are not evidence that a local candidate passed.
+Both processes then import the parser through that same plugin importer and run
+a real printed fix. A separate parse of `printf '%s\n' 'old 🎉'` is edited through
+public `walk`, printed as an entire File through `printSync`, and passed to
+`Linter.verifyAndFix` as a full-source replacement. The probe checks the unchanged
+format argument, the new final argument, original lint-view/cache stability, and a
+stable second fix pass. The observed printer operation is included in each
+receipt. The original first-lint assertion remains exactly one
+`parse-with-positions` operation; editing operations are recorded separately.
+
+The accepted traversal contract keeps ordinary TypeScript arrays with explicit
+mutation limits. This probe edits a quoted-text field; it does not create holes
+within an active list's captured extent, shrink below that extent, or assume Go
+slice capacity, separately resliced backing storage, or Comment value-slot
+identity. Dense reordering uses live slots and can skip or revisit moved objects;
+ordinary JavaScript aliases remain shared. It therefore validates the selected supported
+field-edit path without claiming unrestricted Go heap-mutation equivalence.
+
+Unconfigured ordinary tests use the declared registry dependency and skip only the two
+candidate receipt assertions. The whole-file printed-fix and Word-range behavior
+cases are unconditional, including in ordinary CI. They are not evidence that a local candidate passed.
 Refresh the receipt after every rebuild; no publication is performed by this gate.
 
 ## Registry integration
 
-The faithful adapter requires `sh-ast: ^0.4.0`. The lockfile now resolves the
-published 0.4.0 artifact using its actual registry integrity. Ordinary frozen
-installation, uncached build/check/test, and the packed tutorial installation
-without a parser override have passed. Exact artifact checks additionally bind
-the real plugin importer and a fresh packed-plugin installation to that published
-tarball; see [the registry validation record](../work-records/2026-11-02-registry-release-a.md).
+The Release B consumer requires `sh-ast: ^0.5.0`. Public traversal and printing are
+required by its real rule acceptance cases; keeping a 0.4 floor would allow an
+ordinary lockfile to select a parser without those capabilities. There is no new
+consumer public API, but the dependency floor is a shipped compatibility change.
 
-For future unpublished producer versions, candidate checks use a supplied exact
-tarball and local link/override; they do not establish a clean registry
-installation. After publication, refresh the lockfile against the actual registry
-integrity and rerun the normal installation and gates before merging or releasing
-the consumer change. Never invent future integrity or retain an old dependency
-range as if it supported the new API.
+Release A's producer and consumer 0.4.0 packages are published and their ordinary
+registry installation passed. Its genuine 0.4.0 lockfile and acceptance records
+are retained; see [the parser registry validation](../work-records/2026-11-02-registry-release-a.md)
+and [the published consumer acceptance](../work-records/release-b/release-a-published-acceptance.json).
+Those A records are prerequisites, not evidence for B's traversal and printing.
+
+The producer's 0.5.0 package is now published. The lockfile records its actual
+registry integrity, ordinary frozen installation and uncached build/check/test
+pass, and exact-artifact checks bind both the actual plugin importer and a fresh
+packed-plugin installation to that registry tarball. Both cold paths verify the
+whole-File printed fix, intended meaning after reparse, stable second pass, and
+unchanged original views; see [B's registry validation](../work-records/release-b/registry-validation.md).
+Candidate receipts remain historical evidence and are not relabeled as published
+artifacts. Future producer updates require a new genuine registry lock and the
+same installation and acceptance gates; no future integrity is invented.
+
+A's three changesets have been consumed. The staged B minor note is now active at
+`.changeset/printed-fix-consumer.md`, targeting the next 0.5.0 release for both
+consumer packages. PR 105 targets main after A's released main is merged into this
+branch. Its producer-publication and local registry-acceptance prerequisites are now
+satisfied; final remote review/CI and the consumer release remain separate steps.
