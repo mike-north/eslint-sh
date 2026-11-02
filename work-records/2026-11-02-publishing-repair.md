@@ -61,3 +61,14 @@ Both package versions remain 0.4.0; the lockfile and dependencies are unchanged.
 No active release changeset is added because this repairs CI/package metadata for
 the pending versions. No manual publication or merge is performed by this branch's
 implementer. Release B remains separately staged.
+
+## Review correction: action-step boundaries
+
+Copilot identified that the Changesets assertions could consume text from later
+workflow steps. Three adversarial cases now move, respectively, the publish
+command, GitHub token expression, and provenance setting into the following
+unrelated step. Each failed before the boundary fix with a missing expected
+exception. A small shared action-step extractor now bounds both setup-node and
+Changesets; all seven configuration tests pass. The runtime test name also states
+the independent runtime pin without implying npm performs the native pnpm publish.
+No workflow or package behavior changed in this review correction.

@@ -11,12 +11,47 @@ import test from 'node:test';
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const workflow = read('.github/workflows/release.yml');
 
-// Scope assertions to setup-node and the publish step rather than accepting unrelated text.
-const setupNode =
-  workflow.split(/- uses: actions\/setup-node@[^\n]+/)[1]?.split(/\n\s+- /)[0] ?? '';
-const changesets = workflow.split(/- uses: changesets\/action@[^\n]+/)[1] ?? '';
+/** Selects one uses action and stops at the next list entry, excluding later workflow steps. */
+function actionStep(source, action) {
+  return source.split(`- uses: ${action}@`)[1]?.split(/\n\s+- /)[0] ?? '';
+}
 
-test('release uses an explicit Node runtime with a bundled trusted-publishing npm', () => {
+/** The publish command and its credentials/provenance must belong to the Changesets step. */
+function assertChangesetsConfiguration(step) {
+  assert.match(step, /publish:\s*pnpm release/);
+  assert.match(step, /GITHUB_TOKEN:\s*\$\{\{ secrets\.GITHUB_TOKEN \}\}/);
+  assert.match(step, /NPM_CONFIG_PROVENANCE:\s*true/);
+}
+
+const setupNode = actionStep(workflow, 'actions/setup-node');
+const changesets = actionStep(workflow, 'changesets/action');
+
+// Each required setting appears only in the following step for its adversarial case.
+for (const setting of [
+  'publish: pnpm release',
+  'GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}',
+  'NPM_CONFIG_PROVENANCE: true',
+]) {
+  test(`Changesets rejects ${setting.split(':')[0]} supplied only by a later step`, () => {
+    const fixture = `steps:
+      - uses: changesets/action@v1
+        with:
+          publish: pnpm release
+        env:
+          GITHUB_TOKEN: \${{ secrets.GITHUB_TOKEN }}
+          NPM_CONFIG_PROVENANCE: true
+      - uses: unrelated/action@v1
+        env:
+          ${setting}
+`;
+    const missingFromChangesets = fixture.replace(setting, 'unrelated: true');
+    assert.throws(() =>
+      assertChangesetsConfiguration(actionStep(missingFromChangesets, 'changesets/action')),
+    );
+  });
+}
+
+test('release pins its validated Node runtime independently of compatibility CI', () => {
   const version = setupNode.match(/node-version:\s*['"]?(\d+)\.(\d+)\.(\d+)/);
   assert.ok(version, 'release must pin its own Node version instead of the compatibility baseline');
   const [major, minor] = version.slice(1).map(Number);
@@ -31,9 +66,7 @@ test('OIDC publishing retains its workflow identity without static token overrid
   assert.match(workflow, /on:\s*\n\s+push:\s*\n\s+branches:\s*\[main\]/);
   assert.match(workflow, /id-token:\s*write/);
   assert.match(workflow, /environment:\s*npm-publish/);
-  assert.match(changesets, /publish:\s*pnpm release/);
-  assert.match(changesets, /GITHUB_TOKEN:\s*\$\{\{ secrets\.GITHUB_TOKEN \}\}/);
-  assert.match(changesets, /NPM_CONFIG_PROVENANCE:\s*true/);
+  assertChangesetsConfiguration(changesets);
   assert.doesNotMatch(workflow, /NPM_TOKEN|NODE_AUTH_TOKEN|_authToken/);
   assert.doesNotMatch(read('.npmrc'), /_authToken|_auth\s*=/);
   const root = JSON.parse(read('package.json'));
