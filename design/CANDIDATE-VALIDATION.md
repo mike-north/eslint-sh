@@ -82,6 +82,14 @@ stable second fix pass. The observed printer operation is included in each
 receipt. The original first-lint assertion remains exactly one
 `parse-with-positions` operation; editing operations are recorded separately.
 
+The accepted traversal contract keeps ordinary TypeScript arrays with explicit
+mutation limits. This probe edits a quoted-text field; it does not create holes
+within an active list's captured extent, shrink below that extent, or assume Go
+slice capacity, separately resliced backing storage, or Comment value-slot
+identity. Dense reordering uses live slots and can skip or revisit moved objects;
+ordinary JavaScript aliases remain shared. It therefore validates the selected supported
+field-edit path without claiming unrestricted Go heap-mutation equivalence.
+
 Unconfigured ordinary tests use the declared registry dependency and skip only the two
 candidate receipt assertions. The whole-file printed-fix and Word-range behavior
 cases are unconditional, including in ordinary CI. They are not evidence that a local candidate passed.

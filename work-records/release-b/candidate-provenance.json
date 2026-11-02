@@ -1,9 +1,9 @@
 {
-  "sourceCommit": "345dc64afc31fc2d4a002bba3052a78623501ca5",
+  "sourceCommit": "4c69b7dfed64f9cfc1964ea04ede16f82ba6e6e5",
   "sourcePatchSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
   "sourceUntrackedFiles": {},
-  "tarballPath": "/Users/mnorth/.codex/worktrees/faithful-syntax-release-b/sh-ast/scratch/release-b-candidate/sh-ast-0.3.1.tgz",
-  "tarballSha256": "ba0b721a37c5548b9645e9681d06d7adc749a8a5796424f58f73e5a5673a2888",
+  "tarballPath": "/Users/mnorth/.codex/worktrees/faithful-syntax-release-b/sh-ast/scratch/release-b-final-candidate/sh-ast-0.3.1.tgz",
+  "tarballSha256": "9c7d46ad9bd5906616bd4a8bd6da6ce82d06362ae931a013c2d49ba6592a6116",
   "wasmSha256": "fd1ee7cd380abac985c4732a0a4e831a671b3907b6af83ba0e0e1c6ffe3ffad4",
   "canonicalArtifact": {
     "sourceCommit": "3a670950db7ea031f033d439860f54bbf87d182f",
@@ -13,5 +13,5 @@
     "wasmSha256": "fd1ee7cd380abac985c4732a0a4e831a671b3907b6af83ba0e0e1c6ffe3ffad4",
     "wasmBytes": 4436577
   },
-  "status": "Canonical artifact; provisional Walk storage semantics awaiting human decision"
+  "status": "Finalized accepted ordinary-array traversal contract; independent review complete; consumer receipts refreshing"
 }

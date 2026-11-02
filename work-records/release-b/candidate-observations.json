@@ -1,18 +1,18 @@
 {
-  "status": "Canonical candidate gates; overall Release B awaits human storage decision",
+  "status": "Finalized ordinary-array contract; refreshed canonical linked and installed gates",
   "observations": [
     {
-      "packageDir": "/Users/mnorth/.codex/worktrees/consumer-printed-fix-b/eslint-sh/scratch/release-b-candidate/package",
-      "sourceCommit": "345dc64afc31fc2d4a002bba3052a78623501ca5",
+      "packageDir": "/Users/mnorth/.codex/worktrees/consumer-printed-fix-b/eslint-sh/scratch/release-b-final/package",
+      "sourceCommit": "4c69b7dfed64f9cfc1964ea04ede16f82ba6e6e5",
       "sourcePatchSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-      "tarballSha256": "ba0b721a37c5548b9645e9681d06d7adc749a8a5796424f58f73e5a5673a2888",
+      "tarballSha256": "9c7d46ad9bd5906616bd4a8bd6da6ce82d06362ae931a013c2d49ba6592a6116",
       "firstLintSynchronous": true,
       "operations": ["parse-with-positions"],
       "printedFix": {
         "firstFixSynchronous": true,
         "fixed": true,
-        "output": "printf '%s\\n' 'new 🎉'\n",
-        "arguments": ["printf", "%s\\n", "new 🎉"],
+        "output": "printf '%s\\n' 'new \ud83c\udf89'\n",
+        "arguments": ["printf", "%s\\n", "new \ud83c\udf89"],
         "stableSecondPass": true,
         "originalViewsUnchanged": true,
         "operations": [
@@ -30,17 +30,17 @@
       "mode": "linked"
     },
     {
-      "packageDir": "/private/var/folders/r4/j5y28vpj6258k4_0kn5f33s00000gn/T/eslint-sh-packaged-install-tza0rW/node_modules/sh-ast",
-      "sourceCommit": "345dc64afc31fc2d4a002bba3052a78623501ca5",
+      "packageDir": "/private/var/folders/r4/j5y28vpj6258k4_0kn5f33s00000gn/T/eslint-sh-packaged-install-jd7Zpc/node_modules/sh-ast",
+      "sourceCommit": "4c69b7dfed64f9cfc1964ea04ede16f82ba6e6e5",
       "sourcePatchSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-      "tarballSha256": "ba0b721a37c5548b9645e9681d06d7adc749a8a5796424f58f73e5a5673a2888",
+      "tarballSha256": "9c7d46ad9bd5906616bd4a8bd6da6ce82d06362ae931a013c2d49ba6592a6116",
       "firstLintSynchronous": true,
       "operations": ["parse-with-positions"],
       "printedFix": {
         "firstFixSynchronous": true,
         "fixed": true,
-        "output": "printf '%s\\n' 'new 🎉'\n",
-        "arguments": ["printf", "%s\\n", "new 🎉"],
+        "output": "printf '%s\\n' 'new \ud83c\udf89'\n",
+        "arguments": ["printf", "%s\\n", "new \ud83c\udf89"],
         "stableSecondPass": true,
         "originalViewsUnchanged": true,
         "operations": [
@@ -57,6 +57,5 @@
       "messages": ["candidate:hello"],
       "mode": "installed"
     }
-  ],
-  "installedDirectoryLifetime": "Removed by test teardown after successful verification."
+  ]
 }
