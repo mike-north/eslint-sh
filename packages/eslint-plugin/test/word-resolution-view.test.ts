@@ -8,7 +8,7 @@ import type { Rule } from 'eslint';
 import type { WordResolution } from 'sh-ast/analyze';
 import { describe, expect, it } from 'vitest';
 import { resolveWord } from '../src/index.js';
-import type { ShellNode } from '../src/language/syntax-view.js';
+import type { ShellNode } from '../src/index.js';
 import { verifyShell } from './helpers.js';
 
 /**
