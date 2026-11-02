@@ -58,3 +58,55 @@ byte offset. The regression and existing diagnostic cases pass (10 tests), and
 package lint passes. Preliminary full uncached checks had also passed after the
 adapter/docs commit, along with three umbrella tests and both docs-drift harness
 cases. Final frozen candidate acceptance remains pending.
+
+## Final frozen candidate validation
+
+The final candidate was validated against consumer code commit `c3a592d` (following
+adapter `7974a51` and gate scaffold `3d1a3aa`). No adapter changes were needed for
+the producer's final typed-nil unions. The tested producer identity is:
+
+- Source commit: `d1531f1a59c5f6a9bb6dbcab995c9ae7c72367d0`.
+- Source diff SHA-256: `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`
+  (empty diff); no untracked source files.
+- Candidate tarball SHA-256: `740110701a41a54608a948d7649d4c8ebffeb571df70e6d996facdfb9c40c16c`.
+- WASM SHA-256: `dc3ab066216b87d4131672d54b1cb1f801948a8dbac6f167f485172de0eb3466`.
+- Canonical producer workflow run: `41384504946`; artifact: `13115245005`.
+- Candidate manifest remains `0.3.1`; the intended release is `0.4.0`, with
+  changeset versioning deliberately not performed in this validation.
+
+The complete 70-asset byte inventory is retained in
+[release-a-candidate-receipt.json](./release-a-candidate-receipt.json). Both actual
+importer-relative observations are retained in
+[release-a-candidate-observations.json](./release-a-candidate-observations.json).
+The linked process resolved the frozen extracted package. The npm-installed
+process resolved an installed copy supplied by a transitive tarball override,
+without a direct parser dependency in the tutorial fixture. Both matched every
+asset hash, completed the first real lint before a queued microtask, and reported
+`candidate:hello` from a nested Lit node. The installed fixture was removed by test
+teardown after its successful verification; its recorded path is evidence, not a
+persistent installed environment.
+
+Final outcomes:
+
+- Uncached consumer build and full check passed, including type checks, lint,
+  API reports, formatting, dependency checks and regenerated documentation drift.
+- Configured `test:candidate`: all 176 plugin tests across 25 files and all 3
+  umbrella tests passed. This includes the linked probe, the installed probe and
+  all three packaged tutorial cases.
+- A focused five-test repeat with `--disableConsoleIntercept` exposed both cold
+  receipts to the supervising model; all passed. The repeat was for observable
+  receipt output because the agent reporter suppresses passing console output.
+- Both documentation-drift harness cases passed.
+
+All commands used `pnpm_config_verify_deps_before_run=false` after restoring local
+link metadata, with `SH_AST_CANDIDATE_RECEIPT` set to the frozen receipt for the
+candidate gate. Full logs and frozen tarball/package remain under
+`scratch/release-a-candidate/` (`build.log`, `check.log`, `candidate-gate.log`,
+`receipts-visible.log`, `docs-regressions.log`, and `provenance.json`). No local
+path overrides were committed.
+
+The registry integration prerequisite above remains: `^0.4.0` has not been
+published, and the lockfile still describes the previous parser. Candidate
+validation is complete for these exact bytes; ordinary frozen registry
+installation, consumer merge and release require the real published artifact and
+lockfile refresh. Nothing was published, pushed or merged by this consumer task.
