@@ -9,7 +9,7 @@ Creates the `ShellSourceCode` ESLint uses to run rules against `ast`<!-- -->. `c
 **Signature:**
 
 ```typescript
-createSourceCode(file: File, parseResult: OkParseResult<ShFile>, context: {
+createSourceCode(file: File, parseResult: OkParseResult<ShellFile>, context: {
         languageOptions: ShellLanguageOptions;
     }): ShellSourceCode;
 ```
@@ -53,7 +53,7 @@ parseResult
 
 </td><td>
 
-OkParseResult&lt;ShFile&gt;
+OkParseResult&lt;[ShellFile](./eslint-plugin.shellfile.md)<!-- -->&gt;
 
 
 </td><td>

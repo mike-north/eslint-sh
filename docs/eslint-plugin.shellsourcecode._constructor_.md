@@ -41,7 +41,7 @@ options
 
 </td><td>
 
-{ text: string; ast: ShFile; directivePrefix?: string; }
+{ text: string; ast: [ShFile](./eslint-plugin.shellfile.md)<!-- -->; directivePrefix?: string; }
 
 
 </td><td>

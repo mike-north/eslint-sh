@@ -2,7 +2,7 @@
  * Criterion 1 of https://github.com/mike-north/eslint-sh/issues/23: each of
  * the six launch esquery selector classes matches its documented node types
  * and nothing else. Driven from the generated schema's own type list
- * (`sh-ast`'s `visitorKeys`, generated from mvdan/sh's real syntax structs)
+ * (the consumer view's child relationships, derived from upstream syntax fields)
  * rather than a hand-picked sample, so
  * that a new node type added to the schema that *should* join a class — or
  * one that shouldn't but does — is caught by this test rather than slipping
@@ -19,8 +19,8 @@
  * @see https://github.com/estools/esquery#selectors — esquery class selectors
  */
 import { describe, expect, it } from 'vitest';
-import { visitorKeys as shellVisitorKeys } from 'sh-ast';
-import type { ShNode } from 'sh-ast';
+import { shellVisitorKeys } from '../src/language/syntax-view.js';
+import type { ShellNode as ShNode } from '../src/index.js';
 import { matchesSelectorClass } from '../src/language/selector-classes.js';
 import type { SelectorClassName } from '../src/language/selector-classes.js';
 
@@ -28,7 +28,7 @@ import type { SelectorClassName } from '../src/language/selector-classes.js';
  * Every node `type` string `sh-ast`'s generated schema can produce — the
  * full type universe this test asserts each class's membership/rejection
  * against. Derived at runtime from the same generated table `ShellLanguage`
- * itself uses (`sh-ast`'s `visitorKeys` export), so a future node type
+ * itself uses (`shellVisitorKeys`), so a future node type
  * automatically becomes part of every class's "must reject" check until
  * someone deliberately adds it to `EXPECTED_CLASS_MEMBERS`.
  */

@@ -17,7 +17,7 @@ eslint-sh/                        # monorepo (pnpm workspaces + changesets)
 └── docs/
 ```
 
-The parser (`sh-ast`, github.com/mike-north/sh-ast) is a separate repository/package, consumed as a registry dependency — its Go/WASM shim and visitor-keys generator live there, not in this monorepo.
+The parser (`sh-ast`, github.com/mike-north/sh-ast) is a separate repository/package, consumed as a registry dependency — its Go/WASM shim and syntax-schema generator live there, not in this monorepo.
 
 Naming (decided 2026-07-16): the plugin publishes as **`@eslint-sh/eslint-plugin`**, the scoped conventional form (à la `@typescript-eslint/eslint-plugin`). The unscoped `eslint-plugin-sh` was rejected: npm's name-similarity rules put a new publish at risk of rejection against the existing `eslint-plugin-shell`, and discovering that at first-publish time is unacceptable given the versioning/attestation commitments. The already-reserved unscoped **`eslint-sh`** ships as a thin umbrella that re-exports the plugin (`import sh from "eslint-sh"` and `import sh from "@eslint-sh/eslint-plugin"` are equivalent); changesets that touch the plugin must include the umbrella. Namespace is `sh` regardless, so configs read `language: "sh/sh"` and rules read `sh/no-dynamic-invocation`.
 
@@ -25,31 +25,13 @@ Naming (decided 2026-07-16): the plugin publishes as **`@eslint-sh/eslint-plugin
 
 The parser as a library, published from its own repository (github.com/mike-north/sh-ast) as the npm package `sh-ast`. No ESLint imports anywhere; `@eslint-sh/eslint-plugin` depends on it as an ordinary registry dependency.
 
-```ts
-export interface ParseOptions {
-  dialect?: "bash" | "posix" | "mksh" | "bats" | "zsh";  // default "bash"
-  filename?: string;            // for error messages
-}
+The 0.4 line supplies faithful upstream-shaped records: `Type` discriminators, original field spellings, explicit nil/default values, and upstream position values. `parseSync` accepts source text or bytes and the upstream-named `Filename`, `KeepComments`, `Variant`, `StopAt`, and `RecoverErrors` options. `nodePos` and `nodeEnd` observe the current syntax tree. Position offsets and columns remain byte-based; the parser does not provide ESLint ranges or locations.
 
-/** Synchronous parse. Throws ShParseError (with .line/.column/.filename) on failure.
- *  First call instantiates the WASM synchronously (Node). */
-export function parseSync(text: string, options?: ParseOptions): ShFile;
+The plugin owns the separate `ShellNode` / `ShellFile` / `ShellComment` / `ShellPosition` view types. They retain the existing `type`, lowercase fields, UTF-16 `range`, and one-based UTF-16 `loc` conventions. A WeakMap associates real view nodes with their unmodified parser records. Auxiliary records have explicit synthetic view nodes for selector reachability, but do not become upstream Nodes. The plugin derives its visitor relationships from the parser's complete `SYNTAX_SCHEMA`; this consumer traversal does not claim upstream Walk behavior.
 
-/** Normalized node: type, range (UTF-16), loc (1-based, UTF-16 columns), lowercased fields. */
-export interface ShNode { type: string; range: [number, number];
-  loc: { start: Position; end: Position }; [field: string]: unknown; }
-export interface ShFile extends ShNode { type: "File"; stmts: ShStmt[]; ... }
-// Full node typings (ShStmt and friends) generated alongside visitorKeys —
-// not yet generated as of this writing; today ShFile.stmts is plain
-// ShNode[], and the child-type/visitorKeys tables are hand-written. See
-// MILESTONES.md's "M1 — Bridge 1.0: the contract, hardened" for the
-// generator work this snippet describes the eventual shape of.
+The plugin uses `parseWithPositionsSync`, explicitly requests `KeepComments: true`, maps its string dialect configuration to exported upstream constants, and converts byte offsets against the original source. It consumes the returned `PositionSnapshot` once per real node, so deriving ESLint locations does not retransmit every descendant subtree. These immutable bounds are observations of the original parse; the source view is built before any raw edits, and missing node observations are rejected. `resolveWord` accepts parsed lint Word views and delegates to `sh-ast/analyze` using the associated raw Word. Fabricated views are rejected because they lack an authoritative syntax association.
 
-export const visitorKeys: Readonly<Record<string, readonly string[]>>;      // generated, frozen
-export function walk(node: ShNode, visit: (node: ShNode, parent: ShNode | null) => void): void;
-```
-
-Versioning note: `sh-ast`'s minor version bumps whenever the pinned mvdan/sh version or the normalized-node contract changes, and its changelog names the mvdan/sh version explicitly — consumers hashing "linter + ruleset" into attestations need this visible.
+Versioning note: the parser's minor bumps identify changes to the pinned mvdan/sh version or syntax contract. The plugin's lint-view contract is independently public, so changes to it require a consumer changeset. Candidate acceptance verifies both local linking and an installed tarball against exact byte receipts; see `CANDIDATE-VALIDATION.md`.
 
 ## `@eslint-sh/eslint-plugin`
 
@@ -88,7 +70,7 @@ export default plugin;
 
 `ShellSourceCode` public surface for rule authors (beyond the SourceCode contract): `getCommandName(callExpr): string | null` (resolves the static command word or null if dynamic), `resolveWordText(word): string | null` (literal text of a word iff statically known), `getComments(node)`, and `shellVersion`/`dialect` accessors mirroring language options. These helpers are the crux of shell-rule ergonomics — "is this word statically the string `jq`" is the question every command-level rule asks, and it must be answered identically everywhere (single quoting, concatenated literals, `DblQuoted` with no expansions all count as static; anything containing `ParamExp`/`CmdSubst` does not). `resolveWordText` is a planned `ShellSourceCode` method — not yet implemented.
 
-What actually ships today: `@eslint-sh/eslint-plugin` re-exports `sh-ast/analyze`'s `resolveWord` directly from the package root (`import { resolveWord } from '@eslint-sh/eslint-plugin'`), so a project that installs only this package can resolve static shell words in custom rules without a separate `sh-ast` install. This is a distinct, already-shipped export — not the planned `ShellSourceCode.resolveWordText` method above.
+The package-root `resolveWord` adapts a parsed lint Word to the original syntax before calling `sh-ast/analyze` (`import { resolveWord } from '@eslint-sh/eslint-plugin'`), so a project that installs only this package can resolve static shell words in custom rules without a separate `sh-ast` install. This is a distinct, already-shipped export — not the planned `ShellSourceCode.resolveWordText` method above.
 
 ### Pluggable declaration-convention interface
 
@@ -147,6 +129,6 @@ export function createEditor(
 
 Testing runs on ESLint's `RuleTester` for every rule (it works with custom languages via the `language`/`plugins` options in the tester config), plus parser-level golden tests living in `sh-ast` itself: a kitchen-sink fixture exercising every node type (guards the generated tables), multibyte fixtures (emoji, CJK, combining marks) asserting slice-fidelity and fix placement, and a corpus test that parses a directory of real-world scripts without normalization errors.
 
-Semver discipline: any change to a rule's findings on unchanged input is at least a **minor**; bumping the pinned mvdan/sh version is at least a minor of `sh-ast` and the plugin; the normalized-node contract is public API. CI publishes via changesets so every release has a human-readable delta — this is a documented commitment in the README because downstream attestation schemes hash linter+ruleset versions.
+Semver discipline: any change to a rule's findings on unchanged input is at least a **minor**; bumping the pinned mvdan/sh version is at least a minor of `sh-ast` and the plugin; the consumer lint-view contract is public API. CI publishes via changesets so every release has a human-readable delta — this is a documented commitment in the README because downstream attestation schemes hash linter+ruleset versions.
 
 TypeScript throughout, ESM-first with CJS compatibility via conditional exports (the sync-instantiation path works identically in both; only browsers need the deferred top-level-await variant).

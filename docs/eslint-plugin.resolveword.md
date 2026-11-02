@@ -2,12 +2,67 @@
 
 [Home](./index.md) &gt; [@eslint-sh/eslint-plugin](./eslint-plugin.md) &gt; [resolveWord](./eslint-plugin.resolveword.md)
 
-## resolveWord variable
+## resolveWord() function
 
-Re-exported from `sh-ast/analyze` so a project that installs only `@eslint-sh/eslint-plugin` can write custom rules that resolve static shell words (e.g. `docs/custom-rule-tutorial.md`<!-- -->'s `no-rm-rf` example) without a separate `sh-ast` install or relying on npm hoisting to make `sh-ast` resolvable from the consumer's own `node_modules`<!-- -->. Declared locally (instead of a bare re-export statement) so API Extractor attaches this doc comment and its public release tag to the committed api-report instead of emitting it as an untagged export.
+Resolves a parsed lint Word using the upstream-shaped syntax associated with it. The view supplies locations and selector fields; sh-ast/analyze owns the word interpretation. Fabricated or synthetic view nodes have no source syntax and are rejected instead of being treated as known or unknown shell values.
 
 **Signature:**
 
 ```typescript
-resolveWord: typeof shAstResolveWord
+export declare function resolveWord(word: ShellNode, options?: ResolveWordOptions): WordResolution;
 ```
+
+## Parameters
+
+<table><thead><tr><th>
+
+Parameter
+
+
+</th><th>
+
+Type
+
+
+</th><th>
+
+Description
+
+
+</th></tr></thead>
+<tbody><tr><td>
+
+word
+
+
+</td><td>
+
+[ShellNode](./eslint-plugin.shellnode.md)
+
+
+</td><td>
+
+
+</td></tr>
+<tr><td>
+
+options
+
+
+</td><td>
+
+ResolveWordOptions
+
+
+</td><td>
+
+_(Optional)_
+
+
+</td></tr>
+</tbody></table>
+
+**Returns:**
+
+WordResolution
+

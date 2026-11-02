@@ -4,8 +4,8 @@ import {
   TextSourceCodeBase,
   VisitNodeStep,
 } from '@eslint/plugin-kit';
-import { visitorKeys as shellVisitorKeys, walk } from 'sh-ast';
-import type { ShFile, ShNode, ShNodes } from 'sh-ast';
+import { isShellComment, isShellNode, shellVisitorKeys, walkShell } from './syntax-view.js';
+import type { ShellFile as ShFile, ShellNode as ShNode, ShellComment } from './syntax-view.js';
 import type {
   Directive as IDirective,
   DirectiveType,
@@ -222,30 +222,11 @@ function withUnusedDirectiveFixRange(comment: ShNode, text: string): ShNode {
 }
 
 /**
- * Narrows an unknown field value to a normalized `ShNode` — used while
- * traversing (see `ShellSourceCode.traverse()` below) to tell an actual
- * child node apart from a scalar field (e.g. `Lit.value: string`) or
- * `undefined`.
- * Deliberately duck-typed (checks only `type`, matching
- * `ShellLanguage.nodeTypeKey`) rather than re-validating the full `ShNode`
- * shape — every value reachable through a `visitorKeys` field on a bridge
- * AST is either a normalized node or absent, by construction of
- * `sh-ast`'s `normalize()`.
- */
-function isShNode(value: unknown): value is ShNode {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    typeof (value as { type?: unknown }).type === 'string'
-  );
-}
-
-/**
  * `ShellSourceCode` — the `SourceCode` object ESLint uses to work with a
  * parsed shell file. Extends `@eslint/plugin-kit`'s `TextSourceCodeBase`, which
  * already implements `getLoc`/`getRange`/`getText`/`lines` (both by reading
  * the normalized node's own `loc`/`range` fields — see
- * `sh-ast`'s "Normalized node shape"), `getLocFromIndex`, and
+ * the consumer's source-view contract), `getLocFromIndex`, and
  * `getIndexFromLoc`; this class adds the two members the base class
  * deliberately leaves unimplemented: `traverse()` (base throws "Not
  * implemented") and `getParent()` (base throws "Not implemented", and
@@ -257,7 +238,7 @@ function isShNode(value: unknown): value is ShNode {
  * (`<prefix>-disable`, `<prefix>-enable`, `<prefix>-disable-line`,
  * `<prefix>-disable-next-line`) plus whole-file inline rule config
  * (bare `<prefix> <rule-config>`), sourced from `Comment` nodes gathered via
- * `sh-ast`'s structural `walk()` and parsed with
+ * the consumer's `walkShell()` and parsed with
  * `@eslint/plugin-kit`'s `ConfigCommentParser` — the same building blocks
  * `@eslint/json`'s `JSONSourceCode` uses, generalized so the `<prefix>` is
  * configurable (default `"eslint"`; see `ShellLanguageOptions.directivePrefix`)
@@ -273,7 +254,7 @@ export class ShellSourceCode extends TextSourceCodeBase<{
   LangOptions: ShellLanguageOptions;
   RootNode: ShFile;
   SyntaxElementWithLoc: ShNode;
-  ConfigNode: ShNodes.ShCommentNode;
+  ConfigNode: ShellComment;
 }> {
   /**
    * Parent-node lookup populated the first time `traverse()` runs. Keyed by
@@ -284,8 +265,8 @@ export class ShellSourceCode extends TextSourceCodeBase<{
   readonly #parents = new WeakMap<ShNode, ShNode>();
 
   /**
-   * Cached traversal steps — the AST never mutates after `parse()` returns
-   * it, so `traverse()` only needs to compute this once (mirroring
+   * Cached traversal steps — the lint view is a snapshot independent of later
+   * raw syntax edits, so `traverse()` only needs to compute this once (mirroring
    * `@eslint/json`'s `JSONSourceCode`).
    */
   #steps: VisitNodeStep[] | undefined;
@@ -311,24 +292,18 @@ export class ShellSourceCode extends TextSourceCodeBase<{
   readonly #inlineConfigPattern: RegExp;
 
   /**
-   * Every `Comment` node in the AST, gathered once (cached) via
-   * `sh-ast`'s `walk()` — deliberately *not* derived from
-   * `traverse()`/`visitorKeys` even though, verified against a real parse,
-   * `comments` and `last` already appear in the generated `visitorKeys`
-   * table (so `traverse()` does visit `Comment` nodes today too). `walk()`
-   * discovers children structurally rather than through that table (see its
-   * own doc comment: the hand-written table once missed a field and
-   * silently under-walked), so comment collection keeps working even if a
-   * future `visitorKeys` regeneration omits a comment-bearing field.
+   * Comments gathered through the consumer's child graph. Source-order sorting
+   * is required for repeated inline configuration; schema field order does not
+   * encode physical source order. The lint view is a stable parse snapshot.
    */
-  #comments: ShNodes.ShCommentNode[] | undefined;
+  #comments: ShellComment[] | undefined;
 
   /**
    * Cached result of {@link ShellSourceCode.getInlineConfigNodes} — ESLint core calls it up
    * to twice per lint run (once directly when warning about disabled inline
    * config, once indirectly via `getDisableDirectives`/`applyInlineConfig`).
    */
-  #inlineConfigNodes: ShNodes.ShCommentNode[] | undefined;
+  #inlineConfigNodes: ShellComment[] | undefined;
 
   constructor(options: { text: string; ast: ShFile; directivePrefix?: string }) {
     super(options);
@@ -352,17 +327,9 @@ export class ShellSourceCode extends TextSourceCodeBase<{
   }
 
   /**
-   * Traverses the AST pre-order, yielding a `VisitNodeStep` on node enter
-   * (`phase: 1`) and another on node exit (`phase: 2`) for every node —
-   * exactly the two-phase shape `@eslint/json`/`@eslint/css` produce, which
-   * is what lets rule listeners use `NodeType` and `NodeType:exit` esquery
-   * selectors. Children are discovered via `sh-ast`'s generated,
-   * frozen `visitorKeys` table (per node `type`) — **not** structurally
-   * (contrast `sh-ast`'s own `walk()`, which deliberately walks
-   * structurally so its correctness never depends on that table) — because
-   * ESLint's traversal contract is defined in terms of a language's
-   * declared `visitorKeys`, and this class's whole job is to honor that
-   * contract for shell ASTs.
+   * Produces the enter/exit steps ESLint uses for selectors and ancestor lookup.
+   * Child keys describe the consumer view, including its auxiliary records.
+   * This callback protocol is ESLint's, independent of upstream syntax.Walk.
    */
   traverse(): Iterable<TraversalStep> {
     if (this.#steps) {
@@ -383,11 +350,11 @@ export class ShellSourceCode extends TextSourceCodeBase<{
         const value = node[key];
         if (Array.isArray(value)) {
           for (const child of value) {
-            if (isShNode(child)) {
+            if (isShellNode(child)) {
               visit(child, node);
             }
           }
-        } else if (isShNode(value)) {
+        } else if (isShellNode(value)) {
           visit(value, node);
         }
       }
@@ -401,29 +368,16 @@ export class ShellSourceCode extends TextSourceCodeBase<{
   }
 
   /**
-   * Returns every `Comment` node in the AST, in source order, gathering them
-   * (once, cached) via `sh-ast`'s structural `walk()` rather than
-   * `traverse()` — see `#comments`'s doc comment for why.
-   *
-   * `walk()` discovers children in AST field/insertion order (e.g.
-   * `Stmt.comments` before descending into `Stmt.cmd`'s own nested
-   * comments), which is not guaranteed to match *source* order — a comment
-   * trailing an early statement can be visited after a comment buried
-   * inside a later command substitution's own sub-tree, depending on field
-   * layout. `getDisableDirectives()`'s `disable`/`enable` ranges happen to
-   * be safe regardless (ESLint core re-sorts directives by location
-   * internally), but `applyInlineConfig()`'s "last inline-config comment
-   * wins" semantics for a repeated whole-file rule config, and any external
-   * caller of `getInlineConfigNodes()`, both depend on source order. Sorting
-   * once here — rather than requiring every consumer to re-sort — is the
-   * fix that's correct regardless of how `walk()` happens to traverse.
+   * Returns retained comments in source order. Reflection-field order can place
+   * a later enclosing comment before an earlier nested comment, so sort by the
+   * exact derived source span before directive and inline-config processing.
    */
-  #getComments(): ShNodes.ShCommentNode[] {
+  #getComments(): ShellComment[] {
     if (!this.#comments) {
-      const comments: ShNodes.ShCommentNode[] = [];
-      walk(this.ast, (node) => {
-        if (node.type === 'Comment') {
-          comments.push(node as unknown as ShNodes.ShCommentNode);
+      const comments: ShellComment[] = [];
+      walkShell(this.ast, (node) => {
+        if (isShellComment(node)) {
+          comments.push(node);
         }
       });
       comments.sort((a, b) => a.range[0] - b.range[0] || a.range[1] - b.range[1]);
@@ -440,7 +394,7 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    * effect" when `linterOptions.noInlineConfig` is set — see
    * `eslint`'s `lib/linter/linter.js`, the `warnInlineConfig` branch).
    */
-  getInlineConfigNodes(): ShNodes.ShCommentNode[] {
+  getInlineConfigNodes(): ShellComment[] {
     this.#inlineConfigNodes ??= this.#getComments().filter((comment) =>
       this.#inlineConfigPattern.test(getCommentText(comment)),
     );

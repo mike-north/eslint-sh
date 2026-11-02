@@ -39,8 +39,16 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  assertCandidatePackage,
+  readCandidateReceipt,
+  resolveCandidatePackage,
+} from './candidate/receipt.js';
 
+/** Package under test; the temporary installation must consume its actual packed distribution. */
 const packageDir = join(dirname(fileURLToPath(import.meta.url)), '..');
+/** Explicit configuration distinguishes candidate acceptance from the ordinary registry baseline. */
+const candidateReceiptPath = process.env.SH_AST_CANDIDATE_RECEIPT;
 
 interface NpmPackEntry {
   readonly filename: string;
@@ -65,6 +73,7 @@ function runEslint(fixture: string): { status: number | null; output: string } {
 
 describe('packaged-install smoke test: the custom-rule tutorial in a real npm init -y project', () => {
   beforeAll(() => {
+    const candidate = candidateReceiptPath ? readCandidateReceipt(candidateReceiptPath) : undefined;
     // Real `npm pack` (not --dry-run): produces the actual tarball a
     // consumer would `npm install`, including `docs/` per `files` in
     // package.json. `--ignore-scripts` skips `prepack` (`api-extractor
@@ -85,6 +94,21 @@ describe('packaged-install smoke test: the custom-rule tutorial in a real npm in
     // A fresh, default `npm init -y` project: CommonJS, no "type": "module".
     projectDir = mkdtempSync(join(tmpdir(), 'eslint-sh-packaged-install-'));
     execFileSync('npm', ['init', '-y'], { cwd: projectDir, encoding: 'utf8' });
+
+    // Override the plugin's transitive dependency without adding a direct sh-ast
+    // dependency: the tutorial still proves resolveWord is reachable via the plugin.
+    // The receipt has already verified these tarball bytes before npm consumes them.
+    if (candidate) {
+      writeFileSync(
+        join(projectDir, 'package.json'),
+        JSON.stringify({
+          name: 'eslint-sh-candidate-fixture',
+          version: '1.0.0',
+          private: true,
+          overrides: { 'sh-ast': `file:${candidate.tarballPath}` },
+        }),
+      );
+    }
 
     // Install eslint (the tutorial's peer dependency) and the real,
     // packed @eslint-sh/eslint-plugin tarball — nothing else. In
@@ -128,6 +152,41 @@ describe('packaged-install smoke test: the custom-rule tutorial in a real npm in
       rmSync(projectDir, { recursive: true, force: true });
     }
   });
+
+  it.skipIf(!candidateReceiptPath)(
+    'resolves the exact candidate in the installed plugin and lints synchronously on first use',
+    () => {
+      const receipt = readCandidateReceipt(candidateReceiptPath);
+      const importer = join(
+        projectDir,
+        'node_modules',
+        '@eslint-sh',
+        'eslint-plugin',
+        'dist',
+        'index.js',
+      );
+      const resolved = assertCandidatePackage(receipt, resolveCandidatePackage(importer), false);
+      const stdout = execFileSync(
+        process.execPath,
+        [
+          '--experimental-strip-types',
+          fileURLToPath(new URL('./candidate/cold-lint.mjs', import.meta.url)),
+          importer,
+          'installed',
+        ],
+        { encoding: 'utf8', env: process.env, timeout: 30_000 },
+      );
+      const observation: unknown = JSON.parse(stdout);
+      expect(observation).toMatchObject({
+        packageDir: resolved,
+        tarballSha256: receipt.tarballSha256,
+        firstLintSynchronous: true,
+        operations: ['parse-with-positions'],
+      });
+      console.info(`candidate installed receipt: ${stdout.trim()}`);
+    },
+    40_000,
+  );
 
   describe('the rule fires through a real packaged install', () => {
     it('does not crash on load: eslint runs the copy-pasted example files without a module-type SyntaxError', () => {

@@ -46,8 +46,8 @@ flag?) the same way a hand-written rule narrows any other selector-first ESLint 
  * here the selector does the node-type narrowing, `create()` only does the
  * domain-specific check).
  *
- * Flag words are resolved with `@eslint-sh/eslint-plugin`'s re-exported
- * `resolveWord` (originally from `sh-ast/analyze`) rather than a
+ * Flag words are resolved with `@eslint-sh/eslint-plugin`'s view-aware
+ * `resolveWord` (backed by `sh-ast/analyze`) rather than a
  * hand-rolled scan: a word is only ever treated as the literal text
  * `-rf`/`-fr` when it is *statically* that string (bare or quoted literal
  * concatenations); a word containing a `ParamExp`/`CmdSubst`/`ArithmExp`/
@@ -117,8 +117,8 @@ A few things worth calling out:
   classes](./selectors.md#the-six-launch-classes) — not a bare node-type name. ESLint's
   `esquery`-based rule-listener matching (via `ShellLanguage.matchesSelectorClass`) treats it
   exactly like any other selector key such as `CallExpr` or `CallExpr[args.0.parts.0.value='jq']`.
-- `resolveWord(arg, { context: 'command-argument' })` — re-exported from `@eslint-sh/eslint-plugin`
-  (originally `sh-ast/analyze`) — is the correct way to ask "is this word statically the string X":
+- `resolveWord(arg, { context: 'command-argument' })` — exported from `@eslint-sh/eslint-plugin`
+  (using the raw Word associated with the lint view) — is the correct way to ask "is this word statically the string X":
   it returns `{ static: true, text }` for a bare or
   quoted literal (`rm`, `'r'm`, `"-rf"` all resolve), and `{ static: false, reason }` the moment any
   part of the word depends on a `ParamExp`/`CmdSubst`/`ArithmExp`/`ProcSubst` — never inventing a

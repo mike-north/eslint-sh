@@ -10,7 +10,7 @@
  * @see design/ARCHITECTURE.md — "SourceCode and Language objects"
  */
 import { describe, expect, it } from 'vitest';
-import type { ShNode } from 'sh-ast';
+import type { ShellNode as ShNode } from '../src/index.js';
 import { verifyShell } from './helpers.js';
 
 function typeReportingRule(selector: string) {
