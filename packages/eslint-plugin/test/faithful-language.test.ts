@@ -59,21 +59,23 @@ describe('faithful parser through the real language adapter', () => {
     expect(messages[0]?.message).not.toContain('1:?:');
   });
 
-  it('applies a real ESLint fix after emoji and CJK while retaining CRLF and surrounding text', () => {
-    const source = 'echo "🎉" 你好 "target"\r\n';
+  it('fixes the exact UTF-16 range after emoji, CJK, and combining text while retaining CRLF', () => {
+    const source = 'echo "🎉" 你好 e\u0301 "target"\r\n';
     const linter = new Linter();
-    const result = linter.verifyAndFix(
-      source,
-      {
-        files: ['**/*.sh'],
-        plugins: { sh: shPlugin, probe: { rules: { replace: replacementRule } } },
-        language: 'sh/sh',
-        rules: { 'probe/replace': 'error' },
-      },
-      { filename: 'fix.sh' },
-    );
+    const configuration = {
+      files: ['**/*.sh'],
+      plugins: { sh: shPlugin, probe: { rules: { replace: replacementRule } } },
+      language: 'sh/sh',
+      rules: { 'probe/replace': 'error' as const },
+    };
+    const diagnostics = linter.verify(source, configuration, { filename: 'fix.sh' });
+    // UTF-16: echo+space=5, quoted emoji+space=5, CJK+space=3,
+    // e+combining accent+space=3, opening quote=1; target occupies [17,23).
+    expect(diagnostics).toHaveLength(1);
+    expect(diagnostics[0]?.fix).toEqual({ range: [17, 23], text: 'fixed' });
+    const result = linter.verifyAndFix(source, configuration, { filename: 'fix.sh' });
     expect(result.fixed).toBe(true);
-    expect(result.output).toBe('echo "🎉" 你好 "fixed"\r\n');
+    expect(result.output).toBe('echo "🎉" 你好 e\u0301 "fixed"\r\n');
     expect(result.messages).toEqual([]);
   });
 });

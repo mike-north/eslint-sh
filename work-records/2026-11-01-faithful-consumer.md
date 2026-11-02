@@ -109,4 +109,14 @@ The registry integration prerequisite above remains: `^0.4.0` has not been
 published, and the lockfile still describes the previous parser. Candidate
 validation is complete for these exact bytes; ordinary frozen registry
 installation, consumer merge and release require the real published artifact and
-lockfile refresh. Nothing was published, pushed or merged by this consumer task.
+lockfile refresh. Nothing was published or merged. The isolated branch is prepared for draft review only.
+
+## Explicit fixer acceptance coverage
+
+The final acceptance audit strengthened the real `Linter.verifyAndFix` fixture to
+include emoji, CJK and decomposed combining text (`e\u0301`) before the replacement,
+with CRLF after it. `Linter.verify` independently asserts the offered fix is exactly
+`{ range: [17, 23], text: "fixed" }`; `verifyAndFix` then asserts the complete output
+preserves every surrounding code unit, quotes and CRLF. This is the existing
+fixer case with stronger assertions, so the suite remains 176 plugin tests. The
+six focused faithful-language tests pass without runtime changes.
