@@ -4,10 +4,11 @@
  * while the receipt proves which linked or installed code and WASM the process can load.
  */
 import assert from 'node:assert/strict';
+import { copyFileSync, mkdtempSync, realpathSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { pathToFileURL } from 'node:url';
+import { dirname, join, sep } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { observeSyntaxOperations } from './observe-syntax-operations.mjs';
-import { createPrintedFixRule } from '../fixtures/printed-fix-rule.ts';
 import {
   assertCandidatePackage,
   readCandidateReceipt,
@@ -73,10 +74,27 @@ assert.deepEqual(operations, ['parse-with-positions'], 'lint repeated live subtr
 // Preserve the original cold parse budget before exercising separate editing and printing.
 const firstLintOperations = [...operations];
 const syntax = await import(pathToFileURL(require.resolve('sh-ast')).href);
+// The example rule imports `@eslint-sh/eslint-plugin/syntax`, which resolves from wherever the
+// rule module is loaded. Linked mode loads it in place (a self-reference to the plugin under
+// test). Installed mode loads a copy from inside the installing project, so the specifier reaches
+// the installed plugin's own syntax entry point rather than this workspace's.
+const fixturePath = fileURLToPath(new URL('../fixtures/printed-fix-rule.ts', import.meta.url));
+let ruleModulePath = fixturePath;
+if (mode === 'installed') {
+  const marker = `${sep}node_modules${sep}`;
+  const projectDir = importer.slice(0, importer.indexOf(marker));
+  ruleModulePath = join(mkdtempSync(join(projectDir, 'printed-fix-rule-')), 'printed-fix-rule.ts');
+  copyFileSync(fixturePath, ruleModulePath);
+}
+assert.equal(
+  realpathSync(createRequire(ruleModulePath).resolve('@eslint-sh/eslint-plugin/syntax')),
+  realpathSync(join(dirname(importer), 'syntax', 'index.js')),
+  'example rule resolved a syntax entry point other than the plugin under test',
+);
+const { createPrintedFixRule } = await import(pathToFileURL(ruleModulePath).href);
 const source = "printf '%s\\n' 'old 🎉'\n";
 let observedEdits = 0;
 const rule = createPrintedFixRule(
-  syntax,
   'file',
   ({ sourceCode, originalRoot, originalJson, originalSteps, editableFile }) => {
     observedEdits += 1;

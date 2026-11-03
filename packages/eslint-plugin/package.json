@@ -18,6 +18,14 @@
     ".": {
       "types": "./dist/eslint-plugin.d.ts",
       "default": "./dist/index.js"
+    },
+    "./syntax": {
+      "types": "./dist/eslint-plugin-syntax.d.ts",
+      "default": "./dist/syntax/index.js"
+    },
+    "./syntax/analyze": {
+      "types": "./dist/eslint-plugin-syntax-analyze.d.ts",
+      "default": "./dist/syntax/analyze.js"
     }
   },
   "files": [
@@ -34,14 +42,18 @@
           "{projectRoot}/dist/**/*.js.map",
           "{projectRoot}/dist/**/*.d.ts",
           "{projectRoot}/dist/**/*.d.ts.map",
-          "!{projectRoot}/dist/eslint-plugin.d.ts"
+          "!{projectRoot}/dist/eslint-plugin.d.ts",
+          "!{projectRoot}/dist/eslint-plugin-syntax.d.ts",
+          "!{projectRoot}/dist/eslint-plugin-syntax-analyze.d.ts"
         ]
       },
       "check:api-report": {
         "outputs": [
           "{projectRoot}/api-report",
           "{projectRoot}/temp",
-          "{projectRoot}/dist/eslint-plugin.d.ts"
+          "{projectRoot}/dist/eslint-plugin.d.ts",
+          "{projectRoot}/dist/eslint-plugin-syntax.d.ts",
+          "{projectRoot}/dist/eslint-plugin-syntax-analyze.d.ts"
         ]
       },
       "uplevel-api-reports": {
@@ -55,7 +67,11 @@
         ],
         "outputs": [
           "{workspaceRoot}/api-report-combined/eslint-plugin.api.md",
-          "{workspaceRoot}/api-docs-temp/eslint-plugin.api.json"
+          "{workspaceRoot}/api-docs-temp/eslint-plugin.api.json",
+          "{workspaceRoot}/api-report-combined/eslint-plugin-syntax.api.md",
+          "{workspaceRoot}/api-docs-temp/eslint-plugin-syntax.api.json",
+          "{workspaceRoot}/api-report-combined/eslint-plugin-syntax-analyze.api.md",
+          "{workspaceRoot}/api-docs-temp/eslint-plugin-syntax-analyze.api.json"
         ]
       }
     }
@@ -66,15 +82,15 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "check": "concurrently -n lint,types,api-report \"pnpm run check:lint-ts\" \"pnpm run check:typecheck\" \"pnpm run check:api-report\"",
-    "check:api-report": "api-extractor run",
+    "check:api-report": "api-extractor run && api-extractor run --config syntax/api-extractor.json && api-extractor run --config syntax/analyze/api-extractor.json",
     "check:lint-ts": "eslint .",
     "check:typecheck": "tsc --noEmit",
     "clean": "rimraf --glob dist \"temp/*\" \"*.tsbuildinfo\"",
-    "fix:api-report": "api-extractor run --local",
+    "fix:api-report": "api-extractor run --local && api-extractor run --local --config syntax/api-extractor.json && api-extractor run --local --config syntax/analyze/api-extractor.json",
     "fix:lint-ts": "eslint . --fix",
-    "prepack": "api-extractor run",
+    "prepack": "api-extractor run && api-extractor run --config syntax/api-extractor.json && api-extractor run --config syntax/analyze/api-extractor.json",
     "test": "vitest run",
-    "uplevel-api-reports": "mkdir -p ../../api-report-combined ../../api-docs-temp && cp api-report/eslint-plugin.api.md ../../api-report-combined/ && cp temp/eslint-plugin.api.json ../../api-docs-temp/",
+    "uplevel-api-reports": "mkdir -p ../../api-report-combined ../../api-docs-temp && cp api-report/eslint-plugin.api.md api-report/eslint-plugin-syntax.api.md api-report/eslint-plugin-syntax-analyze.api.md ../../api-report-combined/ && cp temp/eslint-plugin.api.json temp/eslint-plugin-syntax.api.json temp/eslint-plugin-syntax-analyze.api.json ../../api-docs-temp/",
     "test:candidate": "node --experimental-strip-types test/candidate/run.mjs"
   },
   "type": "module",
