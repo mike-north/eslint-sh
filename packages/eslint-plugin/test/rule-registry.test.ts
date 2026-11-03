@@ -42,6 +42,10 @@ describe('registered rules', () => {
     expect(plugin.rules['require-strict-mode']).toBe(requireStrictMode);
   });
 
+  it('registers sh/no-undeclared-commands', () => {
+    expect(plugin.rules).toHaveProperty('no-undeclared-commands');
+  });
+
   it('registers sh/require-network-wrapper under its rule name', () => {
     expect(plugin.rules['require-network-wrapper']).toBe(requireNetworkWrapper);
   });
