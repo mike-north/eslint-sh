@@ -82,7 +82,14 @@ const fixturePath = fileURLToPath(new URL('../fixtures/printed-fix-rule.ts', imp
 let ruleModulePath = fixturePath;
 if (mode === 'installed') {
   const marker = `${sep}node_modules${sep}`;
-  const projectDir = importer.slice(0, importer.indexOf(marker));
+  // The first `node_modules` segment marks the installing project's root.
+  const markerIndex = importer.indexOf(marker);
+  assert.notEqual(
+    markerIndex,
+    -1,
+    `installed plugin importer is not inside node_modules: ${importer}`,
+  );
+  const projectDir = importer.slice(0, markerIndex);
   ruleModulePath = join(mkdtempSync(join(projectDir, 'printed-fix-rule-')), 'printed-fix-rule.ts');
   copyFileSync(fixturePath, ruleModulePath);
 }
