@@ -192,13 +192,14 @@ describe('criterion 3: surface drift gate (types)', () => {
   });
 
   it('criterion 4: adds no sh-ast names to the package root beyond its existing view-support types', () => {
-    // These four `sh-ast/analyze` types were on the root before the syntax subpaths existed:
-    // they describe what the root's own view-aware helpers accept and return.
+    // The root may carry `sh-ast/analyze` types only where its own helpers accept or return them;
+    // the full faithful surface belongs on the subpaths. Each entry names the root API it serves.
     const preexisting = [
-      'Argv0Resolution',
-      'CommandContext',
-      'ResolveArgv0Options',
-      'WordResolution',
+      'Argv0Resolution', // ShellSourceCode.resolveInvokedCommand's result
+      'CommandContext', // ShellCommandSite.context
+      'ResolveArgv0Options', // ShellSourceCode.resolveInvokedCommand's options
+      'WordResolution', // resolveWord's result
+      'WrapperSpec', // createWrapperRule's WrapperRuleConfig.wrapper
     ];
     for (const name of program.rootNamesDeclaredInShAst()) {
       expect(preexisting).toContain(name);
