@@ -10,9 +10,12 @@ See the [canonical quickstart](https://github.com/mike-north/eslint-sh/blob/main
 | ---- | ------- | ------- | ----------- | ------- |
 | [`sh/compat/no-associative-arrays`](./compat/no-associative-arrays.md) | none | No | No | Disallow `declare -A` / `typeset -A` when the target shell lacks associative arrays. |
 | [`sh/compat/no-mapfile`](./compat/no-mapfile.md) | none | No | Yes | Disallow `mapfile` / `readarray` when the target shell lacks them, suggesting a read loop. |
+| [`sh/compat/shebang-matches-dialect`](./compat/shebang-matches-dialect.md) | `recommended`, `agent-authored` | No | No | Require the shebang to name the same kind of shell (bash or POSIX) as `languageOptions.dialect`. |
 | [`sh/no-dynamic-invocation`](./no-dynamic-invocation.md) | `agent-authored` | No | No | Require each executed command to be statically identifiable, including through wrappers. |
 | [`sh/no-eval`](./no-eval.md) | `recommended`, `agent-authored` | No | No | Disallow `eval` and sourcing a path that is not a static literal. |
+| [`sh/no-secret-env-reads`](./no-secret-env-reads.md) | `agent-authored` | No | No | Flag reads of secret-shaped environment variables outside allowed sinks. |
 | [`sh/no-secret-flags`](./no-secret-flags.md) | `recommended`, `agent-authored` | No | No | Flag literal secrets passed through command-line flags. |
+| [`sh/no-unchecked-cd`](./no-unchecked-cd.md) | `recommended`, `agent-authored` | No | Yes | Require the failure of `cd`, `pushd` and `popd` to be checked. |
 | [`sh/no-undeclared-commands`](./no-undeclared-commands.md) | `agent-authored` | No | No | Require external command usage to be declared through your convention. |
 | [`sh/no-unused-declarations`](./no-unused-declarations.md) | `agent-authored` | Yes (when the convention provides an edit hook) | No | Remove command declarations that a fully understood script does not use. |
 | [`sh/require-network-wrapper`](./require-network-wrapper.md) | `agent-authored` | No | No | Require network commands to run through your configured wrapper. |
@@ -20,13 +23,14 @@ See the [canonical quickstart](https://github.com/mike-north/eslint-sh/blob/main
 | [`sh/require-strict-mode`](./require-strict-mode.md) | `recommended`, `agent-authored` | Yes (when insertion satisfies the rule) | No | Require strict-mode options near the start of the script. |
 
 `recommended` enables `no-secret-flags` at `warn` and its other rules at `error`.
-`agent-authored` enables the eight rules above that are not `compat/*` at `error`. The Autofix
-column describes edits available through `eslint --fix`; the Suggestions column, edits you apply
-one at a time from your editor.
+`agent-authored` enables every rule above except `compat/no-associative-arrays` and
+`compat/no-mapfile`, all at `error`. The Autofix column describes edits available through
+`eslint --fix`; the Suggestions column, edits you apply one at a time from your editor.
 
-The `compat/*` rules report shell features that your target shell lacks, as set by
-`languageOptions.shellVersion` and `dialect`. They report nothing when `shellVersion` is unset,
-and no preset enables them yet; see [version compatibility](../compat.md).
+The version-gated `compat/*` rules (`compat/no-associative-arrays`, `compat/no-mapfile`) report
+shell features that your target shell lacks, as set by `languageOptions.shellVersion` and
+`dialect`. They report nothing when `shellVersion` is unset, and no preset enables them yet;
+see [version compatibility](../compat.md).
 
 `no-undeclared-commands` and `no-unused-declarations` report nothing until you bind
 `settings.sh.declarationConvention` (see [declaration conventions](../declaration-conventions.md)).

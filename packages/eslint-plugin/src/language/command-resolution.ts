@@ -87,8 +87,8 @@ export interface ShellCommandSite {
    * `DEFAULT_TRANSPARENT_WRAPPERS`; spread the defaults into the array to
    * extend them instead.
    * @returns A new result on every call. Its `chain` and `chainIndices`
-   * arrays belong to the caller, but the word resolutions in it that come from this site's `argv`
-   * are the same frozen objects.
+   * arrays belong to the caller. `chainIndices` gives each chain entry's
+   * position in this site's `argv`.
    * @throws `ShAnalyzeInvalidWrapperSpecError` (from `sh-ast/analyze`) when
    * `options.transparentWrappers` contains a malformed entry.
    */
@@ -106,9 +106,8 @@ export interface ShellCommandSite {
  * this bridge exists to prevent.
  *
  * The index is shared by every rule linting the file, and its data reaches
- * rules: `getCommandSites` exposes each site's `context`, `argv0` and `argv`,
- * and `resolveArgv0` puts `argv`'s own resolution objects into the `chain` it
- * returns. Analysis also shares one `context` array and its frames between
+ * rules: `getCommandSites` exposes each site's `context`, `argv0` and `argv`.
+ * Analysis also shares one `context` array and its frames between
  * sibling commands. So every site is frozen in place here, before any rule
  * can see it (see {@link freezeCommandSite}).
  *

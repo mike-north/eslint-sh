@@ -5,10 +5,7 @@
  * `meta.docs.url` points at its own page. The committed template
  * `docs/rules/_template.md` and the rules index `README.md` describe the
  * collection rather than individual rules. The template must carry the
- * sections every rule page needs. A namespaced rule keeps its namespace as a
- * directory: `compat/no-mapfile` is documented at
- * `docs/rules/compat/no-mapfile.md`, so the directory is read recursively and
- * pages are named by their `/`-separated path.
+ * sections every rule page needs.
  *
  * The comparison is a pure function, unit-tested on synthetic inputs below so
  * the gate is shown to fail when it should, then applied to the real registry
@@ -18,7 +15,7 @@
  *   `RuleTester` fixtures, a docs page"
  */
 import { readdirSync, readFileSync } from 'node:fs';
-import { dirname, join, sep } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { ruleDocsUrl } from '../src/rules/create-rule.js';
@@ -38,10 +35,9 @@ interface DocsPageMismatches {
 }
 
 /**
- * Compares registered rule names against the page paths found under
- * `docs/rules/` (relative, `/`-separated, so a namespaced page is
- * `compat/no-mapfile.md`). Non-markdown files, the template, and the
- * top-level index do not represent individual rules and cannot be orphans.
+ * Compares registered rule names against the file names found in
+ * `docs/rules/`. Non-markdown files, the template, and the index do not
+ * represent individual rules and cannot be orphans.
  */
 function findDocsPageMismatches(
   ruleNames: readonly string[],
@@ -57,6 +53,18 @@ function findDocsPageMismatches(
     missingPages: ruleNames.filter((name) => !pages.has(`${name}.md`)).sort(),
     orphanPages: [...pages].filter((page) => !names.has(page.slice(0, -'.md'.length))).sort(),
   };
+}
+
+/**
+ * Every file under `dir`, as paths relative to it with `/` separators. A rule
+ * named `group/name` is documented at `group/name.md`, so pages nest.
+ */
+function docsPagePaths(dir: string, prefix = ''): string[] {
+  return readdirSync(join(dir, prefix), { withFileTypes: true }).flatMap((entry) =>
+    entry.isDirectory()
+      ? docsPagePaths(dir, `${prefix}${entry.name}/`)
+      : [`${prefix}${entry.name}`],
+  );
 }
 
 describe('docs-page gate logic (criterion 5)', () => {
@@ -87,18 +95,16 @@ describe('docs-page gate logic (criterion 5)', () => {
     });
   });
 
-  it('matches a namespaced rule to the page in its namespace directory', () => {
-    expect(
-      findDocsPageMismatches(
-        ['compat/a-rule', 'b-rule'],
-        ['compat', 'compat/a-rule.md', 'b-rule.md'],
-      ),
-    ).toEqual({ missingPages: [], orphanPages: [] });
+  it('matches a grouped rule name to its nested page', () => {
+    expect(findDocsPageMismatches(['group/a-rule'], ['group/a-rule.md'])).toEqual({
+      missingPages: [],
+      orphanPages: [],
+    });
   });
 
-  it('does not accept a namespaced rule documented outside its namespace directory', () => {
-    expect(findDocsPageMismatches(['compat/a-rule'], ['a-rule.md'])).toEqual({
-      missingPages: ['compat/a-rule'],
+  it('does not accept a grouped rule documented outside its group directory', () => {
+    expect(findDocsPageMismatches(['group/a-rule'], ['a-rule.md'])).toEqual({
+      missingPages: ['group/a-rule'],
       orphanPages: ['a-rule.md'],
     });
   });
@@ -111,16 +117,9 @@ describe('docs-page gate logic (criterion 5)', () => {
   });
 });
 
-/** Every entry under `docs/rules/`, recursively, as a `/`-separated relative path. */
-function listDocsRules(): string[] {
-  return readdirSync(docsRulesDir, { recursive: true, encoding: 'utf8' }).map((path) =>
-    path.split(sep).join('/'),
-  );
-}
-
 describe('docs/rules matches the rule registry (criterion 5)', () => {
   it('has a docs page for every registered rule and a registered rule for every docs page', () => {
-    expect(findDocsPageMismatches(Object.keys(rules), listDocsRules())).toEqual({
+    expect(findDocsPageMismatches(Object.keys(rules), docsPagePaths(docsRulesDir))).toEqual({
       missingPages: [],
       orphanPages: [],
     });
