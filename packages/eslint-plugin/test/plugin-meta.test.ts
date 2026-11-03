@@ -43,8 +43,12 @@ describe('plugin.meta (criterion 5)', () => {
     expect(plugin.meta.namespace).toBe('sh');
   });
 
-  it('registers the ShellLanguage under the "sh" languages key and ships its rules', () => {
+  it('registers the ShellLanguage under the "sh" languages key', () => {
     expect(plugin.languages.sh).toBeDefined();
-    expect(Object.keys(plugin.rules)).toContain('no-eval');
+  });
+
+  it('ships its built-in rules on plugin.rules', () => {
+    expect(plugin.rules).toHaveProperty('no-secret-flags');
+    expect(plugin.rules).toHaveProperty('no-eval');
   });
 });

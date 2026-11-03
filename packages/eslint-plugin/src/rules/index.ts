@@ -16,6 +16,7 @@
  */
 import type { RuleDefinition } from '@eslint/core';
 import { noEval } from './no-eval.js';
+import { noSecretFlags } from './no-secret-flags.js';
 
 /**
  * Built-in rules keyed by rule name (without the `sh/` namespace a user writes
@@ -25,4 +26,5 @@ import { noEval } from './no-eval.js';
  */
 export const rules: Record<string, RuleDefinition> = {
   'no-eval': noEval,
+  'no-secret-flags': noSecretFlags,
 };
