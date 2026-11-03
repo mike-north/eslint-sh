@@ -37,10 +37,22 @@ interface NpmPackResult {
 }
 
 /**
- * Runs `npm pack --dry-run --json --ignore-scripts` in the plugin package
- * and returns the packed paths under `docs/`, relative to the package root.
+ * The packed `docs/` paths, computed once per module by the first
+ * `packedDocsPaths()` call so every test shares a single `npm pack` run.
  */
-function packedDocsPaths(): string[] {
+let packedDocsPathsCache: readonly string[] | undefined;
+
+/**
+ * Returns the paths under `docs/` (relative to the package root) that
+ * `npm pack --dry-run --json --ignore-scripts` reports for the plugin
+ * package. The pack runs at most once per module; later calls reuse it.
+ */
+function packedDocsPaths(): readonly string[] {
+  packedDocsPathsCache ??= runPackForDocsPaths();
+  return packedDocsPathsCache;
+}
+
+function runPackForDocsPaths(): string[] {
   const stdout = execFileSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], {
     cwd: pluginPackageDir,
     encoding: 'utf8',
