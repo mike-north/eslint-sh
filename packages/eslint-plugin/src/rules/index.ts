@@ -16,6 +16,7 @@
  */
 import type { RuleDefinition } from '@eslint/core';
 import { noSecretFlags } from './no-secret-flags.js';
+import { requireShebang } from './require-shebang.js';
 
 /**
  * Built-in rules keyed by rule name (without the `sh/` namespace a user writes
@@ -25,4 +26,5 @@ import { noSecretFlags } from './no-secret-flags.js';
  */
 export const rules: Record<string, RuleDefinition> = {
   'no-secret-flags': noSecretFlags,
+  'require-shebang': requireShebang,
 };
