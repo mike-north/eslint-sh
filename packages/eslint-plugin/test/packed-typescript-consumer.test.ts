@@ -79,7 +79,8 @@ const ENTRY_POINT_ROLLUPS = [
 ] as const;
 
 let projectDir: string;
-let tarballAbsPath: string | undefined;
+/** Private directory for the tarball, so concurrently running test files never share a `.tgz` path. */
+let packDir: string;
 
 /**
  * Runs the workspace's pinned compiler with the installed project as cwd, so module resolution
@@ -95,6 +96,10 @@ function runTsc(extraArgs: readonly string[]): { output: string; status: number 
       encoding: 'utf8',
     },
   );
+  // A launch failure leaves `status` null and the cause only on `error`; surface it directly.
+  if (result.error) {
+    throw new Error(`failed to launch tsc: ${result.error.message}`, { cause: result.error });
+  }
   return { output: `${result.stdout}${result.stderr}`, status: result.status };
 }
 
@@ -111,16 +116,21 @@ function loadedFiles(explainFilesOutput: string): string[] {
 
 describe('the packed tarball type-checks for a TypeScript consumer (issue #163)', () => {
   beforeAll(() => {
-    const stdout = execFileSync('npm', ['pack', '--json', '--ignore-scripts'], {
-      cwd: packageDir,
-      encoding: 'utf8',
-    });
+    packDir = mkdtempSync(join(tmpdir(), 'eslint-sh-packed-types-tarball-'));
+    const stdout = execFileSync(
+      'npm',
+      ['pack', '--json', '--ignore-scripts', '--pack-destination', packDir],
+      {
+        cwd: packageDir,
+        encoding: 'utf8',
+      },
+    );
     const jsonStart = stdout.indexOf('[');
     if (jsonStart === -1) {
       throw new Error(`npm pack --json produced no JSON array:\n${stdout}`);
     }
     const [packed] = JSON.parse(stdout.slice(jsonStart)) as [{ filename: string }];
-    tarballAbsPath = join(packageDir, packed.filename);
+    const tarballAbsPath = join(packDir, packed.filename);
 
     projectDir = mkdtempSync(join(tmpdir(), 'eslint-sh-packed-types-'));
     writeFileSync(
@@ -141,8 +151,8 @@ describe('the packed tarball type-checks for a TypeScript consumer (issue #163)'
   }, 180_000);
 
   afterAll(() => {
-    if (tarballAbsPath) {
-      rmSync(tarballAbsPath, { force: true });
+    if (packDir) {
+      rmSync(packDir, { recursive: true, force: true });
     }
     if (projectDir) {
       rmSync(projectDir, { recursive: true, force: true });
