@@ -6,7 +6,7 @@ shared presets, and custom rules over a typed shell AST.
 This is the canonical quickstart for the `eslint-sh` / `@eslint-sh/eslint-plugin` project — start
 here regardless of which of the two packages you install.
 
-Nine built-in rules ship in two presets: `configs.recommended` and
+Ten built-in rules ship in two presets: `configs.recommended` and
 `configs['agent-authored']` (see [Presets](#presets)). Browse the
 [rules index](https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-plugin/docs/rules/README.md)
 for each rule's purpose, preset membership, and autofix availability.
@@ -83,7 +83,8 @@ export default defineConfig([{ files: ['**/*.sh', 'bin/?*'], extends: [sh.config
 ```
 
 - **`sh.configs.recommended`** enables the rules that assume no project conventions:
-  `sh/require-strict-mode`, `sh/require-shebang` and `sh/no-eval` at `error`, and
+  `sh/require-strict-mode`, `sh/require-shebang`, `sh/no-eval` and `sh/no-unchecked-cd` at
+  `error`, and
   `sh/no-secret-flags` at `warn`.
 - **`sh.configs['agent-authored']`** is for scripts that are machine-written and human-reviewed.
   It enables every `recommended` rule plus the contract rules, all at `error`:

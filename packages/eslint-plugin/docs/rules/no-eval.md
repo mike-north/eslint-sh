@@ -30,8 +30,10 @@ functions, loops, conditionals, and command substitutions.
   static. A word is static only when its text is fully known from the source, with no parameter
   expansion, command substitution, tilde, glob, or brace expansion. So `source ~/lib.sh` reports,
   because `~` depends on `$HOME`. Words after the path are positional parameters for the sourced
-  file and are not checked. `source` or `.` is checked only when it is the command word as
-  written, not when it follows a wrapper.
+  file and are not checked. Like `eval`, `source` and `.` are recognized as the command that
+  actually runs after transparent wrappers are followed, so `command source "$p"` and
+  `builtin . "$p"` report exactly as `source "$p"` does, and `command source ./static.sh` is
+  clean. The path is the word right after the effective command.
 
 The rule deliberately ignores:
 
@@ -67,6 +69,8 @@ exec eval "$cmd"          # eval reached through the `exec` wrapper
 source "$DIR/lib.sh"      # the path depends on $DIR
 . $(pick)                 # the path is computed by a command substitution
 source ~/lib.sh           # the path depends on $HOME
+command source "$p"       # source reached through the `command` wrapper
+builtin . "$p"            # `.` reached through the `builtin` wrapper
 ```
 
 ### Correct
@@ -75,6 +79,7 @@ source ~/lib.sh           # the path depends on $HOME
 source ./lib.sh           # a literal relative path
 . "/etc/profile"          # a quoted literal path
 source ./lib.sh "$1"      # only the path word must be static
+command source ./lib.sh   # a literal path stays clean behind a wrapper
 echo eval                 # `eval` is an argument here, not a command
 command -v eval           # looks `eval` up; never runs it
 ```

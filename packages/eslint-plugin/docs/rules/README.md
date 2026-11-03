@@ -11,6 +11,7 @@ See the [canonical quickstart](https://github.com/mike-north/eslint-sh/blob/main
 | [`sh/no-dynamic-invocation`](./no-dynamic-invocation.md) | `agent-authored` | No | No | Require each executed command to be statically identifiable, including through wrappers. |
 | [`sh/no-eval`](./no-eval.md) | `recommended`, `agent-authored` | No | No | Disallow `eval` and sourcing a path that is not a static literal. |
 | [`sh/no-secret-flags`](./no-secret-flags.md) | `recommended`, `agent-authored` | No | No | Flag literal secrets passed through command-line flags. |
+| [`sh/no-unchecked-cd`](./no-unchecked-cd.md) | `recommended`, `agent-authored` | No | Yes | Require the failure of `cd`, `pushd` and `popd` to be checked. |
 | [`sh/no-undeclared-commands`](./no-undeclared-commands.md) | `agent-authored` | No | No | Require external command usage to be declared through your convention. |
 | [`sh/no-unused-declarations`](./no-unused-declarations.md) | `agent-authored` | Yes (when the convention provides an edit hook) | No | Remove command declarations that a fully understood script does not use. |
 | [`sh/require-network-wrapper`](./require-network-wrapper.md) | `agent-authored` | No | No | Require network commands to run through your configured wrapper. |
@@ -19,8 +20,8 @@ See the [canonical quickstart](https://github.com/mike-north/eslint-sh/blob/main
 | [`sh/require-tty-guard`](./require-tty-guard.md) | `agent-authored` | No | Yes | Require `read`, `select` and configured interactive commands to be guarded by a TTY test or supplied input. |
 
 `recommended` enables `no-secret-flags` at `warn` and its other rules at `error`.
-`agent-authored` enables all nine rules at `error`. Only `require-tty-guard` offers editor suggestions; the Autofix column describes edits
-available through `eslint --fix`.
+`agent-authored` enables all ten rules at `error`. `no-unchecked-cd` and `require-tty-guard` offer
+editor suggestions; the Autofix column describes edits available through `eslint --fix`.
 
 `no-undeclared-commands` and `no-unused-declarations` report nothing until you bind
 `settings.sh.declarationConvention` (see [declaration conventions](../declaration-conventions.md)).

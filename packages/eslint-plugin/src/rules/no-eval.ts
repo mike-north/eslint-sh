@@ -13,7 +13,9 @@
  *   through `ShellSourceCode.resolveInvokedCommand`.
  * - **`source` / `.` of a non-static path.** Loading a file whose path is only
  *   known at run time (`source "$DIR/lib.sh"`, `. $(pick)`) runs code the
- *   reviewer cannot locate. A path word is static exactly when
+ *   reviewer cannot locate. Like `eval`, it is recognized as the effective
+ *   command, so `command source "$p"` and `builtin . "$p"` report too; the
+ *   path is the word after the effective command in the call's arguments. A path word is static exactly when
  *   `ShellSourceCode.resolveWordText` resolves it; this rule never decides
  *   static-ness itself.
  *
@@ -79,20 +81,23 @@ export const noEval = createRule<[], NoEvalMessageId>({
         const invoked = sourceCode.resolveInvokedCommand(node, {
           transparentWrappers: TRANSPARENT_WRAPPERS,
         });
-        if (invoked?.effective.static === true && invoked.effective.text === 'eval') {
+        if (!invoked?.effective.static) {
+          return;
+        }
+        const command = invoked.effective.text;
+        if (command === 'eval') {
           context.report({ node, messageId: 'noEval' });
           return;
         }
-
-        // `source`/`.` is checked only when it is the command word as written:
-        // its path is the next word, which is only locatable without a wrapper
-        // chain in front of it.
-        const command = sourceCode.getCommandName(node);
-        if (command === null || !SOURCE_COMMANDS.has(command)) {
+        if (!SOURCE_COMMANDS.has(command)) {
           return;
         }
+
+        // The path is the word right after the effective command, wherever the
+        // wrapper chain placed that command in the call's arguments.
+        const effectiveIndex = invoked.chainIndices.at(-1);
         const args = Array.isArray(node.args) ? node.args : [];
-        const path: unknown = args[1];
+        const path: unknown = effectiveIndex === undefined ? undefined : args[effectiveIndex + 1];
         if (isShellNode(path) && sourceCode.resolveWordText(path) === null) {
           context.report({ node: path, messageId: 'dynamicSource', data: { command } });
         }

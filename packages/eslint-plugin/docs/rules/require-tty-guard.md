@@ -32,6 +32,7 @@ A command has its input supplied explicitly, and is not reported, when:
   here-string (`read x < file`, `read x <<< "$v"`, `while read l; do …; done < file`), or from
   another descriptor (`read x <&3`);
 - it is on the right of a pipe (`echo a | read x`, `cat f | while read l; do …; done`);
+- it is inside a `coproc`, which reads its own input pipe;
 - it is `read -u N` for a descriptor other than `0` (`read -u 3 x`, `read -ru3 x`). A descriptor
   that is not a static value is also treated as not stdin.
 
@@ -70,7 +71,10 @@ The rule is honest about what it cannot see:
 
 The rule offers one suggestion per report: wrap the statement in `if [ -t 0 ]; then … fi`. A
 multi-line statement is wrapped on lines of its own. A statement run in the background (`read x &`)
-gets no suggestion, because wrapping it would change what is backgrounded. The suggestion is
+gets no suggestion, because wrapping it would change what is backgrounded. A statement whose exit
+status steers control flow (an `if`/`while`/`until` condition, or an operand of `&&` or `||`) is
+reported without a suggestion too: the wrapper would exit 0 when there is no terminal, which
+changes which way the construct goes. The suggestion is
 never applied by `--fix`; whether the script should skip the prompt or fail when there is no
 terminal is your decision.
 

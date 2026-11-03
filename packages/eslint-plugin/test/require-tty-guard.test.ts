@@ -79,6 +79,8 @@ describe('sh/require-tty-guard', () => {
       { name: 'AC3: read -u3', code: 'read -u3 x\n' },
       { name: 'AC3: clustered -ru 4', code: 'read -ru 4 x\n' },
       { name: 'AC3: -p and -u together', code: 'read -p "q: " -u 5 x\n' },
+      { name: 'a coprocess body reads its own pipe', code: 'coproc read x\n' },
+      { name: 'a read inside a coprocess block', code: 'coproc NAME { read x; }\n' },
       // Other non-reports.
       { name: 'a non-static command word is not matched', code: '"$cmd" x\n' },
       { name: 'the word read as an argument', code: 'echo read\n' },
@@ -105,18 +107,40 @@ describe('sh/require-tty-guard', () => {
         name: 'AC1: read in the condition of the guarding if is not guarded by it',
         code: 'if read x && [ -t 0 ]; then :; fi\n',
         errors: [
-          unguarded('read', 1, 4, 'if if [ -t 0 ]; then read x; fi && [ -t 0 ]; then :; fi\n'),
+          {
+            messageId: 'unguardedInteractive',
+            data: { command: 'read' },
+            line: 1,
+            column: 4,
+            suggestions: [],
+          },
         ],
       },
       {
         name: 'AC1: test on the right of && does not guard the left',
         code: 'read x && [ -t 0 ]\n',
-        errors: [unguarded('read', 1, 1, 'if [ -t 0 ]; then read x; fi && [ -t 0 ]\n')],
+        errors: [
+          {
+            messageId: 'unguardedInteractive',
+            data: { command: 'read' },
+            line: 1,
+            column: 1,
+            suggestions: [],
+          },
+        ],
       },
       {
         name: 'AC1: || is not a guard',
         code: '[ -t 0 ] || read x\n',
-        errors: [unguarded('read', 1, 13, '[ -t 0 ] || if [ -t 0 ]; then read x; fi\n')],
+        errors: [
+          {
+            messageId: 'unguardedInteractive',
+            data: { command: 'read' },
+            line: 1,
+            column: 13,
+            suggestions: [],
+          },
+        ],
       },
       {
         name: 'AC1: -t of another descriptor is not a stdin test',
@@ -171,6 +195,110 @@ describe('sh/require-tty-guard', () => {
             data: { command: 'read' },
             line: 1,
             column: 1,
+            suggestions: [],
+          },
+        ],
+      },
+      {
+        name: 'a while condition is reported without a suggestion',
+        code: 'while read x; do echo $x; done\n',
+        errors: [
+          {
+            messageId: 'unguardedInteractive',
+            data: { command: 'read' },
+            line: 1,
+            column: 7,
+            suggestions: [],
+          },
+        ],
+      },
+      {
+        name: 'an until condition is reported without a suggestion',
+        code: 'until read x; do :; done\n',
+        errors: [
+          {
+            messageId: 'unguardedInteractive',
+            data: { command: 'read' },
+            line: 1,
+            column: 7,
+            suggestions: [],
+          },
+        ],
+      },
+      {
+        name: 'an if condition is reported without a suggestion',
+        code: 'if read x; then :; fi\n',
+        errors: [
+          {
+            messageId: 'unguardedInteractive',
+            data: { command: 'read' },
+            line: 1,
+            column: 4,
+            suggestions: [],
+          },
+        ],
+      },
+      {
+        name: 'an elif condition is reported without a suggestion',
+        code: 'if false; then :; elif read x; then :; fi\n',
+        errors: [
+          {
+            messageId: 'unguardedInteractive',
+            data: { command: 'read' },
+            line: 1,
+            column: 24,
+            suggestions: [],
+          },
+        ],
+      },
+      {
+        name: 'the left operand of || is reported without a suggestion',
+        code: 'read x || exit 1\n',
+        errors: [
+          {
+            messageId: 'unguardedInteractive',
+            data: { command: 'read' },
+            line: 1,
+            column: 1,
+            suggestions: [],
+          },
+        ],
+      },
+      {
+        name: 'the right operand of || is reported without a suggestion',
+        code: 'false || read x\n',
+        errors: [
+          {
+            messageId: 'unguardedInteractive',
+            data: { command: 'read' },
+            line: 1,
+            column: 10,
+            suggestions: [],
+          },
+        ],
+      },
+      {
+        name: 'the left operand of && is reported without a suggestion',
+        code: 'read x && echo ok\n',
+        errors: [
+          {
+            messageId: 'unguardedInteractive',
+            data: { command: 'read' },
+            line: 1,
+            column: 1,
+            suggestions: [],
+          },
+        ],
+      },
+      {
+        name: 'the right operand of && is reported without a suggestion',
+        code: 'true && read x\n',
+        errors: [
+          {
+            messageId: 'unguardedInteractive',
+            data: { command: 'read' },
+            line: 1,
+            column: 9,
             suggestions: [],
           },
         ],

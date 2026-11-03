@@ -54,6 +54,7 @@ export type RequireTtyGuardMessageId = 'unguardedInteractive' | 'wrapInTtyGuard'
  * `RedirOperator` values, which the lint view preserves as numbers).
  */
 const AND_STMT = 11;
+const OR_STMT = 12;
 const PIPE = 13;
 const PIPE_ALL = 14;
 const REDIRECT_INPUT_OPS: ReadonlySet<number> = new Set([
@@ -145,6 +146,22 @@ function readsFromOtherFd(call: ShellNode, sourceCode: ShellSourceCode): boolean
   return false;
 }
 
+/**
+ * Whether the exit status of `stmt` steers control flow: it is a condition of
+ * `if`/`while`/`until`, or an operand of `&&`/`||`. Wrapping such a statement
+ * in `if … fi` would replace its status with the `if`'s (0 when the guard
+ * fails), changing which way the construct goes, so no suggestion is offered.
+ */
+function isControlFlowOperand(stmt: ShellNode, sourceCode: ShellSourceCode): boolean {
+  const parent = sourceCode.getParent(stmt);
+  if (parent === undefined) return false;
+  if (parent.type === 'BinaryCmd') return parent.op === AND_STMT || parent.op === OR_STMT;
+  if (parent.type === 'IfClause' || parent.type === 'WhileClause') {
+    return [...(parent.cond as ShellNode[]), ...(parent.condlast as ShellNode[])].includes(stmt);
+  }
+  return false;
+}
+
 /** Built-in rule `sh/require-tty-guard`. @internal */
 export const requireTtyGuard = createRule<[RequireTtyGuardOptions?], RequireTtyGuardMessageId>({
   name: RULE_NAME,
@@ -204,6 +221,9 @@ export const requireTtyGuard = createRule<[RequireTtyGuardOptions?], RequireTtyG
       let child: ShellNode = node;
       for (let parent = sourceCode.getParent(child); parent; parent = sourceCode.getParent(child)) {
         if (parent.type === 'Stmt' && redirectsStdin(parent, sourceCode)) return true;
+        // A coprocess body reads the coprocess's own input pipe, never the
+        // terminal, so a terminal guard is meaningless there.
+        if (parent.type === 'CoprocClause') return true;
         if (
           parent.type === 'BinaryCmd' &&
           (parent.op === PIPE || parent.op === PIPE_ALL) &&
@@ -238,7 +258,10 @@ export const requireTtyGuard = createRule<[RequireTtyGuardOptions?], RequireTtyG
           const stmt = sourceCode.getParent(node);
           // A statement that runs in the background cannot be wrapped without
           // changing what is backgrounded, so it gets no suggestion.
-          const wrappable = stmt?.type === 'Stmt' && stmt.background !== true;
+          const wrappable =
+            stmt?.type === 'Stmt' &&
+            stmt.background !== true &&
+            !isControlFlowOperand(stmt, sourceCode);
           context.report({
             node,
             messageId: 'unguardedInteractive',
