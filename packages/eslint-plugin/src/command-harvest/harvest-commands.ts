@@ -89,14 +89,13 @@ function definedFunctionNames(sourceCode: ShellSourceCode): ReadonlySet<string> 
 }
 
 /**
- * The `Word` node in `site`'s command for the argv entry `word`, which must
- * be one of `site.argv`'s own (frozen, identity-stable) resolutions. argv and
- * the `CallExpr`'s `args` list the same words in the same order.
+ * The `Word` node in `site`'s command at argv position `index`. argv and the
+ * `CallExpr`'s `args` list the same words in the same order, so a position
+ * from `chainIndices` selects the syntax word directly.
  */
-function wordNodeFor(site: ShellCommandSite, word: unknown): ShellNode {
-  const index = site.argv.findIndex((resolution) => resolution === word);
+function wordNodeAt(site: ShellCommandSite, index: number): ShellNode {
   const args: unknown = site.node.args;
-  const arg: unknown = index >= 0 && Array.isArray(args) ? args[index] : undefined;
+  const arg: unknown = Array.isArray(args) ? args[index] : undefined;
   return isShellNode(arg) ? arg : site.node;
 }
 
@@ -128,12 +127,12 @@ export function harvestCommands(
   const harvested = new Map<string, HarvestedCommand>();
 
   for (const site of sourceCode.getCommandSites()) {
-    const { chain } = site.resolveInvokedCommand({ transparentWrappers });
-    for (const word of chain) {
+    const { chain, chainIndices } = site.resolveInvokedCommand({ transparentWrappers });
+    for (const [position, word] of chain.entries()) {
       if (!word.static) continue;
       const name = word.text;
       if (harvested.has(name) || builtins.has(name) || functions.has(name)) continue;
-      harvested.set(name, { name, node: wordNodeFor(site, word), site });
+      harvested.set(name, { name, node: wordNodeAt(site, chainIndices[position]), site });
     }
   }
   return harvested;
