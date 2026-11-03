@@ -102,6 +102,13 @@ describe('docs-page gate logic (criterion 5)', () => {
     });
   });
 
+  it('does not accept a grouped rule documented outside its group directory', () => {
+    expect(findDocsPageMismatches(['group/a-rule'], ['a-rule.md'])).toEqual({
+      missingPages: ['group/a-rule'],
+      orphanPages: ['a-rule.md'],
+    });
+  });
+
   it('ignores files that are not markdown pages', () => {
     expect(findDocsPageMismatches([], ['.DS_Store', 'notes.txt'])).toEqual({
       missingPages: [],

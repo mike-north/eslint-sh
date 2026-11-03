@@ -7,7 +7,9 @@
  * the same name passed to `createRule`) plus the rule's own files: its module
  * under `src/rules/`, its tests, and its docs page at
  * `docs/rules/<rule-name>.md` (a test fails if a registered rule has no docs
- * page, or a docs page has no registered rule).
+ * page, or a docs page has no registered rule). A namespaced name such as
+ * `compat/no-mapfile` keeps its namespace as a directory: the module is
+ * `src/rules/compat/no-mapfile.ts` and the page `docs/rules/compat/no-mapfile.md`.
  *
  * Every entry is built with `createRule` (see `./create-rule.ts`), so every
  * entry declares `meta.languages: ["sh/sh"]` and a `meta.docs.url` pointing at
@@ -15,7 +17,9 @@
  * `rules: {}` and remains usable for consumer-supplied rules.
  */
 import type { RuleDefinition } from '@eslint/core';
-import { compatShebangMatchesDialect } from './compat-shebang-matches-dialect.js';
+import { noAssociativeArrays } from './compat/no-associative-arrays.js';
+import { noMapfile } from './compat/no-mapfile.js';
+import { compatShebangMatchesDialect } from './compat/shebang-matches-dialect.js';
 import { maxScriptComplexity } from './max-script-complexity.js';
 import { noDynamicInvocation } from './no-dynamic-invocation.js';
 import { noEval } from './no-eval.js';
@@ -24,9 +28,11 @@ import { noSecretFlags } from './no-secret-flags.js';
 import { noUncheckedCd } from './no-unchecked-cd.js';
 import { noUndeclaredCommands } from './no-undeclared-commands.js';
 import { noUnusedDeclarations } from './no-unused-declarations.js';
+import { quoteExpansions } from './quote-expansions.js';
 import { requireNetworkWrapper } from './require-network-wrapper.js';
 import { requireShebang } from './require-shebang.js';
 import { requireStrictMode } from './require-strict-mode.js';
+import { requireTtyGuard } from './require-tty-guard.js';
 
 /**
  * Built-in rules keyed by rule name (without the `sh/` namespace a user writes
@@ -35,6 +41,8 @@ import { requireStrictMode } from './require-strict-mode.js';
  * @internal
  */
 export const rules: Record<string, RuleDefinition> = {
+  'compat/no-associative-arrays': noAssociativeArrays,
+  'compat/no-mapfile': noMapfile,
   'compat/shebang-matches-dialect': compatShebangMatchesDialect,
   'max-script-complexity': maxScriptComplexity,
   'no-dynamic-invocation': noDynamicInvocation,
@@ -44,7 +52,9 @@ export const rules: Record<string, RuleDefinition> = {
   'no-unchecked-cd': noUncheckedCd,
   'no-undeclared-commands': noUndeclaredCommands,
   'no-unused-declarations': noUnusedDeclarations,
+  'quote-expansions': quoteExpansions,
   'require-network-wrapper': requireNetworkWrapper,
   'require-shebang': requireShebang,
   'require-strict-mode': requireStrictMode,
+  'require-tty-guard': requireTtyGuard,
 };

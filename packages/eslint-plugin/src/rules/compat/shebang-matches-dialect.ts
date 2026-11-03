@@ -20,9 +20,9 @@
  * guess breaks a working script. A file without a shebang is clean here;
  * `require-shebang` owns that.
  */
-import type { ShellDialect } from '../language/shell-language-options.js';
-import { createRule } from './create-rule.js';
-import { shebangShell } from './shebang-interpreter.js';
+import type { ShellDialect } from '../../language/shell-language-options.js';
+import { createRule } from '../create-rule.js';
+import { shebangShell } from '../shebang-interpreter.js';
 
 /**
  * The rule's report kinds, one per direction of the bash/POSIX mismatch.

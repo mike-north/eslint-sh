@@ -1,0 +1,94 @@
+# `sh/compat/no-associative-arrays`
+
+Disallow associative arrays (`declare -A`, `typeset -A`) in scripts whose target shell lacks
+them: Bash older than 4.0, including the Bash 3.2 that macOS ships as `/bin/bash`, and POSIX sh.
+
+| Configs | Fixable     | Languages |
+| ------- | ----------- | --------- |
+| none    | not fixable | `sh/sh`   |
+
+## Rule details
+
+Associative arrays arrived in Bash 4.0. Bash 3.2 rejects `declare -A` as an invalid option, so
+the script fails where the array is declared. Worse, if the script keeps going, every later
+`${map[key]}` silently indexes an ordinary array by the arithmetic value of `key`, so lookups
+return the wrong values without an error.
+
+This is a version-compat rule. Whether it reports depends only on `languageOptions`, as
+described in [version compatibility](../../compat.md):
+
+- `shellVersion` unset: never reports. An unset version means the newest Bash.
+- `dialect: "bash"` (the default) or `"bats"`: reports when `shellVersion` is older than `4.0`.
+- `dialect: "posix"`: reports at any `shellVersion`, because POSIX sh has no arrays.
+- `dialect: "mksh"` or `"zsh"`: never reports.
+
+The rule reads the options of every `declare` and `typeset` command, up to the first operand,
+as the builtin itself does. Option processing stops at a variable name, at `--`, and at a word
+that is not static. An option word reports when it is a `-` cluster containing `A`, such as
+`-A`, `-gA`, or `-Ar`. The report is on that option word. Commands written through `builtin`
+or `command` are recognized too, and so is `declare` under `dialect: "posix"`, where it parses
+as an ordinary command.
+
+The rule deliberately ignores:
+
+- `local -A`, `readonly -A`, and `export -A`;
+- `declare -a` (indexed arrays exist in every Bash) and `declare +A`;
+- an `-A` after the first operand (`declare m -A`) or after `--`.
+
+## Options
+
+This rule has no options. Set the target through `languageOptions`:
+
+```js
+// eslint.config.js
+{
+  languageOptions: { dialect: 'bash', shellVersion: '3.2' },
+  rules: {
+    'sh/compat/no-associative-arrays': 'error',
+  },
+}
+```
+
+## Examples
+
+### Incorrect
+
+With `shellVersion: "3.2"`:
+
+```sh
+declare -A ports            # associative arrays need Bash 4.0
+typeset -A ports            # the same declaration through typeset
+declare -gA ports=([web]=80) # `A` inside an option cluster
+builtin declare -A ports    # reached through the builtin wrapper
+```
+
+### Correct
+
+With `shellVersion: "3.2"`:
+
+```sh
+# Keep the mapping as JSON and look keys up with jq.
+port=$(jq -r --arg k "$service" '.[$k]' ports.json)
+
+declare -a hosts            # indexed arrays exist in Bash 3.2
+```
+
+With `shellVersion: "4.0"` or newer, or with no `shellVersion`:
+
+```sh
+declare -A ports
+```
+
+## When not to use it
+
+Turn the rule off when your scripts never run on Bash older than 4.0, or leave `shellVersion`
+unset, which makes the rule report nothing.
+
+## Relationship to shellcheck
+
+eslint-sh is a convention and contract linter: a policy layer, where shellcheck is the gotcha
+layer. Run shellcheck beside it.
+
+shellcheck can be told a script is POSIX sh (`# shellcheck shell=sh`), and then reports arrays
+as undefined in POSIX sh (SC3030). It has no way to target a Bash version, so it cannot report
+`declare -A` in a script that must run on Bash 3.2. This rule exists for that target.

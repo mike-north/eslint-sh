@@ -10,6 +10,9 @@
 import { describe, expect, it } from 'vitest';
 import plugin from '../src/index.js';
 import { rules } from '../src/rules/index.js';
+import { noAssociativeArrays } from '../src/rules/compat/no-associative-arrays.js';
+import { noMapfile } from '../src/rules/compat/no-mapfile.js';
+import { ruleDocsUrl } from '../src/rules/create-rule.js';
 import { requireNetworkWrapper } from '../src/rules/require-network-wrapper.js';
 import { requireStrictMode } from '../src/rules/require-strict-mode.js';
 import { verifyShell } from './helpers.js';
@@ -60,6 +63,18 @@ describe('registered rules', () => {
 
   it('registers sh/no-unused-declarations', () => {
     expect(plugin.rules).toHaveProperty('no-unused-declarations');
+  });
+
+  it('registers the compat rules under the compat/ namespace', () => {
+    expect(plugin.rules['compat/no-associative-arrays']).toBe(noAssociativeArrays);
+    expect(plugin.rules['compat/no-mapfile']).toBe(noMapfile);
+  });
+
+  it('links a namespaced rule to the docs page in its namespace directory', () => {
+    expect(ruleDocsUrl('compat/no-mapfile')).toBe(
+      'https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-plugin/docs/rules/compat/no-mapfile.md',
+    );
+    expect(noMapfile.meta?.docs?.url).toBe(ruleDocsUrl('compat/no-mapfile'));
   });
 });
 

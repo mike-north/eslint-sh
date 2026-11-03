@@ -7,10 +7,12 @@
  * implementation:
  *
  * - `recommended` enables `require-strict-mode`, `require-shebang`,
- *   `no-eval` and `no-secret-flags`; `no-secret-flags` is `warn`
- *   ("warn severity in `recommended`, error in `agent-authored`"). The
- *   catalog names no severity for the other three, so they take ESLint's
- *   conventional `error` for a recommended rule.
+ *   `no-eval`, `no-secret-flags` and `quote-expansions`; `no-secret-flags`
+ *   is `warn` ("warn severity in `recommended`, error in `agent-authored`"),
+ *   and so is `quote-expansions` ("the `recommended` config keeps it at
+ *   warn"; issue #155 names `agent-authored: error`). The catalog names no
+ *   severity for the other three, so they take ESLint's conventional
+ *   `error` for a recommended rule.
  * - `agent-authored` is a superset of `recommended` "plus contract rules at
  *   error severity", with `no-secret-flags` raised to `error`.
  *
@@ -28,6 +30,7 @@ const EXPECTED_RECOMMENDED_RULES = {
   'sh/no-secret-flags': 'warn',
   'sh/no-unchecked-cd': 'error',
   'sh/compat/shebang-matches-dialect': 'error',
+  'sh/quote-expansions': 'warn',
 };
 
 const EXPECTED_AGENT_AUTHORED_RULES = {
@@ -37,21 +40,27 @@ const EXPECTED_AGENT_AUTHORED_RULES = {
   'sh/no-secret-flags': 'error',
   'sh/no-unchecked-cd': 'error',
   'sh/compat/shebang-matches-dialect': 'error',
+  'sh/quote-expansions': 'error',
   'sh/no-dynamic-invocation': 'error',
   'sh/no-secret-env-reads': 'error',
   'sh/no-undeclared-commands': 'error',
   'sh/no-unused-declarations': 'error',
   'sh/require-network-wrapper': 'error',
   'sh/max-script-complexity': 'error',
+  'sh/require-tty-guard': 'error',
 };
 
 describe('sh.configs.recommended membership (criterion 1)', () => {
-  it('enables exactly require-strict-mode, require-shebang, no-eval, no-secret-flags, no-unchecked-cd and compat/shebang-matches-dialect', () => {
+  it('enables exactly require-strict-mode, require-shebang, no-eval, no-secret-flags, no-unchecked-cd, compat/shebang-matches-dialect and quote-expansions', () => {
     expect(sh.configs.recommended.rules).toEqual(EXPECTED_RECOMMENDED_RULES);
   });
 
   it('keeps no-secret-flags at warn', () => {
     expect(sh.configs.recommended.rules?.['sh/no-secret-flags']).toBe('warn');
+  });
+
+  it('keeps quote-expansions at warn', () => {
+    expect(sh.configs.recommended.rules?.['sh/quote-expansions']).toBe('warn');
   });
 
   it('enables none of the contract rules', () => {
@@ -62,6 +71,7 @@ describe('sh.configs.recommended membership (criterion 1)', () => {
       'sh/no-unused-declarations',
       'sh/require-network-wrapper',
       'sh/max-script-complexity',
+      'sh/require-tty-guard',
     ]) {
       expect(rules, contractRule).not.toHaveProperty(contractRule);
     }
@@ -84,6 +94,10 @@ describe("sh.configs['agent-authored'] membership (criterion 2)", () => {
 
   it('raises no-secret-flags to error', () => {
     expect(agentAuthored.rules?.['sh/no-secret-flags']).toBe('error');
+  });
+
+  it('raises quote-expansions to error', () => {
+    expect(agentAuthored.rules?.['sh/quote-expansions']).toBe('error');
   });
 });
 

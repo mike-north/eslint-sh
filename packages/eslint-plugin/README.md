@@ -17,14 +17,16 @@ this package directly.
 [selector cookbook](./docs/selectors.md) (shipped with this package) for ready-made selector
 recipes. Two shared configs ship, each supplying `plugins: { sh }` and `language: 'sh/sh'`:
 `configs.recommended` enables the convention-free rules (`sh/require-strict-mode`,
-`sh/require-shebang`, `sh/no-eval`, `sh/no-unchecked-cd`, `sh/compat/shebang-matches-dialect` at `error`; `sh/no-secret-flags` at `warn`), and
+`sh/require-shebang`, `sh/no-eval`, `sh/no-unchecked-cd`, `sh/compat/shebang-matches-dialect` at `error`; `sh/no-secret-flags`, `sh/quote-expansions` at `warn`), and
 `configs['agent-authored']` adds the contract rules (`sh/no-dynamic-invocation`,
 `sh/no-secret-env-reads`, `sh/no-undeclared-commands`, `sh/no-unused-declarations`,
-`sh/require-network-wrapper`) and
+`sh/require-network-wrapper`, `sh/require-tty-guard`) and
 `sh/max-script-complexity`, with every rule at `error`. Its convention and wrapper rules report nothing until you bind a declaration
-convention or a wrapper. The [rules index](./docs/rules/README.md) lists all eleven built-in rules,
+convention or a wrapper. The [rules index](./docs/rules/README.md) lists all sixteen built-in rules,
 their presets, and
-autofix availability. Run shellcheck alongside eslint-sh: shellcheck catches shell correctness
+autofix availability. The version-gated rules `sh/compat/no-associative-arrays` and
+`sh/compat/no-mapfile`, which no preset enables yet, report features your target shell version
+lacks; see [version compatibility](./docs/compat.md). Run shellcheck alongside eslint-sh: shellcheck catches shell correctness
 problems; eslint-sh enforces project policy (see the
 [design rationale](https://github.com/mike-north/eslint-sh/blob/main/design/README.md#eslint-sh-and-shellcheck)).
 
