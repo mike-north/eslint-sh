@@ -12,6 +12,7 @@
  *
  * @see https://eslint.org/docs/latest/integrate/nodejs-api#ruletester
  * @see https://eslint.org/docs/latest/use/configure/configuration-files#configuring-shared-settings
+ * @see https://bats-core.readthedocs.io/en/stable/writing-tests.html — bats-core helpers (`run`, `load`, `skip`)
  */
 import { Linter } from 'eslint';
 import { describe, expect, it } from 'vitest';
@@ -73,6 +74,18 @@ describe('sh/no-undeclared-commands', () => {
         code: '# uses: curl\nwith-retry() { "$@"; }\nwith-retry curl x\n',
         settings: withPragma,
         options: [{ transparentWrappers: ['with-retry'] }],
+      },
+      {
+        name: 'bats: load and skip are bats-core helpers, not commands',
+        code: '#!/usr/bin/env bats\nload test_helper\n@test "skipped" {\n  skip "not ready"\n}\n',
+        settings: withPragma,
+        languageOptions: { dialect: 'bats' },
+      },
+      {
+        name: 'bats: run of a declared command is clean',
+        code: '#!/usr/bin/env bats\n# uses: curl\n@test "fetch" {\n  run curl x\n}\n',
+        settings: withPragma,
+        languageOptions: { dialect: 'bats' },
       },
     ],
     invalid: [
@@ -138,6 +151,26 @@ describe('sh/no-undeclared-commands', () => {
         settings: withPragma,
         options: [{ transparentWrappers: ['with-retry'] }],
         errors: [undeclared('curl', 2, 6, 10), undeclared('jq', 3, 12, 14)],
+      },
+      {
+        name: 'bats: run curl reports curl, not run',
+        code: '#!/usr/bin/env bats\n@test "fetch" {\n  run curl x\n}\n',
+        settings: withPragma,
+        languageOptions: { dialect: 'bats' },
+        errors: [undeclared('curl', 3, 7, 11)],
+      },
+      {
+        name: 'bats: run with its own options still reports the command it runs',
+        code: '#!/usr/bin/env bats\n@test "fails" {\n  run ! jq -e .\n}\n',
+        settings: withPragma,
+        languageOptions: { dialect: 'bats' },
+        errors: [undeclared('jq', 3, 9, 11)],
+      },
+      {
+        name: 'bats: run is a command outside the bats dialect',
+        code: 'run curl x\n',
+        settings: withPragma,
+        errors: [undeclared('run', 1, 1, 4)],
       },
     ],
   });

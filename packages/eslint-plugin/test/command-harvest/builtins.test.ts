@@ -5,10 +5,13 @@
  * under test: `cd`, `echo`, `test`, `[`, `printf` and `read` are builtins in
  * bash and in every POSIX shell; `mapfile` is a bash 4.0+ builtin that POSIX
  * does not specify; `local` and `source` are bash builtins POSIX lacks.
+ * Under `bats`, the helpers bats-core's "Writing tests" chapter documents
+ * (`run`, `load`, `skip`, …) are provided too.
  *
  * @see https://www.gnu.org/software/bash/manual/bash.html#Shell-Builtin-Commands
  * @see https://pubs.opengroup.org/onlinepubs/9699919799/utilities/V3_chap02.html#tag_18_14 — XCU §2.14 Special Built-In Utilities
  * @see https://pubs.opengroup.org/onlinepubs/9699919799/utilities/V3_chap02.html#tag_18_09_01_01 — XCU §2.9.1.1 Command Search and Execution
+ * @see https://bats-core.readthedocs.io/en/stable/writing-tests.html
  */
 import { describe, expect, it } from 'vitest';
 import { builtinsForDialect } from '../../src/command-harvest/builtins/index.js';
@@ -100,9 +103,32 @@ describe('builtinsForDialect', () => {
     );
   });
 
-  it('bats files use the bash list', () => {
-    expect(builtinsForDialect('bats')).toBe(bash);
+  it('bats files use every bash builtin', () => {
+    const bats = builtinsForDialect('bats');
+    for (const name of bash) expect(bats.has(name)).toBe(true);
   });
+
+  it.each([
+    'run',
+    'bats_pipe',
+    'load',
+    'bats_load_safe',
+    'bats_load_library',
+    'skip',
+    'bats_require_minimum_version',
+    'bats_test_function',
+  ])('bats-core helper %s is provided under bats only', (name) => {
+    expect(builtinsForDialect('bats').has(name)).toBe(true);
+    expect(bash.has(name)).toBe(false);
+    expect(posix.has(name)).toBe(false);
+  });
+
+  it.each(['setup', 'teardown', 'setup_file', 'assert_success'])(
+    '%s is not a bats-core helper: a test file or a separate library defines it',
+    (name) => {
+      expect(builtinsForDialect('bats').has(name)).toBe(false);
+    },
+  );
 
   it.each(['mksh', 'zsh'] as const)('%s falls back to the posix list', (dialect) => {
     expect(builtinsForDialect(dialect)).toBe(posix);

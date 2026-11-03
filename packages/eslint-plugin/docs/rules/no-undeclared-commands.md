@@ -27,9 +27,14 @@ including arguments, assignment values, redirect targets, `for` lists, and `case
 - **Wrappers count, and so does the command they run.** `sudo`, `env`, `nohup`, `nice`,
   `timeout`, `command`, `exec`, and `time` run the command named after them. So
   `sudo rsync -a . host:` uses both `sudo` and `rsync`. `command -v jq` only looks `jq` up, so
-  it does not use `jq`.
+  it does not use `jq`. In `bats` files, bats' `run` is a wrapper too, with its options (`-N`,
+  `!`, `--keep-empty-lines`, `--separate-stderr`, `--`), so `run ! curl x` uses `curl`.
 - **Builtins don't count.** The builtin list depends on `languageOptions.dialect`. `bash` and
-  `bats` files use the bash builtins (`cd`, `echo`, `local`, `mapfile`, `source`, …). `posix`
+  `bats` files use the bash builtins (`cd`, `echo`, `local`, `mapfile`, `source`, …). `bats`
+  files also leave out the helpers bats-core defines for every test file: `run`, `load`, `skip`,
+  `bats_pipe`, `bats_load_safe`, `bats_load_library`, `bats_require_minimum_version`, and
+  `bats_test_function`. Helpers from separate libraries, such as bats-assert's
+  `assert_success`, are not bats-core's and are still reported. `posix`
   files use the POSIX special and regular built-ins plus `echo`, `printf`, `test` and `[`. So
   `mapfile` is a command in a `posix` file. `mksh` and `zsh` files use the POSIX list for now,
   so their own builtins (`print`, `whence`, `setopt`, …) are reported until they get lists of

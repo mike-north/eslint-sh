@@ -26,9 +26,8 @@
  * use. The rule offers no fix: only the convention knows its syntax, and
  * adding a dependency is a decision for the author.
  */
-import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
-import type { WrapperSpec } from 'sh-ast/analyze';
 import { harvestCommands } from '../command-harvest/harvest-commands.js';
+import { harvestWrapperTable } from '../command-harvest/wrapper-table.js';
 import { createRule } from './create-rule.js';
 import { resolveDeclarationConvention } from './resolve-declaration-convention.js';
 
@@ -43,23 +42,11 @@ const RULE_NAME = 'no-undeclared-commands';
 export interface NoUndeclaredCommandsOptions {
   /**
    * Names of project-specific transparent wrappers (`with-retry`), added to
-   * `sh-ast/analyze`'s default wrapper table. The word after a listed
+   * the default wrapper table (see `harvestWrapperTable`). The word after a listed
    * wrapper is the command it runs, so `with-retry curl` uses `curl` as well
    * as `with-retry`.
    */
   readonly transparentWrappers?: readonly string[];
-}
-
-/**
- * The wrapper table the harvest follows: the defaults plus one name-only
- * entry per configured wrapper. A name-only entry recognizes no flags, so
- * `with-retry -n 3 curl` stops at `-n` rather than guessing past it.
- */
-function wrapperTable(names: readonly string[]): readonly WrapperSpec[] {
-  return [
-    ...DEFAULT_TRANSPARENT_WRAPPERS,
-    ...names.map((name): WrapperSpec => ({ names: [name] })),
-  ];
 }
 
 /**
@@ -100,7 +87,10 @@ export const noUndeclaredCommands = createRule<[NoUndeclaredCommandsOptions?], '
         return {};
       }
       const { sourceCode } = context;
-      const transparentWrappers = wrapperTable(context.options[0]?.transparentWrappers ?? []);
+      const transparentWrappers = harvestWrapperTable(
+        sourceCode.dialect,
+        context.options[0]?.transparentWrappers ?? [],
+      );
 
       return {
         File() {
