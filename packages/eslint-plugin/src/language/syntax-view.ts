@@ -58,6 +58,53 @@ const nodeTypes = new Set(SYNTAX_INTERFACES.Node);
 /** Parser input is a JavaScript string; unexpected invalid-byte fields must never be silently replaced. */
 const textDecoder = new TextDecoder('utf-8', { fatal: true });
 
+/**
+ * How one upstream schema field becomes one view field. `child` fields hold
+ * syntax records projected into view nodes (a slice becomes an array), `text`
+ * fields hold Go strings decoded to JavaScript strings, and `value` fields are
+ * copied unchanged. Position fields have no view counterpart and get no plan entry.
+ */
+interface IFieldProjection {
+  /** Upstream field name, used to read the raw record and in diagnostics. */
+  readonly name: string;
+  /** Lowercase view key; view nodes list these in schema field order. */
+  readonly key: string;
+  readonly kind: 'child' | 'text' | 'value';
+  /** Whether a `child` field is a slice (nil projects to an empty array). */
+  readonly slice: boolean;
+}
+
+/**
+ * Projection plan per upstream syntax type, derived once from the schema so
+ * projecting a record never re-enumerates or re-lowercases schema fields. Only
+ * types present here are projectable; anything else is an unknown record.
+ */
+const projectionPlans: ReadonlyMap<string, readonly IFieldProjection[]> = new Map(
+  Object.entries(SYNTAX_SCHEMA).map(([type, schema]) => [
+    type,
+    Object.entries(schema.fields)
+      .filter(([, field]) => field.kind !== 'position')
+      .map(([name, field]): IFieldProjection => ({
+        name,
+        key: name.toLowerCase(),
+        kind:
+          field.kind === 'struct' || field.kind === 'interface'
+            ? 'child'
+            : field.kind === 'string'
+              ? 'text'
+              : 'value',
+        slice: field.slice,
+      })),
+  ]),
+);
+
+/**
+ * Comment views observed while projecting each root, in projection order (not
+ * source order). Keyed by root identity so a view carries no extra fields;
+ * roots this module did not build have no entry.
+ */
+const projectedCommentsByRoot = new WeakMap<ShellNode, readonly ShellComment[]>();
+
 /** ESLint child relationships follow the consumer projection, including auxiliary views; not upstream Walk ordering. @internal */
 export const shellVisitorKeys: Readonly<Record<string, readonly string[]>> = Object.freeze(
   Object.fromEntries(
@@ -95,6 +142,17 @@ export function isShellComment(node: ShellNode): node is ShellComment {
 /** Recognizes the guaranteed root shape after projection without changing its associated identity. */
 function isShellFile(node: ShellNode): node is ShellFile {
   return node.type === 'File' && Array.isArray(node.stmts) && node.stmts.every(isShellNode);
+}
+
+/**
+ * Returns every comment view projected under `root`, in projection order, or
+ * undefined when `root` was not built by {@link adaptSyntaxFile}. Callers that
+ * need source order sort the result themselves. Saves a full-tree walk whose
+ * only purpose would be to rediscover comments the projection already visited.
+ * @internal
+ */
+export function projectedComments(root: ShellNode): readonly ShellComment[] | undefined {
+  return projectedCommentsByRoot.get(root);
 }
 
 /** Returns the actual parser node, or undefined for consumer-created/synthetic views. @internal */
@@ -141,12 +199,18 @@ export function adaptSyntaxFile(
   const position = (raw: Readonly<SyntaxPos>, fallback: ISourceCoordinate): ISourceCoordinate =>
     raw.IsValid && !raw.IsRecovered ? coordinates.fromByteOffset(raw.Offset) : fallback;
 
+  /** Comment views in projection order; registered against the root once projection succeeds. */
+  const comments: ShellComment[] = [];
+
   /** Each projected record owns its derived fields, while real syntax nodes retain their original identity. */
   const project = (raw: unknown, fallback: IViewSpan): ShellNode => {
-    if (!isRecord(raw) || typeof raw.Type !== 'string' || !Object.hasOwn(SYNTAX_SCHEMA, raw.Type)) {
+    if (!isRecord(raw) || typeof raw.Type !== 'string') {
       throw new TypeError('shell view expected a known upstream syntax record');
     }
-    const schema = SYNTAX_SCHEMA[raw.Type];
+    const plan = projectionPlans.get(raw.Type);
+    if (plan === undefined) {
+      throw new TypeError('shell view expected a known upstream syntax record');
+    }
     const realNode = isSyntaxNode(raw);
     // eslint-disable-next-line @api-extractor-tools/forgotten-export -- This span belongs only to the private projection closure, not the exported signature.
     let span: IViewSpan = fallback;
@@ -160,59 +224,66 @@ export function adaptSyntaxFile(
         end: position(observed.End, fallback.end),
       };
     }
-    const fields: Record<string, unknown> = {};
-    const children: ShellNode[] = [];
-    for (const [name, field] of Object.entries(schema.fields)) {
-      if (field.kind === 'position') {
-        continue;
+    // Schema fields first, in schema order, then `type`, `range` and `loc`.
+    const view: Record<string, unknown> = {};
+    // Auxiliary records take their span from the extent of their projected children.
+    let childStart = Number.POSITIVE_INFINITY;
+    let childEnd = Number.NEGATIVE_INFINITY;
+    const include = (child: ShellNode): ShellNode => {
+      if (child.range[0] < childStart) {
+        childStart = child.range[0];
       }
-      const value: unknown = raw[name];
-      const key = name.toLowerCase();
-      if (field.kind === 'struct' || field.kind === 'interface') {
+      if (child.range[1] > childEnd) {
+        childEnd = child.range[1];
+      }
+      return child;
+    };
+    for (const field of plan) {
+      const value: unknown = raw[field.name];
+      if (field.kind === 'child') {
         if (field.slice) {
-          const items = value === null ? [] : value;
+          const items: unknown = value === null ? [] : value;
           if (!Array.isArray(items)) {
-            throw new TypeError(`shell view expected ${raw.Type}.${name} to be a slice`);
+            throw new TypeError(`shell view expected ${raw.Type}.${field.name} to be a slice`);
           }
-          const projected = items
-            .filter((item: unknown) => item !== null)
-            .map((item: unknown) => project(item, span));
-          fields[key] = projected;
-          children.push(...projected);
+          const projected: ShellNode[] = [];
+          for (const item of items as readonly unknown[]) {
+            if (item !== null) {
+              projected.push(include(project(item, span)));
+            }
+          }
+          view[field.key] = projected;
         } else if (value !== null) {
-          const child = project(value, span);
-          fields[key] = child;
-          children.push(child);
+          view[field.key] = include(project(value, span));
         }
       } else {
-        fields[key] = field.kind === 'string' ? sourceText(value) : value;
+        view[field.key] = field.kind === 'text' ? sourceText(value) : value;
       }
     }
-    if (!realNode && children.length > 0) {
-      span = {
-        start: coordinates.atIndex(Math.min(...children.map((node) => node.range[0]))),
-        end: coordinates.atIndex(Math.max(...children.map((node) => node.range[1]))),
-      };
+    if (!realNode && childStart !== Number.POSITIVE_INFINITY) {
+      span = { start: coordinates.atIndex(childStart), end: coordinates.atIndex(childEnd) };
     }
-    const view: ShellNode = {
-      ...fields,
-      type: raw.Type,
-      range: [span.start.index, span.end.index],
-      loc: {
-        start: { line: span.start.line, column: span.start.column },
-        end: { line: span.end.line, column: span.end.column },
-      },
+    view.type = raw.Type;
+    view.range = [span.start.index, span.end.index];
+    view.loc = {
+      start: { line: span.start.line, column: span.start.column },
+      end: { line: span.end.line, column: span.end.column },
     };
-    if (realNode) {
-      originalSyntax.set(view, raw);
+    const node = view as ShellNode;
+    if (isShellComment(node)) {
+      comments.push(node);
     }
-    return view;
+    if (realNode) {
+      originalSyntax.set(node, raw);
+    }
+    return node;
   };
 
   const root = project(file, wholeSource);
   if (!isShellFile(root)) {
     throw new TypeError('shell view expected a File with statements');
   }
+  projectedCommentsByRoot.set(root, comments);
   return root;
 }
 
