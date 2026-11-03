@@ -10,6 +10,7 @@ import {
   parseWithPositionsSync,
 } from 'sh-ast';
 import type { File, FileError, Language, OkParseResult, ParseResult } from '@eslint/core';
+import { nonShellFileError } from './non-shell-file-guard.js';
 import { matchesSelectorClass as matchesShellSelectorClass } from './selector-classes.js';
 import { ShellSourceCode } from './shell-source-code.js';
 import { SourceCoordinates } from './source-coordinates.js';
@@ -136,8 +137,18 @@ export class ShellLanguage implements Language {
    * the `{ok: true, ast}` / `{ok: false, errors}` shape `Language.parse` is
    * required to return. Never throws — parse failures are reported as
    * fatal lint messages, per the `Language` contract.
+   *
+   * A file whose extension marks it as a known non-shell source type (for
+   * example `.js` or `.json`) is never shell-parsed: it fails with a single
+   * diagnostic explaining that a `language: 'sh/sh'` config entry without
+   * `files` reached it, and how to scope that entry.
    */
   parse(file: File, context: { languageOptions: ShellLanguageOptions }): ParseResult<ShellFile> {
+    const misappliedError = nonShellFileError(file.path);
+    if (misappliedError !== undefined) {
+      return { ok: false, errors: [misappliedError] };
+    }
+
     const text = file.body as string;
     const dialect: ShellDialect = context.languageOptions.dialect ?? 'bash';
 
