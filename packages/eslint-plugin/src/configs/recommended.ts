@@ -36,8 +36,9 @@ import type { ConfigObject, Plugin, RulesConfig } from '@eslint/core';
  * The rules `sh/recommended` enables, with their severities, keyed as a user
  * writes them (`sh/<rule-name>`).
  *
- * `no-secret-flags` is a heuristic screen with documented false positives, so
- * it reports at `warn` here; every other member is `error`. `agent-authored`
+ * `no-secret-flags` is a heuristic screen with documented false positives, and
+ * `quote-expansions` duplicates shellcheck's SC2086 for teams that also run
+ * shellcheck, so both report at `warn` here; every other member is `error`. `agent-authored`
  * extends this record, so a rule added here is enabled there too.
  *
  * @internal
@@ -47,6 +48,7 @@ export const recommendedRules: Readonly<RulesConfig> = {
   'sh/require-shebang': 'error',
   'sh/no-eval': 'error',
   'sh/no-secret-flags': 'warn',
+  'sh/quote-expansions': 'warn',
 };
 
 /**

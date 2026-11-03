@@ -13,13 +13,16 @@ See the [canonical quickstart](https://github.com/mike-north/eslint-sh/blob/main
 | [`sh/no-secret-flags`](./no-secret-flags.md) | `recommended`, `agent-authored` | No | No | Flag literal secrets passed through command-line flags. |
 | [`sh/no-undeclared-commands`](./no-undeclared-commands.md) | `agent-authored` | No | No | Require external command usage to be declared through your convention. |
 | [`sh/no-unused-declarations`](./no-unused-declarations.md) | `agent-authored` | Yes (when the convention provides an edit hook) | No | Remove command declarations that a fully understood script does not use. |
+| [`sh/quote-expansions`](./quote-expansions.md) | `recommended`, `agent-authored` | No | Yes | Require double quotes around expansions in words the shell splits and globs. |
 | [`sh/require-network-wrapper`](./require-network-wrapper.md) | `agent-authored` | No | No | Require network commands to run through your configured wrapper. |
 | [`sh/require-shebang`](./require-shebang.md) | `recommended`, `agent-authored` | Yes (missing shebang only) | No | Require a recognized shell interpreter on line 1. |
 | [`sh/require-strict-mode`](./require-strict-mode.md) | `recommended`, `agent-authored` | Yes (when insertion satisfies the rule) | No | Require strict-mode options near the start of the script. |
 
-`recommended` enables `no-secret-flags` at `warn` and its other rules at `error`.
-`agent-authored` enables all eight rules at `error`. No built-in rule currently offers editor
-suggestions; the Autofix column describes edits available through `eslint --fix`.
+`recommended` enables `no-secret-flags` and `quote-expansions` at `warn` and its other rules at
+`error`. `agent-authored` enables all nine rules at `error`. The Autofix column describes edits
+available through `eslint --fix`. The Suggestions column marks rules that offer editor
+suggestions instead, which apply only when you choose them; `quote-expansions` suggests quoting
+because only the script's author knows whether the splitting was intended.
 
 `no-undeclared-commands` and `no-unused-declarations` report nothing until you bind
 `settings.sh.declarationConvention` (see [declaration conventions](../declaration-conventions.md)).

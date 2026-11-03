@@ -6,8 +6,9 @@
  * it mechanically, so this preset adds the contract rules on top of
  * `sh/recommended`: every command a script runs must be statically
  * enumerable, declared, and (for network access) routed through the
- * project's wrapper. Each contract rule reports at `error`, and so does
- * `no-secret-flags`, which `recommended` keeps at `warn`.
+ * project's wrapper. Each contract rule reports at `error`, and so do
+ * `no-secret-flags` and `quote-expansions`, which `recommended` keeps at
+ * `warn`.
  *
  * It follows the same shape contract as `sh/recommended` (see
  * `./recommended.ts`): one files-less config object that registers this
@@ -35,6 +36,7 @@ import { recommendedRules } from './recommended.js';
 const agentAuthoredRules: Readonly<RulesConfig> = {
   ...recommendedRules,
   'sh/no-secret-flags': 'error',
+  'sh/quote-expansions': 'error',
   'sh/no-dynamic-invocation': 'error',
   'sh/no-undeclared-commands': 'error',
   'sh/no-unused-declarations': 'error',
