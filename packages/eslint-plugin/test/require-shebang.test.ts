@@ -89,6 +89,7 @@ describe('criterion 2: unrecognized interpreter', () => {
       { name: 'env with a flag', code: '#!/usr/bin/env -i bash\necho hi\n' },
       { name: 'env with --', code: '#!/usr/bin/env -- bash\necho hi\n' },
       { name: 'env with an absolute command', code: '#!/usr/bin/env /bin/bash\necho hi\n' },
+      { name: 'env at a location other than /usr/bin', code: '#!/bin/env bash\necho hi\n' },
       { name: 'env -S glued to its command', code: '#!/usr/bin/env -Sbash -e\necho hi\n' },
       { name: 'trailing whitespace', code: '#!/bin/bash   \necho hi\n' },
     ],
@@ -105,6 +106,18 @@ describe('criterion 2: unrecognized interpreter', () => {
             column: 1,
             endLine: 1,
             endColumn: 19,
+          },
+        ],
+      },
+      {
+        // The message names env generically: any absolute-path env is accepted, not only /usr/bin/env.
+        name: 'the message text offers an absolute path or any env',
+        code: '#!/usr/bin/perl\necho hi\n',
+        output: null,
+        errors: [
+          {
+            message:
+              "The shebang '#!/usr/bin/perl' does not run a recognized shell. Name bash, sh, dash, ksh, mksh, zsh or bats by absolute path, or through env (such as /usr/bin/env).",
           },
         ],
       },

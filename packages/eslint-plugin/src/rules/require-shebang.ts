@@ -192,7 +192,7 @@ export const requireShebang = createRule<[RequireShebangOptions], RequireShebang
       missingShebang:
         "This file has no shebang, so it runs under whichever shell invokes it. Add one on line 1, such as '{{shebang}}'.",
       unrecognizedInterpreter:
-        "The shebang '{{shebang}}' does not run a recognized shell. Name bash, sh, dash, ksh, mksh, zsh or bats by absolute path or through /usr/bin/env.",
+        "The shebang '{{shebang}}' does not run a recognized shell. Name bash, sh, dash, ksh, mksh, zsh or bats by absolute path, or through env (such as /usr/bin/env).",
     },
   },
   create(context) {
