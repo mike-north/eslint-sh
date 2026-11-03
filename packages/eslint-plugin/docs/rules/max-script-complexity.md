@@ -20,10 +20,13 @@ once per file**, under its own message, and is skipped when set to `0`.
   construct whose depth is past the limit. An `elif` or `else` arm continues its `if` and adds no
   depth. A function's own body braces are the function's syntax, not a brace group, and functions,
   command substitutions and process substitutions add no depth.
-- **Statement count** (`maxStatements`, default `300`): the statements anywhere in the file, which
-  is the top-level statements plus those in function bodies and in nested compound commands.
-  Reported at the first statement past the limit. The operands of `&&`, `||` and `|` are not
-  counted separately, so one pipeline or and-or list is one statement.
+- **Statement count** (`maxStatements`, default `300`): every statement anywhere in the file,
+  because the limit bounds the script's overall size. That includes top-level statements, those in
+  function bodies and in nested compound commands, and the statements in condition and header
+  lists: in `if a; then :; fi` the `if`, the `a` and the `:` are three statements, and likewise the
+  `a` in `while a; do …`. The operands of `&&`, `||` and `|` are not counted separately, so one
+  pipeline or and-or list is one statement, and a function declaration is one statement plus those
+  in its body. Reported at the first statement past the limit.
 
 The rule inspects syntax only and has no autofix or suggestion: splitting a script is a human
 decision.

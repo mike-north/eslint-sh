@@ -26,6 +26,7 @@
  * it needs no `ShellSourceCode` word or command helpers. The rule has no
  * fix and no suggestion, because splitting a script is a human decision.
  */
+import type { ShellNode } from '../language/syntax-view.js';
 import { createRule } from './create-rule.js';
 
 /** The registry name of this rule (`sh/max-script-complexity` in a user's config). */
@@ -64,30 +65,25 @@ const DEFAULT_LIMITS = {
 } as const satisfies Required<MaxScriptComplexityOptions>;
 
 /**
- * Selector for every construct that adds one nesting level. `elif`/`else`
+ * Selectors for every construct that adds one nesting level. `elif`/`else`
  * arms are `IfClause` children of an `IfClause` and so are excluded, and a
  * function's body braces (`FuncDecl > Stmt > Block`) are the function's
  * syntax, not a brace group.
  */
-const NESTING_SELECTOR = [
+const NESTING_SELECTORS: readonly string[] = [
   'IfClause:not(IfClause > IfClause)',
   'ForClause',
   'WhileClause',
   'CaseClause',
   'Subshell',
   'Block:not(FuncDecl > Stmt > Block)',
-].join(', ');
+];
 
 /**
  * Selector for a counted statement: not an operand of `&&`, `||` or `|`, and
  * not a function's body wrapper (the declaration is already one statement).
  */
 const STATEMENT_SELECTOR = 'Stmt:not(BinaryCmd > Stmt):not(FuncDecl > Stmt)';
-
-/** `NESTING_SELECTOR`, as the matching exit handler key. */
-const NESTING_EXIT_SELECTOR = NESTING_SELECTOR.split(', ')
-  .map((selector) => `${selector}:exit`)
-  .join(', ');
 
 /**
  * The `sh/max-script-complexity` rule module.
@@ -139,23 +135,9 @@ export const maxScriptComplexity = createRule<
     let statementCount = 0;
     let statementsReported = false;
 
-    return {
+    const handlers: Record<string, (node: ShellNode) => void> = {
       FuncDecl() {
         functionCount++;
-      },
-      [NESTING_SELECTOR](node) {
-        depth++;
-        if (maxNesting !== 0 && depth > maxNesting && !nestingReported) {
-          nestingReported = true;
-          context.report({
-            node,
-            messageId: 'tooMuchNesting',
-            data: { depth: String(depth), max: String(maxNesting) },
-          });
-        }
-      },
-      [NESTING_EXIT_SELECTOR]() {
-        depth--;
       },
       [STATEMENT_SELECTOR](node) {
         statementCount++;
@@ -186,5 +168,26 @@ export const maxScriptComplexity = createRule<
         });
       },
     };
+
+    // Entry and exit must be registered per selector: ESLint reads `:exit`
+    // only as a trailing marker on a whole selector string, so a comma-joined
+    // list would pair one exit handler with just its last alternative.
+    for (const selector of NESTING_SELECTORS) {
+      handlers[selector] = (node) => {
+        depth++;
+        if (maxNesting !== 0 && depth > maxNesting && !nestingReported) {
+          nestingReported = true;
+          context.report({
+            node,
+            messageId: 'tooMuchNesting',
+            data: { depth: String(depth), max: String(maxNesting) },
+          });
+        }
+      };
+      handlers[`${selector}:exit`] = () => {
+        depth--;
+      };
+    }
+    return handlers;
   },
 });

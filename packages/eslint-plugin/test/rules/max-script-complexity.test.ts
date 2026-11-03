@@ -29,6 +29,53 @@ describe('sh/max-script-complexity', () => {
   runShellRuleTests('max-script-complexity', maxScriptComplexity, {
     valid: [
       {
+        name: 'nesting: five sibling ifs at depth 1 are clean under defaults',
+        code: 'if a; then :; fi\n'.repeat(5),
+      },
+      {
+        name: 'nesting: five different sibling constructs at depth 1 are clean under defaults',
+        code: 'if a; then :; fi\nfor x in 1; do :; done\nwhile a; do :; done\nuntil a; do :; done\ncase x in *) : ;; esac\n',
+      },
+      {
+        name: 'nesting: repeated depth-2 loops with an inner if never accumulate',
+        code: 'for f in *.txt; do if [ -s "$f" ]; then echo ok; fi; done\n'.repeat(3),
+      },
+      {
+        name: 'nesting: sibling ifs under maxNesting 1',
+        code: 'if a; then :; fi\nif b; then :; fi\n',
+        options: [{ maxNesting: 1 }],
+      },
+      {
+        name: 'nesting: sibling fors under maxNesting 1',
+        code: 'for x in 1; do :; done\nfor y in 1; do :; done\n',
+        options: [{ maxNesting: 1 }],
+      },
+      {
+        name: 'nesting: sibling whiles under maxNesting 1',
+        code: 'while a; do :; done\nwhile b; do :; done\n',
+        options: [{ maxNesting: 1 }],
+      },
+      {
+        name: 'nesting: sibling untils under maxNesting 1',
+        code: 'until a; do :; done\nuntil b; do :; done\n',
+        options: [{ maxNesting: 1 }],
+      },
+      {
+        name: 'nesting: sibling cases under maxNesting 1',
+        code: 'case x in *) : ;; esac\ncase y in *) : ;; esac\n',
+        options: [{ maxNesting: 1 }],
+      },
+      {
+        name: 'nesting: sibling subshells under maxNesting 1',
+        code: '( : )\n( : )\n',
+        options: [{ maxNesting: 1 }],
+      },
+      {
+        name: 'nesting: sibling brace groups under maxNesting 1',
+        code: '{ :; }\n{ :; }\n',
+        options: [{ maxNesting: 1 }],
+      },
+      {
         name: 'criterion 1: default maxFunctions allows exactly 20 functions',
         code: functions(20),
       },
@@ -91,6 +138,20 @@ describe('sh/max-script-complexity', () => {
       },
     ],
     invalid: [
+      {
+        name: 'nesting: true deep nesting still reports after sibling constructs',
+        code: 'if a; then :; fi\nfor x in 1; do :; done\nwhile a; do :; done\nif a; then\n  for x in 1; do\n    ( { : ; } )\n  done\nfi\n',
+        options: [{ maxNesting: 2 }],
+        errors: [
+          { messageId: 'tooMuchNesting', data: { depth: '3', max: '2' }, line: 6, column: 5 },
+        ],
+      },
+      {
+        name: 'statements: condition and header statements count (the `a` in `if a`)',
+        code: 'if a; then :; fi\n',
+        options: [{ maxStatements: 2 }],
+        errors: [{ messageId: 'tooManyStatements', data: { max: '2' }, line: 1, column: 12 }],
+      },
       {
         name: 'criterion 2: 21 functions report once at the file level (line 1)',
         code: functions(21),
