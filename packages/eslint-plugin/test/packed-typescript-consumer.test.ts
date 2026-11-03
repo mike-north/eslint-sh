@@ -11,7 +11,14 @@
  *     a real `npm pack` into a fresh project; the consumer resolves only through that install.
  *   - criterion 3 (fails when the rollup is broken) → the consumer names every type through the
  *     rollups, so deleting a re-export from `src/` and rebuilding the api-extractor output makes
- *     `tsc` report TS2305/TS2694; the PR description records such a run.
+ *     `tsc` report TS2305/TS2694; and a broken `exports[...].types` target fails the resolution
+ *     assertions below, which `tsc --noEmit` alone cannot catch (see next paragraph).
+ *
+ * Compiling is not enough to prove the rollups are what resolves: `files` packs all of `dist`, so
+ * when a `types` target is missing, `nodenext` falls through to the `default` condition and finds
+ * a sibling tsc-emitted declaration (e.g. `dist/syntax/analyze.d.ts`) that compiles fine. The
+ * resolution tests therefore read `tsc --explainFiles` and require each entry point to land on its
+ * `eslint-plugin*.d.ts` rollup.
  *
  * `--ignore-scripts` skips `prepack`; the rollups are produced beforehand by `check:api-report`,
  * which the Nx `test` target depends on.
@@ -64,8 +71,43 @@ const CONSUMER_TSCONFIG = {
   files: ['consumer.ts'],
 };
 
+/** Each public entry point and the rollup declaration its `exports` `types` condition must reach. */
+const ENTRY_POINT_ROLLUPS = [
+  { entry: '@eslint-sh/eslint-plugin', rollup: 'eslint-plugin.d.ts' },
+  { entry: '@eslint-sh/eslint-plugin/syntax', rollup: 'eslint-plugin-syntax.d.ts' },
+  { entry: '@eslint-sh/eslint-plugin/syntax/analyze', rollup: 'eslint-plugin-syntax-analyze.d.ts' },
+] as const;
+
 let projectDir: string;
 let tarballAbsPath: string | undefined;
+
+/**
+ * Runs the workspace's pinned compiler with the installed project as cwd, so module resolution
+ * sees only that project's `node_modules` (the packed tarball), never workspace sources.
+ */
+function runTsc(extraArgs: readonly string[]): { output: string; status: number | null } {
+  const tsc = createRequire(join(packageDir, 'package.json')).resolve('typescript/bin/tsc');
+  const result = spawnSync(
+    process.execPath,
+    [tsc, '--noEmit', '-p', 'tsconfig.json', ...extraArgs],
+    {
+      cwd: projectDir,
+      encoding: 'utf8',
+    },
+  );
+  return { output: `${result.stdout}${result.stderr}`, status: result.status };
+}
+
+/**
+ * Paths of every file the program loaded, from `--explainFiles`. That output lists each file on an
+ * unindented line followed by indented lines giving the reason it was included.
+ */
+function loadedFiles(explainFilesOutput: string): string[] {
+  return explainFilesOutput
+    .split('\n')
+    .filter((line) => line.length > 0 && !/^\s/.test(line))
+    .map((line) => line.replaceAll('\\', '/'));
+}
 
 describe('the packed tarball type-checks for a TypeScript consumer (issue #163)', () => {
   beforeAll(() => {
@@ -108,15 +150,20 @@ describe('the packed tarball type-checks for a TypeScript consumer (issue #163)'
   });
 
   it('compiles a consumer of the root, /syntax and /syntax/analyze declarations with tsc --noEmit', () => {
-    // The workspace's pinned compiler runs with the installed project as cwd, so module
-    // resolution sees only that project's `node_modules` (the packed tarball), never workspace sources.
-    const tsc = createRequire(join(packageDir, 'package.json')).resolve('typescript/bin/tsc');
-    const result = spawnSync(process.execPath, [tsc, '--noEmit', '-p', 'tsconfig.json'], {
-      cwd: projectDir,
-      encoding: 'utf8',
-    });
+    const result = runTsc([]);
 
-    expect(`${result.stdout}${result.stderr}`).toBe('');
+    expect(result.output).toBe('');
     expect(result.status).toBe(0);
   }, 120_000);
+
+  it.each(ENTRY_POINT_ROLLUPS)(
+    'resolves $entry to the published rollup $rollup, not a sibling tsc-emitted declaration',
+    ({ rollup }) => {
+      const result = runTsc(['--explainFiles']);
+      const files = loadedFiles(result.output);
+
+      expect(files).toContain(`node_modules/@eslint-sh/eslint-plugin/dist/${rollup}`);
+    },
+    120_000,
+  );
 });
