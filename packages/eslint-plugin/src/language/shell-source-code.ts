@@ -8,7 +8,10 @@ import {
   isShellComment,
   isShellNode,
   projectedComments,
+  projectedCoordinates,
   shellVisitorKeys,
+  syntaxForNode,
+  viewForSyntax,
   walkShell,
 } from './syntax-view.js';
 import type { ShellFile as ShFile, ShellNode as ShNode, ShellComment } from './syntax-view.js';
@@ -20,6 +23,7 @@ import type {
   SourceLocation,
   TraversalStep,
 } from '@eslint/core';
+import type { Node as SyntaxNode, SyntaxPos } from 'sh-ast';
 import type {
   Argv0Resolution,
   CommandSite,
@@ -223,6 +227,37 @@ function computeUnusedDirectiveFixRange(comment: ShNode, text: string): readonly
 }
 
 /**
+ * Returns the byte offset of `pos` when it names an exact boundary the parser
+ * observed, and throws otherwise. Invalid, recovered, and overflowed positions
+ * carry no exact offset (upstream may report zero or a saturated value), so
+ * converting them would place a report or fix somewhere the parser never
+ * pointed. They are rejected rather than rounded to a nearby boundary.
+ *
+ * @throws TypeError when `pos` is not shaped like an sh-ast `SyntaxPos`.
+ * @throws RangeError when `pos` is invalid, recovered, or overflowed.
+ */
+function exactByteOffset(pos: SyntaxPos): number {
+  const candidate: unknown = pos;
+  if (
+    typeof candidate !== 'object' ||
+    candidate === null ||
+    typeof pos.Offset !== 'number' ||
+    typeof pos.IsValid !== 'boolean' ||
+    typeof pos.IsRecovered !== 'boolean' ||
+    typeof pos.OffsetOverflow !== 'boolean'
+  ) {
+    throw new TypeError('expected an sh-ast SyntaxPos');
+  }
+  if (!pos.IsValid || pos.IsRecovered || pos.OffsetOverflow) {
+    throw new RangeError(
+      `syntax position has no exact source offset (IsValid: ${String(pos.IsValid)}, ` +
+        `IsRecovered: ${String(pos.IsRecovered)}, OffsetOverflow: ${String(pos.OffsetOverflow)})`,
+    );
+  }
+  return pos.Offset;
+}
+
+/**
  * Wraps `comment` in a shallow copy whose `.range` is
  * {@link computeUnusedDirectiveFixRange}'s (possibly widened) range, while
  * every other property — critically `.loc`, which ESLint core also reads
@@ -271,6 +306,12 @@ function withUnusedDirectiveFixRange(comment: ShNode, text: string): ShNode {
  * `sh-ast/analyze`. They never reinterpret words themselves, so every rule
  * gets the same answer for the same syntax. `dialect` and `shellVersion`
  * expose the file's normalized language options.
+ *
+ * Syntax access (`getSyntax`, `getViewNode`, `getIndexFromSyntaxPos`,
+ * `getLocFromSyntaxPos`) reaches behind the lint view to the sh-ast records
+ * this file was parsed into: from a view node to its record and back, and
+ * from a record's byte positions (such as `BinaryCmd.OpPos`, which the view
+ * leaves out) to ESLint coordinates in this file's text.
  *
  * @public
  */
@@ -523,6 +564,113 @@ export class ShellSourceCode extends TextSourceCodeBase<{
   getCommandSites(): readonly ShellCommandSite[] {
     this.#commandSiteViews ??= viewCommandSites(this.ast, this.#getCommandSiteIndex());
     return this.#commandSiteViews;
+  }
+
+  /**
+   * Returns the sh-ast record `node` was projected from: this file's original
+   * parse of `node`, with every field the lint view leaves out, including
+   * named token positions such as `BinaryCmd.OpPos`, `Stmt.Semicolon` and
+   * `Redirect.OpPos`. Pass those positions to
+   * {@link ShellSourceCode.getIndexFromSyntaxPos} or
+   * {@link ShellSourceCode.getLocFromSyntaxPos} to report on them, or pass the
+   * record to an `sh-ast/analyze` function.
+   *
+   * The returned record is read-only by contract. It is the language's
+   * original parse, shared by every rule and helper linting this file, and
+   * mutating it is unsupported: helpers such as
+   * {@link ShellSourceCode.resolveWordText} read the same record and would see
+   * the edit. It is not frozen, so a write does not throw. Make edits on an
+   * editable copy of the syntax instead.
+   *
+   * @param node - A view node from this file's lint tree.
+   * @returns The original sh-ast record, or `undefined` when `node` has none
+   * in this file: an auxiliary view (a record whose type is not an sh-ast
+   * `Node`, such as the `Slice` of `${x:1:2}`), a view node from another
+   * file's tree, or an
+   * object that did not come from the parser.
+   */
+  getSyntax(node: ShNode): SyntaxNode | undefined {
+    const syntax = syntaxForNode(node);
+    // A view node of another file also has a record; it is not this file's.
+    return syntax !== undefined && viewForSyntax(this.ast, syntax) === node ? syntax : undefined;
+  }
+
+  /**
+   * Returns the lint view node projected from `syntax`: the inverse of
+   * {@link ShellSourceCode.getSyntax}. The result is the same object (`===`)
+   * ESLint passes to rule visitors, so it can be passed to
+   * `context.report()`. Use it to come back to the view after navigating the
+   * original records, for example from a `Stmt` record's `Cmd`.
+   *
+   * Lookup is by object identity, so only the parser's own records match.
+   * sh-ast's `walk` passes its callback a fresh copy of each comment stored
+   * on a `Stmt`, `CaseItem` or `ArrayElem`, as Go's `syntax.Walk` does, so
+   * those `Comment` copies have no view node. Read the stored comment from
+   * the record's `Comments` array instead.
+   *
+   * @param syntax - An sh-ast `Node` record from this file's original parse.
+   * @returns The view node, or `undefined` for any other record, including a
+   * copy of one of this file's records (such as a `structuredClone`) and a
+   * record from another parse.
+   */
+  getViewNode(syntax: SyntaxNode): ShNode | undefined {
+    return viewForSyntax(this.ast, syntax);
+  }
+
+  /**
+   * Converts a byte position from this file's original parse into the
+   * UTF-16 index ESLint uses for `range` and `text.slice`. sh-ast positions
+   * count UTF-8 bytes, so a raw `Offset` is wrong for any source with
+   * non-ASCII text before it. For example, in `echo 🎉 && echo 中文`,
+   * `getIndexFromSyntaxPos(binaryCmd.OpPos)` is the index where `&&` starts.
+   *
+   * The conversion is only correct for positions of this file's original
+   * parse, as read from {@link ShellSourceCode.getSyntax}'s records. The live
+   * positions of an edited or copied tree describe that edit, not this
+   * source.
+   *
+   * @param pos - A `SyntaxPos` from one of this file's original records.
+   * @returns The UTF-16 index of `pos` in this file's text.
+   * @throws RangeError when `pos` is invalid (`IsValid === false`), recovered
+   * (`IsRecovered === true`), or overflowed (`OffsetOverflow === true`), or
+   * when its offset is not a UTF-8 character boundary of this source. Such a
+   * position is never rounded to a nearby boundary.
+   * @throws TypeError when `pos` is not a `SyntaxPos`, or when this source
+   * code's tree was not built by this language's parser.
+   */
+  getIndexFromSyntaxPos(pos: SyntaxPos): number {
+    return this.#coordinateAt(pos).index;
+  }
+
+  /**
+   * Converts a byte position from this file's original parse into a one-based
+   * ESLint location, the shape `context.report({ loc })` takes. The column
+   * counts UTF-16 code units, not bytes, and CRLF counts as one line break.
+   * Same contract as {@link ShellSourceCode.getIndexFromSyntaxPos}.
+   *
+   * @param pos - A `SyntaxPos` from one of this file's original records.
+   * @returns The one-based line and UTF-16 column of `pos`.
+   * @throws RangeError when `pos` is invalid, recovered, or overflowed, or
+   * when its offset is not a UTF-8 character boundary of this source.
+   * @throws TypeError when `pos` is not a `SyntaxPos`, or when this source
+   * code's tree was not built by this language's parser.
+   */
+  getLocFromSyntaxPos(pos: SyntaxPos): { line: number; column: number } {
+    const { line, column } = this.#coordinateAt(pos);
+    return { line, column };
+  }
+
+  /**
+   * Converts `pos` with the coordinate index projection built for this
+   * file's source, so the file pays for one index however many positions
+   * rules convert.
+   */
+  #coordinateAt(pos: SyntaxPos): { index: number; line: number; column: number } {
+    const coordinates = projectedCoordinates(this.ast);
+    if (coordinates === undefined) {
+      throw new TypeError('expected a parsed shell File from this language adapter');
+    }
+    return coordinates.fromByteOffset(exactByteOffset(pos));
   }
 
   /** This file's command-site index, built by one `enumerateCommands` call on first use. */
