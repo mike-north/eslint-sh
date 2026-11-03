@@ -1,8 +1,8 @@
 /**
  * The built-in rule registry (`src/rules/index.ts`) is the single source of
- * the plugin object's `rules` (issue #89 criterion 3), and an empty registry
- * is a valid, working state (criterion 6): the plugin exports `rules: {}` and
- * still parses and lints shell files.
+ * the plugin object's `rules` (issue #89 criterion 3), and a config that
+ * enables no rules is a valid, working state (criterion 6): the plugin still
+ * parses and lints shell files.
  *
  * @see design/PACKAGES.md — `@eslint-sh/eslint-plugin` plugin object:
  *   `rules: Record<string, RuleModule>`
@@ -18,11 +18,15 @@ describe('rule registry (criterion 3)', () => {
   });
 });
 
-describe('zero-rule state (criterion 6)', () => {
-  it('exports rules: {} while the registry is empty', () => {
-    expect(plugin.rules).toEqual({});
+describe('registered rules', () => {
+  // Assert membership, not an exact key set: each built-in rule adds its own entry.
+  it('registers sh/no-secret-flags', () => {
+    expect(plugin.rules).toHaveProperty('no-secret-flags');
   });
+});
 
+describe('zero-rule state (criterion 6)', () => {
+  // With no rule enabled in the config, the plugin still parses and lints.
   it('still lints a valid shell file cleanly with no rules', () => {
     expect(verifyShell('#!/usr/bin/env bash\necho "hello"\n')).toEqual([]);
   });
