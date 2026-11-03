@@ -19,9 +19,10 @@ recipes. Two shared configs ship, each supplying `plugins: { sh }` and `language
 `configs.recommended` enables the convention-free rules (`sh/require-strict-mode`,
 `sh/require-shebang`, `sh/no-eval`, `sh/no-unchecked-cd` at `error`; `sh/no-secret-flags` at `warn`), and
 `configs['agent-authored']` adds the contract rules (`sh/no-dynamic-invocation`,
-`sh/no-undeclared-commands`, `sh/no-unused-declarations`, `sh/require-network-wrapper`, `sh/require-tty-guard`), with every
+`sh/no-secret-env-reads`, `sh/no-undeclared-commands`, `sh/no-unused-declarations`,
+`sh/require-network-wrapper`, `sh/require-tty-guard`), with every
 rule at `error`. Its convention and wrapper rules report nothing until you bind a declaration
-convention or a wrapper. The [rules index](./docs/rules/README.md) lists all ten built-in rules,
+convention or a wrapper. The [rules index](./docs/rules/README.md) lists all eleven built-in rules,
 their presets, and
 autofix availability. Run shellcheck alongside eslint-sh: shellcheck catches shell correctness
 problems; eslint-sh enforces project policy (see the
