@@ -1,0 +1,25 @@
+/**
+ * The built-in rule registry: the one and only place this package's rules are
+ * listed. The plugin object's `rules` is this record, so a rule is shipped
+ * exactly when it appears here.
+ *
+ * Adding a rule means one line here (`'<rule-name>': <ruleModule>,`, keyed by
+ * the same name passed to `createRule`) plus the rule's own files: its module
+ * under `src/rules/`, its tests, and its docs page at
+ * `docs/rules/<rule-name>.md` (a test fails if a registered rule has no docs
+ * page, or a docs page has no registered rule).
+ *
+ * Every entry is built with `createRule` (see `./create-rule.ts`), so every
+ * entry declares `meta.languages: ["sh/sh"]` and a `meta.docs.url` pointing at
+ * its docs page. An empty registry is a valid state: the plugin then ships
+ * `rules: {}` and remains usable for consumer-supplied rules.
+ */
+import type { RuleDefinition } from '@eslint/core';
+
+/**
+ * Built-in rules keyed by rule name (without the `sh/` namespace a user writes
+ * in their config).
+ *
+ * @internal
+ */
+export const rules: Record<string, RuleDefinition> = {};
