@@ -31,7 +31,10 @@ beforeAll(() => {
 });
 
 afterAll(() => {
-  rmSync(exampleDir, { recursive: true, force: true });
+  // A failed directory allocation must not cause a second cleanup error.
+  if (typeof exampleDir === 'string') {
+    rmSync(exampleDir, { recursive: true, force: true });
+  }
 });
 
 /** Lints through ESLint 10 with native package resolution and no ambient repo config. */
@@ -87,6 +90,8 @@ describe('canonical quickstart (issue #102 criterion 1)', () => {
   }, 20_000);
 
   it('leaves JavaScript files with the JavaScript language', () => {
+    // ESLint's default config includes .js files independently of our shell
+    // globs; an unmatched extensionless script would instead get a warning.
     expect(lintExample('const value = { ok: true };\n', 'example.js')).toEqual([]);
   }, 20_000);
 });
