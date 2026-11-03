@@ -8,6 +8,8 @@ See the [canonical quickstart](https://github.com/mike-north/eslint-sh/blob/main
 
 | Rule | Configs | Autofix | Suggestions | Purpose |
 | ---- | ------- | ------- | ----------- | ------- |
+| [`sh/compat/no-associative-arrays`](./compat/no-associative-arrays.md) | none | No | No | Disallow `declare -A` / `typeset -A` when the target shell lacks associative arrays. |
+| [`sh/compat/no-mapfile`](./compat/no-mapfile.md) | none | No | Yes | Disallow `mapfile` / `readarray` when the target shell lacks them, suggesting a read loop. |
 | [`sh/compat/shebang-matches-dialect`](./compat/shebang-matches-dialect.md) | `recommended`, `agent-authored` | No | No | Require the shebang to name the same kind of shell (bash or POSIX) as `languageOptions.dialect`. |
 | [`sh/no-dynamic-invocation`](./no-dynamic-invocation.md) | `agent-authored` | No | No | Require each executed command to be statically identifiable, including through wrappers. |
 | [`sh/no-eval`](./no-eval.md) | `recommended`, `agent-authored` | No | No | Disallow `eval` and sourcing a path that is not a static literal. |
@@ -22,8 +24,15 @@ See the [canonical quickstart](https://github.com/mike-north/eslint-sh/blob/main
 | [`sh/require-tty-guard`](./require-tty-guard.md) | `agent-authored` | No | Yes | Require `read`, `select` and configured interactive commands to be guarded by a TTY test or supplied input. |
 
 `recommended` enables `no-secret-flags` at `warn` and its other rules at `error`.
-`agent-authored` enables all eleven rules at `error`. `no-unchecked-cd` and `require-tty-guard` offer
-editor suggestions; the Autofix column describes edits available through `eslint --fix`.
+`agent-authored` enables every rule above except `compat/no-associative-arrays` and
+`compat/no-mapfile`, all at `error`. `compat/no-mapfile`, `no-unchecked-cd` and
+`require-tty-guard` offer editor suggestions, which you apply one at a time from your editor; the
+Autofix column describes edits available through `eslint --fix`.
+
+The version-gated `compat/*` rules (`compat/no-associative-arrays`, `compat/no-mapfile`) report
+shell features that your target shell lacks, as set by `languageOptions.shellVersion` and
+`dialect`. They report nothing when `shellVersion` is unset, and no preset enables them yet;
+see [version compatibility](../compat.md).
 
 `no-undeclared-commands` and `no-unused-declarations` report nothing until you bind
 `settings.sh.declarationConvention` (see [declaration conventions](../declaration-conventions.md)).

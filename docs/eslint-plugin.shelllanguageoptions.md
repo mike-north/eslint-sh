@@ -97,7 +97,7 @@ string
 
 </td><td>
 
-_(Optional)_
+_(Optional)_ The Bash version (`MAJOR[.MINOR]`<!-- -->, such as `"3.2"`<!-- -->) the scripts must run on. The parser ignores it. The `compat/*` rules read it: unset means the newest version, versions compare numerically by major then minor, and under `dialect: "posix"` Bash-only features are unavailable at any version.
 
 
 </td></tr>
