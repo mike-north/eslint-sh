@@ -15,18 +15,18 @@ this package directly.
 `ShellLanguage`/`ShellSourceCode` core, plus the six launch esquery selector classes — see the
 [selector cookbook](./docs/selectors.md) (shipped with this package) for ready-made selector
 recipes. One shared config ships: `configs.recommended`, which supplies `plugins: { sh }` and
-`language: 'sh/sh'` and enables no rules yet. No lint rules are implemented yet — `plugin.rules`
-is intentionally empty here. Disable directives / inline config are implemented and live: all four
+`language: 'sh/sh'` and enables no rules yet. Built-in rules are documented under
+[`docs/rules/`](./docs/rules/) (for example [`sh/require-strict-mode`](./docs/rules/require-strict-mode.md));
+none is enabled by `configs.recommended` yet. Disable directives / inline config are implemented and live: all four
 `# eslint-disable*` comment forms, unused-directive detection, and `linterOptions.noInlineConfig`
-interplay work through ESLint's native machinery. No lint rules ship with this package yet, so the
-rule id below is illustrative — but once you register a custom rule of your own, the directives
-suppress it: for a rule you've configured as `sh/your-rule`,
+interplay work through ESLint's native machinery. The rule id below is illustrative; the
+directives suppress built-in rules and your own custom rules alike: for a rule you've configured as `sh/your-rule`,
 `# eslint-disable-next-line sh/your-rule -- justification` suppresses it on the following line.
 
 ## Public API
 
 - `plugin` (default export) — `{ meta: { name, version, namespace: "sh" }, languages: { sh:
-ShellLanguage }, rules: {}, configs: { recommended } }`. `meta.version` always matches this
+ShellLanguage }, rules, configs: { recommended } }`. `meta.version` always matches this
   package's `package.json`. `configs.recommended` is a single config object with no `files` key;
   extend it under your own `files`:
   `defineConfig({ files: ['**/*.sh'], extends: [sh.configs.recommended] })`.

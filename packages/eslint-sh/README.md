@@ -6,8 +6,9 @@ typed shell AST.
 This is the canonical quickstart for the `eslint-sh` / `@eslint-sh/eslint-plugin` project — start
 here regardless of which of the two packages you install.
 
-**Roadmap:** built-in lint rules are planned but not implemented yet. The `configs.recommended`
-preset ships today with no rules enabled.
+**Roadmap:** built-in lint rules are arriving one at a time; each is documented under the plugin's
+[`docs/rules/`](https://github.com/mike-north/eslint-sh/tree/main/packages/eslint-plugin/docs/rules).
+The `configs.recommended` preset ships today with no rules enabled.
 
 ## Installation
 
@@ -57,7 +58,7 @@ there's nothing to override; add it explicitly (as above) when you need a non-de
 | Option            | Allowed values                                                          | Default    | Effect                                                                                                                                                                                                                                                                                                                                                                     |
 | ----------------- | ----------------------------------------------------------------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `dialect`         | `"bash"`, `"posix"`, `"mksh"`, `"bats"`, `"zsh"`                        | `"bash"`   | Selects which shell grammar the parser accepts. Enforcement is partial: some non-dialect constructs are rejected (e.g. bash array literals under `posix`), but others (e.g. `[[ ... ]]`, `let`) are accepted as ordinary commands — see the [per-dialect enforcement table](https://github.com/mike-north/sh-ast/blob/main/packages/sh-ast/README.md#dialect-enforcement). |
-| `shellVersion`    | A numeric `MAJOR` or `MAJOR.MINOR` string, e.g. `"5"` or `"3.2"`        | unset      | Reserved for the rule layer (e.g. a future bash-3.2 compatibility check); has no effect on parsing today since no rules ship yet.                                                                                                                                                                                                                                          |
+| `shellVersion`    | A numeric `MAJOR` or `MAJOR.MINOR` string, e.g. `"5"` or `"3.2"`        | unset      | Reserved for the rule layer (e.g. a future bash-3.2 compatibility check); has no effect on parsing, and no built-in rule reads it yet.                                                                                                                                                                                                                                     |
 | `directivePrefix` | Lowercase, hyphen-separated words, e.g. `"eslint"` or `"shellcheck-sh"` | `"eslint"` | The prefix directive/inline-config comments must start with — e.g. the default recognizes `# eslint-disable-next-line ...`.                                                                                                                                                                                                                                                |
 
 ## Troubleshooting
