@@ -188,7 +188,8 @@ no messages at all — both cases are asserted in `test/custom-rule-tutorial.tes
 The `:command` listener above sees one `CallExpr` at a time. Some rules need every command in the
 file together with how each one is reached: inside which function, inside `$(…)`, in which
 pipeline stage. `context.sourceCode.getCommandSites()` returns that list, one entry per command in
-source order, from `sh-ast/analyze`'s `enumerateCommands`. Each entry has:
+source order, from `enumerateCommands` (in `@eslint-sh/eslint-plugin/syntax/analyze`). Each
+entry has:
 
 - `node`: the `CallExpr` node, the same object a `CallExpr` listener receives, so you can report
   on it.
@@ -358,3 +359,23 @@ Register it the same way as the rule in step 3. For
 it reports once, on line 1 from column 13 to column 15: exactly the `&&`. A plain `A && B` or
 `A || B` is not reported. `test/custom-rule-tutorial.test.ts` runs this case through a real
 `eslint` `Linter`.
+
+## 7. Using sh-ast's own operations and types
+
+The records `getSyntax` returns are sh-ast records. A rule that needs sh-ast's own operations or
+types for them (to `walk` a record, print an edited copy with `printSync`, run `enumerateCommands`
+over a tree, or name a record type such as `BinaryCmd`) imports them from the plugin's subpaths,
+never from `sh-ast` directly:
+
+- `@eslint-sh/eslint-plugin/syntax` (or `eslint-sh/syntax`) has the complete public surface of
+  `sh-ast`: `parseSync`, `walk`, `printSync`, `PrintOptions`, and the record types such as `Node`,
+  `Word`, `CallExpr`, `SyntaxPos` and `GoString`.
+- `@eslint-sh/eslint-plugin/syntax/analyze` (or `eslint-sh/syntax/analyze`) has the complete
+  public surface of `sh-ast/analyze`: `enumerateCommands`, `resolveArgv0`,
+  `DEFAULT_TRANSPARENT_WRAPPERS`, `WrapperSpec`, and a raw `resolveWord` that takes a sh-ast `Node`
+  rather than a lint-view `ShellNode`.
+
+Both come from the plugin's own `sh-ast` dependency, the same module instance the language parses
+with, so you don't install `sh-ast` and its version always matches the records `getSyntax` returns.
+They track the plugin's pinned `sh-ast` minor: an `sh-ast` 0.x minor bump is a minor release of the
+plugin.
