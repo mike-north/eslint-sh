@@ -179,6 +179,10 @@ describe('packaged-install smoke test: the custom-rule tutorial in a real npm in
 
     writeFileSync(join(projectDir, 'syntax-identity.mjs'), SYNTAX_IDENTITY_PROBE);
     writeFileSync(join(projectDir, 'dirty.sh'), 'rm -rf "$BUILD_DIR"\n');
+    // The copied example must retain invocation-wide short-option matching
+    // after packing and installation, not just when imported from the source tree.
+    writeFileSync(join(projectDir, 'separate-flags.sh'), 'rm -r -f build\n');
+    writeFileSync(join(projectDir, 'single-flags.sh'), 'rm -r build\nrm -f build\n');
     writeFileSync(join(projectDir, 'clean.sh'), 'echo "building..."\nmkdir -p "$BUILD_DIR"\n');
   }, 180_000);
 
@@ -251,6 +255,21 @@ describe('packaged-install smoke test: the custom-rule tutorial in a real npm in
       expect(status).toBe(1);
       expect(output).toContain('my-rules/no-rm-rf');
       expect(output).toContain('Avoid `rm -rf`');
+    });
+
+    it('fires on separate recursive and force flags in the installed example', () => {
+      const { status, output } = runEslint('separate-flags.sh');
+
+      expect(status).toBe(1);
+      expect(output).toContain('my-rules/no-rm-rf');
+      expect(output).toContain('Avoid `rm -rf`');
+    });
+
+    it('does not fire when either recursive or force is absent in the installed example', () => {
+      const { status, output } = runEslint('single-flags.sh');
+
+      expect(status).toBe(0);
+      expect(output).not.toContain('my-rules/no-rm-rf');
     });
 
     it('does not fire on a clean script with no `rm -rf`/`rm -fr` invocation', () => {

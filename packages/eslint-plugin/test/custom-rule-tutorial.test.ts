@@ -208,6 +208,47 @@ describe('the rule fires exactly as the tutorial claims — criterion 2', () => 
     expect(messages).toHaveLength(1);
   });
 
+  // Recursive removal and force are invocation-wide short options: their
+  // spelling across static words must not change whether the example reports.
+  describe('recursive and force flags across words', () => {
+    it.each([
+      'rm -r -f build',
+      'rm -f -r build',
+      'rm -R -f build',
+      'rm -ir -vf build',
+      'rm -r -f -- build',
+      'rm "-r" \'-f\' build',
+      'rm -r -r -f -f build',
+    ])('reports exactly once for `%s`', (fixture: string) => {
+      const messages = verifyWithExampleConfig(`${fixture}\n`);
+
+      expect(messages.some((message) => message.fatal)).toBe(false);
+      expect(messages.map((message) => message.ruleId)).toEqual(['my-rules/no-rm-rf']);
+      expect(messages[0]?.messageId).toBe('rmRf');
+    });
+
+    // Only statically known short options before `--` supply evidence.
+    // Uppercase R is recursive; uppercase F is not the force option.
+    it.each([
+      'rm -r build',
+      'rm -f build',
+      'rm -r -r build',
+      'rm -f -f build',
+      'rm -rF build',
+      'rm -R -F build',
+      'rm -- -r -f',
+      'rm -r -- -f',
+      'rm -f -- -r',
+      'rm -r -"$MODE"f build',
+      'rm -r"$MODE" -f build',
+      'rm -r filename-with-f',
+      'rm filename-with-r -f',
+      'echo -r -f build',
+    ])('does not report for `%s`', (fixture: string) => {
+      expect(verifyWithExampleConfig(`${fixture}\n`)).toEqual([]);
+    });
+  });
+
   it('does not fire on a clean script with no `rm -rf`/`rm -fr` invocation', () => {
     const fixture = sh`echo "building..."
 mkdir -p "$BUILD_DIR"
