@@ -6,7 +6,7 @@
 
 The `@eslint-sh/eslint-plugin` plugin object, this package's default export (`import sh from '@eslint-sh/eslint-plugin'`<!-- -->). `languages.sh` provides `ShellLanguage` / `ShellSourceCode`<!-- -->, selected in a flat config via `language: "sh/sh"` (`namespace: "sh"`<!-- -->). `meta.version` is read from this package's own `package.json` at runtime — never hardcoded (see `version.ts`<!-- -->).
 
-The empty `rules` registry lets consumers supply their own rules while sharing parsing, selectors, source coordinates, and directive semantics.
+`rules` holds the plugin's built-in rules, each declaring `meta.languages: ["sh/sh"]` and linking its docs page from `meta.docs.url`<!-- -->. Consumers can also supply their own rules while sharing parsing, selectors, source coordinates, and directive semantics.
 
 `configs.recommended` is the `sh/recommended` preset: a single config object carrying `plugins: { sh }` and `language: "sh/sh"` but no `files`<!-- -->, so it inherits the globs of the entry that extends it: `{ files: [...], extends: [sh.configs.recommended] }`<!-- -->. Every shipped config is a single object of this files-less shape.
 
@@ -24,7 +24,7 @@ plugin: {
     languages: {
         sh: ShellLanguage;
     };
-    rules: {};
+    rules: Record<string, import("@eslint/core").RuleDefinition<import("@eslint/core").RuleDefinitionTypeOptions>>;
     configs: {
         recommended: ConfigObject;
     };

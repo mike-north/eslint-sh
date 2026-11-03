@@ -14,6 +14,8 @@ import type { OkParseResult } from '@eslint/core';
 import type { ParseResult } from '@eslint/core';
 import type { ResolveArgv0Options } from 'sh-ast/analyze';
 import type { ResolveWordOptions } from 'sh-ast/analyze';
+import { RuleDefinition } from '@eslint/core';
+import { RuleDefinitionTypeOptions } from '@eslint/core';
 import type { RulesConfig } from '@eslint/core';
 import type { SourceLocation } from '@eslint/core';
 import { TextSourceCodeBase } from '@eslint/plugin-kit';
@@ -44,7 +46,7 @@ const plugin: {
     languages: {
         sh: ShellLanguage;
     };
-    rules: {};
+    rules: Record<string, RuleDefinition<RuleDefinitionTypeOptions>>;
     configs: {
         recommended: ConfigObject;
     };
