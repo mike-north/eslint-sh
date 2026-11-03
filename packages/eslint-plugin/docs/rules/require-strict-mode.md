@@ -73,7 +73,9 @@ A configured `mode` always wins, whatever the dialect. To require `pipefail` in 
 configure it (see below).
 
 The dialect comes from `languageOptions`, not from the shebang. A `#!/bin/sh` file linted under the
-default `bash` dialect gets the `set -euo pipefail` default.
+default `bash` dialect gets the `set -euo pipefail` default. That mismatch is reported at the
+shebang by [`sh/compat/shebang-matches-dialect`](./compat/shebang-matches-dialect.md); set
+`languageOptions.dialect` to `posix` for such files so the `pipefail` note above does not apply.
 
 ## Options
 

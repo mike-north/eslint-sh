@@ -55,6 +55,18 @@ function findDocsPageMismatches(
   };
 }
 
+/**
+ * Every file under `dir`, as paths relative to it with `/` separators. A rule
+ * named `group/name` is documented at `group/name.md`, so pages nest.
+ */
+function docsPagePaths(dir: string, prefix = ''): string[] {
+  return readdirSync(join(dir, prefix), { withFileTypes: true }).flatMap((entry) =>
+    entry.isDirectory()
+      ? docsPagePaths(dir, `${prefix}${entry.name}/`)
+      : [`${prefix}${entry.name}`],
+  );
+}
+
 describe('docs-page gate logic (criterion 5)', () => {
   it('passes when every rule has exactly one page and the template is present', () => {
     expect(
@@ -83,6 +95,13 @@ describe('docs-page gate logic (criterion 5)', () => {
     });
   });
 
+  it('matches a grouped rule name to its nested page', () => {
+    expect(findDocsPageMismatches(['group/a-rule'], ['group/a-rule.md'])).toEqual({
+      missingPages: [],
+      orphanPages: [],
+    });
+  });
+
   it('ignores files that are not markdown pages', () => {
     expect(findDocsPageMismatches([], ['.DS_Store', 'notes.txt'])).toEqual({
       missingPages: [],
@@ -93,7 +112,7 @@ describe('docs-page gate logic (criterion 5)', () => {
 
 describe('docs/rules matches the rule registry (criterion 5)', () => {
   it('has a docs page for every registered rule and a registered rule for every docs page', () => {
-    expect(findDocsPageMismatches(Object.keys(rules), readdirSync(docsRulesDir))).toEqual({
+    expect(findDocsPageMismatches(Object.keys(rules), docsPagePaths(docsRulesDir))).toEqual({
       missingPages: [],
       orphanPages: [],
     });

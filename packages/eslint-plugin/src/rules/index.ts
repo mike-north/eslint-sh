@@ -15,9 +15,12 @@
  * `rules: {}` and remains usable for consumer-supplied rules.
  */
 import type { RuleDefinition } from '@eslint/core';
+import { compatShebangMatchesDialect } from './compat-shebang-matches-dialect.js';
 import { noDynamicInvocation } from './no-dynamic-invocation.js';
 import { noEval } from './no-eval.js';
+import { noSecretEnvReads } from './no-secret-env-reads.js';
 import { noSecretFlags } from './no-secret-flags.js';
+import { noUncheckedCd } from './no-unchecked-cd.js';
 import { noUndeclaredCommands } from './no-undeclared-commands.js';
 import { noUnusedDeclarations } from './no-unused-declarations.js';
 import { quoteExpansions } from './quote-expansions.js';
@@ -32,9 +35,12 @@ import { requireStrictMode } from './require-strict-mode.js';
  * @internal
  */
 export const rules: Record<string, RuleDefinition> = {
+  'compat/shebang-matches-dialect': compatShebangMatchesDialect,
   'no-dynamic-invocation': noDynamicInvocation,
   'no-eval': noEval,
+  'no-secret-env-reads': noSecretEnvReads,
   'no-secret-flags': noSecretFlags,
+  'no-unchecked-cd': noUncheckedCd,
   'no-undeclared-commands': noUndeclaredCommands,
   'no-unused-declarations': noUnusedDeclarations,
   'quote-expansions': quoteExpansions,
