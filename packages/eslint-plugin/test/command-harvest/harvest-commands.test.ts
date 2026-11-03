@@ -124,6 +124,11 @@ describe('harvestCommands', () => {
       expect(namesIn('sudo -u x env A=1 curl a\n')).toEqual(['sudo', 'env', 'curl']);
     });
 
+    it('time is a keyword in bash but the time utility in posix', () => {
+      expect(namesIn('time rsync a\n')).toEqual(['rsync']);
+      expect(namesIn('time rsync a\n', { dialect: 'posix' })).toEqual(['time', 'rsync']);
+    });
+
     it('a custom wrapper is followed only when configured', () => {
       const code = 'with-retry curl x\n';
       expect(namesIn(code)).toEqual(['with-retry']);

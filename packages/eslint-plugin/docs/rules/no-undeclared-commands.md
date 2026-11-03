@@ -24,10 +24,13 @@ at every simple command in the file, wherever it is: the top level, function bod
 conditionals, pipelines, and command substitutions (`$(…)` and backquotes) in any position,
 including arguments, assignment values, redirect targets, `for` lists, and `case` subjects.
 
-- **Wrappers count, and so does the command they run.** `sudo`, `env`, `nohup`, `nice`,
-  `timeout`, `command`, `exec`, and `time` run the command named after them. So
-  `sudo rsync -a . host:` uses both `sudo` and `rsync`. `command -v jq` only looks `jq` up, so
-  it does not use `jq`. In `bats` files, bats' `run` is a wrapper too, with its options (`-N`,
+- **Wrappers are followed to the command they run.** `sudo`, `env`, `nohup`, `nice`, `timeout`,
+  `time`, `command`, and `exec` run the command named after them, so that command is used. A
+  wrapper is also used itself when it is an external command: `sudo rsync -a . host:` uses both
+  `sudo` and `rsync`. `command` and `exec` are builtins, so `exec rsync …` uses only `rsync`.
+  `time` is a keyword in bash, so `time rsync …` uses only `rsync` there; in a `posix` file it
+  is the `time` utility and is used too. `command -v jq` only looks `jq` up, so it does not use
+  `jq`. In `bats` files, bats' `run` is a wrapper too, with its options (`-N`,
   `!`, `--keep-empty-lines`, `--separate-stderr`, `--`), so `run ! curl x` uses `curl`.
 - **Builtins don't count.** The builtin list depends on `languageOptions.dialect`. `bash` and
   `bats` files use the bash builtins (`cd`, `echo`, `local`, `mapfile`, `source`, …). `bats`
