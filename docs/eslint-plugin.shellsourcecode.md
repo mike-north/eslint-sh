@@ -10,7 +10,7 @@ Directive support (`getDisableDirectives`<!-- -->, `getInlineConfigNodes`<!-- --
 
 Selector-class support (`matchesSelectorClass`<!-- -->, the six launch esquery classes) is implemented on `ShellLanguage` — see `shell-language.ts` and `selector-classes.ts`<!-- -->.
 
-Rule-author helpers (`resolveWordText`<!-- -->, `getCommandName`<!-- -->, `resolveInvokedCommand`<!-- -->) answer "is this word statically the string `jq`<!-- -->?" and "which command does this invocation run?" by delegating to `sh-ast/analyze`<!-- -->. They never reinterpret words themselves, so every rule gets the same answer for the same syntax. `dialect` and `shellVersion` expose the file's normalized language options.
+Rule-author helpers (`resolveWordText`<!-- -->, `getCommandName`<!-- -->, `resolveInvokedCommand`<!-- -->, `getCommandSites`<!-- -->) answer "is this word statically the string `jq`<!-- -->?", "which command does this invocation run?", and "which commands does this file run, and where?" by delegating to `sh-ast/analyze`<!-- -->. They never reinterpret words themselves, so every rule gets the same answer for the same syntax. `dialect` and `shellVersion` expose the file's normalized language options.
 
 **Signature:**
 
@@ -170,6 +170,26 @@ Returns the whole-file inline rule configuration found among [ShellSourceCode.ge
 Returns the static text of `callExpr`<!-- -->'s command word (`argv[0]`<!-- -->) as written, or `null` when that word is dynamic or absent. Transparent wrappers are \*\*not\*\* followed: `sudo rm x` yields `"sudo"`<!-- -->. Use [ShellSourceCode.resolveInvokedCommand()](./eslint-plugin.shellsourcecode.resolveinvokedcommand.md) for the command a wrapper chain actually runs.
 
 Delegates to `sh-ast/analyze`<!-- -->: the answer is the `argv0` resolution of the `CommandSite` that `enumerateCommands` reports for this `CallExpr` in this file. Leading `VAR=val` assignments are not part of argv, so `FOO=1 jq .` yields `"jq"`<!-- -->. An assignment-only statement (`FOO=1`<!-- -->) has no argv0 and no `CommandSite`<!-- -->, and yields `null`<!-- -->.
+
+
+</td></tr>
+<tr><td>
+
+[getCommandSites()](./eslint-plugin.shellsourcecode.getcommandsites.md)
+
+
+</td><td>
+
+
+</td><td>
+
+Returns every command invocation in this file, one entry per `sh-ast/analyze` `CommandSite`<!-- -->, in source order. Use it when a rule needs the whole file's commands with their structural context, such as every command inside a function or inside `$(…)`<!-- -->, instead of visiting `CallExpr` nodes one by one.
+
+The data comes from `sh-ast/analyze`<!-- -->'s `enumerateCommands`<!-- -->: facts about how each command is reached and what its words resolve to, never a verdict. Each entry's `context`<!-- -->, `argv0`<!-- -->, and `argv` are analysis's own values, unchanged; `context` lists frames outermost first, as in sh-ast. Each entry's `node` is the `CallExpr` view node (`===` the node ESLint passes to a `CallExpr` visitor), so it can be passed to `context.report()`<!-- -->.
+
+An assignment-only statement (`FOO=1`<!-- -->) runs no command and has no entry, although a command substitution in its value (`FOO=$(date)`<!-- -->) does.
+
+Enumeration runs at most once per file, shared with [ShellSourceCode.getCommandName()](./eslint-plugin.shellsourcecode.getcommandname.md) and [ShellSourceCode.resolveInvokedCommand()](./eslint-plugin.shellsourcecode.resolveinvokedcommand.md)<!-- -->, and every call returns the same frozen array. If the file's nesting exceeds `enumerateCommands`<!-- -->'s recursion guard, its `ShAnalyzeMaxDepthError` propagates unchanged, as it does for those helpers: a partial list would silently omit real commands.
 
 
 </td></tr>

@@ -10,8 +10,8 @@ files are executed verbatim in CI (`test/custom-rule-tutorial.test.ts` imports
 [`examples/no-rm-rf-rule.mjs`](./examples/no-rm-rf-rule.mjs) and
 [`examples/eslint.config.mjs`](./examples/eslint.config.mjs) directly and runs them through a real
 `eslint` `Linter.verify()`): the rule fires on a fixture script and does not fire on a clean one,
-so this tutorial cannot silently drift from working code. Both example files ship with this
-package (`docs/examples/`), so you can copy them into your own project as-is. Both use the `.mjs`
+so this tutorial cannot silently drift from working code. All example files ship with this
+package (`docs/examples/`), so you can copy them into your own project as-is. All use the `.mjs`
 extension deliberately: they are ES modules (`import`/`export`), and a default `npm init -y`
 project is CommonJS, so a plain `.js` extension would make Node — and ESLint's own config
 loader — try to parse them as CommonJS and fail with `SyntaxError: Cannot use import statement
@@ -182,3 +182,89 @@ the rule reports once, at the `CallExpr`'s location, with the message text from
 no messages at all — both cases are asserted in `test/custom-rule-tutorial.test.ts` against a real
 `eslint` `Linter.verify()` run (not a hand-built approximation of one), using the real
 `docs/examples/eslint.config.mjs` shown in step 3.
+
+## 5. Every command in the file
+
+The `:command` listener above sees one `CallExpr` at a time. Some rules need every command in the
+file together with how each one is reached: inside which function, inside `$(…)`, in which
+pipeline stage. `context.sourceCode.getCommandSites()` returns that list, one entry per command in
+source order, from `sh-ast/analyze`'s `enumerateCommands`. Each entry has:
+
+- `node`: the `CallExpr` node, the same object a `CallExpr` listener receives, so you can report
+  on it.
+- `context`: the frames that lead to the command, outermost first. `date` in
+  `f() { echo "$(date)"; }` has `[{ kind: 'function', name: 'f' }, { kind: 'cmdSubst' }]`.
+- `argv0` and `argv`: the command's words, resolved like `resolveWord` resolves them.
+- `resolveInvokedCommand()`: the command that actually runs after transparent wrappers such as
+  `sudo` or `env`.
+
+An assignment-only statement such as `FOO=1` runs no command and has no entry.
+
+`docs/examples/no-curl-in-functions-rule.mjs` reports `curl` anywhere inside a shell function:
+
+```mjs
+/**
+ * The "every command in the file" custom rule from the custom-rule tutorial
+ * (`../custom-rule-tutorial.md`, step 5). Plain, directly-runnable
+ * JavaScript; `test/custom-rule-tutorial.test.ts` imports this exact file and
+ * asserts the tutorial's code fence matches it byte-for-byte.
+ *
+ * It reports `curl` run anywhere inside a shell function, including through a
+ * wrapper (`sudo curl …`) or inside a command substitution in that function.
+ * Instead of tracking "am I inside a function?" while visiting nodes, it reads
+ * every command once from `context.sourceCode.getCommandSites()`, whose
+ * `context` frames (outermost first) already say how each command is reached.
+ *
+ * @see ../custom-rule-tutorial.md — the tutorial this rule backs
+ */
+const noCurlInFunctions = {
+  meta: {
+    type: 'suggestion',
+    docs: {
+      description: 'disallow `curl` inside shell functions',
+    },
+    schema: [],
+    messages: {
+      curlInFunction: 'Function `{{name}}` runs `curl`; fetch data before calling it.',
+    },
+  },
+  create(context) {
+    return {
+      File() {
+        for (const site of context.sourceCode.getCommandSites()) {
+          const { effective } = site.resolveInvokedCommand();
+          if (!effective.static || effective.text !== 'curl') {
+            continue;
+          }
+
+          // Frames run outermost first, so the last `function` frame is the
+          // function that directly contains this command.
+          const fn = site.context.findLast((frame) => frame.kind === 'function');
+          if (fn) {
+            context.report({
+              node: site.node,
+              messageId: 'curlInFunction',
+              data: { name: fn.name },
+            });
+          }
+        }
+      },
+    };
+  },
+};
+
+export default noCurlInFunctions;
+```
+
+Register it the same way as the rule in step 3. For
+
+```sh
+fetch() {
+  sudo curl -fsSL "$1"
+}
+curl -fsSL https://example.com
+```
+
+it reports once, on line 2: the `curl` in `fetch` runs through `sudo`, and the top-level `curl` is
+outside any function. `test/custom-rule-tutorial.test.ts` runs this case through a real `eslint`
+`Linter`.

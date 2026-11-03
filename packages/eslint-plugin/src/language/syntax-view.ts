@@ -53,6 +53,12 @@ export interface ShellComment extends ShellNode {
 
 /** Raw syntax is associated without adding parent cycles or consumer fields to its records. */
 const originalSyntax = new WeakMap<ShellNode, SyntaxNode>();
+/**
+ * The inverse association, recorded per projected root: within one lint view,
+ * each real parser node maps to the one view node projected from it. Keyed by
+ * root so two views projected from the same syntax never answer for each other.
+ */
+const projectedViews = new WeakMap<ShellFile, WeakMap<SyntaxNode, ShellNode>>();
 /** The upstream Node union distinguishes real nodes from auxiliary syntax records. */
 const nodeTypes = new Set(SYNTAX_INTERFACES.Node);
 /** Parser input is a JavaScript string; unexpected invalid-byte fields must never be silently replaced. */
@@ -102,6 +108,17 @@ export function syntaxForNode(node: ShellNode): SyntaxNode | undefined {
   return originalSyntax.get(node);
 }
 
+/**
+ * Returns the view node projected from `syntax` within the lint view rooted at
+ * `root`, or undefined when `syntax` is not a real parser node of that view.
+ * This is the syntax → view direction of {@link syntaxForNode}'s association,
+ * recorded during projection rather than recovered by walking the view.
+ * @internal
+ */
+export function viewForSyntax(root: ShellFile, syntax: SyntaxNode): ShellNode | undefined {
+  return projectedViews.get(root)?.get(syntax);
+}
+
 /** Converts valid source-associated Go strings; invalid byte sequences have no faithful text view here. */
 function sourceText(value: unknown): string {
   if (typeof value === 'string') {
@@ -135,6 +152,7 @@ export function adaptSyntaxFile(
     throw new TypeError('shell view requires a source position snapshot');
   }
   const coordinates = new SourceCoordinates(source);
+  const views = new WeakMap<SyntaxNode, ShellNode>();
   const wholeSource = { start: coordinates.atIndex(0), end: coordinates.atIndex(source.length) };
 
   /** Invalid/recovered positions have no exact text boundary; the enclosing view supplies an explicit consumer fallback. */
@@ -205,6 +223,7 @@ export function adaptSyntaxFile(
     };
     if (realNode) {
       originalSyntax.set(view, raw);
+      views.set(raw, view);
     }
     return view;
   };
@@ -213,6 +232,7 @@ export function adaptSyntaxFile(
   if (!isShellFile(root)) {
     throw new TypeError('shell view expected a File with statements');
   }
+  projectedViews.set(root, views);
   return root;
 }
 

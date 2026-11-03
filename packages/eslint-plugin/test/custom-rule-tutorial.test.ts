@@ -19,16 +19,23 @@
  *     `Linter`).
  *   - "the rule fires on a fixture script, and does not fire on a clean
  *     one" -> `describe('the rule fires exactly as the tutorial claims')`.
+ *   - Issue #108: the "every command in the file" example
+ *     (`docs/examples/no-curl-in-functions-rule.mjs`), built on
+ *     `ShellSourceCode#getCommandSites`, matches its fence and reports what
+ *     step 5 says -> `describe('the every-command example (step 5)')`.
  *
  * @see ../docs/custom-rule-tutorial.md — the tutorial this suite backs
  * @see ../docs/examples/no-rm-rf-rule.mjs — the shipped, canonical rule module
  * @see ../docs/examples/eslint.config.mjs — the shipped, canonical flat config
+ * @see ../docs/examples/no-curl-in-functions-rule.mjs — the shipped every-command rule
+ * @see https://github.com/mike-north/eslint-sh/issues/108
  */
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Linter } from 'eslint';
-import type { Linter as LinterNS } from 'eslint';
+import type { Linter as LinterNS, Rule } from 'eslint';
+import shPlugin from '../src/index.js';
 import { describe, expect, it } from 'vitest';
 
 const sh = String.raw;
@@ -61,6 +68,14 @@ const noRmRfModule = (await import('../docs/examples/no-rm-rf-rule.mjs')) as { d
 const configModule = (await import('../docs/examples/eslint.config.mjs')) as {
   default: LinterNS.Config[];
 };
+const noCurlInFunctionsModule =
+  (await import('../docs/examples/no-curl-in-functions-rule.mjs')) as {
+    default: Rule.RuleModule;
+  };
+const canonicalEveryCommandSource = readFileSync(
+  join(examplesDir, 'no-curl-in-functions-rule.mjs'),
+  'utf8',
+).trimEnd();
 
 function verifyWithExampleConfig(code: string, filename = 'test.sh'): LinterNS.LintMessage[] {
   const linter = new Linter();
@@ -233,5 +248,70 @@ rm "$BUILD_DIR/stale.log"
       expect(messages.some((m) => m.fatal)).toBe(false);
       expect(messages).toHaveLength(1);
     });
+  });
+});
+
+describe('the every-command example (step 5)', () => {
+  /** Runs the shipped step-5 rule, registered the way step 3 registers a rule. */
+  function verifyEveryCommand(code: string): LinterNS.LintMessage[] {
+    const linter = new Linter();
+    return linter.verify(
+      code,
+      [
+        {
+          files: ['**/*.sh'],
+          plugins: {
+            sh: shPlugin,
+            'my-rules': { rules: { 'no-curl-in-functions': noCurlInFunctionsModule.default } },
+          },
+          language: 'sh/sh',
+          rules: { 'my-rules/no-curl-in-functions': 'error' },
+        },
+      ],
+      { filename: 'test.sh' },
+    );
+  }
+
+  it("the tutorial's third mjs fence is byte-for-byte identical to docs/examples/no-curl-in-functions-rule.mjs", () => {
+    expect(readMjsFences()[2]?.trimEnd()).toBe(canonicalEveryCommandSource);
+  });
+
+  it('reports the wrapped curl inside a function, not the top-level one, as step 5 states', () => {
+    const fixture = sh`fetch() {
+  sudo curl -fsSL "$1"
+}
+curl -fsSL https://example.com
+`;
+    expect(tutorialMarkdown).toContain(`\`\`\`sh\n${fixture}\`\`\``);
+
+    const messages = verifyEveryCommand(fixture);
+
+    expect(messages.some((m) => m.fatal)).toBe(false);
+    expect(messages).toHaveLength(1);
+    expect(messages[0]?.message).toBe(
+      'Function `fetch` runs `curl`; fetch data before calling it.',
+    );
+    // The report sits on the `sudo curl …` CallExpr: line 2, after two spaces.
+    expect(messages[0]?.line).toBe(2);
+    expect(messages[0]?.column).toBe(3);
+  });
+
+  it('names the innermost function and finds curl inside a command substitution', () => {
+    const messages = verifyEveryCommand(sh`outer() {
+  inner() { echo "$(curl -s x)"; }
+}
+`);
+
+    expect(messages.some((m) => m.fatal)).toBe(false);
+    expect(messages.map((m) => m.message)).toEqual([
+      'Function `inner` runs `curl`; fetch data before calling it.',
+    ]);
+  });
+
+  it('does not report a dynamic command word that might be curl', () => {
+    const messages = verifyEveryCommand(sh`f() { "$tool" -s x; }
+`);
+
+    expect(messages).toEqual([]);
   });
 });
