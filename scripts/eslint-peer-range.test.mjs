@@ -90,17 +90,33 @@ test('range shapes this check cannot reason about are rejected rather than misre
   assert.throws(() => versionSatisfiesCaret('10.3.0-rc.1', '^10.2.0'), /unsupported version/);
 });
 
+/**
+ * Reads a package's declared `eslint` range from one dependency field, asserting it is present
+ * so a missing key fails as a named manifest problem in every test that reads it, rather than
+ * as a range-shape error from the parser.
+ *
+ * @param {Record<string, unknown>} manifest
+ * @param {'peerDependencies' | 'devDependencies'} field
+ * @param {string} directory
+ * @returns {string}
+ */
+function eslintRange(manifest, field, directory) {
+  const range = /** @type {Record<string, unknown> | undefined} */ (manifest[field])?.eslint;
+  assert.equal(typeof range, 'string', `${directory} is missing ${field}.eslint`);
+  return /** @type {string} */ (range);
+}
+
 for (const directory of PUBLISHED_PACKAGES) {
   const manifestUrl = new URL(`../packages/${directory}/package.json`, import.meta.url);
   const manifest = JSON.parse(readFileSync(manifestUrl, 'utf8'));
-  const peerRange = manifest.peerDependencies?.eslint;
 
   test(`${directory} declares an eslint peer range of ^10.2.0, the first meta.languages release`, () => {
-    assert.equal(peerRange, '^10.2.0');
+    assert.equal(eslintRange(manifest, 'peerDependencies', directory), '^10.2.0');
   });
 
   test(`${directory}'s eslint devDependency stays inside its eslint peer range`, () => {
-    const devRange = manifest.devDependencies?.eslint;
+    const peerRange = eslintRange(manifest, 'peerDependencies', directory);
+    const devRange = eslintRange(manifest, 'devDependencies', directory);
     assert.ok(
       caretRangeWithin(devRange, peerRange),
       `devDependencies.eslint ${devRange} admits versions outside peerDependencies.eslint ${peerRange}`,
@@ -108,6 +124,7 @@ for (const directory of PUBLISHED_PACKAGES) {
   });
 
   test(`${directory} is tested against an installed eslint inside its eslint peer range`, () => {
+    const peerRange = eslintRange(manifest, 'peerDependencies', directory);
     const requireFromPackage = createRequire(fileURLToPath(manifestUrl));
     const { version } = requireFromPackage('eslint/package.json');
     assert.ok(
