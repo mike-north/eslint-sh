@@ -17,6 +17,16 @@ describe('isFeatureAvailable: gate table rows (criterion 1)', () => {
     ['associativeArrays', '4.0', true],
     ['mapfile', '3.2', false],
     ['mapfile', '4.0', true],
+    ['caseModification', '3.2', false],
+    ['caseModification', '4.0', true],
+    ['coproc', '3.2', false],
+    ['coproc', '4.0', true],
+    ['declareGlobal', '4.1', false],
+    ['declareGlobal', '4.2', true],
+    ['lastpipe', '4.1', false],
+    ['lastpipe', '4.2', true],
+    ['negativeArrayIndex', '4.2', false],
+    ['negativeArrayIndex', '4.3', true],
   ] as const)('%s at bash %s is available: %s', (feature, shellVersion, expected) => {
     expect(isFeatureAvailable(feature, { dialect: 'bash', shellVersion })).toBe(expected);
   });

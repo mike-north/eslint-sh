@@ -11,7 +11,12 @@ import { describe, expect, it } from 'vitest';
 import plugin from '../src/index.js';
 import { rules } from '../src/rules/index.js';
 import { noAssociativeArrays } from '../src/rules/compat/no-associative-arrays.js';
+import { noCaseModification } from '../src/rules/compat/no-case-modification.js';
+import { noCoproc } from '../src/rules/compat/no-coproc.js';
+import { noDeclareG } from '../src/rules/compat/no-declare-g.js';
+import { noLastpipeSemantics } from '../src/rules/compat/no-lastpipe-semantics.js';
 import { noMapfile } from '../src/rules/compat/no-mapfile.js';
+import { noNegativeArrayIndex } from '../src/rules/compat/no-negative-array-index.js';
 import { ruleDocsUrl } from '../src/rules/create-rule.js';
 import { requireNetworkWrapper } from '../src/rules/require-network-wrapper.js';
 import { requireStrictMode } from '../src/rules/require-strict-mode.js';
@@ -64,6 +69,11 @@ describe('registered rules', () => {
   it('registers the compat rules under the compat/ namespace', () => {
     expect(plugin.rules['compat/no-associative-arrays']).toBe(noAssociativeArrays);
     expect(plugin.rules['compat/no-mapfile']).toBe(noMapfile);
+    expect(plugin.rules['compat/no-case-modification']).toBe(noCaseModification);
+    expect(plugin.rules['compat/no-coproc']).toBe(noCoproc);
+    expect(plugin.rules['compat/no-declare-g']).toBe(noDeclareG);
+    expect(plugin.rules['compat/no-lastpipe-semantics']).toBe(noLastpipeSemantics);
+    expect(plugin.rules['compat/no-negative-array-index']).toBe(noNegativeArrayIndex);
   });
 
   it('links a namespaced rule to the docs page in its namespace directory', () => {

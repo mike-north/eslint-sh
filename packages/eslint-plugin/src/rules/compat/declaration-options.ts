@@ -1,0 +1,115 @@
+/**
+ * Shared detection of an option flag on `declare` / `typeset`, for the compat
+ * rules that gate one flag of those builtins (`-A` associative arrays, `-g`
+ * global scope).
+ *
+ * What is read: the option words of a `declare` or `typeset` command, up to
+ * its first operand (a name, `--`, or a word that is not static), exactly as
+ * the builtin's option parser stops. An option word matches when it is a `-`
+ * cluster containing the flag (`-A`, `-gA`, `-Ar`). The command is found both
+ * as Bash's declaration clause and as an ordinary command (POSIX mode parses
+ * `declare -A m` as one, and so does a wrapper such as `builtin declare -A m`).
+ * `local`, `readonly` and `export` are outside scope.
+ */
+import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
+import type { WrapperSpec } from 'sh-ast/analyze';
+import type { ShellSourceCode } from '../../language/shell-source-code.js';
+import { isShellNode } from '../../language/syntax-view.js';
+import type { ShellNode } from '../../language/syntax-view.js';
+import { BUILTIN_WRAPPER } from '../transparent-wrappers.js';
+import type { ShellRuleVisitor } from '../create-rule.js';
+
+/** The declaration commands that take option clusters. */
+const DECLARATION_COMMANDS: ReadonlySet<string> = new Set(['declare', 'typeset']);
+
+/**
+ * The wrappers followed to find a declaration command written as an ordinary
+ * command: `sh-ast/analyze`'s defaults (which include `command`) plus Bash's
+ * `builtin`.
+ */
+const TRANSPARENT_WRAPPERS: readonly WrapperSpec[] = [
+  ...DEFAULT_TRANSPARENT_WRAPPERS,
+  BUILTIN_WRAPPER,
+];
+
+/** A command argument paired with the word to resolve; see {@link findFlagOption}. */
+interface OptionCandidate {
+  /** The node to report if this argument is the matching option. */
+  readonly report: ShellNode;
+  /** The argument's word, or `undefined` when it is an operand. */
+  readonly word: ShellNode | undefined;
+}
+
+/**
+ * Finds the option word carrying `flag` among a declaration command's
+ * arguments (the words after the command name), or `undefined`. Option
+ * processing stops at the first operand, at `--`, and at a word that is not
+ * static, because what follows it may not be an option.
+ */
+function findFlagOption(
+  sourceCode: ShellSourceCode,
+  flagPattern: RegExp,
+  args: readonly OptionCandidate[],
+): ShellNode | undefined {
+  for (const { report, word } of args) {
+    if (word === undefined) return undefined;
+    const text = sourceCode.resolveWordText(word);
+    if (text === null || text === '--') return undefined;
+    if (flagPattern.test(text)) return report;
+    if (!/^[-+]./u.test(text)) return undefined;
+  }
+  return undefined;
+}
+
+/**
+ * The arguments of a `DeclClause` as candidates. An option such as `-A` is an
+ * `Assign` with no `name` and the option word as its `value`; an `Assign` that
+ * has a `name` is an operand and contributes no word.
+ */
+function declClauseArgs(node: ShellNode): OptionCandidate[] {
+  const args = Array.isArray(node.args) ? node.args.filter(isShellNode) : [];
+  return args.map((assign) => {
+    const value = assign.value;
+    const word = assign.name === undefined && isShellNode(value) ? value : undefined;
+    return { report: word ?? assign, word };
+  });
+}
+
+/**
+ * Builds the listeners that call `report(optionWord, command)` for each
+ * `declare` / `typeset` whose option cluster contains `flag` (one letter).
+ *
+ * @internal
+ */
+export function declarationFlagVisitor(
+  sourceCode: ShellSourceCode,
+  flag: string,
+  report: (option: ShellNode, command: string) => void,
+): ShellRuleVisitor {
+  const flagPattern = new RegExp(`^-[a-zA-Z]*${flag}[a-zA-Z]*$`, 'u');
+  return {
+    DeclClause(node) {
+      const variant = node.variant;
+      const command = isShellNode(variant) ? variant.value : undefined;
+      if (typeof command !== 'string' || !DECLARATION_COMMANDS.has(command)) return;
+      const option = findFlagOption(sourceCode, flagPattern, declClauseArgs(node));
+      if (option !== undefined) report(option, command);
+    },
+    CallExpr(node) {
+      const invoked = sourceCode.resolveInvokedCommand(node, {
+        transparentWrappers: TRANSPARENT_WRAPPERS,
+      });
+      if (invoked?.effective.static !== true) return;
+      const command = invoked.effective.text;
+      if (!DECLARATION_COMMANDS.has(command)) return;
+      // `chainIndices` index `node.args` directly, so slice before filtering.
+      const args: readonly unknown[] = Array.isArray(node.args) ? node.args : [];
+      const operands = args
+        .slice((invoked.chainIndices.at(-1) ?? 0) + 1)
+        .filter(isShellNode)
+        .map((word) => ({ report: word, word }));
+      const option = findFlagOption(sourceCode, flagPattern, operands);
+      if (option !== undefined) report(option, command);
+    },
+  };
+}

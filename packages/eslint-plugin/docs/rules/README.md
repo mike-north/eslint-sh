@@ -9,7 +9,12 @@ See the [canonical quickstart](https://github.com/mike-north/eslint-sh/blob/main
 | Rule | Configs | Autofix | Suggestions | Purpose |
 | ---- | ------- | ------- | ----------- | ------- |
 | [`sh/compat/no-associative-arrays`](./compat/no-associative-arrays.md) | none | No | No | Disallow `declare -A` / `typeset -A` when the target shell lacks associative arrays. |
+| [`sh/compat/no-case-modification`](./compat/no-case-modification.md) | none | No | No | Disallow `${v^^}`, `${v,,}` and variants when the target shell lacks them, pointing at `tr`. |
+| [`sh/compat/no-coproc`](./compat/no-coproc.md) | none | No | No | Disallow `coproc` when the target shell lacks it. |
+| [`sh/compat/no-declare-g`](./compat/no-declare-g.md) | none | No | No | Disallow `declare -g` / `typeset -g` when the target shell lacks the option. |
+| [`sh/compat/no-lastpipe-semantics`](./compat/no-lastpipe-semantics.md) | none | No | No | Disallow `shopt -s lastpipe` when the target shell lacks the option. |
 | [`sh/compat/no-mapfile`](./compat/no-mapfile.md) | none | No | Yes | Disallow `mapfile` / `readarray` when the target shell lacks them, suggesting a read loop. |
+| [`sh/compat/no-negative-array-index`](./compat/no-negative-array-index.md) | none | No | Yes | Disallow negative array subscripts when the target shell lacks them, suggesting a length-based index. |
 | [`sh/compat/shebang-matches-dialect`](./compat/shebang-matches-dialect.md) | `recommended`, `agent-authored` | No | No | Require the shebang to name the same kind of shell (bash or POSIX) as `languageOptions.dialect`. |
 | [`sh/no-dynamic-invocation`](./no-dynamic-invocation.md) | `agent-authored` | No | No | Require each executed command to be statically identifiable, including through wrappers. |
 | [`sh/no-eval`](./no-eval.md) | `recommended`, `agent-authored` | No | No | Disallow `eval` and sourcing a path that is not a static literal. |
@@ -24,12 +29,13 @@ See the [canonical quickstart](https://github.com/mike-north/eslint-sh/blob/main
 | [`sh/require-tty-guard`](./require-tty-guard.md) | `agent-authored` | No | Yes | Require `read`, `select` and configured interactive commands to be guarded by a TTY test or supplied input. |
 
 `recommended` enables `no-secret-flags` at `warn` and its other rules at `error`.
-`agent-authored` enables every rule above except `compat/no-associative-arrays` and
-`compat/no-mapfile`, all at `error`. `compat/no-mapfile`, `no-unchecked-cd` and
+`agent-authored` enables every rule above except the version-gated `compat/*` rules (every
+`compat/` rule but `compat/shebang-matches-dialect`), all at `error`. `compat/no-mapfile`,
+`compat/no-negative-array-index`, `no-unchecked-cd` and
 `require-tty-guard` offer editor suggestions, which you apply one at a time from your editor; the
 Autofix column describes edits available through `eslint --fix`.
 
-The version-gated `compat/*` rules (`compat/no-associative-arrays`, `compat/no-mapfile`) report
+The version-gated `compat/*` rules (`compat/no-associative-arrays`, `compat/no-case-modification`, `compat/no-coproc`, `compat/no-declare-g`, `compat/no-lastpipe-semantics`, `compat/no-mapfile`, `compat/no-negative-array-index`) report
 shell features that your target shell lacks, as set by `languageOptions.shellVersion` and
 `dialect`. They report nothing when `shellVersion` is unset, and no preset enables them yet;
 see [version compatibility](../compat.md).

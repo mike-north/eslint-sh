@@ -30,7 +30,14 @@ interface FeatureGate {
  *
  * @internal
  */
-export type CompatFeature = 'associativeArrays' | 'mapfile';
+export type CompatFeature =
+  | 'associativeArrays'
+  | 'caseModification'
+  | 'coproc'
+  | 'declareGlobal'
+  | 'lastpipe'
+  | 'mapfile'
+  | 'negativeArrayIndex';
 
 /**
  * Every gated feature, keyed by the name rules pass to
@@ -39,8 +46,30 @@ export type CompatFeature = 'associativeArrays' | 'mapfile';
 const FEATURE_GATES: Readonly<Record<CompatFeature, FeatureGate>> = Object.freeze({
   /** `declare -A` / `typeset -A`: Bash 4.0 NEWS, "associative arrays". */
   associativeArrays: Object.freeze({ bash: '4.0', posix: false }),
+  /**
+   * The case-modifying expansions `${v^}`, `${v^^}`, `${v,}`, `${v,,}`: Bash
+   * 4.0 NEWS, "new case-modifying word expansions".
+   */
+  caseModification: Object.freeze({ bash: '4.0', posix: false }),
+  /** The `coproc` reserved word: Bash 4.0 NEWS, "a new `coproc` reserved word". */
+  coproc: Object.freeze({ bash: '4.0', posix: false }),
+  /**
+   * `declare -g` / `typeset -g`: Bash 4.2 NEWS, "declare/typeset has a new
+   * `-g` option".
+   */
+  declareGlobal: Object.freeze({ bash: '4.2', posix: false }),
+  /** `shopt -s lastpipe`: Bash 4.2 NEWS, "a new `lastpipe` shell option". */
+  lastpipe: Object.freeze({ bash: '4.2', posix: false }),
   /** The `mapfile` builtin and its `readarray` synonym: Bash 4.0 NEWS. */
   mapfile: Object.freeze({ bash: '4.0', posix: false }),
+  /**
+   * Negative indexed-array subscripts (`${a[-1]}`, `a[-1]=x`): Bash 4.3 NEWS,
+   * "assigning, referencing, and unsetting elements of indexed arrays using
+   * negative subscripts". Bash 4.2 NEWS already lets a negative subscript be
+   * read, but not assigned or unset, so 4.3 is the first release where every
+   * use works.
+   */
+  negativeArrayIndex: Object.freeze({ bash: '4.3', posix: false }),
 });
 
 /**

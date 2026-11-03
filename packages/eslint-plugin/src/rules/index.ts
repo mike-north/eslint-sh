@@ -18,7 +18,12 @@
  */
 import type { RuleDefinition } from '@eslint/core';
 import { noAssociativeArrays } from './compat/no-associative-arrays.js';
+import { noCaseModification } from './compat/no-case-modification.js';
+import { noCoproc } from './compat/no-coproc.js';
+import { noDeclareG } from './compat/no-declare-g.js';
+import { noLastpipeSemantics } from './compat/no-lastpipe-semantics.js';
 import { noMapfile } from './compat/no-mapfile.js';
+import { noNegativeArrayIndex } from './compat/no-negative-array-index.js';
 import { compatShebangMatchesDialect } from './compat/shebang-matches-dialect.js';
 import { noDynamicInvocation } from './no-dynamic-invocation.js';
 import { noEval } from './no-eval.js';
@@ -40,7 +45,12 @@ import { requireTtyGuard } from './require-tty-guard.js';
  */
 export const rules: Record<string, RuleDefinition> = {
   'compat/no-associative-arrays': noAssociativeArrays,
+  'compat/no-case-modification': noCaseModification,
+  'compat/no-coproc': noCoproc,
+  'compat/no-declare-g': noDeclareG,
+  'compat/no-lastpipe-semantics': noLastpipeSemantics,
   'compat/no-mapfile': noMapfile,
+  'compat/no-negative-array-index': noNegativeArrayIndex,
   'compat/shebang-matches-dialect': compatShebangMatchesDialect,
   'no-dynamic-invocation': noDynamicInvocation,
   'no-eval': noEval,
