@@ -63,12 +63,13 @@ function readPackedPaths(): string[] {
 }
 
 describe('the real npm tarball ships the custom-rule tutorial (criterion 4, packaging boundary)', () => {
-  it('packs docs/custom-rule-tutorial.md, docs/selectors.md, and both tutorial example files', () => {
+  it('packs docs/custom-rule-tutorial.md, docs/selectors.md, and every tutorial example file', () => {
     const packedPaths = readPackedPaths();
 
     expect(packedPaths).toContain('docs/custom-rule-tutorial.md');
     expect(packedPaths).toContain('docs/selectors.md');
     expect(packedPaths).toContain('docs/examples/no-rm-rf-rule.mjs');
     expect(packedPaths).toContain('docs/examples/eslint.config.mjs');
+    expect(packedPaths).toContain('docs/examples/no-curl-in-functions-rule.mjs');
   }, 60_000);
 });

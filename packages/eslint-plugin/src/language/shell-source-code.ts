@@ -28,8 +28,8 @@ import type {
 } from 'sh-ast/analyze';
 import { resolveArgv0 } from 'sh-ast/analyze';
 import type { ShellDialect, ShellLanguageOptions } from './shell-language-options.js';
-import { buildCommandSiteIndex, rawCallExprFor } from './command-resolution.js';
-import type { CommandSiteIndex } from './command-resolution.js';
+import { buildCommandSiteIndex, rawCallExprFor, viewCommandSites } from './command-resolution.js';
+import type { CommandSiteIndex, ShellCommandSite } from './command-resolution.js';
 import { resolveWord } from './word-resolution.js';
 
 /**
@@ -265,8 +265,9 @@ function withUnusedDirectiveFixRange(comment: ShNode, text: string): ShNode {
  * `selector-classes.ts`.
  *
  * Rule-author helpers (`resolveWordText`, `getCommandName`,
- * `resolveInvokedCommand`) answer "is this word statically the string `jq`?"
- * and "which command does this invocation run?" by delegating to
+ * `resolveInvokedCommand`, `getCommandSites`) answer "is this word statically
+ * the string `jq`?", "which command does this invocation run?", and "which
+ * commands does this file run, and where?" by delegating to
  * `sh-ast/analyze`. They never reinterpret words themselves, so every rule
  * gets the same answer for the same syntax. `dialect` and `shellVersion`
  * expose the file's normalized language options.
@@ -341,6 +342,13 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    * command question never pay for (or fail on) enumeration.
    */
   #commandSites: CommandSiteIndex | undefined;
+
+  /**
+   * {@link ShellSourceCode.getCommandSites}'s answer: the index's sites in
+   * view terms, built once from `#commandSites` so every caller shares one
+   * frozen array.
+   */
+  #commandSiteViews: readonly ShellCommandSite[] | undefined;
 
   constructor(options: {
     text: string;
@@ -482,14 +490,55 @@ export class ShellSourceCode extends TextSourceCodeBase<{
   }
 
   /**
+   * Returns every command invocation in this file, one entry per
+   * `sh-ast/analyze` `CommandSite`, in source order. Use it when a rule needs
+   * the whole file's commands with their structural context, such as every
+   * command inside a function or inside `$(…)`, instead of visiting
+   * `CallExpr` nodes one by one.
+   *
+   * The data comes from `sh-ast/analyze`'s `enumerateCommands`: facts about
+   * how each command is reached and what its words resolve to, never a
+   * verdict. Each entry's `context`, `argv0`, and `argv` are analysis's own
+   * values, unchanged; `context` lists frames outermost first, as in sh-ast.
+   * Each entry's `node` is the `CallExpr` view node (`===` the node ESLint
+   * passes to a `CallExpr` visitor), so it can be passed to
+   * `context.report()`.
+   *
+   * An assignment-only statement (`FOO=1`) runs no command and has no entry,
+   * although a command substitution in its value (`FOO=$(date)`) does.
+   *
+   * Enumeration runs at most once per file, shared with
+   * {@link ShellSourceCode.getCommandName} and
+   * {@link ShellSourceCode.resolveInvokedCommand}, and every call returns the
+   * same array. Because every rule shares it, the array and everything in each
+   * entry except `node` are deeply frozen (see `ShellCommandSite`): no rule can
+   * change what another rule reads. If the file's nesting exceeds `enumerateCommands`'s
+   * recursion guard, its `ShAnalyzeMaxDepthError` propagates unchanged, as it
+   * does for those helpers: a partial list would silently omit real commands.
+   *
+   * @returns This file's command sites, in source order.
+   * @throws `ShAnalyzeMaxDepthError` (from `sh-ast/analyze`) when this file's
+   * nesting exceeds analysis's recursion guard.
+   */
+  getCommandSites(): readonly ShellCommandSite[] {
+    this.#commandSiteViews ??= viewCommandSites(this.ast, this.#getCommandSiteIndex());
+    return this.#commandSiteViews;
+  }
+
+  /** This file's command-site index, built by one `enumerateCommands` call on first use. */
+  #getCommandSiteIndex(): CommandSiteIndex {
+    this.#commandSites ??= buildCommandSiteIndex(this.ast);
+    return this.#commandSites;
+  }
+
+  /**
    * Looks up `callExpr`'s `CommandSite` in this file's lazily built index.
    * The `CallExpr` is validated before the index is built, so a misuse
    * reports `TypeError` rather than an unrelated analysis error.
    */
   #commandSiteFor(callExpr: ShNode): CommandSite | undefined {
     const raw = rawCallExprFor(callExpr);
-    this.#commandSites ??= buildCommandSiteIndex(this.ast);
-    return this.#commandSites.get(raw);
+    return this.#getCommandSiteIndex().byNode.get(raw);
   }
 
   /**

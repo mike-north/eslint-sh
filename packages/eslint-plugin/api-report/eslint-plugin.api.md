@@ -5,6 +5,7 @@
 ```ts
 
 import { Argv0Resolution } from 'sh-ast/analyze';
+import { CommandContext } from 'sh-ast/analyze';
 import type { ConfigObject } from '@eslint/core';
 import type { Directive } from '@eslint/core';
 import type { File as File_2 } from '@eslint/core';
@@ -12,7 +13,7 @@ import type { FileProblem } from '@eslint/core';
 import type { Language } from '@eslint/core';
 import type { OkParseResult } from '@eslint/core';
 import type { ParseResult } from '@eslint/core';
-import type { ResolveArgv0Options } from 'sh-ast/analyze';
+import { ResolveArgv0Options } from 'sh-ast/analyze';
 import type { ResolveWordOptions } from 'sh-ast/analyze';
 import { RuleDefinition } from '@eslint/core';
 import { RuleDefinitionTypeOptions } from '@eslint/core';
@@ -22,9 +23,11 @@ import type { RuleTextEditor } from '@eslint/core';
 import type { SourceLocation } from '@eslint/core';
 import { TextSourceCodeBase } from '@eslint/plugin-kit';
 import type { TraversalStep } from '@eslint/core';
-import type { WordResolution } from 'sh-ast/analyze';
+import { WordResolution } from 'sh-ast/analyze';
 
 export { Argv0Resolution }
+
+export { CommandContext }
 
 // @public
 export const commentPragma: Readonly<Required<DeclarationConvention>>;
@@ -70,8 +73,19 @@ const plugin: {
 };
 export default plugin;
 
+export { ResolveArgv0Options }
+
 // @public
 export function resolveWord(word: ShellNode, options?: ResolveWordOptions): WordResolution;
+
+// @public
+export interface ShellCommandSite {
+    readonly argv: readonly WordResolution[];
+    readonly argv0: WordResolution;
+    readonly context: readonly CommandContext[];
+    readonly node: ShellNode;
+    resolveInvokedCommand(options?: ResolveArgv0Options): Argv0Resolution;
+}
 
 // @public
 export interface ShellComment extends ShellNode {
@@ -174,6 +188,7 @@ export class ShellSourceCode extends TextSourceCodeBase<{
     };
     get dialect(): ShellDialect;
     getCommandName(callExpr: ShellNode): string | null;
+    getCommandSites(): readonly ShellCommandSite[];
     getDisableDirectives(): {
         directives: Directive[];
         problems: FileProblem[];
@@ -185,6 +200,8 @@ export class ShellSourceCode extends TextSourceCodeBase<{
     get shellVersion(): string | undefined;
     traverse(): Iterable<TraversalStep>;
 }
+
+export { WordResolution }
 
 // (No @packageDocumentation comment for this package)
 

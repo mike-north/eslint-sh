@@ -15,6 +15,8 @@ export type {
 
 export { resolveWord } from './language/word-resolution.js';
 export type { Argv0Resolution } from 'sh-ast/analyze';
+export type { CommandContext, ResolveArgv0Options, WordResolution } from 'sh-ast/analyze';
+export type { ShellCommandSite } from './language/command-resolution.js';
 export type { ShellFile, ShellNode, ShellComment, ShellPosition } from './language/syntax-view.js';
 export type { ShellDialect } from './language/shell-language-options.js';
 export type {

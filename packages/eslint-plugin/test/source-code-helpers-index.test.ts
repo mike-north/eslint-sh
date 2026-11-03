@@ -74,3 +74,51 @@ it('does not enumerate when no command helper is called', () => {
   verifyShell('jq .\n');
   expect(enumerateCommands).not.toHaveBeenCalled();
 });
+
+it('shares one enumeration between getCommandSites and the per-node helpers (issue #108)', () => {
+  const sitesSeen: unknown[] = [];
+  const probe: Rule.RuleModule = {
+    meta: { type: 'problem', schema: [] },
+    create(context) {
+      const sourceCode = context.sourceCode as unknown as ShellSourceCode;
+      return {
+        CallExpr(node: Rule.Node) {
+          sitesSeen.push(sourceCode.getCommandSites());
+          sourceCode.getCommandName(node as unknown as ShellNode);
+        },
+        'File:exit'() {
+          sitesSeen.push(sourceCode.getCommandSites());
+        },
+      };
+    },
+  };
+  verifyShell('jq . ; echo $(ls)\n', {
+    plugins: { probe: { rules: { probe } } },
+    rules: { 'probe/probe': 'error' },
+  });
+  // Three CallExpr visits plus File:exit, all answered from one enumeration.
+  expect(sitesSeen).toHaveLength(4);
+  expect(new Set(sitesSeen).size).toBe(1);
+  expect(enumerateCommands).toHaveBeenCalledTimes(1);
+});
+
+it('enumerates lazily on the first getCommandSites call (issue #108)', () => {
+  const probe: Rule.RuleModule = {
+    meta: { type: 'problem', schema: [] },
+    create(context) {
+      const sourceCode = context.sourceCode as unknown as ShellSourceCode;
+      return {
+        'File:exit'() {
+          expect(enumerateCommands).not.toHaveBeenCalled();
+          sourceCode.getCommandSites();
+          sourceCode.getCommandSites();
+        },
+      };
+    },
+  };
+  verifyShell('jq .\n', {
+    plugins: { probe: { rules: { probe } } },
+    rules: { 'probe/probe': 'error' },
+  });
+  expect(enumerateCommands).toHaveBeenCalledTimes(1);
+});
