@@ -36,6 +36,11 @@ replace them with literal commands:
   recognize;
 - a command string run by a shell: `bash -c '…'`, `sh -c '…'`, or `env -S '…'`, also when the
   shell or `env` is run by path (`/bin/bash -c '…'`, `/usr/bin/env -S '…'`);
+- a shell given a command string as the argument of another command: a word after the command
+  name that is a shell (`bash`, `sh`, `dash`, `ksh`, `mksh` or `zsh`, by name or by path),
+  followed later by an option cluster containing `c` (`-c`, `-ec`, `-xc`). This covers
+  `xargs sh -c '…'`, `find . -exec sh -c '…' \;`, `setsid -f bash -c '…'` and
+  `busybox sh -c '…'`. A shell name with no `-c` after it, as in `xargs echo sh`, is fine;
 - `eval`;
 - sourcing another file: `. ./lib.sh` or `source ./lib.sh`;
 - a shell (`bash`, `sh`, `dash`, `ksh`, `mksh` or `zsh`, by name or by path) run with no script

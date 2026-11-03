@@ -19,7 +19,9 @@
  *   is not static (`"$cmd"`, `"$@"`, a loop variable, `${arr[@]}`, `$(…)` in
  *   command position, an unrecognized wrapper flag, and the embedded command
  *   strings of `bash -c`, `sh -c` and `env -S`, also when the shell or `env`
- *   is run by path), as `no-dynamic-invocation` finds them. It is also every
+ *   is run by path), as `no-dynamic-invocation` finds them. It is also any
+ *   command that passes a shell in its arguments a `-c` command string
+ *   (`xargs sh -c '…'`, `find . -exec sh -c '…' \;`). It is also every
  *   `eval`, every `trap` whose action is a code string, every `.` or
  *   `source` of another file, and every shell run with no script operand
  *   and no `-c`, which reads its code from standard input
@@ -171,6 +173,30 @@ function resolveEffective(site: ShellCommandSite, table: readonly WrapperSpec[])
   }
 }
 
+/** A short-option cluster that includes `c` (`-c`, `-ec`, `-xc`): a shell's command-string flag. */
+const COMMAND_STRING_CLUSTER = /^-[A-Za-z]*c[A-Za-z]*$/u;
+
+/**
+ * Whether `argv` names a shell as an argument and later passes it a command
+ * string: some word after argv0 is statically a shell name, by name or by
+ * basename (`sh`, `/bin/bash`), and a later word is a short-option cluster
+ * containing `c`. Many commands run their arguments as a command line
+ * (`xargs sh -c '…'`, `find . -exec sh -c '…' \;`, `setsid -f bash -c …`,
+ * `busybox sh -c …`), and they are not wrappers this rule follows, so the
+ * shell never becomes the effective command. Matching the words directly
+ * catches them without modeling each command's options.
+ */
+function passesShellCommandString(argv: readonly WordResolution[]): boolean {
+  const shellIndex = argv.findIndex(
+    (word, index) =>
+      index > 0 && word.static && SHELL_NAMES.has(pathBasename(word.text) ?? word.text),
+  );
+  return (
+    shellIndex !== -1 &&
+    argv.slice(shellIndex + 1).some((word) => word.static && COMMAND_STRING_CLUSTER.test(word.text))
+  );
+}
+
 /**
  * Whether `site` may run code that cannot be read from the source:
  *
@@ -183,7 +209,9 @@ function resolveEffective(site: ShellCommandSite, table: readonly WrapperSpec[])
  *   With {@link SHELL_WRAPPER} followed, a script operand would be the
  *   effective command and `-c` would be an embedded command, so a shell that
  *   is still the effective command reads its code from standard input
- *   (`curl x | bash`, `bash < script`, `bash -s`).
+ *   (`curl x | bash`, `bash < script`, `bash -s`);
+ * - it hands a command string to a shell named in its arguments (see
+ *   {@link passesShellCommandString}).
  *
  * `completenessWrappers` is the table to follow (see the rule's `create`).
  */
@@ -191,6 +219,7 @@ function runsUnknownCode(
   site: ShellCommandSite,
   completenessWrappers: readonly WrapperSpec[],
 ): boolean {
+  if (passesShellCommandString(site.argv)) return true;
   const effective = resolveEffective(site, completenessWrappers);
   if (!effective.static) return true;
   const { text } = effective;

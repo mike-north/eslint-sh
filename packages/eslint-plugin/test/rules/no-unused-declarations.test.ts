@@ -235,6 +235,37 @@ describe('sh/no-unused-declarations', () => {
         code: '# uses: jq\nbash -s -- arg < script\n',
         settings: withPragma,
       },
+      {
+        name: 'incomplete usage: xargs sh -c passes a command string to a shell',
+        code: '# uses: jq\nxargs sh -c "jq ."\n',
+        settings: withPragma,
+      },
+      {
+        name: 'incomplete usage: find -exec sh -c passes a command string to a shell',
+        code: '# uses: jq\nfind . -exec sh -c "jq ." \;\n',
+        settings: withPragma,
+      },
+      {
+        name: 'incomplete usage: setsid -f bash -c passes a command string to a shell',
+        // `jq` here is also a whole argument word, so it is used either way.
+        code: '# uses: jq\nsetsid -f bash -c jq\n',
+        settings: withPragma,
+      },
+      {
+        name: 'incomplete usage: setsid -f bash -c with a multi-word command string',
+        code: '# uses: jq\nsetsid -f bash -c "jq . f"\n',
+        settings: withPragma,
+      },
+      {
+        name: 'incomplete usage: busybox sh -c passes a command string to a shell',
+        code: '# uses: jq\nbusybox sh -c "jq . f"\n',
+        settings: withPragma,
+      },
+      {
+        name: 'incomplete usage: a clustered -c after a shell path argument counts too',
+        code: '# uses: jq\nxargs /bin/bash -ec "jq ."\n',
+        settings: withPragma,
+      },
     ],
     invalid: [
       {
@@ -336,6 +367,20 @@ describe('sh/no-unused-declarations', () => {
         settings: withPragma,
         errors: [unused('jq', 1, 9, 11)],
         output: '/bin/bash -e script.sh\n',
+      },
+      {
+        name: 'complete usage: a shell name as an argument without -c is not a command string',
+        code: '# uses: jq\nxargs echo sh\n',
+        settings: withPragma,
+        errors: [unused('jq', 1, 9, 11)],
+        output: 'xargs echo sh\n',
+      },
+      {
+        name: 'complete usage: -c before the shell name is not passed to that shell',
+        code: '# uses: jq\ngrep -c x f | xargs echo sh\n',
+        settings: withPragma,
+        errors: [unused('jq', 1, 9, 11)],
+        output: 'grep -c x f | xargs echo sh\n',
       },
       {
         name: 'complete usage: a trap whose action is a function name is not incomplete usage',
