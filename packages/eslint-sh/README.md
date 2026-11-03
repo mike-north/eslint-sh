@@ -6,7 +6,7 @@ shared presets, and custom rules over a typed shell AST.
 This is the canonical quickstart for the `eslint-sh` / `@eslint-sh/eslint-plugin` project — start
 here regardless of which of the two packages you install.
 
-Eight built-in rules ship in two presets: `configs.recommended` and
+Eleven built-in rules ship in two presets: `configs.recommended` and
 `configs['agent-authored']` (see [Presets](#presets)). Browse the
 [rules index](https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-plugin/docs/rules/README.md)
 for each rule's purpose, preset membership, and autofix availability.
@@ -85,11 +85,13 @@ export default defineConfig([{ files: ['**/*.sh', 'bin/?*'], extends: [sh.config
 - **`sh.configs.recommended`** enables the rules that assume no project conventions:
   `sh/require-strict-mode`, `sh/require-shebang`, `sh/no-eval`, `sh/no-unchecked-cd` and
   `sh/compat/shebang-matches-dialect` at `error`, and
-  `sh/no-secret-flags` at `warn`.
+  `sh/no-secret-flags` and `sh/quote-expansions` at `warn`.
 - **`sh.configs['agent-authored']`** is for scripts that are machine-written and human-reviewed.
   It enables every `recommended` rule plus the contract rules, all at `error`:
   `sh/no-dynamic-invocation`, `sh/no-secret-env-reads`, `sh/no-undeclared-commands`,
-  `sh/no-unused-declarations` and `sh/require-network-wrapper`. `sh/no-secret-flags` is `error` here too.
+  `sh/no-unused-declarations`, `sh/require-network-wrapper`, `sh/require-tty-guard` and `sh/max-script-complexity`
+  (which caps function count, nesting depth and statement count).
+  `sh/no-secret-flags` and `sh/quote-expansions` are `error` here too.
 
 Three `agent-authored` rules report nothing until you configure them. `sh/no-undeclared-commands`
 and `sh/no-unused-declarations` need a declaration convention bound in
@@ -113,7 +115,7 @@ export default defineConfig([
 | Option            | Allowed values                                                          | Default    | Effect                                                                                                                                                                                                                                                                                                                                                                     |
 | ----------------- | ----------------------------------------------------------------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `dialect`         | `"bash"`, `"posix"`, `"mksh"`, `"bats"`, `"zsh"`                        | `"bash"`   | Selects which shell grammar the parser accepts. Enforcement is partial: some non-dialect constructs are rejected (e.g. bash array literals under `posix`), but others (e.g. `[[ ... ]]`, `let`) are accepted as ordinary commands — see the [per-dialect enforcement table](https://github.com/mike-north/sh-ast/blob/main/packages/sh-ast/README.md#dialect-enforcement). |
-| `shellVersion`    | A numeric `MAJOR` or `MAJOR.MINOR` string, e.g. `"5"` or `"3.2"`        | unset      | Reserved for the rule layer (e.g. a future bash-3.2 compatibility check); has no effect on parsing, and no built-in rule reads it yet.                                                                                                                                                                                                                                     |
+| `shellVersion`    | A numeric `MAJOR` or `MAJOR.MINOR` string, e.g. `"5"` or `"3.2"`        | unset      | The Bash version your scripts must run on. It has no effect on parsing; the `compat/*` rules read it to report features that version lacks. Unset means the newest version. See [version compatibility](https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-plugin/docs/compat.md).                                                                          |
 | `directivePrefix` | Lowercase, hyphen-separated words, e.g. `"eslint"` or `"shellcheck-sh"` | `"eslint"` | The prefix directive/inline-config comments must start with — e.g. the default recognizes `# eslint-disable-next-line ...`.                                                                                                                                                                                                                                                |
 
 ## Troubleshooting
@@ -265,10 +267,11 @@ from what the plugin actually does.
   export default defineConfig([{ files: ['**/*.sh'], extends: [sh.configs.recommended] }]);
   ```
 
-- **Setting `shellVersion` doesn't change anything.** That's expected today — see the
-  `languageOptions` reference table above: `shellVersion` is reserved for a future rule layer and
-  has no effect on parsing, and none of the current built-in rules reads it. It does not
-  enforce bash 3.2 compatibility.
+- **Setting `shellVersion` doesn't change anything.** `shellVersion` has no effect on parsing,
+  and only the version-gated `compat/*` rules read it (`sh/compat/no-associative-arrays`,
+  `sh/compat/no-mapfile`). No preset enables them yet, so enable the ones you want,
+  for example `'sh/compat/no-mapfile': 'error'`. See
+  [version compatibility](https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-plugin/docs/compat.md).
 - **`# eslint-disable-next-line ...` comments don't seem to do anything.** First check that the
   rule is enabled, through a preset or your `rules` config. For example,
   `# eslint-disable-next-line sh/no-eval -- reviewed dynamic evaluation` suppresses an enabled
