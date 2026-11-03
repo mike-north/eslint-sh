@@ -388,9 +388,11 @@ describe('the languageOptions reference table reconciles with the dialect-enforc
  * Valid bash that a JavaScript parser rejects (`if` must be followed by
  * `(` in JavaScript). Linting it with zero messages proves two things: a
  * config matched the file (otherwise ESLint warns "No matching
- * configuration found"), and the file was parsed as shell.
+ * configuration found"), and the file was parsed as shell. The prologue
+ * also satisfies recommended, keeping these assertions about file routing.
  */
-const bashOnlyScript = 'if [[ "$1" == "foo" ]]; then echo matched; fi\n';
+const bashOnlyScript =
+  '#!/usr/bin/env bash\nset -euo pipefail\nif [[ "$1" == "foo" ]]; then echo matched; fi\n';
 
 /** The extensionless script every issue #100 example is about. */
 const extensionlessScript = 'bin/deploy';
@@ -410,12 +412,17 @@ function filesFromFence(fence: string): string[] {
 
 /**
  * Builds the flat config an issue #100 example documents: the fence's own
- * `files` globs, with the real plugin wired in for `sh` and
- * `language: 'sh/sh'`. Throws if the fence stops having that shape, so a
- * doc edit can't quietly turn the example into something this suite
- * doesn't model.
+ * `files` globs, with the shell language supplied by recommended or by an
+ * explicit plugin/language pair. The canonical quickstart's complete module
+ * is also executed verbatim by eslint-sh/test/readme-quickstart.test.ts;
+ * this helper keeps the file-routing assertions shared with troubleshooting.
  */
 function globConfigFromFence(fence: string): LinterNS.Config[] {
+  if (/extends:\s*\[sh\.configs\.recommended\]/.test(fence)) {
+    return defineConfig([
+      { files: filesFromFence(fence), extends: [shPlugin.configs.recommended] },
+    ]);
+  }
   if (!/plugins:\s*\{\s*sh\s*\}/.test(fence) || !/language:\s*'sh\/sh'/.test(fence)) {
     throw new Error(`Config fence doesn't select the sh/sh language:\n${fence}`);
   }
