@@ -6,7 +6,8 @@
  * it mechanically, so this preset adds the contract rules on top of
  * `sh/recommended`: every command a script runs must be statically
  * enumerable, declared, and (for network access) routed through the
- * project's wrapper. Each contract rule reports at `error`, and so does
+ * project's wrapper, and no script may stop to prompt a terminal that may not
+ * exist (`require-tty-guard`). Each contract rule reports at `error`, and so does
  * `no-secret-flags`, which `recommended` keeps at `warn`.
  *
  * It follows the same shape contract as `sh/recommended` (see
@@ -40,6 +41,7 @@ const agentAuthoredRules: Readonly<RulesConfig> = {
   'sh/no-undeclared-commands': 'error',
   'sh/no-unused-declarations': 'error',
   'sh/require-network-wrapper': 'error',
+  'sh/require-tty-guard': 'error',
 };
 
 /**

@@ -6,7 +6,7 @@ shared presets, and custom rules over a typed shell AST.
 This is the canonical quickstart for the `eslint-sh` / `@eslint-sh/eslint-plugin` project — start
 here regardless of which of the two packages you install.
 
-Eight built-in rules ship in two presets: `configs.recommended` and
+Eleven built-in rules ship in two presets: `configs.recommended` and
 `configs['agent-authored']` (see [Presets](#presets)). Browse the
 [rules index](https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-plugin/docs/rules/README.md)
 for each rule's purpose, preset membership, and autofix availability.
@@ -89,7 +89,8 @@ export default defineConfig([{ files: ['**/*.sh', 'bin/?*'], extends: [sh.config
 - **`sh.configs['agent-authored']`** is for scripts that are machine-written and human-reviewed.
   It enables every `recommended` rule plus the contract rules, all at `error`:
   `sh/no-dynamic-invocation`, `sh/no-secret-env-reads`, `sh/no-undeclared-commands`,
-  `sh/no-unused-declarations` and `sh/require-network-wrapper`. `sh/no-secret-flags` is `error` here too.
+  `sh/no-unused-declarations`, `sh/require-network-wrapper` and `sh/require-tty-guard`.
+  `sh/no-secret-flags` is `error` here too.
 
 Three `agent-authored` rules report nothing until you configure them. `sh/no-undeclared-commands`
 and `sh/no-unused-declarations` need a declaration convention bound in

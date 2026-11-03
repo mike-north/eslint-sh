@@ -42,6 +42,7 @@ const EXPECTED_AGENT_AUTHORED_RULES = {
   'sh/no-undeclared-commands': 'error',
   'sh/no-unused-declarations': 'error',
   'sh/require-network-wrapper': 'error',
+  'sh/require-tty-guard': 'error',
 };
 
 describe('sh.configs.recommended membership (criterion 1)', () => {
@@ -60,6 +61,7 @@ describe('sh.configs.recommended membership (criterion 1)', () => {
       'sh/no-undeclared-commands',
       'sh/no-unused-declarations',
       'sh/require-network-wrapper',
+      'sh/require-tty-guard',
     ]) {
       expect(rules, contractRule).not.toHaveProperty(contractRule);
     }
