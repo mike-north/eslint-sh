@@ -88,9 +88,31 @@ Why files-less:
 
 Used bare (`export default [sh.configs.recommended]`), a files-less preset applies the shell parser to every file ESLint lints, including JavaScript. That misuse is loud (every JS file reports a parse error), not silent.
 
-`ShellSourceCode` public surface for rule authors (beyond the SourceCode contract): `getCommandName(callExpr): string | null` (resolves the static command word or null if dynamic), `resolveWordText(word): string | null` (literal text of a word iff statically known), `getComments(node)`, and `shellVersion`/`dialect` accessors mirroring language options. These helpers are the crux of shell-rule ergonomics — "is this word statically the string `jq`" is the question every command-level rule asks, and it must be answered identically everywhere (single quoting, concatenated literals, `DblQuoted` with no expansions all count as static; anything containing `ParamExp`/`CmdSubst` does not). `resolveWordText` is a planned `ShellSourceCode` method — not yet implemented.
+`ShellSourceCode` public surface for rule authors (beyond the SourceCode contract). `sh-ast/analyze` is the source of truth for every answer below: each helper maps the lint view node back to its original syntax and delegates, and none reinterprets words itself. "Is this word statically the string `jq`" is the question every command-level rule asks, and delegating is what makes it answered identically everywhere. A word is static **iff** `sh-ast/analyze` `resolveWord` reports `static: true`. Non-static reasons are `expansion`, `tilde`, `glob`, `brace`, `locale`, and `unsupported`; this package does not restate or narrow that definition.
 
-The package-root `resolveWord` adapts a parsed lint Word to the original syntax before calling `sh-ast/analyze` (`import { resolveWord } from '@eslint-sh/eslint-plugin'`), so a project that installs only this package can resolve static shell words in custom rules without a separate `sh-ast` install. This is a distinct, already-shipped export — not the planned `ShellSourceCode.resolveWordText` method above.
+```ts
+class ShellSourceCode {
+  /** Literal text when `resolveWord` reports the word static, else null. */
+  resolveWordText(word: ShellNode, options?: ResolveWordOptions): string | null;
+  /** Static argv0 text of the `enumerateCommands` site; wrappers are not followed. */
+  getCommandName(callExpr: ShellNode): string | null;
+  /** `resolveArgv0`'s full result; null for a CallExpr with no command site. */
+  resolveInvokedCommand(callExpr: ShellNode, options?: ResolveArgv0Options): Argv0Resolution | null;
+  /** Normalized `languageOptions.dialect` (default `"bash"`). */
+  get dialect(): ShellDialect;
+  /** Configured `languageOptions.shellVersion`, or undefined. */
+  get shellVersion(): string | undefined;
+}
+```
+
+- `resolveWordText` forwards `options` to `resolveWord` unchanged. When `options` is omitted, a word in `CallExpr.args` resolves with `{ context: 'command-argument' }`, the context `enumerateCommands` uses for argv, so `resolveWordText(callExpr.args[0])` equals `getCommandName(callExpr)`. Every other word uses `resolveWord`'s conservative default, which also tilde-expands after an unquoted `:` as assignment values do.
+- `getCommandName` and `resolveInvokedCommand` read one per-file index: `enumerateCommands(originalFile)`, keyed by the raw `CallExpr` object each `CommandSite.node` is, built lazily the first time either helper is called and at most once per file. An assignment-only statement (`FOO=1`) has no argv0 and no `CommandSite`, and yields `null` from both.
+- `resolveInvokedCommand` passes `options` to `resolveArgv0` unchanged and returns its `Argv0Resolution` (re-exported from this package), so rules can read `effective.reason` (for example `embedded-command` vs `expansion`) and the wrapper `chain`. Read the effective name as `res.effective.static ? res.effective.text : null`. `transparentWrappers` replaces `DEFAULT_TRANSPARENT_WRAPPERS`; spread the defaults to extend them.
+- Depth guard: if the file's nesting exceeds `enumerateCommands`'s recursion guard, its `ShAnalyzeMaxDepthError` propagates from the command helpers unchanged and ESLint reports the rule crash for that file. That fails closed rather than returning a fabricated resolution or a partial index. Files whose rules never call a command helper are never enumerated.
+- Non-view inputs (fabricated nodes, or a node of the wrong type) throw `TypeError`.
+- `getComments(node)` is planned and not yet implemented.
+
+The package-root `resolveWord` adapts a parsed lint Word to the original syntax before calling `sh-ast/analyze` (`import { resolveWord } from '@eslint-sh/eslint-plugin'`), so a project that installs only this package can resolve static shell words in custom rules without a separate `sh-ast` install. It returns the full `WordResolution` (including the `reason` for a dynamic word); `ShellSourceCode.resolveWordText` is the `string | null` convenience over the same analysis.
 
 ### Pluggable declaration-convention interface
 
