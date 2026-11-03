@@ -4,6 +4,7 @@
 
 ```ts
 
+import { Argv0Resolution } from 'sh-ast/analyze';
 import type { ConfigObject } from '@eslint/core';
 import type { Directive } from '@eslint/core';
 import type { File as File_2 } from '@eslint/core';
@@ -11,12 +12,17 @@ import type { FileProblem } from '@eslint/core';
 import type { Language } from '@eslint/core';
 import type { OkParseResult } from '@eslint/core';
 import type { ParseResult } from '@eslint/core';
+import type { ResolveArgv0Options } from 'sh-ast/analyze';
 import type { ResolveWordOptions } from 'sh-ast/analyze';
+import { RuleDefinition } from '@eslint/core';
+import { RuleDefinitionTypeOptions } from '@eslint/core';
 import type { RulesConfig } from '@eslint/core';
 import type { SourceLocation } from '@eslint/core';
 import { TextSourceCodeBase } from '@eslint/plugin-kit';
 import type { TraversalStep } from '@eslint/core';
 import type { WordResolution } from 'sh-ast/analyze';
+
+export { Argv0Resolution }
 
 // @public
 export interface NormalizedShellLanguageOptions extends Record<string, unknown> {
@@ -40,7 +46,7 @@ const plugin: {
     languages: {
         sh: ShellLanguage;
     };
-    rules: {};
+    rules: Record<string, RuleDefinition<RuleDefinitionTypeOptions>>;
     configs: {
         recommended: ConfigObject;
     };
@@ -137,6 +143,8 @@ export class ShellSourceCode extends TextSourceCodeBase<{
         text: string;
         ast: ShellFile;
         directivePrefix?: string;
+        dialect?: ShellDialect;
+        shellVersion?: string;
     });
     applyInlineConfig(): {
         configs: {
@@ -147,12 +155,17 @@ export class ShellSourceCode extends TextSourceCodeBase<{
         }[];
         problems: FileProblem[];
     };
+    get dialect(): ShellDialect;
+    getCommandName(callExpr: ShellNode): string | null;
     getDisableDirectives(): {
         directives: Directive[];
         problems: FileProblem[];
     };
     getInlineConfigNodes(): ShellComment[];
     getParent(node: ShellNode): ShellNode | undefined;
+    resolveInvokedCommand(callExpr: ShellNode, options?: ResolveArgv0Options): Argv0Resolution | null;
+    resolveWordText(word: ShellNode, options?: ResolveWordOptions): string | null;
+    get shellVersion(): string | undefined;
     traverse(): Iterable<TraversalStep>;
 }
 

@@ -182,7 +182,7 @@ Description
 
 </td><td>
 
-Creates the `ShellSourceCode` ESLint uses to run rules against `ast`<!-- -->. `context.languageOptions` is ESLint's already-normalized copy (see `packages/eslint-plugin/test/language-options.test.ts` and `eslint`<!-- -->'s `Config#finalize`<!-- -->, which replaces `languageOptions` with `normalizeLanguageOptions`<!-- -->'s return value before either `parse` or `createSourceCode` is called) — `directivePrefix` is therefore always present, but `?? 'eslint'` stays as an explicit, honest fallback for direct construction (e.g. tests that skip the `Language` normalization step), mirroring `parse()`<!-- -->'s `dialect` default above.
+Creates the `ShellSourceCode` ESLint uses to run rules against `ast`<!-- -->. `context.languageOptions` is ESLint's already-normalized copy (see `packages/eslint-plugin/test/language-options.test.ts` and `eslint`<!-- -->'s `Config#finalize`<!-- -->, which replaces `languageOptions` with `normalizeLanguageOptions`<!-- -->'s return value before either `parse` or `createSourceCode` is called) — `directivePrefix` is therefore always present, but `?? 'eslint'` stays as an explicit, honest fallback for direct construction (e.g. tests that skip the `Language` normalization step), mirroring `parse()`<!-- -->'s `dialect` default above. `dialect` and `shellVersion` are forwarded so rules read the same normalized values through `sourceCode.dialect` / `sourceCode.shellVersion`<!-- -->.
 
 
 </td></tr>
@@ -225,6 +225,8 @@ Resolves `dialect` to its default (`"bash"`<!-- -->) when unset and attaches a `
 </td><td>
 
 Parses `file.body` (guaranteed to be a `string`<!-- -->, since `fileType` is `"text"`<!-- -->) with one synchronous parse and its original-position snapshot, mapping the result to the `{ok: true, ast}` / `{ok: false, errors}` shape `Language.parse` is required to return. Never throws — parse failures are reported as fatal lint messages, per the `Language` contract.
+
+A file whose extension marks it as a known non-shell source type (for example `.js` or `.json`<!-- -->) is never shell-parsed: it fails with a single diagnostic explaining that a `language: 'sh/sh'` config entry without `files` reached it, and how to scope that entry.
 
 
 </td></tr>

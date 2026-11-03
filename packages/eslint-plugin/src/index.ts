@@ -2,6 +2,7 @@
 import type { ConfigObject, Plugin } from '@eslint/core';
 import { createRecommendedConfig } from './configs/recommended.js';
 import { ShellLanguage } from './language/shell-language.js';
+import { rules } from './rules/index.js';
 import { readPackageVersion } from './version.js';
 
 export { ShellLanguage } from './language/shell-language.js';
@@ -13,6 +14,7 @@ export type {
 } from './language/shell-language-options.js';
 
 export { resolveWord } from './language/word-resolution.js';
+export type { Argv0Resolution } from 'sh-ast/analyze';
 export type { ShellFile, ShellNode, ShellComment, ShellPosition } from './language/syntax-view.js';
 export type { ShellDialect } from './language/shell-language-options.js';
 
@@ -26,8 +28,10 @@ export type { ShellDialect } from './language/shell-language-options.js';
  * package's own `package.json` at runtime — never hardcoded (see
  * `version.ts`).
  *
- * The empty `rules` registry lets consumers supply their own rules while
- * sharing parsing, selectors, source coordinates, and directive semantics.
+ * `rules` holds the plugin's built-in rules, each declaring
+ * `meta.languages: ["sh/sh"]` and linking its docs page from
+ * `meta.docs.url`. Consumers can also supply their own rules while sharing
+ * parsing, selectors, source coordinates, and directive semantics.
  *
  * `configs.recommended` is the `sh/recommended` preset: a single config
  * object carrying `plugins: { sh }` and `language: "sh/sh"` but no `files`,
@@ -50,7 +54,7 @@ const plugin = {
   languages: {
     sh: new ShellLanguage(),
   },
-  rules: {},
+  rules,
   // Filled in below: each shipped config registers this very object under
   // `plugins.sh`, so the plugin must exist before its configs can.
   configs: {} as { recommended: ConfigObject },
