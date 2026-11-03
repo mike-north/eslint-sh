@@ -5,7 +5,7 @@ dependencies match what it actually runs.
 
 | Configs | Fixable                       | Languages |
 | ------- | ----------------------------- | --------- |
-| none    | autofix (via the convention) | `sh/sh`   |
+| `agent-authored` (inert until a declaration convention is bound) | autofix (via the convention) | `sh/sh` |
 
 ## Rule details
 

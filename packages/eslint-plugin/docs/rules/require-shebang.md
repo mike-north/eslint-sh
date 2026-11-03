@@ -4,7 +4,7 @@ Require line 1 of every shell file to be a shebang that runs a recognized shell.
 
 | Configs | Fixable | Languages |
 | ------- | ------- | --------- |
-| none yet | autofix (missing shebang only) | `sh/sh` |
+| `recommended`, `agent-authored` | autofix (missing shebang only) | `sh/sh` |
 
 ## Rule details
 

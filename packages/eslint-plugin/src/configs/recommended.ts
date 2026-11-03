@@ -25,10 +25,29 @@
  *   writes `plugins: { sh }` registers the identical object and ESLint
  *   accepts it.
  *
- * Rule membership is intentionally empty here; this module owns the shape,
- * not the rule selection.
+ * Rule membership follows the **Configs** column of the rule catalog
+ * (rules marked `R`): safe defaults that assume no project
+ * conventions. A rule joins this preset only by appearing in that column; a
+ * test parses the catalog and fails when the two drift apart.
  */
-import type { ConfigObject, Plugin } from '@eslint/core';
+import type { ConfigObject, Plugin, RulesConfig } from '@eslint/core';
+
+/**
+ * The rules `sh/recommended` enables, with their severities, keyed as a user
+ * writes them (`sh/<rule-name>`).
+ *
+ * `no-secret-flags` is a heuristic screen with documented false positives, so
+ * it reports at `warn` here; every other member is `error`. `agent-authored`
+ * extends this record, so a rule added here is enabled there too.
+ *
+ * @internal
+ */
+export const recommendedRules: Readonly<RulesConfig> = {
+  'sh/require-strict-mode': 'error',
+  'sh/require-shebang': 'error',
+  'sh/no-eval': 'error',
+  'sh/no-secret-flags': 'warn',
+};
 
 /**
  * Builds the `sh/recommended` config bound to `plugin`, which must be this
@@ -41,6 +60,6 @@ export function createRecommendedConfig(plugin: Plugin): ConfigObject {
     name: 'sh/recommended',
     plugins: { sh: plugin },
     language: 'sh/sh',
-    rules: {},
+    rules: { ...recommendedRules },
   };
 }

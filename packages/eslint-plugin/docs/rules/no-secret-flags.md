@@ -4,7 +4,7 @@ Disallow secret-shaped command-line flags, such as `--password=` or `--token`, w
 
 | Configs                                   | Fixable      | Languages |
 | ----------------------------------------- | ------------ | --------- |
-| None yet; enable it in your `rules` block | not fixable  | `sh/sh`   |
+| `recommended` (warn), `agent-authored` (error) | not fixable | `sh/sh` |
 
 ## Rule details
 

@@ -8,7 +8,7 @@ The `@eslint-sh/eslint-plugin` plugin object, this package's default export (`im
 
 `rules` holds the plugin's built-in rules, each declaring `meta.languages: ["sh/sh"]` and linking its docs page from `meta.docs.url`<!-- -->. Consumers can also supply their own rules while sharing parsing, selectors, source coordinates, and directive semantics.
 
-`configs.recommended` is the `sh/recommended` preset: a single config object carrying `plugins: { sh }` and `language: "sh/sh"` but no `files`<!-- -->, so it inherits the globs of the entry that extends it: `{ files: [...], extends: [sh.configs.recommended] }`<!-- -->. Every shipped config is a single object of this files-less shape.
+`configs.recommended` is the `sh/recommended` preset: a single config object carrying `plugins: { sh }` and `language: "sh/sh"` but no `files`<!-- -->, so it inherits the globs of the entry that extends it: `{ files: [...], extends: [sh.configs.recommended] }`<!-- -->. It enables the convention-free hygiene rules. `configs['agent-authored']` is the strict `sh/agent-authored` preset for machine-written, human-reviewed scripts: every `recommended` rule plus the contract rules, all at `error`<!-- -->. Every shipped config is a single object of this files-less shape.
 
 Re-exported, unchanged, as the default export of the `eslint-sh` umbrella package: importing this package or the umbrella package both yield the same plugin object.
 
@@ -27,6 +27,7 @@ plugin: {
     rules: Record<string, import("@eslint/core").RuleDefinition<import("@eslint/core").RuleDefinitionTypeOptions>>;
     configs: {
         recommended: ConfigObject;
+        "agent-authored": ConfigObject;
     };
 }
 ```

@@ -1,0 +1,6 @@
+---
+'@eslint-sh/eslint-plugin': minor
+'eslint-sh': minor
+---
+
+Enable rules in the shipped presets, and add the `agent-authored` preset. `sh.configs.recommended` now enables `sh/require-strict-mode`, `sh/require-shebang` and `sh/no-eval` at `error`, and `sh/no-secret-flags` at `warn`. Projects that extend it will see new findings on scripts that lack a shebang or strict mode, use `eval`, or pass a literal secret flag. The new `sh.configs['agent-authored']`, for machine-written scripts that people review, enables every `recommended` rule plus `sh/no-dynamic-invocation`, `sh/no-undeclared-commands`, `sh/no-unused-declarations` and `sh/require-network-wrapper`, all at `error`. `sh/no-secret-flags` is `error` here too. It has the same shape as `recommended`: one config object with no `files` key, extended with `{ files: [...], extends: [sh.configs['agent-authored']] }`. Three of its rules report nothing until configured. Bind a declaration convention in `settings.sh.declarationConvention` to enable `sh/no-undeclared-commands` and `sh/no-unused-declarations`, and set the `wrapper` option to enable `sh/require-network-wrapper`. The umbrella `eslint-sh` package re-exports both presets unchanged.

@@ -5,7 +5,7 @@ are stated up front instead of discovered when a command is missing.
 
 | Configs | Fixable     | Languages |
 | ------- | ----------- | --------- |
-| none    | not fixable | `sh/sh`   |
+| `agent-authored` (inert until a declaration convention is bound) | not fixable | `sh/sh` |
 
 ## Rule details
 

@@ -1,5 +1,6 @@
 /** Exposes the ESLint language, source view, and rule-author helpers as one plugin boundary. */
 import type { ConfigObject, Plugin } from '@eslint/core';
+import { createAgentAuthoredConfig } from './configs/agent-authored.js';
 import { createRecommendedConfig } from './configs/recommended.js';
 import { ShellLanguage } from './language/shell-language.js';
 import { rules } from './rules/index.js';
@@ -46,8 +47,11 @@ export type { WrapperSpec } from 'sh-ast/analyze';
  * `configs.recommended` is the `sh/recommended` preset: a single config
  * object carrying `plugins: { sh }` and `language: "sh/sh"` but no `files`,
  * so it inherits the globs of the entry that extends it:
- * `{ files: [...], extends: [sh.configs.recommended] }`. Every shipped
- * config is a single object of this files-less shape.
+ * `{ files: [...], extends: [sh.configs.recommended] }`. It enables the
+ * convention-free hygiene rules. `configs['agent-authored']` is the strict
+ * `sh/agent-authored` preset for machine-written, human-reviewed scripts:
+ * every `recommended` rule plus the contract rules, all at `error`. Every
+ * shipped config is a single object of this files-less shape.
  *
  * Re-exported, unchanged, as the default export of the `eslint-sh` umbrella
  * package: importing this package or the umbrella package both yield the
@@ -67,10 +71,11 @@ const plugin = {
   rules,
   // Filled in below: each shipped config registers this very object under
   // `plugins.sh`, so the plugin must exist before its configs can.
-  configs: {} as { recommended: ConfigObject },
+  configs: {} as { recommended: ConfigObject; 'agent-authored': ConfigObject },
 } satisfies Plugin;
 /* eslint-enable @api-extractor-tools/public-on-non-exported */
 
 plugin.configs.recommended = createRecommendedConfig(plugin);
+plugin.configs['agent-authored'] = createAgentAuthoredConfig(plugin);
 
 export default plugin;

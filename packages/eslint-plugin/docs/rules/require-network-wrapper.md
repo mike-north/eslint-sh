@@ -5,7 +5,7 @@ configured wrapper, such as a retry or audit helper.
 
 | Configs | Fixable     | Languages |
 | ------- | ----------- | --------- |
-| none    | not fixable | `sh/sh`   |
+| `agent-authored` (inert until a `wrapper` is configured) | not fixable | `sh/sh` |
 
 ## Rule details
 
