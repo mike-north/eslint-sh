@@ -201,6 +201,32 @@ function enabledAfter(
 }
 
 /**
+ * The options a file's prologue leaves enabled: the state after the first
+ * `withinStatements` top-level statements of `file`, plus the shebang's
+ * options when `allowShebangOnly` is set. This is the single definition of
+ * "what the prologue enables", shared with other rules (such as
+ * `no-unchecked-cd`) that need to know whether strict mode is in force.
+ *
+ * @internal
+ */
+export function prologueEnabledOptions(
+  file: ShellNode,
+  sourceCode: ShellSourceCode,
+  config: { readonly allowShebangOnly?: boolean; readonly withinStatements?: number } = {},
+): ReadonlySet<string> {
+  const shebangChanges =
+    config.allowShebangOnly === true ? shebangOptionChanges(sourceCode.text) : [];
+  const statements = (file.stmts as readonly ShellNode[]).slice(
+    0,
+    config.withinStatements ?? DEFAULT_WITHIN_STATEMENTS,
+  );
+  return enabledAfter(
+    shebangChanges,
+    statements.map((stmt) => setStatementChanges(stmt, sourceCode)),
+  );
+}
+
+/**
  * The line ending the autofix writes: the file's first line break, so a CRLF
  * file stays CRLF, or `\n` for a single-line file.
  */
