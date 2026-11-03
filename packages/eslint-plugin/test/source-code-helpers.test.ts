@@ -24,11 +24,16 @@
  */
 import { readFileSync } from 'node:fs';
 import type { Rule } from 'eslint';
-import { DEFAULT_TRANSPARENT_WRAPPERS, enumerateCommands, resolveArgv0 } from 'sh-ast/analyze';
+import {
+  DEFAULT_TRANSPARENT_WRAPPERS,
+  ShAnalyzeMaxDepthError,
+  enumerateCommands,
+  resolveArgv0,
+} from 'sh-ast/analyze';
 import type { WrapperSpec } from 'sh-ast/analyze';
 import { LangBash, parseSync } from 'sh-ast';
 import { describe, expect, it } from 'vitest';
-import type { ShellNode, ShellSourceCode } from '../src/index.js';
+import type { Argv0Resolution, ShellNode, ShellSourceCode } from '../src/index.js';
 import { verifyShell } from './helpers.js';
 
 /** Runs `observe` for every node of `nodeType` in `code`, in traversal order, through a real lint. */
@@ -81,18 +86,40 @@ function commandName(code: string): string | null | undefined {
   return observe(code, 'CallExpr', (sourceCode, call) => sourceCode.getCommandName(call))[0];
 }
 
-/** `resolveInvokedCommand` for the outermost command in `code`. */
+/** `resolveInvokedCommand`'s full resolution for the outermost command in `code`. */
+function invocation(
+  code: string,
+  transparentWrappers?: readonly WrapperSpec[],
+  languageOptions?: Record<string, unknown>,
+): Argv0Resolution | null | undefined {
+  return observe(
+    code,
+    'CallExpr',
+    (sourceCode, call) =>
+      sourceCode.resolveInvokedCommand(
+        call,
+        transparentWrappers === undefined ? undefined : { transparentWrappers },
+      ),
+    languageOptions,
+  )[0];
+}
+
+/**
+ * The effective command's name from {@link invocation}, read the way the
+ * helper's documentation tells rules to read it.
+ */
 function invokedCommand(
   code: string,
   transparentWrappers?: readonly WrapperSpec[],
+  languageOptions?: Record<string, unknown>,
 ): string | null | undefined {
-  return observe(code, 'CallExpr', (sourceCode, call) =>
-    sourceCode.resolveInvokedCommand(
-      call,
-      transparentWrappers === undefined ? undefined : { transparentWrappers },
-    ),
-  )[0];
+  const res = invocation(code, transparentWrappers, languageOptions);
+  if (!res) return res;
+  return res.effective.static ? res.effective.text : null;
 }
+
+/** U+0301 COMBINING ACUTE ACCENT, built from its code point so no formatter can precompose it. */
+const COMBINING_ACUTE = String.fromCodePoint(0x301);
 
 /** A lint-shaped node with no parsed syntax behind it. */
 const fabricated: ShellNode = {
@@ -116,8 +143,30 @@ describe('criterion 1: resolveWordText returns literal text only for static word
     ['"$x"', 'parameter expansion inside double quotes'],
     ['$(echo jq)', 'command substitution'],
     ['j$x', 'literal concatenated with a parameter expansion'],
+    ['~/bin/jq', 'tilde'],
+    ['*.sh', 'glob'],
+    ['$"jq"', 'locale translation'],
+    ['{jq,x}', 'brace expansion'],
   ])('returns null for %s (%s)', (word) => {
     expect(commandWordText(`${word} .\n`)).toBeNull();
+  });
+
+  it('forwards caller-supplied options to resolveWord unchanged', () => {
+    // Overriding the command-argument default for an argv word: assignment
+    // context treats the `~` after `:` as a tilde expansion.
+    expect(
+      observe('a:~b\n', 'CallExpr', (sourceCode, call) =>
+        sourceCode.resolveWordText(argsOf(call)[0], { context: 'assignment-value' }),
+      ),
+    ).toEqual([null]);
+    // And the reverse for an assignment value.
+    expect(
+      observe('X=a:~b\n', 'Assign', (sourceCode, assign) =>
+        sourceCode.resolveWordText((assign as unknown as { value: ShellNode }).value, {
+          context: 'command-argument',
+        }),
+      ),
+    ).toEqual(['a:~b']);
   });
 
   it('resolves argument words, not only the command word', () => {
@@ -127,7 +176,7 @@ describe('criterion 1: resolveWordText returns literal text only for static word
     expect(texts).toEqual([['echo', 'a b', null, 'cd']]);
   });
 
-  it('treats a `~` after `:` as literal in a command argument but as an expansion in an assignment value', () => {
+  it('without options, treats a `~` after `:` as literal in a command argument but as an expansion in an assignment value', () => {
     // Bash §3.5.2: only assignment values tilde-expand after an unquoted `:`.
     expect(commandWordText('a:~b\n')).toBe('a:~b');
     const values = observe('X=a:~b\n', 'Assign', (sourceCode, assign) =>
@@ -168,6 +217,19 @@ describe('criterion 2: getCommandName returns argv0 without following wrappers',
     expect(commandName('FOO=1\n')).toBeNull();
   });
 
+  it('equals the argv0 resolution of every CommandSite enumerateCommands reports for the file', () => {
+    const code = 'jq . ; FOO=1 ; "$c" x ; echo $(sudo rm x) ; X=1 j\'q\'\n';
+    const viaHelper = observe(code, 'CallExpr', (sourceCode, call) =>
+      sourceCode.getCommandName(call),
+    );
+    const viaAnalysis = enumerateCommands(parseSync(code, { Variant: LangBash })).map((site) =>
+      site.argv0.static ? site.argv0.text : null,
+    );
+    // `FOO=1` has no site, so it is the one CallExpr missing from the analysis list.
+    expect(viaHelper).toEqual(['jq', null, null, 'echo', 'sudo', 'jq']);
+    expect(viaHelper.filter((_, index) => index !== 1)).toEqual(viaAnalysis);
+  });
+
   it('agrees with resolveWordText on the same command word', () => {
     const pairs = observe('j\'q\' . ; a:~b ; "$x"\n', 'CallExpr', (sourceCode, call) => [
       sourceCode.getCommandName(call),
@@ -188,9 +250,48 @@ describe('criterion 2: getCommandName returns argv0 without following wrappers',
 });
 
 describe('criterion 3: resolveInvokedCommand follows transparent wrappers via resolveArgv0', () => {
-  it('`time ls` resolves to "ls"', () => {
+  it('returns the full resolveArgv0 result, including chain and reason', () => {
+    expect(invocation('sudo -u x "$prog"\n')).toEqual({
+      chain: [
+        { static: true, text: 'sudo' },
+        { static: false, reason: 'expansion' },
+      ],
+      effective: { static: false, reason: 'expansion' },
+      assignmentsSkipped: 0,
+    });
+    expect(invocation("FOO=1 env -S 'rm -rf /'\n")).toEqual({
+      chain: [
+        { static: true, text: 'env' },
+        { static: false, reason: 'embedded-command' },
+      ],
+      effective: { static: false, reason: 'embedded-command' },
+      assignmentsSkipped: 1,
+    });
+  });
+
+  it('`time ls` resolves to "ls" (bash: a TimeClause around `ls`)', () => {
     expect(invokedCommand('time ls\n')).toBe('ls');
   });
+
+  it('`time ls` resolves to "ls" through the `time` wrapper under the posix dialect', () => {
+    expect(invocation('time ls\n', undefined, { dialect: 'posix' })).toEqual({
+      chain: [
+        { static: true, text: 'time' },
+        { static: true, text: 'ls' },
+      ],
+      effective: { static: true, text: 'ls' },
+      assignmentsSkipped: 0,
+    });
+  });
+
+  it.each(['nohup ls', 'env FOO=1 ls', 'env A-B=1 ls', 'env 名=🎉 ls'])(
+    '`%s` resolves to "ls"',
+    (code) => {
+      // `env` treats any operand containing `=` as an assignment (POSIX env),
+      // so `A-B=1` and `名=🎉` are skipped like `FOO=1` (sh-ast#39).
+      expect(invokedCommand(`${code}\n`)).toBe('ls');
+    },
+  );
 
   it('`sudo -u x "$prog"` resolves to null (a dynamic target is never guessed through)', () => {
     expect(invokedCommand('sudo -u x "$prog"\n')).toBeNull();
@@ -289,13 +390,17 @@ describe('criterion 5: every helper delegates to sh-ast/analyze', () => {
       sourceCode.getCommandName(call),
       sourceCode.resolveInvokedCommand(call),
     ]);
-    const viaAnalysis = enumerateCommands(parseSync(code, { Variant: LangBash })).map((site) => {
-      const { effective } = resolveArgv0(site);
-      return [site.argv0.static ? site.argv0.text : null, effective.static ? effective.text : null];
-    });
+    const viaAnalysis = enumerateCommands(parseSync(code, { Variant: LangBash })).map((site) => [
+      site.argv0.static ? site.argv0.text : null,
+      resolveArgv0(site),
+    ]);
     expect(viaHelpers).toEqual(viaAnalysis);
-    // Spot-check the shared answers so a regression in both cannot pass silently.
-    expect(viaHelpers).toEqual([
+    // Spot-check the shared names so a regression in both cannot pass silently.
+    const names = viaHelpers.map(([name, res]) => [
+      name,
+      res && typeof res === 'object' && res.effective.static ? res.effective.text : null,
+    ]);
+    expect(names).toEqual([
       ['jq', 'jq'],
       ['sudo', null],
       ['nohup', 'rm'],
@@ -311,7 +416,8 @@ describe('criterion 6: resolveWordText round-trips multibyte text', () => {
   it.each([
     ["'🎉'", '🎉', 'emoji (a UTF-16 surrogate pair) in single quotes'],
     ['"日本語"', '日本語', 'CJK in double quotes'],
-    ['café', 'café', 'a combining acute accent (e + U+0301), unquoted'],
+    [`cafe${COMBINING_ACUTE}`, `cafe${COMBINING_ACUTE}`, 'a combining acute accent, unquoted'],
+    [`"e${COMBINING_ACUTE}"`, `e${COMBINING_ACUTE}`, 'a combining acute accent, double-quoted'],
     ['j\'🎉\'"語"q', 'j🎉語q', 'emoji and CJK parts concatenated'],
     ["'👩‍👩‍👧'", '👩‍👩‍👧', 'a ZWJ emoji sequence'],
   ])('resolves %s to its literal text (%s)', (word, expected) => {
@@ -327,5 +433,27 @@ describe('criterion 6: resolveWordText round-trips multibyte text', () => {
       sourceCode.resolveWordText(argsOf(call)[0]),
     );
     expect(texts).toEqual(['echo', 'jq']);
+  });
+});
+
+describe('criterion 8: the enumerateCommands depth guard fails closed', () => {
+  // `enumerateCommands` refuses more than 500 levels of genuine nesting; each
+  // `elif` nests one level deeper, while the parser's own guard does not count
+  // an elif chain as nesting, so this file parses but cannot be enumerated.
+  const deeplyNested = `if a; then b; ${'elif c; then d; '.repeat(600)}fi\n`;
+
+  it('propagates ShAnalyzeMaxDepthError, so ESLint reports the rule as crashed for the file', () => {
+    expect(() =>
+      observe(deeplyNested, 'CallExpr', (sourceCode, call) => sourceCode.getCommandName(call)),
+    ).toThrow(ShAnalyzeMaxDepthError);
+    expect(() =>
+      observe(deeplyNested, 'CallExpr', (sourceCode, call) =>
+        sourceCode.resolveInvokedCommand(call),
+      ),
+    ).toThrow(ShAnalyzeMaxDepthError);
+  });
+
+  it('does not enumerate, and so does not fail, when no command helper is called', () => {
+    expect(observe(deeplyNested, 'File', (sourceCode) => sourceCode.dialect)).toEqual(['bash']);
   });
 });

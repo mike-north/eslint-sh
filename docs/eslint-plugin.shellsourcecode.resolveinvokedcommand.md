@@ -4,14 +4,16 @@
 
 ## ShellSourceCode.resolveInvokedCommand() method
 
-Returns the static name of the command `callExpr` actually runs once transparent wrappers (`env`<!-- -->, `sudo`<!-- -->, `nohup`<!-- -->, `exec`<!-- -->, …) are followed, or `null` when it cannot be known statically.
+Follows `callExpr`<!-- -->'s argv0 through transparent wrappers (`env`<!-- -->, `sudo`<!-- -->, `nohup`<!-- -->, `exec`<!-- -->, …) and returns `sh-ast/analyze`<!-- -->'s full `resolveArgv0` result, or `null` for a `CallExpr` that has no `CommandSite` (an assignment-only statement such as `FOO=1`<!-- -->).
 
-Delegates to `sh-ast/analyze`<!-- -->'s `resolveArgv0` with the `CommandSite` that `enumerateCommands` reports for this `CallExpr`<!-- -->, so it inherits that function's guarantee that a dynamic word is never guessed through: `sudo -u x "$prog"` and `exec "$@"` yield `null`<!-- -->, never `"sudo"` or `"exec"`<!-- -->. An unrecognized wrapper flag or a flag that embeds the command (`env -S '…'`<!-- -->) also yields `null`<!-- -->. An assignment-only statement yields `null`<!-- -->.
+Delegates to `resolveArgv0` with the `CommandSite` that `enumerateCommands` reports for this `CallExpr` in this file, so it inherits that function's guarantee that an unknowable word is never guessed through. Read the effective command's name as `res.effective.static ? res.effective.text : null`<!-- -->. `sudo -u x "$prog"` and `exec "$@"` have a non-static `effective` with reason `expansion`<!-- -->; `env -S '…'` has reason `embedded-command`<!-- -->; `chain` lists every word resolved along the way, outermost wrapper first.
+
+Enumeration runs once per file, the first time any command helper is called. If the file's nesting exceeds `enumerateCommands`<!-- -->'s recursion guard, its `ShAnalyzeMaxDepthError` propagates unchanged and ESLint reports the rule as crashed for that file. That fails closed: a partial index would silently omit real commands.
 
 **Signature:**
 
 ```typescript
-resolveInvokedCommand(callExpr: ShNode, options?: ResolveArgv0Options): string | null;
+resolveInvokedCommand(callExpr: ShNode, options?: ResolveArgv0Options): Argv0Resolution | null;
 ```
 
 ## Parameters
@@ -60,7 +62,7 @@ ResolveArgv0Options
 
 </td><td>
 
-_(Optional)_ Passed to `resolveArgv0` unchanged. `transparentWrappers` replaces `sh-ast/analyze`<!-- -->'s `DEFAULT_TRANSPARENT_WRAPPERS`<!-- -->; spread the defaults into the array to extend them instead.
+_(Optional)_ Forwarded to `resolveArgv0` unchanged. `transparentWrappers` replaces `sh-ast/analyze`<!-- -->'s `DEFAULT_TRANSPARENT_WRAPPERS`<!-- -->; spread the defaults into the array to extend them instead.
 
 
 </td></tr>
@@ -68,13 +70,15 @@ _(Optional)_ Passed to `resolveArgv0` unchanged. `transparentWrappers` replaces 
 
 **Returns:**
 
-string \| null
+Argv0Resolution \| null
 
-The effective command's static name, or `null`<!-- -->.
+The resolution, or `null` when `callExpr` invokes no command.
 
 ## Exceptions
 
 TypeError when `callExpr` is not a parsed shell `CallExpr`<!-- -->.
+
+`ShAnalyzeMaxDepthError` (from `sh-ast/analyze`<!-- -->) when this file's nesting exceeds analysis's recursion guard.
 
 `ShAnalyzeInvalidWrapperSpecError` (from `sh-ast/analyze`<!-- -->) when `options.transparentWrappers` contains a malformed entry.
 

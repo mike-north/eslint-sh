@@ -4,9 +4,9 @@
 
 ## ShellSourceCode.getCommandName() method
 
-Returns the static name of the command word (`argv[0]`<!-- -->) of `callExpr` exactly as written, or `null` when that word is dynamic. Transparent wrappers are \*\*not\*\* followed: `sudo rm x` yields `"sudo"`<!-- -->. Use [ShellSourceCode.resolveInvokedCommand()](./eslint-plugin.shellsourcecode.resolveinvokedcommand.md) for the command a wrapper chain actually runs.
+Returns the static text of `callExpr`<!-- -->'s command word (`argv[0]`<!-- -->) as written, or `null` when that word is dynamic or absent. Transparent wrappers are \*\*not\*\* followed: `sudo rm x` yields `"sudo"`<!-- -->. Use [ShellSourceCode.resolveInvokedCommand()](./eslint-plugin.shellsourcecode.resolveinvokedcommand.md) for the command a wrapper chain actually runs.
 
-Delegates to `sh-ast/analyze`<!-- -->: the answer is the `argv0` resolution of the `CommandSite` that `enumerateCommands` reports for this `CallExpr`<!-- -->. Leading `VAR=val` assignments are not part of argv, so `FOO=1 jq .` yields `"jq"`<!-- -->. An assignment-only statement (`FOO=1`<!-- -->) runs no command and yields `null`<!-- -->.
+Delegates to `sh-ast/analyze`<!-- -->: the answer is the `argv0` resolution of the `CommandSite` that `enumerateCommands` reports for this `CallExpr` in this file. Leading `VAR=val` assignments are not part of argv, so `FOO=1 jq .` yields `"jq"`<!-- -->. An assignment-only statement (`FOO=1`<!-- -->) has no argv0 and no `CommandSite`<!-- -->, and yields `null`<!-- -->.
 
 **Signature:**
 
@@ -59,4 +59,6 @@ The command word's static text, or `null`<!-- -->.
 ## Exceptions
 
 TypeError when `callExpr` is not a parsed shell `CallExpr`<!-- -->.
+
+`ShAnalyzeMaxDepthError` (from `sh-ast/analyze`<!-- -->) when this file's nesting exceeds analysis's recursion guard; see [ShellSourceCode.resolveInvokedCommand()](./eslint-plugin.shellsourcecode.resolveinvokedcommand.md)<!-- -->.
 

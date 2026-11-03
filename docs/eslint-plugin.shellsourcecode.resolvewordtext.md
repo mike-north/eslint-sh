@@ -4,16 +4,16 @@
 
 ## ShellSourceCode.resolveWordText() method
 
-Returns the literal text of `word` when it is statically a known string, or `null` when its value depends on run time.
+Returns the literal text of `word` when `sh-ast/analyze`<!-- -->'s `resolveWord` reports it static, or `null` otherwise.
 
-Delegates to `sh-ast/analyze`<!-- -->'s `resolveWord` (through this package's `resolveWord` export). A word is static only when every part is literal after shell quote removal: bare literals, single quotes, and double quotes with no expansions, including concatenations such as `j'q'`<!-- -->. Any parameter expansion, command substitution, glob, brace expansion, or triggering tilde makes the word dynamic.
+Delegates to `resolveWord` (through this package's `resolveWord` export), which alone defines what "static" means: a word is static iff `resolveWord` reports `static: true`<!-- -->. Its non-static reasons are `expansion`<!-- -->, `tilde`<!-- -->, `glob`<!-- -->, `brace`<!-- -->, `locale`<!-- -->, and `unsupported`<!-- -->. Call the root `resolveWord` export instead when the reason matters.
 
-Tilde handling follows the word's grammar position. An argument of a simple command (a `CallExpr` word) is resolved with `{ context: 'command-argument' }`<!-- -->, the same context `getCommandName` uses, so `resolveWordText(callExpr.args[0])` and `getCommandName(callExpr)` always agree. Any other word uses `sh-ast/analyze`<!-- -->'s conservative default, which also treats a `~` after an unquoted `:` as an expansion.
+`options` is forwarded to `resolveWord` unchanged. When it is omitted, the word's grammar position picks the tilde context: a word in a `CallExpr`<!-- -->'s `args` uses `{ context: 'command-argument' }`<!-- -->, the context `enumerateCommands` uses for argv, so `resolveWordText(callExpr.args[0])` equals `getCommandName(callExpr)`<!-- -->. Any other word uses `resolveWord`<!-- -->'s conservative default, which also treats a `~` after an unquoted `:` as a tilde expansion, as assignment values do.
 
 **Signature:**
 
 ```typescript
-resolveWordText(word: ShNode): string | null;
+resolveWordText(word: ShNode, options?: ResolveWordOptions): string | null;
 ```
 
 ## Parameters
@@ -47,6 +47,22 @@ word
 </td><td>
 
 A parsed `Word` node from this file's lint tree.
+
+
+</td></tr>
+<tr><td>
+
+options
+
+
+</td><td>
+
+ResolveWordOptions
+
+
+</td><td>
+
+_(Optional)_ Forwarded to `resolveWord` unchanged when supplied.
 
 
 </td></tr>

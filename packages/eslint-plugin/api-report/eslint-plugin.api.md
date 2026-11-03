@@ -4,6 +4,7 @@
 
 ```ts
 
+import { Argv0Resolution } from 'sh-ast/analyze';
 import type { Directive } from '@eslint/core';
 import type { File as File_2 } from '@eslint/core';
 import type { FileProblem } from '@eslint/core';
@@ -17,6 +18,8 @@ import type { SourceLocation } from '@eslint/core';
 import { TextSourceCodeBase } from '@eslint/plugin-kit';
 import type { TraversalStep } from '@eslint/core';
 import type { WordResolution } from 'sh-ast/analyze';
+
+export { Argv0Resolution }
 
 // @public
 const _default: {
@@ -154,8 +157,8 @@ export class ShellSourceCode extends TextSourceCodeBase<{
     };
     getInlineConfigNodes(): ShellComment[];
     getParent(node: ShellNode): ShellNode | undefined;
-    resolveInvokedCommand(callExpr: ShellNode, options?: ResolveArgv0Options): string | null;
-    resolveWordText(word: ShellNode): string | null;
+    resolveInvokedCommand(callExpr: ShellNode, options?: ResolveArgv0Options): Argv0Resolution | null;
+    resolveWordText(word: ShellNode, options?: ResolveWordOptions): string | null;
     get shellVersion(): string | undefined;
     traverse(): Iterable<TraversalStep>;
 }

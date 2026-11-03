@@ -37,11 +37,12 @@ ShellLanguage }, rules: {} }`. `meta.version` always matches this package's `pac
   (driven by the consumer's `visitorKeys`, yielding two-phase `VisitNodeStep`s), `getParent()`, and
   the disable-directive surface (`getDisableDirectives()`, `getInlineConfigNodes()`,
   `applyInlineConfig()`). Rule authors get helpers that delegate to `sh-ast/analyze`, so every rule
-  gets the same answer: `resolveWordText(word)` (a word's literal text, or `null` if it is not
-  static), `getCommandName(callExpr)` (the static command word, without following wrappers), and
-  `resolveInvokedCommand(callExpr, { transparentWrappers? })` (the command actually run once
-  wrappers such as `env`, `sudo`, and `exec` are followed, or `null` when that cannot be known). The
-  `dialect` and `shellVersion` accessors return the file's normalized language options.
+  gets the same answer: `resolveWordText(word, options?)` (a word's literal text, or `null` if
+  `resolveWord` does not report it static), `getCommandName(callExpr)` (the static command word,
+  without following wrappers), and `resolveInvokedCommand(callExpr, { transparentWrappers? })` (the
+  full `Argv0Resolution` once wrappers such as `env`, `sudo`, and `exec` are followed, including the
+  wrapper `chain` and the `effective` command or the reason it is unknowable). The `dialect` and
+  `shellVersion` accessors return the file's normalized language options.
 - `ShellLanguageOptions` / `NormalizedShellLanguageOptions` / `ShellLanguageOptionsJSON` — the
   `languageOptions` types (`dialect`, `shellVersion`, `directivePrefix`). `directivePrefix` is the
   prefix directive/inline-config comments must start with — e.g. the default `"eslint"` recognizes
@@ -51,6 +52,8 @@ ShellLanguage }, rules: {} }`. `meta.version` always matches this package's `pac
   fields, UTF-16 ranges, and one-based UTF-16 locations, independent of the raw parser syntax.
   Locations come from one parse-time position snapshot and remain bound to that original source;
   projecting the view does not run live bounds operations on every syntax subtree.
+- `Argv0Resolution` — the type `ShellSourceCode.resolveInvokedCommand` returns, re-exported from
+  `sh-ast/analyze`.
 - `resolveWord` — adapts a parsed lint Word to `sh-ast`'s word-resolution helper, so a project that installs only
   this package can write custom rules that resolve static shell words (e.g. the `no-rm-rf` example
   in the [custom-rule tutorial](./docs/custom-rule-tutorial.md)) without a separate `sh-ast`
