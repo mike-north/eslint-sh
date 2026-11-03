@@ -22,6 +22,10 @@ describe('sh/no-eval', () => {
   runShellRuleTests('no-eval', noEval, {
     valid: [
       {
+        name: 'criterion 2: source of a static path behind command is clean',
+        code: 'command source ./static.sh\n',
+      },
+      {
         name: 'criterion 3: source of a relative literal path is clean',
         code: 'source ./lib.sh\n',
       },
@@ -63,6 +67,34 @@ describe('sh/no-eval', () => {
       },
     ],
     invalid: [
+      {
+        name: 'criterion 1: command source of a dynamic path reports the path word',
+        code: 'command source "$p"\n',
+        errors: [
+          {
+            messageId: 'dynamicSource',
+            data: { command: 'source' },
+            line: 1,
+            column: 16,
+            endLine: 1,
+            endColumn: 20,
+          },
+        ],
+      },
+      {
+        name: 'criterion 1: builtin . of a dynamic path reports the path word',
+        code: 'builtin . "$p"\n',
+        errors: [
+          {
+            messageId: 'dynamicSource',
+            data: { command: '.' },
+            line: 1,
+            column: 11,
+            endLine: 1,
+            endColumn: 15,
+          },
+        ],
+      },
       {
         name: 'criterion 1: eval of a literal string reports',
         code: 'eval "echo hi"\n',
