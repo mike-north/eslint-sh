@@ -17,6 +17,7 @@
 import type { RuleDefinition } from '@eslint/core';
 import { noDynamicInvocation } from './no-dynamic-invocation.js';
 import { noEval } from './no-eval.js';
+import { noSecretEnvReads } from './no-secret-env-reads.js';
 import { noSecretFlags } from './no-secret-flags.js';
 import { noUncheckedCd } from './no-unchecked-cd.js';
 import { noUndeclaredCommands } from './no-undeclared-commands.js';
@@ -34,6 +35,7 @@ import { requireStrictMode } from './require-strict-mode.js';
 export const rules: Record<string, RuleDefinition> = {
   'no-dynamic-invocation': noDynamicInvocation,
   'no-eval': noEval,
+  'no-secret-env-reads': noSecretEnvReads,
   'no-secret-flags': noSecretFlags,
   'no-unchecked-cd': noUncheckedCd,
   'no-undeclared-commands': noUndeclaredCommands,
