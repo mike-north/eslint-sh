@@ -48,8 +48,11 @@ export type { WrapperSpec } from 'sh-ast/analyze';
  * object carrying `plugins: { sh }` and `language: "sh/sh"` but no `files`,
  * so it inherits the globs of the entry that extends it:
  * `{ files: [...], extends: [sh.configs.recommended] }`. It enables the
- * convention-free hygiene rules. `configs['agent-authored']` is the strict
- * `sh/agent-authored` preset for machine-written, human-reviewed scripts:
+ * convention-free policy rules. The rules index at
+ * https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-plugin/docs/rules/README.md
+ * describes preset membership and available autofixes.
+ * `configs['agent-authored']` is the strict `sh/agent-authored` preset for
+ * machine-written, human-reviewed scripts:
  * every `recommended` rule plus the contract rules, all at `error`. Every
  * shipped config is a single object of this files-less shape.
  *
