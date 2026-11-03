@@ -101,24 +101,41 @@ describe('same-package documentation link contract', () => {
 /** Both packages are checked by the existing plugin Vitest target in CI. */
 const packagesDirectory = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
-describe.each(['eslint-plugin', 'eslint-sh'])('%s packed documentation', (packageName) => {
-  it('resolves every same-package README and doc link inside the extracted npm tarball', () => {
-    const scratch = temporaryDirectory();
-    // prepack regenerates declarations; the normal build/check gate owns that work. Skipping
-    // lifecycle scripts avoids concurrent writes without changing the documentation payload.
-    execFileSync('npm', ['pack', '--ignore-scripts', '--pack-destination', scratch], {
-      cwd: join(packagesDirectory, packageName),
-      env: { ...process.env, npm_config_cache: join(scratch, 'npm-cache') },
-      stdio: 'pipe',
-      timeout: 30_000,
-    });
-    const archives = readdirSync(scratch).filter((path) => path.endsWith('.tgz'));
-    expect(archives).toHaveLength(1);
-    const archive = archives[0];
-    if (!archive) {
-      throw new Error('npm pack did not produce an archive');
-    }
-    execFileSync('tar', ['-xzf', join(scratch, archive), '-C', scratch], { timeout: 10_000 });
-    expect(brokenDocLinks(join(scratch, 'package'))).toEqual([]);
-  }, 60_000);
-});
+/** Check npm's artifact and pnpm's release path, which also rewrites workspace dependencies. */
+const packCases = ['npm', 'pnpm'].flatMap((packer) =>
+  ['eslint-plugin', 'eslint-sh'].map((packageName) => ({ packer, packageName })),
+);
+
+describe.each(packCases)(
+  '$packer: $packageName packed documentation',
+  ({ packer, packageName }) => {
+    it('resolves every same-package README and doc link inside the extracted npm tarball', () => {
+      const scratch = temporaryDirectory();
+      // prepack regenerates declarations; the normal build/check gate owns that work. Skipping
+      // lifecycle scripts avoids concurrent writes without changing the documentation payload.
+      execFileSync(
+        packer,
+        [
+          'pack',
+          packer === 'npm' ? '--ignore-scripts' : '--config.ignore-scripts=true',
+          '--pack-destination',
+          scratch,
+        ],
+        {
+          cwd: join(packagesDirectory, packageName),
+          env: { ...process.env, npm_config_cache: join(scratch, 'npm-cache') },
+          stdio: 'pipe',
+          timeout: 30_000,
+        },
+      );
+      const archives = readdirSync(scratch).filter((path) => path.endsWith('.tgz'));
+      expect(archives).toHaveLength(1);
+      const archive = archives[0];
+      if (!archive) {
+        throw new Error(`${packer} pack did not produce an archive`);
+      }
+      execFileSync('tar', ['-xzf', join(scratch, archive), '-C', scratch], { timeout: 10_000 });
+      expect(brokenDocLinks(join(scratch, 'package'))).toEqual([]);
+    }, 60_000);
+  },
+);
