@@ -24,6 +24,9 @@ when the wrapper encloses it, directly (`retry curl x`) or through transparent w
 wrapped, and neither is the `curl` in `retry echo "$(curl x)"`: the command substitution is its
 own command. See [Wrapper rules](../wrapper-rules.md) for the full matching rules.
 
+A command run by path is matched by its basename, so `/usr/bin/curl x` and `./bin/curl x` report
+as `curl`. A wrapper run by path is the wrapper it names: `/usr/local/bin/retry curl x` is wrapped.
+
 `git` counts only for its network subcommands, `fetch`, `clone`, `pull`, and `push`. git's global
 options before the subcommand are skipped, so `git -C dir fetch` is reported as `git fetch`, and
 `git status` is not reported.
@@ -71,6 +74,7 @@ curl -fsSL https://example.com/install.sh   # curl is not wrapped
 retry echo start; curl x                    # retry wraps echo, not curl
 sudo curl x                                 # sudo is not the configured wrapper
 git -C repo fetch                           # reported as `git fetch`
+/usr/bin/curl x                             # a path to curl is still curl
 body="$(wget -qO- https://example.com)"     # commands inside $(…) are checked
 ```
 
@@ -81,6 +85,7 @@ With `{ wrapper: 'retry' }`:
 ```sh
 retry curl -fsSL https://example.com/install.sh
 retry sudo rsync -a src/ host:dst/   # retry encloses sudo, which runs rsync
+/usr/local/bin/retry curl x          # a path to the wrapper is the wrapper
 git status                           # not a network subcommand
 body="$(retry wget -qO- https://example.com)"
 echo curl                            # an argument, not a command

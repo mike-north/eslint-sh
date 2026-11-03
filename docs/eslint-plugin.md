@@ -79,7 +79,7 @@ export const requireAudit = createWrapperRule({
   wrapper: 'audit-run',
 });
 ```
-The rule declares `meta.languages: ["sh/sh"]`<!-- -->, takes no options (the config is bound here), and reports with message id `unwrappedCommand`<!-- -->, naming the command and the wrapper. A listed command is wrapped when the wrapper encloses it in `sh-ast/analyze`<!-- -->'s transparent-wrapper chain, so `audit-run sudo kubectl apply` is wrapped. Commands inside `$(…)`<!-- -->, functions, and pipelines are checked; a command whose name or subcommand is not static is not reported.
+The rule declares `meta.languages: ["sh/sh"]`<!-- -->, takes no options (the config is bound here), and reports with message id `unwrappedCommand`<!-- -->, naming the command and the wrapper. Its `meta.docs.url` and `meta.docs.description` default to this package's wrapper-rules page and a sentence naming the policy; `config.docs` overrides either. A listed command is wrapped when the wrapper encloses it in `sh-ast/analyze`<!-- -->'s transparent-wrapper chain, so `audit-run sudo kubectl apply` is wrapped. Command and wrapper words written as paths match by basename (`/usr/bin/kubectl`<!-- -->). Commands inside `$(…)`<!-- -->, functions, and pipelines are checked; a command whose name or subcommand is not static is not reported.
 
 
 </td></tr>
@@ -253,7 +253,7 @@ What a "must be run through a wrapper" rule enforces. Passed to [createWrapperRu
 
 Restricts a listed command to some of its subcommands, for commands such as `git` where only some subcommands are in scope (`git fetch` is a network call, `git status` is not).
 
-The flag fields describe the command's own options that may appear before the subcommand (`git -C dir fetch`<!-- -->), in `sh-ast/analyze`<!-- -->'s `WrapperSpec` vocabulary. The subcommand is found the way a wrapped command is: options the command declares are skipped, and a flag it does not declare leaves the subcommand unknown, so the invocation is not reported.
+The flag fields are `WrapperSpec`<!-- -->'s own, picked from it so the two cannot drift, and describe the command's options that may appear before the subcommand (`git -C dir fetch`<!-- -->): `noArgFlags` take no operand (`--bare`<!-- -->), `argFlags` take one (`-C <dir>`<!-- -->), and `stopsChainFlags` mean the command runs no subcommand at all (`git --version fetch` prints the version, and is never reported). The subcommand is found the way a wrapped command is: declared options are skipped, and a flag the command does not declare leaves the subcommand unknown, so the invocation is not reported.
 
 
 </td></tr>
@@ -335,17 +335,6 @@ Description
 </td><td>
 
 The dialect labels understood by ESLint configuration, mapped to upstream numeric variants when parsing.
-
-
-</td></tr>
-<tr><td>
-
-[WrapperRuleMessageId](./eslint-plugin.wrapperrulemessageid.md)
-
-
-</td><td>
-
-The message ids a wrapper rule reports with: `unwrappedCommand` names the command (with its subcommand, when one was matched) and the wrapper.
 
 
 </td></tr>

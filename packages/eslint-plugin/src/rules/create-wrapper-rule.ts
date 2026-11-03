@@ -18,6 +18,12 @@
  * `retry curl x` and `retry sudo curl x` are wrapped, while `sudo curl x` and
  * the `curl` in `retry echo "$(curl x)"` are not.
  *
+ * Names are matched by basename when a static command word contains a slash,
+ * so a path cannot bypass the policy: `/usr/bin/curl x` is `curl`, and
+ * `/usr/local/bin/retry curl x` is `curl` run through `retry`. This holds for
+ * listed commands, the bound wrapper, and every transparent wrapper followed
+ * (`/usr/bin/sudo curl x` is `curl` run through `sudo`).
+ *
  * Facts that cannot be known statically are never guessed: a site whose chain
  * stops at a dynamic word or an unrecognized wrapper flag before reaching a
  * listed command does not report, and neither does a subcommand that is not
@@ -27,7 +33,8 @@
 import type { RuleDefinition } from '@eslint/core';
 import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
 import type { Argv0ChainWord, WrapperSpec } from 'sh-ast/analyze';
-import { createRule } from './create-rule.js';
+import type { ShellCommandSite } from '../language/command-resolution.js';
+import { createRule, packageDocsUrl } from './create-rule.js';
 import type { ShellRuleContext, ShellRuleDefinition, ShellRuleVisitor } from './create-rule.js';
 
 /**
@@ -35,27 +42,23 @@ import type { ShellRuleContext, ShellRuleDefinition, ShellRuleVisitor } from './
  * `git` where only some subcommands are in scope (`git fetch` is a network
  * call, `git status` is not).
  *
- * The flag fields describe the command's own options that may appear before
- * the subcommand (`git -C dir fetch`), in `sh-ast/analyze`'s `WrapperSpec`
- * vocabulary. The subcommand is found the way a wrapped command is: options
- * the command declares are skipped, and a flag it does not declare leaves the
- * subcommand unknown, so the invocation is not reported.
+ * The flag fields are `WrapperSpec`'s own, picked from it so the two cannot
+ * drift, and describe the command's options that may appear before the
+ * subcommand (`git -C dir fetch`): `noArgFlags` take no operand (`--bare`),
+ * `argFlags` take one (`-C <dir>`), and `stopsChainFlags` mean the command
+ * runs no subcommand at all (`git --version fetch` prints the version, and is
+ * never reported). The subcommand is found the way a wrapped command is:
+ * declared options are skipped, and a flag the command does not declare
+ * leaves the subcommand unknown, so the invocation is not reported.
  *
  * @public
  */
-export interface WrapperRuleSubcommands {
+export interface WrapperRuleSubcommands extends Pick<
+  WrapperSpec,
+  'noArgFlags' | 'argFlags' | 'stopsChainFlags'
+> {
   /** The subcommands that make an invocation of the command count, such as `['fetch', 'push']`. */
   readonly names: readonly string[];
-  /** The command's options before the subcommand that take no operand (`--bare`). */
-  readonly noArgFlags?: readonly string[];
-  /** The command's options before the subcommand that take one operand (`-C <dir>`). */
-  readonly argFlags?: readonly string[];
-  /**
-   * The command's options after which it runs no subcommand at all
-   * (`git --version fetch` prints the version). An invocation with one of
-   * these is never reported.
-   */
-  readonly stopsChainFlags?: readonly string[];
 }
 
 /**
@@ -66,8 +69,9 @@ export interface WrapperRuleSubcommands {
  */
 export interface WrapperRuleConfig {
   /**
-   * The command names that must be run through the wrapper, matched against a
-   * command's exact static name (`curl`, not `/usr/bin/curl`).
+   * The command names that must be run through the wrapper. A static command
+   * word matches a name when it equals it, or when it contains a slash and
+   * its basename equals it (`/usr/bin/curl` and `./bin/curl` match `curl`).
    */
   readonly commands: readonly string[];
   /**
@@ -76,7 +80,9 @@ export interface WrapperRuleConfig {
    * `sh-ast/analyze`'s default transparent wrappers (`timeout`, `nice`, …),
    * whose known option shape is used. A `WrapperSpec` declares the wrapper's
    * option shape, so that `retry -n 3 curl x` is recognized as `curl` run
-   * through `retry`; any of its `names` counts as the wrapper.
+   * through `retry`; any of its `names` counts as the wrapper. Like
+   * `commands`, a wrapper run by path matches by basename
+   * (`/usr/local/bin/retry curl x`).
    */
   readonly wrapper: string | WrapperSpec;
   /**
@@ -84,13 +90,20 @@ export interface WrapperRuleConfig {
    * name. A listed command with no entry here counts with any arguments.
    */
   readonly subcommands?: Readonly<Record<string, WrapperRuleSubcommands>>;
+  /**
+   * The rule's `meta.docs` fields a rule pack owns. `url` defaults to this
+   * package's wrapper-rules docs page, and `description` to a sentence naming
+   * the commands and the wrapper. Set them to point users at the pack's own
+   * documentation.
+   */
+  readonly docs?: { readonly url?: string; readonly description?: string };
 }
 
 /**
  * The message ids a wrapper rule reports with: `unwrappedCommand` names the
  * command (with its subcommand, when one was matched) and the wrapper.
  *
- * @public
+ * @internal
  */
 export type WrapperRuleMessageId = 'unwrappedCommand';
 
@@ -105,11 +118,15 @@ export const WRAPPER_RULE_MESSAGES: Readonly<Record<WrapperRuleMessageId, string
   unwrappedCommand: '`{{command}}` must be run through `{{wrapper}}`.',
 };
 
-/** The rule name `createRule` receives for every factory-made rule; only its docs page is used. */
+/**
+ * The rule name `createRule` receives for every factory-made rule. A
+ * factory-made rule is not in the registry and always passes its own
+ * `docsUrl`, so the name is never used to derive a URL.
+ */
 const WRAPPER_RULE_NAME = 'wrapper-rule';
 
-/** The page, relative to this package's `docs/`, documenting every factory-made rule. */
-const WRAPPER_RULES_DOCS_PAGE = 'wrapper-rules.md';
+/** The default `meta.docs.url` of a factory-made rule: the page documenting the factory. */
+const WRAPPER_RULES_DOCS_URL = packageDocsUrl('wrapper-rules.md');
 
 /**
  * A validated, lookup-ready form of a {@link WrapperRuleConfig}: everything a
@@ -118,14 +135,42 @@ const WRAPPER_RULES_DOCS_PAGE = 'wrapper-rules.md';
 interface CompiledWrapperRule {
   /** Listed command names. */
   readonly commands: ReadonlySet<string>;
+  /** The rule's `meta.docs.url`. */
+  readonly docsUrl: string;
+  /** The rule's `meta.docs.description`. */
+  readonly description: string;
   /** Every name the bound wrapper is recognized by. */
   readonly wrapperNames: ReadonlySet<string>;
   /** The wrapper's names as they appear in messages: `retry`, or `retry` or `with-retry`. */
   readonly wrapperLabel: string;
   /** Subcommand restrictions by listed command name. */
   readonly subcommands: ReadonlyMap<string, ReadonlySet<string>>;
-  /** The full wrapper table passed to `resolveInvokedCommand` for every site. */
+  /**
+   * The wrapper table passed to `resolveInvokedCommand`: the bound wrapper,
+   * the subcommand-restricted commands, then the defaults they do not
+   * replace. Paths to these wrappers are added per site (see
+   * {@link resolveChain}).
+   */
   readonly transparentWrappers: readonly WrapperSpec[];
+}
+
+/**
+ * `name` when it is in `names`; otherwise, when `name` contains a slash, its
+ * basename when that is in `names`; otherwise `null`. This is the one place a
+ * command word is compared with a configured name, so a path to a configured
+ * command (`/usr/bin/curl`, `./bin/curl`) can never bypass the policy.
+ */
+function matchName(name: string, names: ReadonlySet<string>): string | null {
+  if (names.has(name)) return name;
+  const slash = name.lastIndexOf('/');
+  if (slash === -1) return null;
+  const base = name.slice(slash + 1);
+  return names.has(base) ? base : null;
+}
+
+/** `true` when `value` is a non-empty string. */
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0;
 }
 
 /** `true` when `value` is an array of non-empty strings. */
@@ -142,9 +187,14 @@ function isStringArray(value: unknown): value is readonly string[] {
  * rather than in the middle of linting a file.
  */
 function compileWrapperRule(config: WrapperRuleConfig): CompiledWrapperRule {
-  const { commands, wrapper, subcommands = {} } = config as Partial<WrapperRuleConfig>;
+  const { commands, wrapper, subcommands = {}, docs = {} } = config as Partial<WrapperRuleConfig>;
   if (!isStringArray(commands)) {
     throw new TypeError('createWrapperRule: `commands` must be an array of non-empty strings');
+  }
+  for (const field of ['url', 'description'] as const) {
+    if (docs[field] !== undefined && !isNonEmptyString(docs[field])) {
+      throw new TypeError(`createWrapperRule: \`docs.${field}\` must be a non-empty string`);
+    }
   }
 
   let wrapperSpec: WrapperSpec;
@@ -196,10 +246,14 @@ function compileWrapperRule(config: WrapperRuleConfig): CompiledWrapperRule {
     ),
   ];
 
+  const wrapperLabel = wrapperSpec.names.join('` or `');
+  const listed = commands.map((command) => `\`${command}\``).join(', ');
   return {
     commands: new Set(commands),
+    docsUrl: docs.url ?? WRAPPER_RULES_DOCS_URL,
+    description: docs.description ?? `Require ${listed} to be run through \`${wrapperLabel}\``,
     wrapperNames: new Set(wrapperSpec.names),
-    wrapperLabel: wrapperSpec.names.join('` or `'),
+    wrapperLabel,
     subcommands: subcommandNames,
     transparentWrappers,
   };
@@ -208,6 +262,35 @@ function compileWrapperRule(config: WrapperRuleConfig): CompiledWrapperRule {
 /** The static text of a chain word, or `null` when it is not static. */
 function staticText(word: Argv0ChainWord | undefined): string | null {
   return word?.static === true ? word.text : null;
+}
+
+/**
+ * Resolves `site`'s chain through `compiled`'s wrapper table, following a
+ * wrapper invoked by path as the wrapper it names.
+ *
+ * `resolveArgv0` matches wrapper names exactly, so a path to a wrapper
+ * (`/usr/local/bin/retry`) ends the chain as if it were the command run. When
+ * the chain ends at a static word with a slash whose basename names a table
+ * entry, the site is resolved again with that entry also recognized under the
+ * exact path text, so its options and wrapped command are located by the
+ * same analysis. Each pass adds one new name drawn from the site's own argv,
+ * so the loop ends.
+ */
+function resolveChain(
+  compiled: CompiledWrapperRule,
+  site: ShellCommandSite,
+): readonly Argv0ChainWord[] {
+  let table = compiled.transparentWrappers;
+  for (;;) {
+    const { chain } = site.resolveInvokedCommand({ transparentWrappers: table });
+    const last = staticText(chain.at(-1));
+    if (last === null || table.some((spec) => spec.names.includes(last))) return chain;
+    const spec = compiled.transparentWrappers.find(
+      (entry) => matchName(last, new Set(entry.names)) !== null,
+    );
+    if (spec === undefined) return chain;
+    table = [{ ...spec, names: [last] }, ...table];
+  }
 }
 
 /**
@@ -223,10 +306,7 @@ function wrapperRuleListeners<RuleOptions extends unknown[]>(
   return {
     File() {
       for (const site of sourceCode.getCommandSites()) {
-        const { chain } = site.resolveInvokedCommand({
-          transparentWrappers: compiled.transparentWrappers,
-        });
-        const finding = findListedCommand(compiled, chain);
+        const finding = findListedCommand(compiled, resolveChain(compiled, site));
         if (finding === null || finding.wrapped) continue;
         context.report({
           node: site.node,
@@ -240,7 +320,10 @@ function wrapperRuleListeners<RuleOptions extends unknown[]>(
 
 /** A listed command found in a resolution chain, and whether the wrapper encloses it. */
 interface ListedCommandFinding {
-  /** The command as named in the message: `curl`, or `git fetch` with its subcommand. */
+  /**
+   * The command as named in the message: the listed name it matched (`curl`,
+   * also for `/usr/bin/curl`), or `git fetch` with its subcommand.
+   */
   readonly command: string;
   /** `true` when the bound wrapper appears earlier in the chain. */
   readonly wrapped: boolean;
@@ -248,8 +331,9 @@ interface ListedCommandFinding {
 
 /**
  * Finds the first listed command in `chain` (outermost first) that counts,
- * and whether the wrapper encloses it. A command restricted to subcommands
- * counts only when the next chain word is one of them. The scan stops at the
+ * and whether the wrapper encloses it. Command and wrapper words are compared
+ * with {@link matchName}. A command restricted to subcommands counts only
+ * when the next chain word is exactly one of them. The scan stops at the
  * first word that is not static: `resolveArgv0` never resolves past one.
  */
 function findListedCommand(
@@ -257,9 +341,10 @@ function findListedCommand(
   chain: readonly Argv0ChainWord[],
 ): ListedCommandFinding | null {
   for (const [index, word] of chain.entries()) {
-    const name = staticText(word);
-    if (name === null) return null;
-    if (!compiled.commands.has(name)) continue;
+    const text = staticText(word);
+    if (text === null) return null;
+    const name = matchName(text, compiled.commands);
+    if (name === null) continue;
 
     let command = name;
     const allowed = compiled.subcommands.get(name);
@@ -270,7 +355,7 @@ function findListedCommand(
     }
     const wrapped = chain.slice(0, index).some((outer) => {
       const outerName = staticText(outer);
-      return outerName !== null && compiled.wrapperNames.has(outerName);
+      return outerName !== null && matchName(outerName, compiled.wrapperNames) !== null;
     });
     return { command, wrapped };
   }
@@ -291,15 +376,12 @@ export function buildWrapperRule<RuleOptions extends unknown[] = []>(
   config: WrapperRuleConfig,
 ): ShellRuleDefinition<RuleOptions, WrapperRuleMessageId> {
   const compiled = compileWrapperRule(config);
-  const listed = [...compiled.commands].map((command) => `\`${command}\``).join(', ');
   return createRule<RuleOptions, WrapperRuleMessageId>({
     name: WRAPPER_RULE_NAME,
-    docsPage: WRAPPER_RULES_DOCS_PAGE,
+    docsUrl: compiled.docsUrl,
     meta: {
       type: 'problem',
-      docs: {
-        description: `Require ${listed} to be run through \`${compiled.wrapperLabel}\``,
-      },
+      docs: { description: compiled.description },
       schema: [],
       messages: WRAPPER_RULE_MESSAGES,
     },
@@ -322,17 +404,21 @@ export function buildWrapperRule<RuleOptions extends unknown[] = []>(
  *
  * The rule declares `meta.languages: ["sh/sh"]`, takes no options (the
  * config is bound here), and reports with message id `unwrappedCommand`,
- * naming the command and the wrapper. A listed command is wrapped when the
- * wrapper encloses it in `sh-ast/analyze`'s transparent-wrapper chain, so
- * `audit-run sudo kubectl apply` is wrapped. Commands inside `$(…)`, functions,
- * and pipelines are checked; a command whose name or subcommand is not static
- * is not reported.
+ * naming the command and the wrapper. Its `meta.docs.url` and
+ * `meta.docs.description` default to this package's wrapper-rules page and a
+ * sentence naming the policy; `config.docs` overrides either. A listed
+ * command is wrapped when the wrapper encloses it in `sh-ast/analyze`'s
+ * transparent-wrapper chain, so `audit-run sudo kubectl apply` is wrapped.
+ * Command and wrapper words written as paths match by basename
+ * (`/usr/bin/kubectl`). Commands inside `$(…)`, functions, and pipelines are
+ * checked; a command whose name or subcommand is not static is not reported.
  *
- * @param config - The commands, the wrapper they must be run through, and any
- * subcommand restrictions.
+ * @param config - The commands, the wrapper they must be run through, any
+ * subcommand restrictions, and optional `meta.docs` overrides.
  * @returns An ESLint rule for the `sh/sh` language.
  * @throws TypeError when `config` is malformed (no `commands` array, an empty
- * wrapper name, or a subcommand restriction without `names`).
+ * wrapper name, a subcommand restriction without `names`, or an empty or
+ * non-string `docs.url` / `docs.description`).
  *
  * @public
  */

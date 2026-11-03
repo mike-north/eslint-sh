@@ -6,13 +6,14 @@
 
 Restricts a listed command to some of its subcommands, for commands such as `git` where only some subcommands are in scope (`git fetch` is a network call, `git status` is not).
 
-The flag fields describe the command's own options that may appear before the subcommand (`git -C dir fetch`<!-- -->), in `sh-ast/analyze`<!-- -->'s `WrapperSpec` vocabulary. The subcommand is found the way a wrapped command is: options the command declares are skipped, and a flag it does not declare leaves the subcommand unknown, so the invocation is not reported.
+The flag fields are `WrapperSpec`<!-- -->'s own, picked from it so the two cannot drift, and describe the command's options that may appear before the subcommand (`git -C dir fetch`<!-- -->): `noArgFlags` take no operand (`--bare`<!-- -->), `argFlags` take one (`-C <dir>`<!-- -->), and `stopsChainFlags` mean the command runs no subcommand at all (`git --version fetch` prints the version, and is never reported). The subcommand is found the way a wrapped command is: declared options are skipped, and a flag the command does not declare leaves the subcommand unknown, so the invocation is not reported.
 
 **Signature:**
 
 ```typescript
-export interface WrapperRuleSubcommands 
+export interface WrapperRuleSubcommands extends Pick<WrapperSpec, 'noArgFlags' | 'argFlags' | 'stopsChainFlags'> 
 ```
+**Extends:** Pick&lt;WrapperSpec, 'noArgFlags' \| 'argFlags' \| 'stopsChainFlags'&gt;
 
 ## Properties
 
@@ -39,27 +40,6 @@ Description
 </th></tr></thead>
 <tbody><tr><td>
 
-[argFlags?](./eslint-plugin.wrapperrulesubcommands.argflags.md)
-
-
-</td><td>
-
-`readonly`
-
-
-</td><td>
-
-readonly string\[\]
-
-
-</td><td>
-
-_(Optional)_ The command's options before the subcommand that take one operand (`-C <dir>`<!-- -->).
-
-
-</td></tr>
-<tr><td>
-
 [names](./eslint-plugin.wrapperrulesubcommands.names.md)
 
 
@@ -76,48 +56,6 @@ readonly string\[\]
 </td><td>
 
 The subcommands that make an invocation of the command count, such as `['fetch', 'push']`<!-- -->.
-
-
-</td></tr>
-<tr><td>
-
-[noArgFlags?](./eslint-plugin.wrapperrulesubcommands.noargflags.md)
-
-
-</td><td>
-
-`readonly`
-
-
-</td><td>
-
-readonly string\[\]
-
-
-</td><td>
-
-_(Optional)_ The command's options before the subcommand that take no operand (`--bare`<!-- -->).
-
-
-</td></tr>
-<tr><td>
-
-[stopsChainFlags?](./eslint-plugin.wrapperrulesubcommands.stopschainflags.md)
-
-
-</td><td>
-
-`readonly`
-
-
-</td><td>
-
-readonly string\[\]
-
-
-</td><td>
-
-_(Optional)_ The command's options after which it runs no subcommand at all (`git --version fetch` prints the version). An invocation with one of these is never reported.
 
 
 </td></tr>

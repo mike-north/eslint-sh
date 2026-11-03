@@ -22,16 +22,15 @@ interface WrapperRuleConfig {
   readonly wrapper: string | WrapperSpec;
   /** Listed commands that count only with some subcommands, keyed by command name. */
   readonly subcommands?: Readonly<Record<string, WrapperRuleSubcommands>>;
+  /** Overrides the rule's meta.docs.url and meta.docs.description. */
+  readonly docs?: { readonly url?: string; readonly description?: string };
 }
 
-interface WrapperRuleSubcommands {
+/** The command's own options before the subcommand use WrapperSpec's flag fields. */
+interface WrapperRuleSubcommands
+  extends Pick<WrapperSpec, 'noArgFlags' | 'argFlags' | 'stopsChainFlags'> {
   /** The subcommands that make an invocation count. */
   readonly names: readonly string[];
-  /** The command's own options that may come before the subcommand. */
-  readonly noArgFlags?: readonly string[];
-  readonly argFlags?: readonly string[];
-  /** Options after which the command runs no subcommand at all. */
-  readonly stopsChainFlags?: readonly string[];
 }
 
 function createWrapperRule(config: WrapperRuleConfig): RuleDefinition;
@@ -44,9 +43,13 @@ The returned rule:
 - takes no options, because the config is bound when the rule is made;
 - reports message id `unwrappedCommand` on each command that should be wrapped and is not, naming
   the command and the wrapper: `` `kubectl` must be run through `audit-run`. ``
+- has a `meta.docs.url` pointing at this page and a `meta.docs.description` naming the commands
+  and the wrapper, unless `docs` overrides them. Set `docs.url` to your pack's own documentation,
+  so the link in a lint report leads your users to your policy.
 
 `createWrapperRule` throws a `TypeError` when the config is malformed: no `commands` array, an
-empty wrapper name, a `WrapperSpec` with no `names`, or a subcommand entry with no `names`.
+empty wrapper name, a `WrapperSpec` with no `names`, a subcommand entry with no `names`, or a
+`docs.url` or `docs.description` that is not a non-empty string.
 
 ## Example: a rule pack
 
@@ -141,8 +144,13 @@ The rule reports only what it can determine from the source:
 - Command strings run by another shell (`bash -c 'curl x'`) are text, not commands, and are not
   checked.
 
-Names are matched exactly: `curl` does not match `/usr/bin/curl`. List both if your scripts use
-paths.
+### Commands run by path
+
+A command word that contains a slash is matched by its basename, so running a command by path
+cannot bypass the policy. `/usr/bin/curl x` and `./bin/curl x` are `curl`, and the message names
+`curl`. The same holds for wrappers: `/usr/local/bin/retry curl x` is `curl` run through `retry`,
+with `retry`'s declared options, and `/usr/bin/sudo curl x` is `curl` run through `sudo`. Only the
+whole basename is compared: `/usr/bin/curly` is not `curl`.
 
 ### Subcommands
 

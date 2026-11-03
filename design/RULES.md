@@ -40,7 +40,7 @@ Consume the `DeclarationConvention` interface (PACKAGES.md). eslint-sh determine
 
 ### `require-network-wrapper` — configurable wrapper contract
 
-Options: `{ commands: string[], wrapper: string, alsoTreatAsNetwork?: string[] }`. Default `commands`: `curl`, `wget`, `nc`, `ssh`, `scp`, `rsync`, `git` (fetch/clone/pull/push subcommands only — subcommand matching is part of the spec). Reports listed commands not appearing as an argument of the configured wrapper. The wrapper name has **no default**: a generic linter must not invent your policy. Toolsmith binds its own wrapper name in its pack; a CI team might bind `with-retry`. This rule is the template for "must be wrapped by X" rules generally; its implementation exposes a `createWrapperRule(options)` factory other packs can reuse.
+Options: `{ commands: string[], wrapper: string, alsoTreatAsNetwork?: string[] }`. Default `commands`: `curl`, `wget`, `nc`, `ssh`, `scp`, `rsync`, `git` (fetch/clone/pull/push subcommands only — subcommand matching is part of the spec). Reports listed commands not appearing as an argument of the configured wrapper. A command or wrapper run by path matches by basename (`/usr/bin/curl` is `curl`), so a path cannot bypass the policy. The wrapper name has **no default**: a generic linter must not invent your policy. Toolsmith binds its own wrapper name in its pack; a CI team might bind `with-retry`. This rule is the template for "must be wrapped by X" rules generally; its implementation exposes a `createWrapperRule(options)` factory other packs can reuse.
 
 ## Hygiene rules
 

@@ -70,8 +70,10 @@ export function ruleDocsUrl(name: string): string {
  * directory (`wrapper-rules.md` is the committed file
  * `packages/eslint-plugin/docs/wrapper-rules.md`). Used for rules that are not
  * in the registry, which have no `docs/rules/<name>.md` page of their own.
+ *
+ * @internal
  */
-function packageDocsUrl(page: string): string {
+export function packageDocsUrl(page: string): string {
   return `${PACKAGE_DOCS_BASE_URL}${page}`;
 }
 
@@ -168,13 +170,13 @@ export interface ShellRuleSpec<RuleOptions extends unknown[], MessageIds extends
    */
   readonly name: string;
   /**
-   * The page documenting a rule that is not in the registry, as a path
-   * relative to this package's `docs/` directory. A rule made by one of this
-   * package's public factories (for example `createWrapperRule`) has no
-   * `docs/rules/<name>.md` page; it links to its factory's page instead. Omit
-   * it for a built-in rule, whose page is always `docs/rules/<name>.md`.
+   * The docs URL of a rule that is not in the registry. A rule made by one of
+   * this package's public factories (for example `createWrapperRule`) has no
+   * `docs/rules/<name>.md` page: it links its factory's page
+   * ({@link packageDocsUrl}), or the page its rule pack supplies. Omit it for
+   * a built-in rule, whose page is always `docs/rules/<name>.md`.
    */
-  readonly docsPage?: string;
+  readonly docsUrl?: string;
   readonly meta: ShellRuleMetaInput<RuleOptions, MessageIds>;
   /** Builds the rule's listeners for one file; receives the shell-typed context. */
   readonly create: (context: ShellRuleContext<RuleOptions, MessageIds>) => ShellRuleVisitor;
@@ -183,8 +185,8 @@ export interface ShellRuleSpec<RuleOptions extends unknown[], MessageIds extends
 /**
  * Builds a built-in shell rule from its spec, filling in the metadata every
  * built-in rule must share: `meta.languages` is set to exactly `["sh/sh"]`
- * and `meta.docs.url` to the rule's docs page ({@link ruleDocsUrl}, or
- * {@link packageDocsUrl} for a spec with a `docsPage`). The factory-owned
+ * and `meta.docs.url` to the rule's docs page ({@link ruleDocsUrl}, or the
+ * spec's `docsUrl` for a rule outside the registry). The factory-owned
  * fields are written last, so even an untyped caller cannot override them.
  *
  * @internal
@@ -192,8 +194,8 @@ export interface ShellRuleSpec<RuleOptions extends unknown[], MessageIds extends
 export function createRule<RuleOptions extends unknown[] = [], MessageIds extends string = string>(
   spec: ShellRuleSpec<RuleOptions, MessageIds>,
 ): ShellRuleDefinition<RuleOptions, MessageIds> {
-  const { name, docsPage, meta, create } = spec;
-  const url = docsPage === undefined ? ruleDocsUrl(name) : packageDocsUrl(docsPage);
+  const { name, docsUrl, meta, create } = spec;
+  const url = docsUrl ?? ruleDocsUrl(name);
   return {
     meta: {
       ...meta,

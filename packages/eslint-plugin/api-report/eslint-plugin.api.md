@@ -210,19 +210,17 @@ export { WordResolution }
 // @public
 export interface WrapperRuleConfig {
     readonly commands: readonly string[];
+    readonly docs?: {
+        readonly url?: string;
+        readonly description?: string;
+    };
     readonly subcommands?: Readonly<Record<string, WrapperRuleSubcommands>>;
     readonly wrapper: string | WrapperSpec;
 }
 
 // @public
-export type WrapperRuleMessageId = 'unwrappedCommand';
-
-// @public
-export interface WrapperRuleSubcommands {
-    readonly argFlags?: readonly string[];
+export interface WrapperRuleSubcommands extends Pick<WrapperSpec, 'noArgFlags' | 'argFlags' | 'stopsChainFlags'> {
     readonly names: readonly string[];
-    readonly noArgFlags?: readonly string[];
-    readonly stopsChainFlags?: readonly string[];
 }
 
 export { WrapperSpec }

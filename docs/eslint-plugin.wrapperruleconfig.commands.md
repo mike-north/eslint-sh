@@ -4,7 +4,7 @@
 
 ## WrapperRuleConfig.commands property
 
-The command names that must be run through the wrapper, matched against a command's exact static name (`curl`<!-- -->, not `/usr/bin/curl`<!-- -->).
+The command names that must be run through the wrapper. A static command word matches a name when it equals it, or when it contains a slash and its basename equals it (`/usr/bin/curl` and `./bin/curl` match `curl`<!-- -->).
 
 **Signature:**
 

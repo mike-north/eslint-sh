@@ -52,7 +52,28 @@ readonly string\[\]
 
 </td><td>
 
-The command names that must be run through the wrapper, matched against a command's exact static name (`curl`<!-- -->, not `/usr/bin/curl`<!-- -->).
+The command names that must be run through the wrapper. A static command word matches a name when it equals it, or when it contains a slash and its basename equals it (`/usr/bin/curl` and `./bin/curl` match `curl`<!-- -->).
+
+
+</td></tr>
+<tr><td>
+
+[docs?](./eslint-plugin.wrapperruleconfig.docs.md)
+
+
+</td><td>
+
+`readonly`
+
+
+</td><td>
+
+{ readonly url?: string; readonly description?: string; }
+
+
+</td><td>
+
+_(Optional)_ The rule's `meta.docs` fields a rule pack owns. `url` defaults to this package's wrapper-rules docs page, and `description` to a sentence naming the commands and the wrapper. Set them to point users at the pack's own documentation.
 
 
 </td></tr>
@@ -94,7 +115,7 @@ string \| WrapperSpec
 
 </td><td>
 
-The wrapper the commands must be run through. A string names a wrapper that takes no options of its own (`retry curl x`<!-- -->), unless it names one of `sh-ast/analyze`<!-- -->'s default transparent wrappers (`timeout`<!-- -->, `nice`<!-- -->, …), whose known option shape is used. A `WrapperSpec` declares the wrapper's option shape, so that `retry -n 3 curl x` is recognized as `curl` run through `retry`<!-- -->; any of its `names` counts as the wrapper.
+The wrapper the commands must be run through. A string names a wrapper that takes no options of its own (`retry curl x`<!-- -->), unless it names one of `sh-ast/analyze`<!-- -->'s default transparent wrappers (`timeout`<!-- -->, `nice`<!-- -->, …), whose known option shape is used. A `WrapperSpec` declares the wrapper's option shape, so that `retry -n 3 curl x` is recognized as `curl` run through `retry`<!-- -->; any of its `names` counts as the wrapper. Like `commands`<!-- -->, a wrapper run by path matches by basename (`/usr/local/bin/retry curl x`<!-- -->).
 
 
 </td></tr>

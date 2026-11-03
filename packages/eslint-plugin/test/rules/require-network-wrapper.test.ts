@@ -126,6 +126,38 @@ describe('sh/require-network-wrapper', () => {
         options: [{ commands: ['git'], wrapper: 'retry' }],
       },
 
+      // Review: a path to the wrapper (or to a default wrapper) is that wrapper.
+      {
+        name: 'paths: a wrapper run by path wraps (/usr/local/bin/retry curl x)',
+        code: '/usr/local/bin/retry curl x\n',
+        options: RETRY,
+      },
+      {
+        name: 'paths: a wrapper and a command both run by path',
+        code: '/usr/local/bin/retry /usr/bin/curl x\n',
+        options: RETRY,
+      },
+      {
+        name: 'paths: a wrapper run by path keeps its declared flag shape',
+        code: '/usr/local/bin/retry -n 3 curl x\n',
+        options: RETRY_WITH_FLAGS,
+      },
+      {
+        name: 'paths: a default wrapper run by path is followed to the wrapper inside it',
+        code: '/usr/bin/sudo ./retry curl x\n',
+        options: RETRY,
+      },
+      {
+        name: 'paths: only the basename is compared, not a prefix of it',
+        code: '/usr/bin/curly x\n',
+        options: RETRY,
+      },
+      {
+        name: 'paths: a word ending in a slash has no basename to match',
+        code: 'curl/ x\n',
+        options: RETRY,
+      },
+
       // Criterion 5: nested commands, wrapped.
       {
         name: 'criterion 5: a wrapped command inside $(…) is clean',
@@ -255,6 +287,41 @@ describe('sh/require-network-wrapper', () => {
         errors: [{ messageId: 'unwrappedCommand', line: 1, column: 15, endLine: 1, endColumn: 21 }],
       },
 
+      // Review: a path to a network command does not bypass the policy.
+      {
+        name: 'paths: /usr/bin/curl x reports as curl',
+        code: '/usr/bin/curl x\n',
+        options: RETRY,
+        errors: [
+          {
+            messageId: 'unwrappedCommand',
+            data: { command: 'curl', wrapper: 'retry' },
+            line: 1,
+            column: 1,
+            endLine: 1,
+            endColumn: 16,
+          },
+        ],
+      },
+      {
+        name: 'paths: a relative path ./bin/curl x reports as curl',
+        code: './bin/curl x\n',
+        options: RETRY,
+        errors: [{ message: '`curl` must be run through `retry`.', column: 1, endColumn: 13 }],
+      },
+      {
+        name: 'paths: a default wrapper run by path is followed to the command (/usr/bin/sudo curl)',
+        code: '/usr/bin/sudo curl x\n',
+        options: RETRY,
+        errors: [{ message: '`curl` must be run through `retry`.', column: 1, endColumn: 21 }],
+      },
+      {
+        name: 'paths: git run by path keeps its subcommand matching',
+        code: '/usr/bin/git -C dir fetch\n',
+        options: RETRY,
+        errors: [{ message: '`git fetch` must be run through `retry`.', column: 1, endColumn: 26 }],
+      },
+
       // Criterion 5: nested commands.
       {
         name: 'criterion 5: curl inside $(…) reports',
@@ -332,7 +399,7 @@ describe('sh/require-network-wrapper: docs page examples', () => {
     verifyShell(code, { rules: { 'sh/require-network-wrapper': ['error', { wrapper: 'retry' }] } });
 
   it('reports every line of the Incorrect example, once', () => {
-    expect(lint(sampleAfter('### Incorrect')).map(({ line }) => line)).toEqual([1, 2, 3, 4, 5]);
+    expect(lint(sampleAfter('### Incorrect')).map(({ line }) => line)).toEqual([1, 2, 3, 4, 5, 6]);
   });
 
   it('reports nothing in the Correct example', () => {

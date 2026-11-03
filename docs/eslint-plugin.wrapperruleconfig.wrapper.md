@@ -4,7 +4,7 @@
 
 ## WrapperRuleConfig.wrapper property
 
-The wrapper the commands must be run through. A string names a wrapper that takes no options of its own (`retry curl x`<!-- -->), unless it names one of `sh-ast/analyze`<!-- -->'s default transparent wrappers (`timeout`<!-- -->, `nice`<!-- -->, …), whose known option shape is used. A `WrapperSpec` declares the wrapper's option shape, so that `retry -n 3 curl x` is recognized as `curl` run through `retry`<!-- -->; any of its `names` counts as the wrapper.
+The wrapper the commands must be run through. A string names a wrapper that takes no options of its own (`retry curl x`<!-- -->), unless it names one of `sh-ast/analyze`<!-- -->'s default transparent wrappers (`timeout`<!-- -->, `nice`<!-- -->, …), whose known option shape is used. A `WrapperSpec` declares the wrapper's option shape, so that `retry -n 3 curl x` is recognized as `curl` run through `retry`<!-- -->; any of its `names` counts as the wrapper. Like `commands`<!-- -->, a wrapper run by path matches by basename (`/usr/local/bin/retry curl x`<!-- -->).
 
 **Signature:**
 

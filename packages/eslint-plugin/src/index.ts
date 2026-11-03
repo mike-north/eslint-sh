@@ -25,11 +25,7 @@ export type {
 } from './declaration-conventions/declaration-convention.js';
 export { commentPragma } from './declaration-conventions/comment-pragma.js';
 export { createWrapperRule } from './rules/create-wrapper-rule.js';
-export type {
-  WrapperRuleConfig,
-  WrapperRuleMessageId,
-  WrapperRuleSubcommands,
-} from './rules/create-wrapper-rule.js';
+export type { WrapperRuleConfig, WrapperRuleSubcommands } from './rules/create-wrapper-rule.js';
 export type { WrapperSpec } from 'sh-ast/analyze';
 
 /* eslint-disable @api-extractor-tools/public-on-non-exported -- `plugin` is exported below as

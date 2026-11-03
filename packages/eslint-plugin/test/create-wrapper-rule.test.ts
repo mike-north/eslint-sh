@@ -61,9 +61,47 @@ describe('createWrapperRule: the rule it returns (criterion 1)', () => {
   });
 });
 
+describe('createWrapperRule: docs overrides', () => {
+  const packDocsUrl = 'https://example.com/acme/rules/require-audit';
+
+  it('uses a supplied docs.url and docs.description', () => {
+    const rule = createWrapperRule({
+      commands: ['kubectl'],
+      wrapper: 'audit-run',
+      docs: { url: packDocsUrl, description: 'Run kubectl through audit-run' },
+    });
+    expect(rule.meta?.docs?.url).toBe(packDocsUrl);
+    expect(rule.meta?.docs?.description).toBe('Run kubectl through audit-run');
+  });
+
+  it('overrides each field independently, keeping the default for the other', () => {
+    const urlOnly = createWrapperRule({
+      commands: ['kubectl'],
+      wrapper: 'audit-run',
+      docs: { url: packDocsUrl },
+    });
+    expect(urlOnly.meta?.docs?.description).toBe('Require `kubectl` to be run through `audit-run`');
+
+    const descriptionOnly = createWrapperRule({
+      commands: ['kubectl'],
+      wrapper: 'audit-run',
+      docs: { description: 'Audit kubectl' },
+    });
+    expect(descriptionOnly.meta?.docs?.url).toBe(
+      'https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-plugin/docs/wrapper-rules.md',
+    );
+  });
+
+  it('still declares meta.languages ["sh/sh"] with a pack docs URL', () => {
+    const rule = createWrapperRule({ commands: ['x'], wrapper: 'y', docs: { url: packDocsUrl } });
+    expect(rule.meta?.languages).toEqual(['sh/sh']);
+  });
+});
+
 describe('createWrapperRule: a third-party rule in RuleTester (criterion 1)', () => {
   runShellRuleTests('require-audit', requireAudit, {
     valid: [
+      { name: 'a wrapper run by path wraps', code: '/opt/audit/bin/audit-run kubectl get pods\n' },
       { name: 'the wrapped command is clean', code: 'audit-run kubectl apply -f x.yaml\n' },
       { name: 'an unlisted command is clean', code: 'curl x\n' },
       {
@@ -84,6 +122,13 @@ describe('createWrapperRule: a third-party rule in RuleTester (criterion 1)', ()
             endLine: 1,
             endColumn: 24,
           },
+        ],
+      },
+      {
+        name: 'a listed command run by path reports, named by its listed name',
+        code: '/usr/local/bin/kubectl get pods\n',
+        errors: [
+          { message: '`kubectl` must be run through `audit-run`.', column: 1, endColumn: 32 },
         ],
       },
       {
@@ -174,6 +219,11 @@ describe('createWrapperRule: config validation', () => {
     [
       'a subcommand restriction with no names',
       { commands: ['git'], wrapper: 'retry', subcommands: { git: { names: [] } } },
+    ],
+    ['an empty docs.url', { commands: ['curl'], wrapper: 'retry', docs: { url: '' } }],
+    [
+      'a non-string docs.description',
+      { commands: ['curl'], wrapper: 'retry', docs: { description: 42 } },
     ],
   ])('throws a TypeError for %s', (_label, config) => {
     expect(() => createWrapperRule(config as WrapperRuleConfig)).toThrow(TypeError);
