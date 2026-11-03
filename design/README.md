@@ -5,7 +5,7 @@
 eslint-sh makes `.sh` files lintable by ESLint the same way `@eslint/json` and `@eslint/markdown` made JSON and Markdown lintable: a language plugin built on a real parser — [mvdan/sh](https://github.com/mvdan/sh), the parser behind `shfmt` — compiled to WebAssembly, plus a rule set focused on the conventions and contracts of shell scripts, especially scripts that are **written by automation and reviewed by humans**.
 
 ```js
-// eslint.config.js
+// eslint.config.mjs
 import { defineConfig } from 'eslint/config';
 import sh from '@eslint-sh/eslint-plugin';
 
