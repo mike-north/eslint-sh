@@ -36,6 +36,11 @@ What the rule does not report:
   allowed.
 - Anything in a subshell `( … )`, a command substitution `$( … )` or a process substitution, and
   functions whose body is a subshell (`f() ( … )`): those run in a child process, so nothing leaks.
+- Anything in a pipeline element, such as `echo hi | read x` or `ls | while read -r line; do …; done`.
+  Pipeline elements run in subshells, so the assignment is lost rather than leaked. The exception is
+  a file that enables `shopt -s lastpipe` (anywhere in the file): the **last** element of each
+  pipeline then runs in the current shell, and the rule checks it like any other statement. Earlier
+  elements are still skipped.
 
 Each function is its own scope. A function defined inside another function is checked on its own.
 Only the **first** assignment to a name in a function is reported, since one declaration covers the
@@ -68,8 +73,13 @@ keeps the assignment's exit status intact.
 The fix declares a variable that was global. If the function _reads_ the global before assigning it
 (`count=$((count + 1))`), declaring it `local` makes that read see an empty value instead, so
 review the function before accepting the fix. When several names are reported in one function, each
-report carries its own fix and they share one insertion point, so ESLint applies them over
-successive passes (`eslint --fix` does this for you). A function whose body is not a `{ … }` block
+report carries its own fix and they all insert at the same point, so ESLint applies only one of
+them per pass and `eslint --fix` converges over its repeated passes (up to 10). Each later pass
+inserts above the earlier one, so the `local` lines end up in reverse order of first assignment
+(`a` then `b` becomes `local b` / `local a`). This is not something a single pass can avoid: ESLint
+rejects overlapping fixes, and merging every name into one declaration would also declare names
+whose report a user suppressed with a directive. The result is correct, only its order differs. A
+single-pass tool such as `RuleTester` shows just the first fix. A function whose body is not a `{ … }` block
 (`f() if …; fi`) is reported without a fix.
 
 ## Options

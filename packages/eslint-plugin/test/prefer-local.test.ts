@@ -53,12 +53,32 @@ describe('sh/prefer-local', () => {
       },
       { name: 'AC1: a subshell-bodied function cannot leak', code: 'f() ( x=1 )\n' },
 
+      // AC1: pipeline elements run in subshells and cannot leak.
+      { name: 'AC1: read as the last pipeline element', code: 'f() {\n  echo hi | read x\n}\n' },
+      {
+        name: 'AC1: while-read loop fed by a pipeline',
+        code: 'f() {\n  ls | while read -r line; do :; done\n}\n',
+      },
+      { name: 'AC1: read as the first pipeline element', code: 'f() {\n  read x | cat\n}\n' },
+      {
+        name: 'AC1: lastpipe does not make a non-last element leak',
+        code: 'shopt -s lastpipe\nf() {\n  read x | cat\n}\n',
+      },
+
       // AC2: exemptions.
       { name: 'AC2: assigned at top level before the function', code: 'x=0\nf() {\n  x=1\n}\n' },
       { name: 'AC2: read at top level before the function', code: 'read x\nf() {\n  x=1\n}\n' },
       {
         name: 'AC2: top-level global before a nested function',
         code: 'x=0\nf() {\n  g() {\n    x=1\n  }\n}\n',
+      },
+      {
+        name: 'AC2: readonly exempts later assignments',
+        code: 'f() {\n  readonly x=1\n  x=2\n}\n',
+      },
+      {
+        name: 'AC2: readonly at top level before the function',
+        code: 'readonly x=1\nf() {\n  x=2\n}\n',
       },
       { name: 'AC2: export', code: 'f() {\n  export x=1\n  x=2\n}\n' },
       { name: 'AC2: declare -g', code: 'f() {\n  declare -g x=1\n  x=2\n}\n' },
@@ -167,6 +187,20 @@ describe('sh/prefer-local', () => {
         code: 'f() {\n  out=$(false)\n}\n',
         errors: [leak('out', 'f', 2, 3)],
         output: 'f() {\n  local out\n  out=$(false)\n}\n',
+      },
+
+      {
+        name: 'AC1: shopt -s lastpipe makes the last pipeline element leak',
+        code: 'shopt -s lastpipe\nf() {\n  echo hi | read x\n}\n',
+        errors: [leak('x', 'f', 3, 18)],
+        output: 'shopt -s lastpipe\nf() {\n  local x\n  echo hi | read x\n}\n',
+      },
+      {
+        name: 'AC1: shopt -s lastpipe makes a while-read loop at the end of a pipeline leak',
+        code: 'shopt -s lastpipe\nf() {\n  ls | while read -r line; do :; done\n}\n',
+        errors: [leak('line', 'f', 3, 22)],
+        output:
+          'shopt -s lastpipe\nf() {\n  local line\n  ls | while read -r line; do :; done\n}\n',
       },
 
       // AC2: exemptions are narrow.

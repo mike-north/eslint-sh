@@ -21,6 +21,9 @@
  * globals by default). Each function is its own scope: nested function
  * definitions are checked on their own, and subshells, command substitutions
  * and process substitutions are skipped because their assignments cannot leak.
+ * So is every element of a pipeline (`cmd | read x`, `ls | while read l; …`):
+ * pipeline elements run in subshells, except that the last one runs in the
+ * current shell when the file enables `shopt -s lastpipe`.
  * A function whose body is a subshell (`f() ( … )`) is skipped for the same
  * reason.
  *
@@ -41,7 +44,7 @@
  * `resolveWordText`); this rule never decides static-ness itself.
  */
 import type { ShellNode } from '../language/syntax-view.js';
-import { isShellNode, shellVisitorKeys } from '../language/syntax-view.js';
+import { isShellNode, shellVisitorKeys, walkShell } from '../language/syntax-view.js';
 import type { ShellSourceCode } from '../language/shell-source-code.js';
 import { createRule } from './create-rule.js';
 
@@ -201,14 +204,41 @@ function bindingsOf(node: ShellNode, sourceCode: ShellSourceCode): Binding[] {
 /** Node types whose contents run in a child process and cannot leak assignments. */
 const ISOLATED_SCOPES: ReadonlySet<string> = new Set(['Subshell', 'CmdSubst', 'ProcSubst']);
 
+/** `BinaryCmd.op` values for `|` and `|&`, the pipeline operators. */
+const PIPE_OPS: ReadonlySet<unknown> = new Set([13, 14]);
+
 /**
- * Every binding in `root`'s own scope, in source order: nested function
- * definitions and isolated scopes (subshells, substitutions) are not entered.
+ * Whether the file enables `shopt -s lastpipe`. With it, the last element of a
+ * pipeline runs in the current shell, so what that element assigns does leak.
+ * The option is read file-wide, wherever the `shopt` appears, because it
+ * applies to every pipeline that runs after it.
  */
-function scopeBindings(root: ShellNode, sourceCode: ShellSourceCode): Binding[] {
+function enablesLastpipe(root: ShellNode, sourceCode: ShellSourceCode): boolean {
+  let enabled = false;
+  walkShell(root, (node) => {
+    if (node.type !== 'CallExpr' || sourceCode.getCommandName(node) !== 'shopt') return;
+    const words = nodeList(node, 'args')
+      .slice(1)
+      .map((word) => sourceCode.resolveWordText(word));
+    if (words.includes('-s') && words.includes('lastpipe')) enabled = true;
+  });
+  return enabled;
+}
+
+/**
+ * Every binding in `root`'s own scope, in source order. Nested function
+ * definitions and isolated scopes (subshells, substitutions) are not entered.
+ * Pipeline elements run in subshells, so only the last element of a pipeline
+ * is entered, and only when `lastpipe` is enabled.
+ */
+function scopeBindings(root: ShellNode, sourceCode: ShellSourceCode, lastpipe: boolean): Binding[] {
   const found: Binding[] = [];
   const visit = (node: ShellNode): void => {
     if (node.type === 'FuncDecl' || ISOLATED_SCOPES.has(node.type)) return;
+    if (node.type === 'BinaryCmd' && PIPE_OPS.has(node.op)) {
+      if (lastpipe && isShellNode(node.y)) visit(node.y);
+      return;
+    }
     found.push(...bindingsOf(node, sourceCode));
     for (const child of childrenOf(node)) visit(child);
   };
@@ -267,6 +297,7 @@ export const preferLocal = createRule<[PreferLocalOptions], 'preferLocal'>({
     const allowed = new Set(options.allow ?? []);
     const allowPattern = compileAllowPattern(options.allowPattern ?? DEFAULT_ALLOW_PATTERN);
     const text = sourceCode.text;
+    const lastpipe = enablesLastpipe(sourceCode.ast, sourceCode);
 
     // Names assigned or declared outside every function, with where each
     // binding ends: assigned before a function is defined, they are globals
@@ -275,7 +306,7 @@ export const preferLocal = createRule<[PreferLocalOptions], 'preferLocal'>({
     let topLevelCollected = false;
     const topLevelBefore = (position: number): ReadonlySet<string> => {
       if (!topLevelCollected) {
-        topLevelBindings.push(...scopeBindings(sourceCode.ast, sourceCode));
+        topLevelBindings.push(...scopeBindings(sourceCode.ast, sourceCode, lastpipe));
         topLevelCollected = true;
       }
       return new Set(
@@ -307,7 +338,7 @@ export const preferLocal = createRule<[PreferLocalOptions], 'preferLocal'>({
         const global = topLevelBefore(func.range[0]);
         const declared = new Set<string>();
         const functionName = literalValue(func, 'name') ?? '';
-        for (const binding of scopeBindings(body, sourceCode)) {
+        for (const binding of scopeBindings(body, sourceCode, lastpipe)) {
           const { name } = binding;
           if (binding.kind !== 'assign') {
             declared.add(name);
