@@ -4,7 +4,7 @@
  * rather than assuming the source tree or package.json allowlist describes what npm shipped.
  */
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -74,12 +74,36 @@ describe('same-package documentation link contract', () => {
     expect(brokenDocLinks(root)).toEqual(['README.md -> ./docs/selectors.md']);
   });
 
+  it('reports malformed percent encoding with document context and continues checking links', () => {
+    const root = fixture({
+      'README.md': '[malformed](./docs/%E0%A4.md) [missing](./docs/missing.md)',
+    });
+    expect(brokenDocLinks(root)).toEqual([
+      'README.md -> ./docs/%E0%A4.md',
+      'README.md -> ./docs/missing.md',
+    ]);
+  });
+
   it('rejects links outside the package even when the target exists on disk', () => {
     const outer = fixture({
       'outside.md': '# Outside',
       'package/README.md': '[out](../outside.md)',
     });
     expect(brokenDocLinks(join(outer, 'package'))).toEqual(['README.md -> ../outside.md']);
+  });
+
+  it('reports escaping and unreadable targets without allowing filesystem errors to abort the scan', () => {
+    const outer = fixture({
+      'package/README.md': '[outside](../loop) [inside](./loop)',
+    });
+    // Following either self-referential symlink raises ELOOP. The outside path must be
+    // rejected before lookup; the inside failure must still retain its document context.
+    symlinkSync('loop', join(outer, 'loop'));
+    symlinkSync('loop', join(outer, 'package', 'loop'));
+    expect(brokenDocLinks(join(outer, 'package'))).toEqual([
+      'README.md -> ../loop',
+      'README.md -> ./loop',
+    ]);
   });
 
   it('ignores external URLs, fragment-only links, and example links inside code', () => {

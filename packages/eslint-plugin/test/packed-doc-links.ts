@@ -58,15 +58,31 @@ export function brokenDocLinks(root: string): string[] {
       if (/^(?:[a-z][a-z\d+.-]*:|\/|#)/i.test(href)) {
         return;
       }
-      const path = decodeURIComponent(href.split(/[?#]/, 1)[0] ?? '');
+      let path: string;
+      try {
+        path = decodeURIComponent(href.split(/[?#]/, 1)[0] ?? '');
+      } catch {
+        // A malformed URL is a broken documentation destination too. Preserve its document
+        // context and keep collecting failures instead of stopping at a generic URIError.
+        failures.push(`${document} -> ${href}`);
+        return;
+      }
       const target = resolve(packageRoot, dirname(document), path);
-      const stat = statSync(target, { throwIfNoEntry: false });
-      if (
-        !staysInside(packageRoot, target) ||
-        !stat ||
-        (!stat.isFile() && !stat.isDirectory()) ||
-        !staysInside(packageRoot, realpathSync(target))
-      ) {
+      let reachable = false;
+      // Reject lexical escapes before any target lookup, and symlink escapes before stat.
+      // A missing, inaccessible, or cyclic target is a broken link with the same diagnostic.
+      if (staysInside(packageRoot, target)) {
+        try {
+          const actualTarget = realpathSync(target);
+          if (staysInside(packageRoot, actualTarget)) {
+            const stat = statSync(actualTarget);
+            reachable = stat.isFile() || stat.isDirectory();
+          }
+        } catch {
+          // Lookup failures leave the destination unreachable; keep checking other links.
+        }
+      }
+      if (!reachable) {
         failures.push(`${document} -> ${href}`);
       }
     });
