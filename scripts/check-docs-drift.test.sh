@@ -9,7 +9,13 @@
 #   2. A source change without regeneration (mirrors a JSDoc edit landing
 #      without `pnpm build:docs`) -> the check exits nonzero, and its output
 #      names the stale file plus the `pnpm build:docs` fix command.
+#   3. Regeneration disables the Nx cache even if the caller enables it.
 set -euo pipefail
+
+# Fixture commits and status checks must not inherit global hooks, signing,
+# aliases, or ignore rules from the developer's Git configuration.
+export GIT_CONFIG_NOSYSTEM=1
+export GIT_CONFIG_GLOBAL=/dev/null
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
@@ -32,10 +38,22 @@ cat >"$TMP_DIR/package.json" <<'JSON'
   "name": "docs-drift-test-fixture",
   "private": true,
   "scripts": {
-    "build:docs": "node generate-docs.js"
+    "build:docs": "node assert-cache-bypass.js && node generate-docs.js"
   }
 }
 JSON
+
+# Check the environment received by generation rather than text in the
+# script: comments or an assignment that is not exported cannot satisfy it.
+# No Nx installation or existing cache is needed for this contract check.
+cat >"$TMP_DIR/assert-cache-bypass.js" <<'JS'
+const assert = require('node:assert/strict');
+assert.equal(
+  process.env.NX_SKIP_NX_CACHE,
+  'true',
+  'docs regeneration must disable the Nx cache',
+);
+JS
 
 cat >"$TMP_DIR/generate-docs.js" <<'JS'
 const fs = require('fs');
@@ -49,12 +67,15 @@ node generate-docs.js
 git -c user.email=test@example.com -c user.name=test add -A
 git -c user.email=test@example.com -c user.name=test -c commit.gpgsign=false commit -q -m "initial in-sync docs"
 
-# Scenario 1: docs are in sync with the generator -> exit 0.
-if ! bash scripts/check-docs-drift.sh >"$TMP_DIR/out.log" 2>&1; then
+# Scenario 1: docs are in sync with the generator -> exit 0. Explicitly enable
+# caching in the caller so an inherited true value (e.g. from the root test
+# gate) cannot hide a missing or renamed cache-bypass assignment.
+if ! NX_SKIP_NX_CACHE=false bash scripts/check-docs-drift.sh >"$TMP_DIR/out.log" 2>&1; then
   cat "$TMP_DIR/out.log" >&2
   fail "expected exit 0 for in-sync docs"
 fi
 echo "PASS: in-sync docs -> check-docs-drift.sh exits 0"
+echo "PASS: docs regeneration disables the Nx cache despite the caller's setting"
 
 # Scenario 2: change the generator's source (mirrors an unregenerated JSDoc
 # edit) without running build:docs -> the check must regenerate, detect the
