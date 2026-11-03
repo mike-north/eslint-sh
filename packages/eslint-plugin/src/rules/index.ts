@@ -15,6 +15,7 @@
  * `rules: {}` and remains usable for consumer-supplied rules.
  */
 import type { RuleDefinition } from '@eslint/core';
+import { noSecretFlags } from './no-secret-flags.js';
 import { requireShebang } from './require-shebang.js';
 
 /**
@@ -24,5 +25,6 @@ import { requireShebang } from './require-shebang.js';
  * @internal
  */
 export const rules: Record<string, RuleDefinition> = {
+  'no-secret-flags': noSecretFlags,
   'require-shebang': requireShebang,
 };
