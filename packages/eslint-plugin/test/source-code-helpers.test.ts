@@ -19,6 +19,7 @@
  * @see https://github.com/mike-north/eslint-sh/issues/90
  * @see design/PACKAGES.md — "`ShellSourceCode` public surface for rule authors"
  * @see design/RULES.md — `no-dynamic-invocation` edge-case fixtures
+ * @see https://github.com/mike-north/sh-ast/pull/53 — `Argv0Resolution.chainIndices` contract
  * @see https://www.gnu.org/software/bash/manual/html_node/Quoting.html
  * @see https://www.gnu.org/software/bash/manual/html_node/Tilde-Expansion.html
  */
@@ -256,6 +257,8 @@ describe('criterion 3: resolveInvokedCommand follows transparent wrappers via re
         { static: true, text: 'sudo' },
         { static: false, reason: 'expansion' },
       ],
+      // argv is [sudo, -u, x, "$prog"]: `sudo` is argv[0] and `"$prog"` is argv[3].
+      chainIndices: [0, 3],
       effective: { static: false, reason: 'expansion' },
       assignmentsSkipped: 0,
     });
@@ -264,6 +267,9 @@ describe('criterion 3: resolveInvokedCommand follows transparent wrappers via re
         { static: true, text: 'env' },
         { static: false, reason: 'embedded-command' },
       ],
+      // argv is [env, -S, 'rm -rf /'] (the leading assignment is not argv); a
+      // synthesized failure points at its triggering flag, `-S` at argv[1].
+      chainIndices: [0, 1],
       effective: { static: false, reason: 'embedded-command' },
       assignmentsSkipped: 1,
     });
@@ -279,6 +285,7 @@ describe('criterion 3: resolveInvokedCommand follows transparent wrappers via re
         { static: true, text: 'time' },
         { static: true, text: 'ls' },
       ],
+      chainIndices: [0, 1],
       effective: { static: true, text: 'ls' },
       assignmentsSkipped: 0,
     });
