@@ -14,6 +14,7 @@ import { Linter } from 'eslint';
 import type { Linter as LinterNS } from 'eslint';
 import shPlugin from '../src/index.js';
 import type { DeclarationConvention, DeclaredCommand, ShellSourceCode } from '../src/index.js';
+import type { ShellLanguageOptions } from '../src/language/shell-language-options.js';
 import { createRule } from '../src/rules/create-rule.js';
 import { resolveDeclarationConvention } from '../src/rules/resolve-declaration-convention.js';
 
@@ -137,12 +138,16 @@ export function fixDeclarations(
 }
 
 /**
- * Parses `code` through the real language and returns the `ShellSourceCode`
- * a rule would receive, for calling a convention's methods directly.
+ * Parses `code` through the real language (with `languageOptions`, when
+ * given) and returns the `ShellSourceCode` a rule would receive, for calling
+ * a convention's methods, or another internal analysis helper, directly.
  *
  * @internal
  */
-export function sourceCodeFor(code: string): ShellSourceCode {
+export function sourceCodeFor(
+  code: string,
+  languageOptions?: ShellLanguageOptions,
+): ShellSourceCode {
   let captured: ShellSourceCode | undefined;
   const capture = createRule({
     name: 'capture-source-code',
@@ -158,6 +163,7 @@ export function sourceCodeFor(code: string): ShellSourceCode {
       files: ['**/*.sh'],
       plugins: { sh: shPlugin, probe: { rules: { capture } } },
       language: 'sh/sh',
+      ...(languageOptions === undefined ? {} : { languageOptions }),
       rules: { 'probe/capture': 'error' },
     },
     { filename: 'script.sh' },
