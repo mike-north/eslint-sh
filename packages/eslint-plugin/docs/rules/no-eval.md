@@ -5,7 +5,7 @@ of code a script runs can be reviewed before it runs.
 
 | Configs | Fixable      | Languages |
 | ------- | ------------ | --------- |
-| none    | not fixable  | `sh/sh`   |
+| `recommended`, `agent-authored` | not fixable | `sh/sh` |
 
 ## Rule details
 

@@ -180,7 +180,11 @@ describe('a mixed project, linted bare and then correctly (criterion 4)', () => 
   beforeAll(() => {
     projectDir = mkdtempSync(join(tmpdir(), 'eslint-sh-guard-'));
     writeFileSync(join(projectDir, 'index.js'), JS_SOURCE);
-    writeFileSync(join(projectDir, 'a.sh'), 'if [[ "$1" == "foo" ]]; then echo matched; fi\n');
+    // Shebang and strict mode keep the preset's own rules quiet on it.
+    writeFileSync(
+      join(projectDir, 'a.sh'),
+      '#!/usr/bin/env bash\nset -euo pipefail\nif [[ "$1" == "foo" ]]; then echo matched; fi\n',
+    );
   });
 
   afterAll(() => {

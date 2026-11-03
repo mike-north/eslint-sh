@@ -79,9 +79,13 @@ describe('eslint-sh umbrella configs (https://github.com/mike-north/eslint-sh/is
     expect(shFromUmbrella.configs.recommended).toBe(shFromPlugin.configs.recommended);
   });
 
+  it("exposes configs['agent-authored'] by reference equality with the plugin's (https://github.com/mike-north/eslint-sh/issues/101, criterion 6)", () => {
+    expect(shFromUmbrella.configs['agent-authored']).toBe(shFromPlugin.configs['agent-authored']);
+  });
+
   it('lints a .sh fixture through the umbrella preset with no language key', () => {
     const messages = new Linter().verify(
-      'if [[ "$1" == "foo" ]]; then echo matched; fi\n',
+      '#!/usr/bin/env bash\nset -euo pipefail\nif [[ "$1" == "foo" ]]; then echo matched; fi\n',
       defineConfig({ files: ['**/*.sh'], extends: [shFromUmbrella.configs.recommended] }),
       { filename: 'test.sh' },
     );

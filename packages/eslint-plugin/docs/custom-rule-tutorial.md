@@ -371,9 +371,10 @@ never from `sh-ast` directly:
   `sh-ast`: `parseSync`, `walk`, `printSync`, `PrintOptions`, and the record types such as `Node`,
   `Word`, `CallExpr`, `SyntaxPos` and `GoString`.
 - `@eslint-sh/eslint-plugin/syntax/analyze` (or `eslint-sh/syntax/analyze`) has the complete
-  public surface of `sh-ast/analyze`: `enumerateCommands`, `resolveArgv0`,
-  `DEFAULT_TRANSPARENT_WRAPPERS`, `WrapperSpec`, and a raw `resolveWord` that takes a sh-ast `Node`
-  rather than a lint-view `ShellNode`.
+  public surface of `sh-ast/analyze`: `enumerateCommands`, `resolveArgv0` (its `chainIndices`
+  locate a resolved command's arguments in the site's `argv`), `DEFAULT_TRANSPARENT_WRAPPERS`,
+  `WrapperSpec`, the named operator constants with `rawOperator`, and a raw `resolveWord` that
+  takes a sh-ast `Node` rather than a lint-view `ShellNode`.
 
 Both come from the plugin's own `sh-ast` dependency, the same module instance the language parses
 with, so you don't install `sh-ast` and its version always matches the records `getSyntax` returns.

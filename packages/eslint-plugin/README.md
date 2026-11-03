@@ -14,10 +14,14 @@ this package directly.
 
 `ShellLanguage`/`ShellSourceCode` core, plus the six launch esquery selector classes — see the
 [selector cookbook](./docs/selectors.md) (shipped with this package) for ready-made selector
-recipes. One shared config ships: `configs.recommended`, which supplies `plugins: { sh }` and
-`language: 'sh/sh'` and enables no rules yet. Built-in rules are documented under
-[`docs/rules/`](./docs/rules/) (for example [`sh/require-strict-mode`](./docs/rules/require-strict-mode.md));
-none is enabled by `configs.recommended` yet. Disable directives / inline config are implemented and live: all four
+recipes. Two shared configs ship, each supplying `plugins: { sh }` and `language: 'sh/sh'`:
+`configs.recommended` enables the convention-free rules (`sh/require-strict-mode`,
+`sh/require-shebang`, `sh/no-eval` at `error`; `sh/no-secret-flags` at `warn`), and
+`configs['agent-authored']` adds the contract rules (`sh/no-dynamic-invocation`,
+`sh/no-undeclared-commands`, `sh/no-unused-declarations`, `sh/require-network-wrapper`), with every
+rule at `error`. Its convention and wrapper rules report nothing until you bind a declaration
+convention or a wrapper. Built-in rules are documented under [`docs/rules/`](./docs/rules/) (for
+example [`sh/require-strict-mode`](./docs/rules/require-strict-mode.md)). Disable directives / inline config are implemented and live: all four
 `# eslint-disable*` comment forms, unused-directive detection, and `linterOptions.noInlineConfig`
 interplay work through ESLint's native machinery. The rule id below is illustrative; the
 directives suppress built-in rules and your own custom rules alike: for a rule you've configured as `sh/your-rule`,
@@ -26,9 +30,9 @@ directives suppress built-in rules and your own custom rules alike: for a rule y
 ## Public API
 
 - `plugin` (default export) — `{ meta: { name, version, namespace: "sh" }, languages: { sh:
-ShellLanguage }, rules, configs: { recommended } }`. `meta.version` always matches this
-  package's `package.json`. `configs.recommended` is a single config object with no `files` key;
-  extend it under your own `files`:
+ShellLanguage }, rules, configs: { recommended, 'agent-authored' } }`. `meta.version` always
+  matches this package's `package.json`. Each config is a single config object with no `files`
+  key; extend it under your own `files`:
   `defineConfig({ files: ['**/*.sh'], extends: [sh.configs.recommended] })`.
 - `ShellLanguage` — the `@eslint/core` `Language` implementation: `fileType: "text"`,
   `lineStart`/`columnStart: 1`, `nodeTypeKey: "type"`, the consumer's schema-derived `visitorKeys`,
@@ -100,7 +104,7 @@ import {
   `…/syntax/analyze` takes a faithful `Node`. That is why the subpaths are kept apart from the
   root.
 - **Versioning.** `…/syntax` and `…/syntax/analyze` track this plugin's pinned `sh-ast` minor
-  (currently `sh-ast@^0.6.1`). Under 0.x, a different `sh-ast` minor is a breaking change, so
+  (currently `sh-ast@^0.7.0`). Under 0.x, a different `sh-ast` minor is a breaking change, so
   an `sh-ast` 0.x minor bump is a minor bump of this plugin, and the changelog entry names the
   new `sh-ast` version.
 

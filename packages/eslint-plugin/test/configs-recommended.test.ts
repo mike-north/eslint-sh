@@ -6,7 +6,9 @@
  * `defineConfig` from `eslint/config`, so `extends` / `files` resolution is
  * ESLint's own, not a hand-built config array.
  *
- * The shell fixture uses `[[ ... ]]`, a construct JavaScript cannot parse.
+ * The shell fixture uses `[[ ... ]]`, a construct JavaScript cannot parse,
+ * and carries a shebang and strict mode, so the preset's own rules
+ * (https://github.com/mike-north/eslint-sh/issues/101) find nothing in it.
  * Zero messages therefore proves the file went through `ShellLanguage`
  * rather than ESLint's default JavaScript language.
  *
@@ -19,8 +21,12 @@ import { defineConfig } from 'eslint/config';
 import { describe, expect, it } from 'vitest';
 import sh from '../src/index.js';
 
-/** Valid bash; a JavaScript parser rejects it. Taken verbatim from the issue. */
-const bashFixture = 'if [[ "$1" == "foo" ]]; then echo matched; fi\n';
+/**
+ * Valid bash; a JavaScript parser rejects it. The issue's one-line fixture,
+ * behind the shebang and strict-mode prologue the preset's rules require.
+ */
+const bashFixture =
+  '#!/usr/bin/env bash\nset -euo pipefail\nif [[ "$1" == "foo" ]]; then echo matched; fi\n';
 
 function lint(config: Parameters<typeof defineConfig>[0], filename: string) {
   return new Linter().verify(bashFixture, defineConfig(config), { filename });
@@ -63,10 +69,10 @@ describe('sh.configs.recommended — the object (criterion 1)', () => {
     expect(recommended).not.toHaveProperty('languageOptions');
   });
 
-  it("is named 'sh/recommended', selects language 'sh/sh' and enables no rules", () => {
+  // Which rules it enables is covered by configs-membership.test.ts.
+  it("is named 'sh/recommended' and selects language 'sh/sh'", () => {
     expect(recommended.name).toBe('sh/recommended');
     expect(recommended.language).toBe('sh/sh');
-    expect(recommended.rules).toEqual({});
   });
 
   it('registers this plugin object, and only it, under the key sh', () => {

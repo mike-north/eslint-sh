@@ -76,6 +76,7 @@ const plugin: {
     rules: Record<string, RuleDefinition<RuleDefinitionTypeOptions>>;
     configs: {
         recommended: ConfigObject;
+        "agent-authored": ConfigObject;
     };
 };
 export default plugin;

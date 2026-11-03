@@ -86,8 +86,8 @@ export interface ShellCommandSite {
    * `transparentWrappers` replaces `sh-ast/analyze`'s
    * `DEFAULT_TRANSPARENT_WRAPPERS`; spread the defaults into the array to
    * extend them instead.
-   * @returns A new result on every call. Its `chain` array belongs to the
-   * caller, but the word resolutions in it that come from this site's `argv`
+   * @returns A new result on every call. Its `chain` and `chainIndices`
+   * arrays belong to the caller, but the word resolutions in it that come from this site's `argv`
    * are the same frozen objects.
    * @throws `ShAnalyzeInvalidWrapperSpecError` (from `sh-ast/analyze`) when
    * `options.transparentWrappers` contains a malformed entry.

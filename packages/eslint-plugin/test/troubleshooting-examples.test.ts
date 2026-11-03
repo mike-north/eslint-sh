@@ -310,8 +310,9 @@ describe('the non-shell-file entry is extracted from the README and run for real
 
   it('negative: the documented fix still lints a .sh file as shell', () => {
     // `[[ ... ]]` fails JavaScript parsing, so zero messages means the shell language ran.
+    // The shebang and strict mode keep the preset's own rules quiet on the file.
     const messages = verify(
-      'if [[ "$1" == "foo" ]]; then echo matched; fi\n',
+      '#!/usr/bin/env bash\nset -euo pipefail\nif [[ "$1" == "foo" ]]; then echo matched; fi\n',
       configFromPresetFence(fixedConfigFence),
       'a.sh',
     );

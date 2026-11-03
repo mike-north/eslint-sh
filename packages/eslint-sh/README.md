@@ -8,7 +8,7 @@ here regardless of which of the two packages you install.
 
 **Roadmap:** built-in lint rules are arriving one at a time; each is documented under the plugin's
 [`docs/rules/`](https://github.com/mike-north/eslint-sh/tree/main/packages/eslint-plugin/docs/rules).
-The `configs.recommended` preset ships today with no rules enabled.
+Two presets ship: `configs.recommended` and `configs['agent-authored']` (see [Presets](#presets)).
 
 ## Installation
 
@@ -22,8 +22,9 @@ npm install --save-dev eslint-sh
 
 ## Usage
 
-This release reports shell syntax (parse) errors only — no lint rules ship yet, so a "0 problems"
-result means the script parsed without a syntax error, not that it is problem-free.
+This config reports shell syntax (parse) errors and enables no rules, so a "0 problems" result
+means the script parsed without a syntax error, not that it is problem-free. Extend a
+[preset](#presets) to enable the built-in rules.
 
 ```js
 // eslint.config.mjs
@@ -52,6 +53,40 @@ file lintable on its own, and ESLint skips the file without a warning. See
 config omits `languageOptions` for exactly that reason — it targets bash, the default, so
 there's nothing to override; add it explicitly (as above) when you need a non-default
 `dialect`, a `shellVersion` hint, or a custom `directivePrefix`.
+
+## Presets
+
+Each preset is a single config object that supplies `plugins: { sh }` and `language: 'sh/sh'` and
+has no `files` key. Extend it from an entry that lists your shell scripts:
+
+```js
+export default defineConfig([{ files: ['**/*.sh', 'bin/?*'], extends: [sh.configs.recommended] }]);
+```
+
+- **`sh.configs.recommended`** enables the rules that assume no project conventions:
+  `sh/require-strict-mode`, `sh/require-shebang` and `sh/no-eval` at `error`, and
+  `sh/no-secret-flags` at `warn`.
+- **`sh.configs['agent-authored']`** is for scripts that are machine-written and human-reviewed.
+  It enables every `recommended` rule plus the contract rules, all at `error`:
+  `sh/no-dynamic-invocation`, `sh/no-undeclared-commands`, `sh/no-unused-declarations` and
+  `sh/require-network-wrapper`. `sh/no-secret-flags` is `error` here too.
+
+Three `agent-authored` rules report nothing until you configure them. `sh/no-undeclared-commands`
+and `sh/no-unused-declarations` need a declaration convention bound in
+`settings.sh.declarationConvention`, and `sh/require-network-wrapper` needs a `wrapper` option:
+
+```js
+import sh, { commentPragma } from 'eslint-sh';
+
+export default defineConfig([
+  {
+    files: ['**/*.sh', 'bin/?*'],
+    extends: [sh.configs['agent-authored']],
+    settings: { sh: { declarationConvention: commentPragma } },
+    rules: { 'sh/require-network-wrapper': ['error', { wrapper: 'with-retry' }] },
+  },
+]);
+```
 
 ## `languageOptions` reference
 
@@ -252,7 +287,7 @@ plugin's own `sh-ast` dependency, the same module instance its language parses w
 `sh-ast` directly.
 
 **Versioning.** `eslint-sh/syntax` and `eslint-sh/syntax/analyze` track the plugin's pinned
-`sh-ast` minor (currently `sh-ast@^0.6.1`). Under 0.x, a different `sh-ast` minor is a breaking
+`sh-ast` minor (currently `sh-ast@^0.7.0`). Under 0.x, a different `sh-ast` minor is a breaking
 change, so an `sh-ast` 0.x minor bump is a minor bump of this package, and the changelog entry
 names the new `sh-ast` version.
 
@@ -265,11 +300,11 @@ Thin umbrella re-exporting `@eslint-sh/eslint-plugin`'s plugin object unchanged 
 package's default export — `import sh from "eslint-sh"` and `import sh from "@eslint-sh/eslint-plugin"`
 refer to the same object. Its named exports and its `syntax` / `syntax/analyze` subpaths are the
 plugin's, re-exported unchanged (see [Writing custom rules](#writing-custom-rules)). `@eslint-sh/eslint-plugin` currently ships `ShellLanguage`/
-`ShellSourceCode` and an empty `configs.recommended` preset; rules are not implemented yet. Disable directives /
-inline config are implemented and live. No lint rules ship yet, so the rule id in the
-troubleshooting section above is illustrative: after you register a custom rule as
-`sh/your-rule`, `# eslint-disable-next-line sh/your-rule -- justification` suppresses it on the
-following line.
+`ShellSourceCode`, the built-in rules documented under its `docs/rules/`, and the `recommended`
+and `agent-authored` [presets](#presets). Disable directives / inline config are implemented and
+live. The rule id in the troubleshooting section above is illustrative: after you register a
+custom rule as `sh/your-rule`, `# eslint-disable-next-line sh/your-rule -- justification`
+suppresses it on the following line.
 
 For the plugin's public API reference (types, exports, selector cookbook, and a custom-rule
 authoring tutorial), see the `@eslint-sh/eslint-plugin` package's README.
