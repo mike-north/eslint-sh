@@ -90,6 +90,34 @@ Description
 </th></tr></thead>
 <tbody><tr><td>
 
+[DeclarationConvention](./eslint-plugin.declarationconvention.md)
+
+
+</td><td>
+
+How a project declares the external commands its shell scripts depend on.
+
+Implement this to teach the plugin a project's own declaration syntax, then bind it with `settings: { sh: { declarationConvention: myConvention } }`<!-- -->. Until a convention is bound, rules that consume one report nothing.
+
+Bind it through `settings`<!-- -->, not through a rule's options: ESLint copies rule options with `structuredClone`<!-- -->, which cannot copy functions. Define it as a plain object whose methods are its own properties, and bind it in one config entry: when two matching config entries both set it, ESLint merges the two objects property by property, which drops methods inherited from a class prototype and can mix methods from two different conventions.
+
+[commentPragma](./eslint-plugin.commentpragma.md) is the reference implementation.
+
+
+</td></tr>
+<tr><td>
+
+[DeclaredCommand](./eslint-plugin.declaredcommand.md)
+
+
+</td><td>
+
+One command a script declares it depends on, as reported by a [DeclarationConvention](./eslint-plugin.declarationconvention.md)<!-- -->.
+
+
+</td></tr>
+<tr><td>
+
 [NormalizedShellLanguageOptions](./eslint-plugin.normalizedshelllanguageoptions.md)
 
 
@@ -183,6 +211,29 @@ Description
 
 </th></tr></thead>
 <tbody><tr><td>
+
+[commentPragma](./eslint-plugin.commentpragma.md)
+
+
+</td><td>
+
+The reference [DeclarationConvention](./eslint-plugin.declarationconvention.md)<!-- -->: a script declares the external commands it uses in `# uses:` comments in its header.
+
+```sh
+#!/usr/bin/env bash
+# uses: jq curl
+# uses: git
+set -euo pipefail
+```
+declares `jq`<!-- -->, `curl`<!-- -->, and `git`<!-- -->. The header is the run of blank and comment-only lines at the top of the file; a `# uses:` comment after the first command is not a declaration. Several pragma lines accumulate, names are whitespace-separated, and each declaration's `range` covers exactly that name.
+
+Its `removeDeclaration` hook deletes one name and the whitespace that separated it, or the whole pragma line (with its `\n` or `\r\n`<!-- -->) when that name was the line's last.
+
+Bind it with `settings: { sh: { declarationConvention: commentPragma } }`<!-- -->.
+
+
+</td></tr>
+<tr><td>
 
 [plugin](./eslint-plugin.plugin.md)
 
