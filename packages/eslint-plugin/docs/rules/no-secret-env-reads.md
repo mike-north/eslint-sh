@@ -1,0 +1,105 @@
+# `sh/no-secret-env-reads`
+
+Disallow reading secret-shaped environment variables, such as `$GITHUB_TOKEN`, outside allowed sink commands.
+
+| Configs          | Fixable     | Languages |
+| ---------------- | ----------- | --------- |
+| `agent-authored` (error) | not fixable | `sh/sh`   |
+
+## Rule details
+
+Once a secret is expanded into a command's arguments, every user on the machine can read it
+through `ps` and `/proc/<pid>/cmdline`, and it tends to land in logs and `set -x` traces. This
+rule reports a read of an environment variable whose name looks like it holds a secret.
+
+The rule inspects every parameter expansion: `$NAME`, `${NAME}`, and the forms with operators such
+as `${NAME:-x}` or `${#NAME}`. A read is reported when the variable's name matches a pattern. The
+default pattern is `(_TOKEN|_SECRET|_PASSWORD|_KEY)$`. It is case-sensitive, so lower-case shell
+locals such as `cache_key` are not matched.
+
+Three things are not reported:
+
+- **Assignments.** `API_KEY=value` writes the variable; it is not a read.
+- **An assignment prefix of a command that runs.** `TOKEN=$GITHUB_TOKEN tool` expands the secret
+  into the child's environment, not its argv. This is the recommended pattern, and the message
+  suggests it. The read must sit directly in the prefix value: `T=$(echo "$GITHUB_TOKEN") tool`
+  reports, because the `echo` command reads it. A bare assignment with no command
+  (`TOKEN=$GITHUB_TOKEN`) and `export TOKEN=$GITHUB_TOKEN` still read the variable and report.
+- **Arguments of an allowed sink.** A command named in `allowedSinks` may read a secret. The
+  command is resolved through transparent wrappers (`sudo vault …` is `vault`), and a command run
+  by path matches by basename.
+
+Matching is a name pattern, not secret detection.
+
+### Expected false positives
+
+The rule is a heuristic screen. Expect reports in these classes, and suppress them with a disable
+comment that says why, narrow `patterns`, or list the command in `allowedSinks`:
+
+- Names that end in a secret-shaped suffix but hold nothing secret, such as `CACHE_KEY`,
+  `PRIMARY_KEY`, or `SORT_KEY`.
+- Presence checks that never expose the value: `[ -n "${API_KEY:-}" ]`, `${#API_KEY}`.
+- Reads that copy the secret into another variable (`KEY=$API_KEY`), which the rule cannot follow.
+- Reads by a command you have already vetted but not listed in `allowedSinks`.
+
+## Options
+
+- `patterns` (`string[]`, at least one entry). Regular-expression sources tested against each
+  variable's name. They **replace** the default list. Sources are compiled case-sensitively. An
+  invalid source fails config validation.
+
+  Default: `["(_TOKEN|_SECRET|_PASSWORD|_KEY)$"]`.
+
+- `allowedSinks` (`string[]`). Command names whose arguments may read a secret-shaped variable.
+
+  Default: `[]`.
+
+```js
+// eslint.config.js
+{
+  rules: {
+    'sh/no-secret-env-reads': [
+      'error',
+      { allowedSinks: ['vault', 'gh'], patterns: ['(_TOKEN|_SECRET|_PASSWORD|_KEY|_PAT)$'] },
+    ],
+  },
+}
+```
+
+## Examples
+
+### Incorrect
+
+```sh
+echo "$API_KEY"                      # expands the secret into argv and output
+curl -H "Authorization: $AUTH_TOKEN" https://x   # argv is world-readable
+[[ -z $DB_PASSWORD ]] && exit 1      # a read, even though only tested
+```
+
+### Correct
+
+```sh
+TOKEN=$GITHUB_TOKEN tool             # passed to the child's environment
+API_KEY=abc123                       # an assignment, not a read
+echo "$cache_key"                    # not matched by the default pattern
+```
+
+With `allowedSinks: ['vault']`:
+
+```sh
+vault login "$VAULT_TOKEN"          # an allowed sink
+```
+
+## When not to use it
+
+Turn it off when your scripts run in an environment where argv and logs are not observable by
+others and you accept the exposure, or when another secret scanner already covers the same files.
+
+## Relationship to shellcheck
+
+eslint-sh is a convention and contract linter: a policy layer, where shellcheck is the gotcha
+layer. Run shellcheck beside it.
+
+shellcheck has no equivalent check. It reports shell mistakes, not credential handling, and it has
+no notion of which variable names your project treats as secrets or which commands may receive
+them. This rule enforces that policy.
