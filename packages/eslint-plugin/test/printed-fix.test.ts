@@ -4,7 +4,7 @@
  * source-bound lint observations across the edit/print operation.
  */
 import { Linter } from 'eslint';
-import * as syntax from 'sh-ast';
+import * as syntax from '../src/syntax/index.js';
 import { describe, expect, it } from 'vitest';
 import shPlugin from '../src/index.js';
 import { ShellSourceCode } from '../src/language/shell-source-code.js';
@@ -17,13 +17,13 @@ const minimalSource = "printf '%s\\n' 'old 🎉'\n";
 /** An actual language configuration runs the same example rule used by installed candidate probes. */
 function configuration(
   scope: 'file' | 'word',
-  observe?: Parameters<typeof createPrintedFixRule>[2],
+  observe?: Parameters<typeof createPrintedFixRule>[1],
 ) {
   return {
     files: ['**/*.sh'],
     plugins: {
       sh: shPlugin,
-      printed: { rules: { replace: createPrintedFixRule(syntax, scope, observe) } },
+      printed: { rules: { replace: createPrintedFixRule(scope, observe) } },
     },
     language: 'sh/sh',
     rules: { 'printed/replace': 'error' as const },

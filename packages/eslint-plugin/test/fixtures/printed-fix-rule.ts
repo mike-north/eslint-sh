@@ -1,20 +1,17 @@
 /**
  * A test-only example rule uses public syntax operations to edit shell meaning.
- * The supplied parser must be the one resolved from the plugin under test, so
- * packaged probes exercise the same bytes as their language adapter. Source
- * views remain immutable observations; edits always start from a separate parse.
+ * It takes those operations from `@eslint-sh/eslint-plugin/syntax`, the way a
+ * custom rule would, so it always gets the `sh-ast` instance of the plugin that
+ * resolves from where this module is loaded: the workspace package under Vitest,
+ * or an installed package when a packaged probe loads a copy of this module from
+ * inside that installation. Source views remain immutable observations; edits
+ * always start from a separate parse.
  */
-import type { File, GoString, Node, ParseOptions, Word } from 'sh-ast';
 import type { TraversalStep } from '@eslint/core';
+import * as syntax from '@eslint-sh/eslint-plugin/syntax';
+import type { File, GoString, Word } from '@eslint-sh/eslint-plugin/syntax';
 import type { ShellSourceCode } from '../../src/language/shell-source-code.js';
 import type { ShellFile, ShellNode } from '../../src/language/syntax-view.js';
-
-/** Required public capabilities, injected to retain importer-relative resolution. @internal */
-export interface IPrintedFixSyntax {
-  parseSync(source: string, options?: ParseOptions): File;
-  walk(node: Node, visit: (node: Node | null) => boolean): void;
-  printSync(node: Node): GoString;
-}
 
 /** Evidence captured around the edit, while the original lint run is still active. @internal */
 export interface IPrintedFixObservation {
@@ -55,7 +52,6 @@ function literal(word: Word | null | undefined): GoString | undefined {
  * @internal
  */
 export function createPrintedFixRule(
-  syntax: IPrintedFixSyntax,
   scope: 'file' | 'word',
   observe?: (observation: IPrintedFixObservation) => void,
 ) {

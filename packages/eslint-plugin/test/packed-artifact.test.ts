@@ -27,6 +27,7 @@
  * @see https://docs.npmjs.com/cli/v10/commands/npm-pack — `--json` output shape
  */
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -71,5 +72,30 @@ describe('the real npm tarball ships the custom-rule tutorial (criterion 4, pack
     expect(packedPaths).toContain('docs/examples/no-rm-rf-rule.mjs');
     expect(packedPaths).toContain('docs/examples/eslint.config.mjs');
     expect(packedPaths).toContain('docs/examples/no-curl-in-functions-rule.mjs');
+  }, 60_000);
+});
+
+describe('the real npm tarball ships every exports target (https://github.com/mike-north/eslint-sh/issues/111, criterion 1)', () => {
+  it('packs the file behind each condition of each package.json exports entry, including the syntax subpaths', () => {
+    const manifest = JSON.parse(readFileSync(join(packageDir, 'package.json'), 'utf8')) as {
+      exports: Record<string, Record<string, string>>;
+    };
+    const targets = Object.values(manifest.exports).flatMap((conditions) =>
+      Object.values(conditions).map((target) => target.replace(/^\.\//, '')),
+    );
+    const packedPaths = readPackedPaths();
+
+    // The subpaths this issue adds are among the targets checked below.
+    expect(targets).toEqual(
+      expect.arrayContaining([
+        'dist/eslint-plugin-syntax.d.ts',
+        'dist/syntax/index.js',
+        'dist/eslint-plugin-syntax-analyze.d.ts',
+        'dist/syntax/analyze.js',
+      ]),
+    );
+    for (const target of targets) {
+      expect(packedPaths).toContain(target);
+    }
   }, 60_000);
 });

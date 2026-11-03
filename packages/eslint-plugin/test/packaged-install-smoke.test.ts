@@ -21,17 +21,24 @@
  * `resolveWord` re-exported from `@eslint-sh/eslint-plugin`), the rule
  * loads, fires on `rm -rf`, and stays silent on a clean script.
  *
+ * It also backs criterion 2 of https://github.com/mike-north/eslint-sh/issues/111: in the same
+ * installed project, `@eslint-sh/eslint-plugin/syntax` and `…/syntax/analyze` must be the very
+ * `sh-ast` modules the installed plugin's language imports, not merely equal-looking copies.
+ *
  * Criterion → test mapping:
  *   - "install only @eslint-sh/eslint-plugin into a default CommonJS
  *     project, copy both example files verbatim, run eslint" -> the
  *     `beforeAll` setup below (real `npm pack`/`npm install`/file copy).
  *   - "the rule FIRES (and does not fire on a clean script)" ->
  *     `describe('the rule fires through a real packaged install')`.
+ *   - issue #111 criterion 2 (same instance, from the packed tarball) ->
+ *     `describe('the syntax subpaths share the installed language's sh-ast instance')`.
  *
  * @see ../docs/custom-rule-tutorial.md — the tutorial this suite backs
  * @see ../docs/examples/no-rm-rf-rule.mjs — the shipped, canonical rule module
  * @see ../docs/examples/eslint.config.mjs — the shipped, canonical flat config
  * @see https://docs.npmjs.com/cli/v10/commands/npm-pack — `--json` output shape
+ * @see https://nodejs.org/api/packages.html#subpath-exports — how the subpaths resolve
  */
 import { execFileSync, spawnSync } from 'node:child_process';
 import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -55,6 +62,36 @@ interface NpmPackEntry {
 }
 
 let projectDir: string;
+
+/**
+ * Runs inside the installed project. It imports the subpaths by their public specifiers, then
+ * imports `sh-ast` and `sh-ast/analyze` exactly as the installed plugin's language module
+ * resolves them, and reports whether each pair is the same module (same function identities).
+ */
+const SYNTAX_IDENTITY_PROBE = `import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
+
+const fromLanguage = createRequire(
+  createRequire(import.meta.url)
+    .resolve('@eslint-sh/eslint-plugin')
+    .replace(/index\\.js$/, 'language/shell-language.js'),
+);
+const languageSyntax = await import(pathToFileURL(fromLanguage.resolve('sh-ast')).href);
+const languageAnalyze = await import(pathToFileURL(fromLanguage.resolve('sh-ast/analyze')).href);
+const syntax = await import('@eslint-sh/eslint-plugin/syntax');
+const analyze = await import('@eslint-sh/eslint-plugin/syntax/analyze');
+
+console.log(
+  JSON.stringify({
+    printSyncIsFunction: typeof syntax.printSync === 'function',
+    printSync: syntax.printSync === languageSyntax.printSync,
+    walk: syntax.walk === languageSyntax.walk,
+    enumerateCommands: analyze.enumerateCommands === languageAnalyze.enumerateCommands,
+    defaultTransparentWrappers:
+      analyze.DEFAULT_TRANSPARENT_WRAPPERS === languageAnalyze.DEFAULT_TRANSPARENT_WRAPPERS,
+  }),
+);
+`;
 let tarballAbsPath: string;
 
 /**
@@ -140,6 +177,7 @@ describe('packaged-install smoke test: the custom-rule tutorial in a real npm in
       join(projectDir, 'eslint.config.mjs'),
     );
 
+    writeFileSync(join(projectDir, 'syntax-identity.mjs'), SYNTAX_IDENTITY_PROBE);
     writeFileSync(join(projectDir, 'dirty.sh'), 'rm -rf "$BUILD_DIR"\n');
     writeFileSync(join(projectDir, 'clean.sh'), 'echo "building..."\nmkdir -p "$BUILD_DIR"\n');
   }, 180_000);
@@ -220,6 +258,23 @@ describe('packaged-install smoke test: the custom-rule tutorial in a real npm in
 
       expect(status).toBe(0);
       expect(output).not.toContain('my-rules/no-rm-rf');
+    });
+  });
+
+  describe("the syntax subpaths share the installed language's sh-ast instance", () => {
+    it('resolves …/syntax and …/syntax/analyze to the sh-ast modules the language imports', () => {
+      const stdout = execFileSync(process.execPath, ['syntax-identity.mjs'], {
+        cwd: projectDir,
+        encoding: 'utf8',
+      });
+
+      expect(JSON.parse(stdout)).toEqual({
+        printSyncIsFunction: true,
+        printSync: true,
+        walk: true,
+        enumerateCommands: true,
+        defaultTransparentWrappers: true,
+      });
     });
   });
 });

@@ -231,11 +231,40 @@ from what the plugin actually does.
   language ids in its message (current ESLint 10.x behavior). This plugin registers exactly one
   language: `sh` (selected as `language: 'sh/sh'`).
 
+## Writing custom rules
+
+`eslint-sh` re-exports everything a custom rule imports, so a project that installs only
+`eslint-sh` needs no other package, even under pnpm's strict `node_modules` layout:
+
+```js
+// The plugin's named exports: view-aware helpers such as resolveWord, and the view types.
+import { resolveWord } from 'eslint-sh';
+// sh-ast's root entry point: parse, walk, and print faithful records.
+import { parseSync, printSync, walk } from 'eslint-sh/syntax';
+// sh-ast/analyze: command enumeration and wrapper resolution over faithful records.
+import { DEFAULT_TRANSPARENT_WRAPPERS, enumerateCommands } from 'eslint-sh/syntax/analyze';
+```
+
+`eslint-sh` re-exports `@eslint-sh/eslint-plugin`'s named exports, and `eslint-sh/syntax` and
+`eslint-sh/syntax/analyze` are `@eslint-sh/eslint-plugin/syntax` and
+`@eslint-sh/eslint-plugin/syntax/analyze`. Those re-export `sh-ast` and `sh-ast/analyze` from the
+plugin's own `sh-ast` dependency, the same module instance its language parses with. Don't import
+`sh-ast` directly.
+
+**Versioning.** `eslint-sh/syntax` and `eslint-sh/syntax/analyze` track the plugin's pinned
+`sh-ast` minor (currently `sh-ast@^0.6.1`). Under 0.x, a different `sh-ast` minor is a breaking
+change, so an `sh-ast` 0.x minor bump is a minor bump of this package, and the changelog entry
+names the new `sh-ast` version.
+
+See the `@eslint-sh/eslint-plugin` package's README for the full API and the
+[custom-rule tutorial](https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-plugin/docs/custom-rule-tutorial.md).
+
 ## Status
 
 Thin umbrella re-exporting `@eslint-sh/eslint-plugin`'s plugin object unchanged as this
 package's default export — `import sh from "eslint-sh"` and `import sh from "@eslint-sh/eslint-plugin"`
-refer to the same object. `@eslint-sh/eslint-plugin` currently ships `ShellLanguage`/
+refer to the same object. Its named exports and its `syntax` / `syntax/analyze` subpaths are the
+plugin's, re-exported unchanged (see [Writing custom rules](#writing-custom-rules)). `@eslint-sh/eslint-plugin` currently ships `ShellLanguage`/
 `ShellSourceCode` and an empty `configs.recommended` preset; rules are not implemented yet. Disable directives /
 inline config are implemented and live. No lint rules ship yet, so the rule id in the
 troubleshooting section above is illustrative: after you register a custom rule as

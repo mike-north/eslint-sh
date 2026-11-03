@@ -72,6 +72,38 @@ ShellLanguage }, rules, configs: { recommended } }`. `meta.version` always match
   binds to its own commands and wrapper. `sh/require-network-wrapper` is the built-in rule made
   with it. See [wrapper rules](./docs/wrapper-rules.md).
 
+## Faithful syntax: `@eslint-sh/eslint-plugin/syntax`
+
+The root exports work on the plugin's lint view (`ShellNode`). A rule that edits or analyzes the
+parser's own records needs `sh-ast` itself: `walk`, `parseSync`, `printSync` and `PrintOptions`,
+the record types (`Node`, `Word`, `CallExpr`, `SyntaxPos`, `GoString`, …), and the analysis
+helpers. Import them from this package's subpaths, not from `sh-ast`:
+
+```js
+// View-aware helpers: take lint-view nodes.
+import { resolveWord } from '@eslint-sh/eslint-plugin';
+// sh-ast's root entry point: parse, walk, and print faithful records.
+import { parseSync, printSync, walk } from '@eslint-sh/eslint-plugin/syntax';
+// sh-ast/analyze: command enumeration and wrapper resolution over faithful records.
+import {
+  DEFAULT_TRANSPARENT_WRAPPERS,
+  enumerateCommands,
+} from '@eslint-sh/eslint-plugin/syntax/analyze';
+```
+
+- `@eslint-sh/eslint-plugin/syntax` re-exports the complete public surface of `sh-ast`, and
+  `@eslint-sh/eslint-plugin/syntax/analyze` re-exports `sh-ast/analyze`. Both come from the
+  `sh-ast` this plugin depends on, the same module instance its language parses with, so you
+  don't install `sh-ast` yourself and records always match the parser that made them. Nothing is
+  wrapped or renamed; each name keeps `sh-ast`'s own contract and docs.
+- The two `resolveWord`s differ. The root's takes a lint-view `ShellNode`; the one in
+  `…/syntax/analyze` takes a faithful `Node`. That is why the subpaths are kept apart from the
+  root.
+- **Versioning.** `…/syntax` and `…/syntax/analyze` track this plugin's pinned `sh-ast` minor
+  (currently `sh-ast@^0.6.1`). Under 0.x, a different `sh-ast` minor is a breaking change, so
+  an `sh-ast` 0.x minor bump is a minor bump of this plugin, and the changelog entry names the
+  new `sh-ast` version.
+
 Syntax failures surface as fatal lint messages at mvdan/sh's reported byte offset, converted to
 the source's UTF-16 location. Failures without a valid syntax position use a 1:1 fallback.
 

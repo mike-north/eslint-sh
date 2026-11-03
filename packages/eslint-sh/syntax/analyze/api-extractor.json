@@ -1,0 +1,21 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/api-extractor/v7/api-extractor.schema.json",
+  "projectFolder": "../..",
+  "mainEntryPointFilePath": "<projectFolder>/dist/syntax/analyze.d.ts",
+  "apiReport": {
+    "enabled": true,
+    "reportFolder": "<projectFolder>/api-report",
+    "reportFileName": "eslint-sh-syntax-analyze.api.md"
+  },
+  "docModel": {
+    "enabled": true,
+    "apiJsonFilePath": "<projectFolder>/temp/eslint-sh-syntax-analyze.api.json"
+  },
+  "dtsRollup": {
+    "enabled": true,
+    "untrimmedFilePath": "<projectFolder>/dist/eslint-sh-syntax-analyze.d.ts"
+  },
+  "tsdocMetadata": {
+    "enabled": false
+  }
+}
