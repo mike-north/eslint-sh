@@ -12,12 +12,14 @@
  *
  * Expected findings are derived by hand from each rule's docs page:
  * `require-strict-mode` reports at 1:1, `no-secret-flags` spans the flag
- * word, and `no-dynamic-invocation` reports the whole command.
+ * word, `no-dynamic-invocation` reports the whole command, and
+ * `quote-expansions` reports the unquoted expansion itself.
  *
  * @see https://eslint.org/docs/latest/integrate/nodejs-api#eslint-class
  * @see ../docs/rules/require-strict-mode.md
  * @see ../docs/rules/no-secret-flags.md
  * @see ../docs/rules/no-dynamic-invocation.md
+ * @see ../docs/rules/quote-expansions.md
  */
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -60,6 +62,12 @@ interface Finding {
   readonly column: number;
 }
 
+/** Passes an unquoted parameter as an argument: `quote-expansions` reports `$1` (3:4). */
+const UNQUOTED = sh`#!/usr/bin/env bash
+set -euo pipefail
+rm $1
+`;
+
 let projectDir: string;
 let findingsByFile: Map<string, Finding[]>;
 
@@ -70,9 +78,11 @@ beforeAll(async () => {
     'hygiene/no-strict-mode.sh': NO_STRICT_MODE,
     'hygiene/secret-flag.sh': SECRET_FLAG,
     'hygiene/dynamic.sh': DYNAMIC,
+    'hygiene/unquoted.sh': UNQUOTED,
     'agent/clean.sh': CLEAN,
     'agent/secret-flag.sh': SECRET_FLAG,
     'agent/dynamic.sh': DYNAMIC,
+    'agent/unquoted.sh': UNQUOTED,
   };
   mkdirSync(join(projectDir, 'hygiene'));
   mkdirSync(join(projectDir, 'agent'));
@@ -112,10 +122,12 @@ describe('the presets end to end through the ESLint class (criterion 5)', () => 
       'agent/clean.sh',
       'agent/dynamic.sh',
       'agent/secret-flag.sh',
+      'agent/unquoted.sh',
       'hygiene/clean.sh',
       'hygiene/dynamic.sh',
       'hygiene/no-strict-mode.sh',
       'hygiene/secret-flag.sh',
+      'hygiene/unquoted.sh',
     ]);
   });
 
@@ -139,6 +151,12 @@ describe('the presets end to end through the ESLint class (criterion 5)', () => 
     it('a dynamic invocation is not reported (no-dynamic-invocation is agent-authored only)', () => {
       expect(findingsByFile.get('hygiene/dynamic.sh')).toEqual([]);
     });
+
+    it('an unquoted expansion is a quote-expansions warning', () => {
+      expect(findingsByFile.get('hygiene/unquoted.sh')).toEqual([
+        { ruleId: 'sh/quote-expansions', severity: 1, line: 3, column: 4 },
+      ]);
+    });
   });
 
   describe('agent-authored', () => {
@@ -155,6 +173,12 @@ describe('the presets end to end through the ESLint class (criterion 5)', () => 
     it('a dynamic invocation is a no-dynamic-invocation error', () => {
       expect(findingsByFile.get('agent/dynamic.sh')).toEqual([
         { ruleId: 'sh/no-dynamic-invocation', severity: 2, line: 3, column: 1 },
+      ]);
+    });
+
+    it('an unquoted expansion is a quote-expansions error', () => {
+      expect(findingsByFile.get('agent/unquoted.sh')).toEqual([
+        { ruleId: 'sh/quote-expansions', severity: 2, line: 3, column: 4 },
       ]);
     });
   });

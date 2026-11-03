@@ -38,6 +38,10 @@ describe('registered rules', () => {
     expect(plugin.rules).toHaveProperty('no-dynamic-invocation');
   });
 
+  it('registers sh/max-script-complexity', () => {
+    expect(plugin.rules).toHaveProperty('max-script-complexity');
+  });
+
   it('registers sh/no-unchecked-cd', () => {
     expect(plugin.rules).toHaveProperty('no-unchecked-cd');
   });

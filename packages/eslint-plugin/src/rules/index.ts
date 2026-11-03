@@ -25,6 +25,7 @@ import { noLastpipeSemantics } from './compat/no-lastpipe-semantics.js';
 import { noMapfile } from './compat/no-mapfile.js';
 import { noNegativeArrayIndex } from './compat/no-negative-array-index.js';
 import { compatShebangMatchesDialect } from './compat/shebang-matches-dialect.js';
+import { maxScriptComplexity } from './max-script-complexity.js';
 import { noDynamicInvocation } from './no-dynamic-invocation.js';
 import { noEval } from './no-eval.js';
 import { noSecretEnvReads } from './no-secret-env-reads.js';
@@ -32,6 +33,8 @@ import { noSecretFlags } from './no-secret-flags.js';
 import { noUncheckedCd } from './no-unchecked-cd.js';
 import { noUndeclaredCommands } from './no-undeclared-commands.js';
 import { noUnusedDeclarations } from './no-unused-declarations.js';
+import { preferLocal } from './prefer-local.js';
+import { quoteExpansions } from './quote-expansions.js';
 import { requireNetworkWrapper } from './require-network-wrapper.js';
 import { requireShebang } from './require-shebang.js';
 import { requireStrictMode } from './require-strict-mode.js';
@@ -52,6 +55,7 @@ export const rules: Record<string, RuleDefinition> = {
   'compat/no-mapfile': noMapfile,
   'compat/no-negative-array-index': noNegativeArrayIndex,
   'compat/shebang-matches-dialect': compatShebangMatchesDialect,
+  'max-script-complexity': maxScriptComplexity,
   'no-dynamic-invocation': noDynamicInvocation,
   'no-eval': noEval,
   'no-secret-env-reads': noSecretEnvReads,
@@ -59,6 +63,8 @@ export const rules: Record<string, RuleDefinition> = {
   'no-unchecked-cd': noUncheckedCd,
   'no-undeclared-commands': noUndeclaredCommands,
   'no-unused-declarations': noUnusedDeclarations,
+  'prefer-local': preferLocal,
+  'quote-expansions': quoteExpansions,
   'require-network-wrapper': requireNetworkWrapper,
   'require-shebang': requireShebang,
   'require-strict-mode': requireStrictMode,

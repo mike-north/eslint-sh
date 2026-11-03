@@ -7,13 +7,17 @@
  * `sh/recommended`: every command a script runs must be statically
  * enumerable, declared, and (for network access) routed through the
  * project's wrapper, and no script may stop to prompt a terminal that may not
- * exist (`require-tty-guard`). Each contract rule reports at `error`, and so does
- * `no-secret-flags`, which `recommended` keeps at `warn`.
+ * exist (`require-tty-guard`). Each contract rule reports at `error`, and so
+ * do `no-secret-flags` and `quote-expansions`, which `recommended` keeps at
+ * `warn`.
  *
  * It follows the same shape contract as `sh/recommended` (see
  * `./recommended.ts`): one files-less config object that registers this
  * plugin under `sh` and selects `language: 'sh/sh'`, so the two presets are
  * interchangeable inside a user's `extends`.
+ *
+ * `max-script-complexity` keeps a machine-written script small enough for a
+ * reviewer to read in one sitting.
  *
  * Three members are inert until configured: `no-undeclared-commands` and
  * `no-unused-declarations` need a declaration convention bound in
@@ -36,10 +40,13 @@ import { recommendedRules } from './recommended.js';
 const agentAuthoredRules: Readonly<RulesConfig> = {
   ...recommendedRules,
   'sh/no-secret-flags': 'error',
+  'sh/quote-expansions': 'error',
   'sh/no-dynamic-invocation': 'error',
+  'sh/max-script-complexity': 'error',
   'sh/no-secret-env-reads': 'error',
   'sh/no-undeclared-commands': 'error',
   'sh/no-unused-declarations': 'error',
+  'sh/prefer-local': 'error',
   'sh/require-network-wrapper': 'error',
   'sh/require-tty-guard': 'error',
 };
