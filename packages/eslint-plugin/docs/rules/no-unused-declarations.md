@@ -20,22 +20,55 @@ one with `settings.sh.declarationConvention`. The plugin ships one, `commentPrag
 [Declaration conventions](../declaration-conventions.md) to write your own. **With no convention
 bound, the rule reports nothing**, so turning it on is safe until your project picks a convention.
 
-**Used** means exactly what it means for `sh/no-undeclared-commands`: both rules compute usage
-the same way, so a command one rule counts as used, the other never reports as unused. In short:
+The fix deletes declarations, so the rule only reports a name it is sure the script does not
+run. That makes it more cautious than `sh/no-undeclared-commands`, which reports in the other
+direction.
 
-- A command is used when the script runs it by a name known from the source, anywhere in the
-  file: the top level, function bodies, loops, conditionals, pipelines, and command substitutions
-  (`$(…)` and backquotes) in any position.
-- **Wrappers are followed to the command they run.** `sudo rsync -a . host:` uses both `sudo`
-  and `rsync`, and in `bats` files `run curl x` uses `curl`. Your own wrappers count once you list
+**Incomplete usage: the rule reports nothing in a file that may run a command it cannot name.**
+If any command in the file is only known at run time, that command could be any declared name,
+so no declaration in the file is reported. These are the commands
+[`sh/no-dynamic-invocation`](./no-dynamic-invocation.md) reports. Enable it to find them and
+replace them with literal commands:
+
+- a command word that is an expansion: `"$cmd" x`, `"$@"`, a loop variable
+  (`for t in jq curl; do "$t" --version; done`), `"${tools[@]}"`, or `$(pick-tool) x`. This
+  also applies behind a wrapper (`sudo "$prog"`) or behind a wrapper flag the rule doesn't
+  recognize;
+- a command string run by a shell: `bash -c '…'`, `sh -c '…'`, or `env -S '…'`;
+- `eval`;
+- a `trap` whose action is a code string: `trap 'rm -f "$tmp"' EXIT`. A trap whose action is a
+  plain name, such as `trap cleanup EXIT`, is fine. So are `trap '' INT` (ignore) and
+  `trap - EXIT` (reset).
+
+**Used.** Otherwise, a declared name is used when any of the following holds:
+
+- **The script runs it as a command.** The rule counts commands exactly as
+  `sh/no-undeclared-commands` does, so a command that rule counts as used is never reported
+  here. That covers commands anywhere in the file: the top level, loops, conditionals,
+  pipelines, and command substitutions (`$(…)` and backquotes) in any position. It also covers
+  function bodies, including a function that is never called. That is deliberately cautious: the
+  rule doesn't decide which functions run.
+- **The script runs it through a wrapper.** `sudo rsync -a . host:` uses both `sudo` and
+  `rsync`, and in `bats` files `run curl x` uses `curl`. Your own wrappers count once you list
   them in `transparentWrappers` (below).
-- **Builtins and functions defined in the file are never used commands**, so declaring one is
-  always reported. `# uses: cd` is stale even in a script that runs `cd`. Which names are builtins
-  depends on `languageOptions.dialect`; see
+- **It is a whole argument word of any command.** Many commands run their arguments, so the
+  name counts as used when an argument's full static text is that name: `xargs jq .`,
+  `find . -exec jq . {} \;`, `watch jq . f`, `command -v jq`. Part of a word doesn't count:
+  `echo jqfilter` doesn't use `jq`.
+- **A path to it is used.** A command or argument word written as a path also uses its basename:
+  `/usr/bin/jq` and `./bin/jq` use `jq`. A declared path, such as `./bin/jq`, is used only by
+  that exact path.
+
+Not counted:
+
+- **Builtins and functions defined in the file are not used commands.** Declaring one is
+  reported unless the name also appears as an argument word. `# uses: cd` is stale even in a
+  script that runs `cd`. Which names are builtins depends on `languageOptions.dialect`; see
   [`sh/no-undeclared-commands`](./no-undeclared-commands.md#rule-details) for the lists.
-- **Dynamic command words use nothing.** `"$tool" .` names no command the rule can know, so it
-  does not keep any declaration alive.
-- **Commands inside strings are not used.** `bash -c 'jq .'` uses `bash`, not `jq`.
+- **Commands run on another host are not counted.** In `ssh host 'jq . f'`, the remote host
+  runs `jq` and this script doesn't, so `jq` is not used. Written as separate words,
+  `ssh host jq . f` makes `jq` an argument word, and that does count.
+- **Commands a sourced file runs are not counted.** The rule only reads the file it lints.
 
 Each declaration of an unused command is reported once (message `unusedDeclaration`), at the
 text the convention says declares it. With `commentPragma`, that is the name in the `# uses:`
@@ -57,10 +90,12 @@ a line whose every name is unused is removed entirely.
 
 - `transparentWrappers` (`string[]`, default `[]`): names of your project's own wrapper
   commands, added to the built-in wrappers. The word after a listed wrapper is the command it
-  runs, so with `['with-retry']`, `with-retry curl x` uses `curl` and a declaration of `curl` is
-  not stale. A listed wrapper takes no flags: in `with-retry -n 3 curl`, the rule stops at `-n`.
-  Give this option the same value as `sh/no-undeclared-commands`' option of the same name, or the
-  two rules will disagree about what the script uses.
+  runs. With `['with-retry']`, `with-retry curl x` runs `curl`, and `with-retry "$tool"` runs a
+  command the rule can't name, so the file is incomplete usage and reports nothing. A listed
+  wrapper takes no flags, so `with-retry -n 3 curl` is incomplete usage too: the rule stops at
+  `-n` and can't tell what runs. Give this option the same value as
+  `sh/no-undeclared-commands`' option of the same name, or the two rules will disagree about what
+  the script uses.
 
 The convention is not a rule option. Bind it in `settings`, because ESLint copies rule options
 with `structuredClone`, which cannot copy a convention's methods.

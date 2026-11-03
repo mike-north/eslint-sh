@@ -73,7 +73,7 @@ describe('sh/no-unused-declarations', () => {
         settings: withPragma,
       },
       {
-        name: 'criterion 1: a command used only inside a function body is used',
+        name: 'criterion 1: a command used only inside a function that is never called is used',
         code: '# uses: tar\npack() { tar -czf a.tgz .; }\n',
         settings: withPragma,
       },
@@ -113,6 +113,83 @@ describe('sh/no-unused-declarations', () => {
         code: '# uses: 工具 öl-tool\n工具 x\nöl-tool y\n',
         settings: withPragma,
       },
+      {
+        name: 'incomplete usage: a dynamic command word could run any declared name, so nothing reports',
+        code: '# uses: jq\n"$tool" .\n',
+        settings: withPragma,
+      },
+      {
+        name: 'incomplete usage: "$@" dispatch reports nothing',
+        code: '# uses: jq curl\n"$@"\n',
+        settings: withPragma,
+      },
+      {
+        name: 'incomplete usage: a for-loop variable in command position reports nothing',
+        code: '# uses: jq\nfor tool in jq; do "$tool" --version; done\n',
+        settings: withPragma,
+      },
+      {
+        name: 'incomplete usage: a trap whose action is a code string reports nothing',
+        code: '# uses: rm\ntrap \'rm -f "$tmp"\' EXIT\n',
+        settings: withPragma,
+      },
+      {
+        name: 'incomplete usage: bash -c runs an embedded command string, so nothing reports',
+        code: "# uses: jq\nbash -c 'jq . f'\n",
+        settings: withPragma,
+      },
+      {
+        name: 'incomplete usage: sh -c runs an embedded command string, so nothing reports',
+        code: "# uses: jq\nsh -c 'jq . f'\n",
+        settings: withPragma,
+      },
+      {
+        name: 'incomplete usage: env -S runs an embedded command string, so nothing reports',
+        code: "# uses: jq\nenv -S 'jq . f'\n",
+        settings: withPragma,
+      },
+      {
+        name: 'incomplete usage: eval reports nothing',
+        code: "# uses: jq\neval 'jq . f'\n",
+        settings: withPragma,
+      },
+      {
+        name: 'incomplete usage: an unknowable command behind a configured wrapper reports nothing',
+        code: '# uses: jq\nwith-retry "$tool" x\n',
+        settings: withPragma,
+        options: [{ transparentWrappers: ['with-retry'] }],
+      },
+      {
+        name: 'incomplete usage: bats run of an unknowable command reports nothing in a bats file',
+        code: '#!/usr/bin/env bats\n# uses: jq\n@test "dispatch" {\n  run "$tool"\n}\n',
+        settings: withPragma,
+        languageOptions: { dialect: 'bats' },
+      },
+      {
+        name: 'argument use: a name that xargs runs is used',
+        code: "# uses: jq\nprintf '%s\\n' a.json | xargs jq .\n",
+        settings: withPragma,
+      },
+      {
+        name: 'argument use: a name that find -exec runs is used',
+        code: '# uses: jq\nfind . -name x -exec jq . {} \;\n',
+        settings: withPragma,
+      },
+      {
+        name: 'basename: /usr/bin/jq is a use of jq',
+        code: '# uses: jq\n/usr/bin/jq . f\n',
+        settings: withPragma,
+      },
+      {
+        name: 'basename: ./bin/jq is a use of jq',
+        code: '# uses: jq\n./bin/jq . f\n',
+        settings: withPragma,
+      },
+      {
+        name: 'basename: a path argument is a use of its basename',
+        code: '# uses: jq\nxargs /usr/bin/jq . < list\n',
+        settings: withPragma,
+      },
     ],
     invalid: [
       {
@@ -136,13 +213,6 @@ describe('sh/no-unused-declarations', () => {
         errors: [unused('jq', 1, 9, 11), unused('jq', 2, 9, 11)],
         // The two whole-line removals touch, so one pass applies only the first.
         output: '# uses: jq\necho hi\n',
-      },
-      {
-        name: 'criterion 1: a dynamic command word uses nothing, so its declaration is stale',
-        code: '# uses: jq\n"$tool" .\n',
-        settings: withPragma,
-        errors: [unused('jq', 1, 9, 11)],
-        output: '"$tool" .\n',
       },
       {
         name: 'criterion 1: a declared builtin is never a used command',
@@ -202,18 +272,53 @@ describe('sh/no-unused-declarations', () => {
         output: null,
       },
       {
-        name: 'criterion 5: without the option, the command after with-retry is not used',
-        code: '# uses: with-retry curl\nwith-retry curl x\n',
+        name: 'complete usage: a genuinely unused name in a fully static file reports and fixes',
+        code: '#!/bin/bash\n# uses: jq curl docker\ncurl -s x | jq .\necho done\n',
         settings: withPragma,
-        errors: [unused('curl', 1, 20, 24)],
-        output: '# uses: with-retry\nwith-retry curl x\n',
+        errors: [unused('docker', 2, 17, 23)],
+        output: '#!/bin/bash\n# uses: jq curl\ncurl -s x | jq .\necho done\n',
+      },
+      {
+        name: 'complete usage: a trap whose action is a function name is not incomplete usage',
+        code: '# uses: jq\ncleanup() { :; }\ntrap cleanup EXIT\n',
+        settings: withPragma,
+        errors: [unused('jq', 1, 9, 11)],
+        output: 'cleanup() { :; }\ntrap cleanup EXIT\n',
+      },
+      {
+        name: "complete usage: trap's ignore and reset actions are not code strings",
+        code: "# uses: jq\ntrap '' INT\ntrap - EXIT\ntrap -p\n",
+        settings: withPragma,
+        errors: [unused('jq', 1, 9, 11)],
+        output: "trap '' INT\ntrap - EXIT\ntrap -p\n",
+      },
+      {
+        name: 'argument use: only the complete text of an argument word is a use',
+        code: '# uses: jq\necho jqfilter "jq-like"\n',
+        settings: withPragma,
+        errors: [unused('jq', 1, 9, 11)],
+        output: 'echo jqfilter "jq-like"\n',
+      },
+      {
+        name: 'basename: a declared path is not used by its bare basename',
+        code: '# uses: ./bin/jq\njq . f\n',
+        settings: withPragma,
+        errors: [unused('./bin/jq', 1, 9, 17)],
+        output: 'jq . f\n',
+      },
+      {
+        name: 'criterion 5: without the option, with-retry is an ordinary static command',
+        code: '# uses: jq\nwith-retry "$tool" x\n',
+        settings: withPragma,
+        errors: [unused('jq', 1, 9, 11)],
+        output: 'with-retry "$tool" x\n',
       },
       {
         name: 'criterion 5: bats run is not a wrapper outside the bats dialect',
-        code: '# uses: run curl\nrun curl x\n',
+        code: '# uses: jq\nrun "$tool"\n',
         settings: withPragma,
-        errors: [unused('curl', 1, 13, 17)],
-        output: '# uses: run\nrun curl x\n',
+        errors: [unused('jq', 1, 9, 11)],
+        output: 'run "$tool"\n',
       },
       {
         name: 'criterion 6: emoji earlier in the header shift neither the report nor the fix',
