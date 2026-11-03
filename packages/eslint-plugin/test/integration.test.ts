@@ -21,8 +21,8 @@ const fixturesDir = join(dirname(fileURLToPath(import.meta.url)), 'fixtures');
 const nestedCallFixture = readFileSync(join(fixturesDir, 'nested-call.sh'), 'utf8');
 
 /**
- * A tiny probe rule (not part of the plugin's public surface — `rules: {}`
- * is empty at this milestone, see index.ts) used purely to observe which
+ * A tiny probe rule (test-only, not one of the plugin's built-in rules in
+ * `src/rules/index.ts`) used purely to observe which
  * node types `ShellSourceCode.traverse()` actually visits and in what
  * ancestor context. `create()` returns a `RuleVisitor` keyed by node type,
  * exactly the real rule-authoring contract (`Options["Visitor"]` in

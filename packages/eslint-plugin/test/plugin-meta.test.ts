@@ -50,5 +50,6 @@ describe('plugin.meta (criterion 5)', () => {
   it('ships its built-in rules on plugin.rules', () => {
     expect(plugin.rules).toHaveProperty('no-secret-flags');
     expect(plugin.rules).toHaveProperty('no-eval');
+    expect(plugin.rules).toHaveProperty('require-shebang');
   });
 });
