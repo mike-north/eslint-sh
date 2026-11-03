@@ -61,7 +61,7 @@ The flag pattern's shape is deliberate. The secret words are `password`, `passwd
 
 ### `require-tty-guard`
 
-Reports `read` (and configurable interactive commands: `select`, anything with `-p`) not dominated by a `[ -t 0 ]`/`[[ -t 0 ]]` test or an explicit `< redirection`. "Dominated by" means: lexically inside an `IfClause`/`&&` chain whose condition contains the TTY test — a deliberately shallow, syntactic notion (no dataflow), specified as such so its limits are honest. Suggestion offers the guard skeleton. Rationale for agent-authored scripts: an unguarded interactive prompt is a hang in CI and an injection surface in automation.
+Reports `read` and `select` (option `commands: string[]`, default `['read', 'select']`, replaces that list) not dominated by a `[ -t 0 ]`/`test -t 0`/`[[ -t 0 ]]` test or an explicit stdin source. "Dominated by" means: lexically inside the `then`/`else` body of an `IfClause` whose condition contains the TTY test, or to the right of it in an `&&` chain — a deliberately shallow, syntactic notion (no dataflow; a guard in a calling function, an early `|| exit`, or a negated test is not interpreted), specified as such so its limits are honest. An explicit stdin source is a `<`/`<<`/`<<<` redirect on the command or any enclosing statement, a pipe into it, or `read -u N` with `N` other than 0. `read -p` still needs the guard. Suggestion wraps the statement in `if [ -t 0 ]; then … fi`. Rationale for agent-authored scripts: an unguarded interactive prompt is a hang in CI and an injection surface in automation.
 
 ## Version-compat packs (`compat/*`)
 
