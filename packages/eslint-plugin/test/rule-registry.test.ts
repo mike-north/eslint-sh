@@ -24,6 +24,10 @@ describe('registered rules', () => {
     expect(plugin.rules).toHaveProperty('no-secret-flags');
   });
 
+  it('registers sh/no-eval', () => {
+    expect(plugin.rules).toHaveProperty('no-eval');
+  });
+
   it('registers sh/require-shebang', () => {
     expect(plugin.rules).toHaveProperty('require-shebang');
   });
