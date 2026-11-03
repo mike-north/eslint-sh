@@ -11,8 +11,9 @@ preset ships today with no rules enabled.
 
 ## Installation
 
-Requires `eslint@^10` as a peer dependency (already listed as a peer in `eslint-sh`'s
-`package.json`, so a compatible `eslint` install satisfies it automatically):
+Requires `eslint@^10.2.0` (ESLint 10.2 or any later 10.x release) as a peer dependency (already
+listed as a peer in `eslint-sh`'s `package.json`, so a compatible `eslint` install satisfies it
+automatically):
 
 ```sh
 npm install --save-dev eslint-sh
@@ -176,6 +177,37 @@ from what the plugin actually does.
   a clean `posix` run does not by itself prove a script is POSIX-compliant. See the
   [per-dialect construct enforcement audit](https://github.com/mike-north/sh-ast/blob/main/packages/sh-ast/README.md#dialect-enforcement)
   in `sh-ast` for the full accept/reject matrix and rationale.
+
+- **Every JavaScript file reports a shell parsing error.** `sh.configs.recommended` has no
+  `files` key by design: it lints exactly the paths of the config entry it is used in. Used on its
+  own, it has no paths, so it applies to every file ESLint lints, including your JavaScript.
+  eslint-sh recognizes common non-shell file types (JavaScript, TypeScript, JSON, Markdown, CSS,
+  HTML, Vue, Svelte, YAML) and reports one message per file instead of a misleading shell syntax
+  error. Given this config:
+
+  ```js
+  export default defineConfig([sh.configs.recommended]);
+  ```
+
+  linting `index.js`:
+
+  ```js
+  if (a) {
+    b();
+  }
+  ```
+
+  produces:
+
+  ```text
+  Parsing error: This JavaScript file (.js) is being linted as shell: a config entry selects language 'sh/sh' (for example sh.configs.recommended) without a files list. Wrap the preset in an entry with files, e.g. { files: ['**/*.sh'], extends: [sh.configs.recommended] }
+  ```
+
+  The fix is to wrap the preset in an entry whose `files` lists your shell scripts:
+
+  ```js
+  export default defineConfig([{ files: ['**/*.sh'], extends: [sh.configs.recommended] }]);
+  ```
 
 - **Setting `shellVersion` doesn't change anything.** That's expected today — see the
   `languageOptions` reference table above: `shellVersion` is reserved for a future rule layer and

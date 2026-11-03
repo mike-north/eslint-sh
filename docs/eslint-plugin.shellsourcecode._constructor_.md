@@ -13,6 +13,8 @@ constructor(options: {
         text: string;
         ast: ShFile;
         directivePrefix?: string;
+        dialect?: ShellDialect;
+        shellVersion?: string;
     });
 ```
 
@@ -41,7 +43,7 @@ options
 
 </td><td>
 
-{ text: string; ast: [ShFile](./eslint-plugin.shellfile.md)<!-- -->; directivePrefix?: string; }
+{ text: string; ast: [ShFile](./eslint-plugin.shellfile.md)<!-- -->; directivePrefix?: string; dialect?: [ShellDialect](./eslint-plugin.shelldialect.md)<!-- -->; shellVersion?: string; }
 
 
 </td><td>

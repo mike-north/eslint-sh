@@ -33,6 +33,10 @@
  *    output and the one-line fix" -> the "mode (a)" / "mode (b)" cases in
  *    `describe('every worked example ...')`, plus the one-line-fix
  *    assertion in `describe('the missing-language entry ...')`.
+ *  - issue #103 "the README Troubleshooting section gains an entry titled by
+ *    the symptom ... CI-executed by the existing harness" -> `describe('the
+ *    non-shell-file entry is extracted from the README and run for real —
+ *    issue #103')`.
  *
  *  - issue #100 "the canonical README quickstart shows a `files` example
  *    covering extensionless scripts with a pattern that actually matches
@@ -65,6 +69,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ESLint, Linter } from 'eslint';
 import type { Linter as LinterNS } from 'eslint';
+import { defineConfig } from 'eslint/config';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import shPlugin from '../src/index.js';
 
@@ -97,33 +102,42 @@ function extractTroubleshootingSection(fullReadme: string): string {
 const troubleshootingSection = extractTroubleshootingSection(readme);
 
 /**
+ * One top-level Troubleshooting entry: from the `- **<title>` bullet that
+ * starts with `title` up to the next top-level `- **` bullet (or the end of
+ * the section). Entries whose examples don't fit the generic
+ * config/script/error shape are driven by their own `describe` blocks
+ * through this slice, so they don't shift the generic fence indices below.
+ */
+function extractEntry(section: string, title: string): string {
+  const start = section.indexOf(`\n- **${title}`);
+  if (start === -1) {
+    throw new Error(`Troubleshooting section has no entry titled '${title}'`);
+  }
+  const rest = section.slice(start + 1);
+  const next = rest.slice(1).search(/\n- \*\*/);
+  return next === -1 ? rest : rest.slice(0, next + 1);
+}
+
+/**
  * Title of the Troubleshooting entry about extensionless scripts being
- * skipped (issue #100). That entry's examples are about which files ESLint
- * lints at all, not about a parse error. So they get their own assertions
- * below and are kept out of the config/script/error triples.
+ * skipped (issue #100). Its examples are about which files ESLint lints at
+ * all, not about a parse error, so a dedicated `describe` block tests it.
  */
 const EXTENSIONLESS_ENTRY_TITLE = "My extensionless scripts aren't being linted.";
 
-/**
- * Splits one top-level `- **<title>**` entry out of `section`. The entry
- * runs from its bullet to the next top-level (unindented) bullet, or to the
- * end of the section. Nested bullets are indented, so they stay inside it.
- */
-function splitOutEntry(section: string, title: string): { entry: string; rest: string } {
-  const start = section.indexOf(`\n- **${title}**`);
-  if (start === -1) {
-    throw new Error(`Troubleshooting section is missing the entry "${title}"`);
-  }
-  const afterStart = section.slice(start + 1);
-  const nextEntry = afterStart.search(/\n- /);
-  const end = nextEntry === -1 ? section.length : start + 1 + nextEntry;
-  return { entry: section.slice(start, end), rest: section.slice(0, start) + section.slice(end) };
-}
-
-const { entry: extensionlessEntry, rest: parseErrorExamples } = splitOutEntry(
-  troubleshootingSection,
+/** Titles of the entries tested by dedicated `describe` blocks instead of the generic cases. */
+const DEDICATED_ENTRY_TITLES = [
+  'Every JavaScript file reports a shell parsing error',
   EXTENSIONLESS_ENTRY_TITLE,
+];
+
+/** The Troubleshooting section without its dedicated entries: the generic cases' fence source. */
+const genericSection = DEDICATED_ENTRY_TITLES.reduce(
+  (section, title) => section.replace(extractEntry(section, title), ''),
+  troubleshootingSection,
 );
+
+const extensionlessEntry = extractEntry(troubleshootingSection, EXTENSIONLESS_ENTRY_TITLE);
 
 /**
  * Strips the common leading whitespace shared by every non-blank line —
@@ -149,9 +163,9 @@ function extractFences(section: string, lang: string): string[] {
   return [...section.matchAll(fenceRe)].map((match) => dedent(match[1]));
 }
 
-const configFences = extractFences(parseErrorExamples, 'js');
-const scriptFences = extractFences(parseErrorExamples, 'sh');
-const errorFences = extractFences(parseErrorExamples, 'text');
+const configFences = extractFences(genericSection, 'js');
+const scriptFences = extractFences(genericSection, 'sh');
+const errorFences = extractFences(genericSection, 'text');
 
 /**
  * Builds a real flat-config array from a documented `js` config fence by
@@ -237,6 +251,73 @@ describe('every worked example in the Troubleshooting section is extracted from 
       }
     },
   );
+});
+
+describe('the non-shell-file entry is extracted from the README and run for real — issue #103', () => {
+  const title = 'Every JavaScript file reports a shell parsing error';
+  const entry = extractEntry(troubleshootingSection, title);
+  // In document order: the bare config, the linted JavaScript file, the fix.
+  const [bareConfigFence, sourceFence, fixedConfigFence] = extractFences(entry, 'js');
+  const [documentedError] = extractFences(entry, 'text');
+
+  /**
+   * Builds the config a fence describes. Only the two shapes this entry
+   * documents are recognized, and anything else throws, so an edit to
+   * either fence must be mirrored here rather than silently ignored.
+   */
+  function configFromPresetFence(fence: string): LinterNS.Config[] {
+    const normalized = fence.replace(/\s+/g, ' ').trim();
+    if (normalized === 'export default defineConfig([sh.configs.recommended]);') {
+      return defineConfig([shPlugin.configs.recommended]);
+    }
+    if (
+      normalized ===
+      "export default defineConfig([{ files: ['**/*.sh'], extends: [sh.configs.recommended] }]);"
+    ) {
+      return defineConfig([{ files: ['**/*.sh'], extends: [shPlugin.configs.recommended] }]);
+    }
+    throw new Error(`Unrecognized preset config fence:\n${fence}`);
+  }
+
+  it('is titled by the symptom', () => {
+    expect(troubleshootingSection).toContain(`- **${title}.**`);
+  });
+
+  it('extracted exactly 3 js fences and 1 text fence from the entry', () => {
+    expect(extractFences(entry, 'js')).toHaveLength(3);
+    expect(extractFences(entry, 'text')).toHaveLength(1);
+  });
+
+  it('the bare-preset config produces exactly the documented message on index.js', () => {
+    const messages = verify(`${sourceFence}\n`, configFromPresetFence(bareConfigFence), 'index.js');
+
+    expect(messages).toHaveLength(1);
+    expect(messages[0]?.fatal).toBe(true);
+    expect(messages[0]?.line).toBe(1);
+    expect(messages[0]?.column).toBe(1);
+    expect(messages[0]?.message).toBe(documentedError);
+  });
+
+  it('the documented fix lints index.js as JavaScript with no messages', () => {
+    const messages = verify(
+      `${sourceFence}\n`,
+      configFromPresetFence(fixedConfigFence),
+      'index.js',
+    );
+
+    expect(messages).toEqual([]);
+  });
+
+  it('negative: the documented fix still lints a .sh file as shell', () => {
+    // `[[ ... ]]` fails JavaScript parsing, so zero messages means the shell language ran.
+    const messages = verify(
+      'if [[ "$1" == "foo" ]]; then echo matched; fi\n',
+      configFromPresetFence(fixedConfigFence),
+      'a.sh',
+    );
+
+    expect(messages).toEqual([]);
+  });
 });
 
 describe('the [[ ... ]]-under-posix claim — issue #60', () => {
@@ -461,9 +542,9 @@ describe('the extensionless-scripts entry — issue #100', () => {
     },
   );
 
-  // JavaScript that is not valid shell: `(` is a shell syntax error here.
-  // So a shell parse error means the file went to the shell parser, and
-  // zero messages means ESLint's default JavaScript config handled it.
+  // Valid JavaScript. Zero messages means ESLint's default JavaScript
+  // config handled the file. When a shell config reaches a `.js` file,
+  // the plugin's non-shell-file guard reports it as linted as shell.
   const jsOnlySource = 'const run = () => {};\n';
 
   it('bin/!(*.*) leaves bin/helper.js out, unlike bin/?*', () => {
@@ -472,6 +553,7 @@ describe('the extensionless-scripts entry — issue #100', () => {
     const viaWildcard = verify(jsOnlySource, globConfig(['bin/?*']), 'bin/helper.js');
     expect(viaWildcard).toHaveLength(1);
     expect(viaWildcard[0]?.fatal).toBe(true);
+    expect(viaWildcard[0]?.message).toMatch(/is being linted as shell/);
   });
 
   it('bin/**/?* reaches subdirectories and bin/?* does not', () => {
