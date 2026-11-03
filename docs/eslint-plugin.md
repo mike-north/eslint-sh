@@ -47,6 +47,8 @@ Rule-author helpers (`resolveWordText`<!-- -->, `getCommandName`<!-- -->, `resol
 
 Syntax access (`getSyntax`<!-- -->, `getViewNode`<!-- -->, `getIndexFromSyntaxPos`<!-- -->, `getLocFromSyntaxPos`<!-- -->) reaches behind the lint view to the sh-ast records this file was parsed into: from a view node to its record and back, and from a record's byte positions (such as `BinaryCmd.OpPos`<!-- -->, which the view leaves out) to ESLint coordinates in this file's text.
 
+Printed fixes (`getEditableSyntax`<!-- -->, `getPrintedReplacement`<!-- -->) edit an independent copy of a view node's record and print it with sh-ast's printer, returning the source range and text for `fixer.replaceTextRange`<!-- -->.
+
 
 </td></tr>
 </tbody></table>

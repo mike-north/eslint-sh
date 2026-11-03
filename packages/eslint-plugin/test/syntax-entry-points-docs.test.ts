@@ -106,7 +106,8 @@ describe('criterion 6: docs import faithful syntax through the subpaths, never s
 
   it('the printed-fix fixture imports the syntax subpath instead of taking an injected parser', () => {
     const fixture = read(join(packageDir, 'test', 'fixtures', 'printed-fix-rule.ts'));
-    expect(fixture).toContain("import * as syntax from '@eslint-sh/eslint-plugin/syntax';");
+    // Issue #110: the fixture needs only sh-ast types; the helpers do the copying and printing.
+    expect(fixture).toContain("import type { Node } from '@eslint-sh/eslint-plugin/syntax';");
     expect(fixture).not.toMatch(DIRECT_SH_AST_IMPORT);
     expect(fixture).not.toMatch(/createPrintedFixRule\(\s*syntax/);
   });

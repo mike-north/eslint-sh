@@ -1,15 +1,15 @@
 /**
- * A test-only example rule uses public syntax operations to edit shell meaning.
- * It takes those operations from `@eslint-sh/eslint-plugin/syntax`, the way a
- * custom rule would, so it always gets the `sh-ast` instance of the plugin that
- * resolves from where this module is loaded: the workspace package under Vitest,
- * or an installed package when a packaged probe loads a copy of this module from
- * inside that installation. Source views remain immutable observations; edits
- * always start from a separate parse.
+ * A test-only example rule that writes a printed fix the way a custom rule should: it selects the
+ * command through the lint view, edits an independent copy of the original syntax from
+ * `sourceCode.getEditableSyntax`, and turns the printed copy into a fix with
+ * `sourceCode.getPrintedReplacement`. It never re-parses the source, walks a second tree to
+ * re-find a node, or computes byte offsets. Its sh-ast types come from
+ * `@eslint-sh/eslint-plugin/syntax`, the way a custom rule would import them, never from `sh-ast`
+ * directly. A packaged probe loads a copy of this module from inside an installation, so its
+ * helpers are the installed plugin's. Source views remain immutable observations throughout.
  */
 import type { TraversalStep } from '@eslint/core';
-import * as syntax from '@eslint-sh/eslint-plugin/syntax';
-import type { File, GoString, Word } from '@eslint-sh/eslint-plugin/syntax';
+import type { Node } from '@eslint-sh/eslint-plugin/syntax';
 import type { ShellSourceCode } from '../../src/language/shell-source-code.js';
 import type { ShellFile, ShellNode } from '../../src/language/syntax-view.js';
 
@@ -19,7 +19,10 @@ export interface IPrintedFixObservation {
   readonly originalRoot: ShellFile;
   readonly originalJson: string;
   readonly originalSteps: readonly TraversalStep[];
-  readonly editableFile: File;
+  /** The edited copy that was printed: the whole `File` in file mode, the `Word` in word mode. */
+  readonly editable: Node;
+  /** The view `Word` the fix rewrites, observed after its copy was edited. */
+  readonly word: ShellNode;
 }
 
 /** The source-language rule contract needed to report a printed replacement. @internal */
@@ -34,21 +37,27 @@ export interface IPrintedFixContext {
   }): void;
 }
 
-/** Literal matching keeps the demonstration's mutation narrowly tied to printf's final argument. */
-function literal(word: Word | null | undefined): GoString | undefined {
-  const parts = word?.Parts;
-  if (parts?.length !== 1) {
-    return undefined;
+/** The value the fix writes into printf's final argument. */
+const replacement = 'new 🎉';
+
+/**
+ * Sets the single-quoted text of an editable `Word` copy. Returns false (and edits nothing) when
+ * the copy is not one single-quoted part, so the fixture never rewrites a word it did not select.
+ */
+function setQuotedValue(word: Node | null | undefined): boolean {
+  const part = word?.Type === 'Word' ? word.Parts?.[0] : undefined;
+  if (word?.Type !== 'Word' || word.Parts?.length !== 1 || part?.Type !== 'SglQuoted') {
+    return false;
   }
-  const part = parts[0];
-  return part?.Type === 'Lit' || part?.Type === 'SglQuoted' ? part.Value : undefined;
+  part.Value = replacement;
+  return true;
 }
 
 /**
- * Whole-file mode regenerates the complete File. Word mode prints the selected
- * subtree and uses the original lint view's UTF-16 range, preserving all other
- * source bytes. Neither mode edits the original lint tree or reuses its snapshot
- * as live bounds for the edited tree.
+ * Whole-file mode edits a copy of the File and replaces all source text. Word mode edits a copy of
+ * the selected Word and replaces only that Word's range, preserving every other source byte.
+ * Selection uses view-aware word resolution on the lint view, so an identical quoted word in an
+ * unrelated command is never touched.
  * @internal
  */
 export function createPrintedFixRule(
@@ -58,67 +67,53 @@ export function createPrintedFixRule(
   return {
     meta: { fixable: 'code' as const, schema: [] },
     create(context: IPrintedFixContext) {
-      /** A fresh editable parse separates printer state from ESLint's retained source view. */
-      const visit = (node: ShellNode): void => {
-        if (scope === 'word' && context.sourceCode.getText(node) !== "'old 🎉'") {
-          return;
-        }
-        const sourceCode = context.sourceCode;
-        const originalRoot = sourceCode.ast;
-        const originalJson = JSON.stringify(originalRoot);
-        const originalSteps = [...sourceCode.traverse()];
-        const editableFile = syntax.parseSync(sourceCode.getText(), { KeepComments: true });
-        const targets: { readonly word: Word; readonly byteOffset: number }[] = [];
-        syntax.walk(editableFile, (current) => {
+      const { sourceCode } = context;
+      return {
+        CallExpr(node: ShellNode): void {
+          const args = node.args as readonly ShellNode[];
+          const words = args.map((arg) => sourceCode.resolveWordText(arg));
+          const word = args.at(2);
           if (
-            current?.Type === 'CallExpr' &&
-            current.Args?.length === 3 &&
-            literal(current.Args[0]) === 'printf' &&
-            literal(current.Args[1]) === '%s\\n' &&
-            literal(current.Args[2]) === 'old 🎉'
+            !word ||
+            args.length !== 3 ||
+            words[0] !== 'printf' ||
+            words[1] !== '%s\\n' ||
+            words[2] !== 'old 🎉'
           ) {
-            const word = current.Args[2];
-            const quoted = word?.Parts?.[0];
-            if (word && quoted?.Type === 'SglQuoted') {
-              quoted.Value = 'new 🎉';
-              targets.push({ word, byteOffset: quoted.Left.Offset });
-            }
+            return;
           }
-          return true;
-        });
-        if (targets.length === 0) {
-          return;
-        }
-        if (targets.length !== 1) {
-          throw new Error('printed-fix fixture requires exactly one matching printf argument');
-        }
-        const target = targets.at(0);
-        if (!target) {
-          throw new Error('printed-fix target is missing');
-        }
-        // Identical source text can belong to an unrelated command. Match the
-        // original occurrence before applying the printed subtree to its range.
-        if (
-          scope === 'word' &&
-          new TextEncoder().encode(sourceCode.getText().slice(0, node.range[0])).length !==
-            target.byteOffset
-        ) {
-          return;
-        }
-        const printed = syntax.printSync(scope === 'file' ? editableFile : target.word);
-        if (typeof printed !== 'string') {
-          throw new Error('text-source printed fix must produce valid UTF-8 text');
-        }
-        observe?.({ sourceCode, originalRoot, originalJson, originalSteps, editableFile });
-        const range: readonly [number, number] =
-          scope === 'file' ? [0, sourceCode.getText().length] : node.range;
-        context.report({
-          node,
-          message: 'replace the final printf argument using printed syntax',
-          fix: (fixer) => fixer.replaceTextRange(range, printed),
-        });
+          const originalRoot = sourceCode.ast;
+          const originalJson = JSON.stringify(originalRoot);
+          const originalSteps = [...sourceCode.traverse()];
+
+          let editable: Node;
+          if (scope === 'file') {
+            // The File copy mirrors the original tree, so the selected command's position among
+            // the top-level statements locates its copy without searching.
+            const index = originalRoot.stmts.findIndex((stmt) => stmt.cmd === node);
+            const file = sourceCode.getEditableSyntax(originalRoot);
+            const call = file.Type === 'File' ? file.Stmts?.[index]?.Cmd : undefined;
+            if (call?.Type !== 'CallExpr' || !setQuotedValue(call.Args?.[2])) {
+              return;
+            }
+            editable = file;
+          } else {
+            const copy = sourceCode.getEditableSyntax(word);
+            if (!setQuotedValue(copy)) {
+              return;
+            }
+            editable = copy;
+          }
+
+          const { range, text } = sourceCode.getPrintedReplacement(word, editable);
+          observe?.({ sourceCode, originalRoot, originalJson, originalSteps, editable, word });
+          context.report({
+            node: word,
+            message: 'replace the final printf argument using printed syntax',
+            fix: (fixer) => fixer.replaceTextRange(range, text),
+          });
+        },
       };
-      return scope === 'file' ? { File: visit } : { Word: visit };
     },
   };
 }

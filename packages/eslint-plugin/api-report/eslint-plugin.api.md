@@ -14,6 +14,7 @@ import type { Language } from '@eslint/core';
 import type { Node } from 'sh-ast';
 import type { OkParseResult } from '@eslint/core';
 import type { ParseResult } from '@eslint/core';
+import type { PrintOptions } from 'sh-ast';
 import { ResolveArgv0Options } from 'sh-ast/analyze';
 import type { ResolveWordOptions } from 'sh-ast/analyze';
 import { RuleDefinition } from '@eslint/core';
@@ -200,6 +201,7 @@ export class ShellSourceCode extends TextSourceCodeBase<{
         directives: Directive[];
         problems: FileProblem[];
     };
+    getEditableSyntax(node: ShellNode): Node;
     getIndexFromSyntaxPos(pos: SyntaxPos): number;
     getInlineConfigNodes(): ShellComment[];
     getLocFromSyntaxPos(pos: SyntaxPos): {
@@ -207,6 +209,10 @@ export class ShellSourceCode extends TextSourceCodeBase<{
         column: number;
     };
     getParent(node: ShellNode): ShellNode | undefined;
+    getPrintedReplacement(node: ShellNode, edited: Node, options?: PrintOptions): {
+        range: [number, number];
+        text: string;
+    };
     getSyntax(node: ShellNode): Node | undefined;
     getViewNode(syntax: Node): ShellNode | undefined;
     resolveInvokedCommand(callExpr: ShellNode, options?: ResolveArgv0Options): Argv0Resolution | null;

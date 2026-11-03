@@ -380,3 +380,130 @@ Both come from the plugin's own `sh-ast` dependency, the same module instance th
 with, so you don't install `sh-ast` and its version always matches the records `getSyntax` returns.
 They track the plugin's pinned `sh-ast` minor: an `sh-ast` 0.x minor bump is a minor release of the
 plugin.
+
+## 8. Printed fixes
+
+Some fixes are easier to describe as an edit to the syntax than as new text. Turning
+`` `date` `` into `$(date)` by hand means re-escaping any nested backticks and backslashes; on the
+syntax it is one field, `CmdSubst.Backquotes`. Two `context.sourceCode` methods turn such an edit
+into an ESLint fix:
+
+- `getEditableSyntax(node)` returns an independent copy of the sh-ast record `node` was parsed
+  from. It is an ordinary `structuredClone` of that record, which sh-ast documents as the supported
+  way to get an editable copy. Edit the copy freely: the original record that `getSyntax` returns,
+  the lint view, and helpers such as `resolveWord` keep seeing the original source. It throws a
+  `TypeError` for a node that has no record of its own, such as one you built yourself.
+- `getPrintedReplacement(node, edited, options)` prints `edited` with sh-ast's `printSync` and
+  returns `{ range, text }`, ready for `fixer.replaceTextRange(range, text)`. The range is
+  `node.range`, or the whole file when `edited` is a `File`. `edited` must be a root `printSync`
+  accepts (`File`, `Stmt`, `Word`, `Assign`, a `Command` or a `WordPart`), and output that is not
+  valid UTF-8 throws a `TypeError` instead of becoming a fix.
+
+`docs/examples/no-backticks-rule.mjs` reports backtick command substitution and fixes it to `$(…)`:
+
+```mjs
+/**
+ * The "printed fix" custom rule from the custom-rule tutorial
+ * (`../custom-rule-tutorial.md`, step 8). Plain, directly-runnable
+ * JavaScript; `test/custom-rule-tutorial.test.ts` imports this exact file and
+ * asserts the tutorial's code fence matches it byte-for-byte.
+ *
+ * It reports backtick command substitution (`` `date` ``) and fixes it to
+ * `$(date)`. Instead of rewriting text by hand, which would have to re-escape
+ * nested backticks and backslashes, the fix edits a copy of the substitution's
+ * sh-ast record from `getEditableSyntax` and lets sh-ast's printer write the
+ * new text with `getPrintedReplacement`. The original syntax every other rule
+ * reads stays unchanged.
+ *
+ * @import { PrintOptions } from '@eslint-sh/eslint-plugin/syntax'
+ * @see ../custom-rule-tutorial.md — the tutorial this rule backs
+ */
+
+/**
+ * Prints nested lines with two spaces per level instead of the printer's
+ * default tabs.
+ * @type {PrintOptions}
+ */
+const printOptions = { Indent: 2 };
+
+const noBackticks = {
+  meta: {
+    type: 'suggestion',
+    fixable: 'code',
+    docs: {
+      description: 'prefer `$(…)` over backtick command substitution',
+    },
+    schema: [],
+    messages: {
+      backticks: 'Use `$(…)` instead of backticks for command substitution.',
+    },
+  },
+  create(context) {
+    const { sourceCode } = context;
+    return {
+      CmdSubst(node) {
+        if (!node.backquotes) {
+          return;
+        }
+        // An independent copy: editing it changes neither the lint view nor
+        // the syntax other rules read.
+        const copy = sourceCode.getEditableSyntax(node);
+        copy.Backquotes = false;
+        const { range, text } = sourceCode.getPrintedReplacement(node, copy, printOptions);
+        context.report({
+          node,
+          messageId: 'backticks',
+          fix: (fixer) => fixer.replaceTextRange(range, text),
+        });
+      },
+    };
+  },
+};
+
+export default noBackticks;
+```
+
+Register it the same way as the rule in step 3. For
+
+```sh
+now=`date +%s`
+echo "uid: `id -u` 🎉"
+```
+
+it reports both substitutions, and `eslint --fix` rewrites the file to
+
+```sh
+now=$(date +%s)
+echo "uid: $(id -u) 🎉"
+```
+
+leaving every other character of the file as it was. `test/custom-rule-tutorial.test.ts` runs this
+case through a real `eslint` `Linter`.
+
+The printer formats the node it prints; it does not copy the original text. Its output starts at
+column 0, and nested lines are indented with tabs, or with `Indent` spaces when `options.Indent` is
+set, as the example does. A `Word` or `WordPart` root, like the `CmdSubst` above, is usually a
+single line, so the fix changes only that node. Replacing a multi-line root nested inside other
+code, such as an `if` statement in a function body, keeps the shell meaning but may change the
+formatting of its lines:
+
+```sh
+f() {
+  if true; then
+	echo new
+fi
+}
+```
+
+Prefer `Word` and `WordPart` roots for surgical fixes. For a `Stmt` root, the printed text leaves
+out the statement's own leading and trailing comments, which lie outside its range, and keeps its
+`;` terminator, so `a; b` never becomes `a b`.
+
+`PrintOptions`, `Node` and the record types (`CmdSubst`, `Word`, …) are the types of
+`@eslint-sh/eslint-plugin/syntax` (step 7), and so is `printSync`, if you want to print a record
+yourself, for example to compare it with the source before reporting:
+
+```ts
+import { printSync } from '@eslint-sh/eslint-plugin/syntax';
+import type { Node, PrintOptions } from '@eslint-sh/eslint-plugin/syntax';
+```
