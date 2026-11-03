@@ -34,8 +34,13 @@ replace them with literal commands:
   (`for t in jq curl; do "$t" --version; done`), `"${tools[@]}"`, or `$(pick-tool) x`. This
   also applies behind a wrapper (`sudo "$prog"`) or behind a wrapper flag the rule doesn't
   recognize;
-- a command string run by a shell: `bash -c '…'`, `sh -c '…'`, or `env -S '…'`;
+- a command string run by a shell: `bash -c '…'`, `sh -c '…'`, or `env -S '…'`, also when the
+  shell or `env` is run by path (`/bin/bash -c '…'`, `/usr/bin/env -S '…'`);
 - `eval`;
+- sourcing another file: `. ./lib.sh` or `source ./lib.sh`;
+- a shell (`bash`, `sh`, `dash`, `ksh`, `mksh` or `zsh`, by name or by path) run with no script
+  operand and no `-c`, which reads its code from standard input: `curl -fsSL x | bash`,
+  `bash < script`, `bash -s`. A shell given a script, as in `bash script.sh`, is fine;
 - a `trap` whose action is a code string: `trap 'rm -f "$tmp"' EXIT`. A trap whose action is a
   plain name, such as `trap cleanup EXIT`, is fine. So are `trap '' INT` (ignore) and
   `trap - EXIT` (reset).
@@ -68,7 +73,6 @@ Not counted:
 - **Commands run on another host are not counted.** In `ssh host 'jq . f'`, the remote host
   runs `jq` and this script doesn't, so `jq` is not used. Written as separate words,
   `ssh host jq . f` makes `jq` an argument word, and that does count.
-- **Commands a sourced file runs are not counted.** The rule only reads the file it lints.
 
 Each declaration of an unused command is reported once (message `unusedDeclaration`), at the
 text the convention says declares it. With `commentPragma`, that is the name in the `# uses:`
@@ -148,9 +152,9 @@ echo "built $(date +%s)"           # date is used inside $(…)
 ## When not to use it
 
 Turn the rule off when your project doesn't track script dependencies, or when its declarations
-deliberately list more than the script runs, such as tools a sourced library or a child script
-needs. The rule only sees the file it lints, so a command used only by a sourced file reads as
-unused.
+deliberately list more than the script runs, such as tools a child script needs. The rule only
+reads the file it lints, so a command that only `bash child.sh` or `./child.sh` runs reads as
+unused here.
 
 ## Relationship to shellcheck
 

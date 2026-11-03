@@ -13,15 +13,18 @@
  * only when the file's usage is **complete**, and counts a name as used on
  * more evidence than the command harvest alone:
  *
- * - **Complete usage.** If any command in the file runs something that
- *   cannot be known from the source, the file could run any declared name,
- *   and the rule reports nothing in it. That is every command site whose
- *   effective command is not static (`"$cmd"`, `"$@"`, a loop variable,
- *   `${arr[@]}`, `$(…)` in command position, an unrecognized wrapper flag,
- *   and the embedded command strings of `bash -c`, `sh -c` and `env -S`), as
- *   `no-dynamic-invocation` finds them, plus every `eval` and every `trap`
- *   whose action is a code string. `no-dynamic-invocation` is the rule that
- *   surfaces those sites.
+ * - **Complete usage.** If any command in the file runs code that cannot be
+ *   read from the source, the file could run any declared name, and the rule
+ *   reports nothing in it. That is every command site whose effective command
+ *   is not static (`"$cmd"`, `"$@"`, a loop variable, `${arr[@]}`, `$(…)` in
+ *   command position, an unrecognized wrapper flag, and the embedded command
+ *   strings of `bash -c`, `sh -c` and `env -S`, also when the shell or `env`
+ *   is run by path), as `no-dynamic-invocation` finds them. It is also every
+ *   `eval`, every `trap` whose action is a code string, every `.` or
+ *   `source` of another file, and every shell run with no script operand
+ *   and no `-c`, which reads its code from standard input
+ *   (`curl x | bash`, `bash < script`). `no-dynamic-invocation` surfaces the
+ *   first group.
  * - **Used commands** are the internal command harvest
  *   (`../command-harvest/harvest-commands.ts`), with the wrapper table built
  *   by the same `harvestWrapperTable` from the same inputs as
@@ -35,7 +38,7 @@
  *   `createWrapperRule` applies to command words.
  *
  * Still out of reach, by design: commands a remote host runs
- * (`ssh host 'jq …'`) and commands a sourced file runs.
+ * (`ssh host 'jq …'`).
  *
  * **Declaration** is the consumer's `DeclarationConvention`, bound in
  * `settings.sh.declarationConvention` and resolved with
@@ -50,7 +53,8 @@
  * `null`, the report carries no fix.
  */
 import type { RuleTextEditor } from '@eslint/core';
-import type { WordResolution, WrapperSpec } from 'sh-ast/analyze';
+import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
+import type { Argv0ChainWord, WordResolution, WrapperSpec } from 'sh-ast/analyze';
 import { harvestCommands } from '../command-harvest/harvest-commands.js';
 import { harvestWrapperTable } from '../command-harvest/wrapper-table.js';
 import type { ShellCommandSite } from '../language/command-resolution.js';
@@ -121,29 +125,87 @@ function trapSetsCodeString(operands: readonly WordResolution[]): boolean {
   return !(text === '' || text === '-' || UNSIGNED_INTEGER.test(text) || SHELL_NAME.test(text));
 }
 
+/** Shell names, from {@link SHELL_WRAPPER}: a shell with no script operand reads code from stdin. */
+const SHELL_NAMES: ReadonlySet<string> = new Set(SHELL_WRAPPER.names);
+
+/** The builtins that run another file's code in this shell: POSIX `.` and Bash's `source`. */
+const SOURCE_COMMANDS: ReadonlySet<string> = new Set(['.', 'source']);
+
 /**
- * Whether `site` may run a command that cannot be known from the source:
- * its effective command is not static (including an embedded command
- * string), or it is `eval`, or it is a `trap` that sets a code string.
+ * The wrappers whose path forms (`/bin/bash`, `/usr/bin/env`) the completeness
+ * check also follows, by basename: shells invoked as commands and `env`,
+ * the wrappers that can run an embedded command string. sh-ast matches
+ * wrapper names exactly, so without this `/bin/bash -c '…'` would resolve to
+ * the static command `/bin/bash`.
+ */
+const PATH_FOLLOWED_WRAPPERS: readonly WrapperSpec[] = [
+  SHELL_WRAPPER,
+  ...DEFAULT_TRANSPARENT_WRAPPERS.filter((spec) => spec.names.includes('env')),
+];
+
+/** The basename of `text` when it is a path (contains a slash), else `null`. */
+function pathBasename(text: string): string | null {
+  const slash = text.lastIndexOf('/');
+  return slash === -1 ? null : text.slice(slash + 1);
+}
+
+/**
+ * The effective command of `site` under `table`, also following a shell or
+ * `env` named by path: while the effective command is a path whose basename
+ * names one of {@link PATH_FOLLOWED_WRAPPERS}, that path is added as a
+ * wrapper with the same spec and the site is resolved again. This mirrors how
+ * `createWrapperRule` follows path-named wrappers. Each round adds a new
+ * path, and a site has finitely many words, so the loop ends.
+ */
+function resolveEffective(site: ShellCommandSite, table: readonly WrapperSpec[]): Argv0ChainWord {
+  let current = table;
+  for (;;) {
+    const { effective } = site.resolveInvokedCommand({ transparentWrappers: current });
+    if (!effective.static) return effective;
+    const path = effective.text;
+    const base = pathBasename(path);
+    if (base === null || current.some((spec) => spec.names.includes(path))) return effective;
+    const spec = PATH_FOLLOWED_WRAPPERS.find((entry) => entry.names.includes(base));
+    if (spec === undefined) return effective;
+    current = [{ ...spec, names: [path] }, ...current];
+  }
+}
+
+/**
+ * Whether `site` may run code that cannot be read from the source:
+ *
+ * - its effective command is not static, including an embedded command
+ *   string;
+ * - it is `eval`;
+ * - it is a `trap` that sets a code string;
+ * - it is `.` or `source` with an operand, which runs another file;
+ * - it is a shell, by name or path, that is the effective command itself.
+ *   With {@link SHELL_WRAPPER} followed, a script operand would be the
+ *   effective command and `-c` would be an embedded command, so a shell that
+ *   is still the effective command reads its code from standard input
+ *   (`curl x | bash`, `bash < script`, `bash -s`).
+ *
  * `completenessWrappers` is the table to follow (see the rule's `create`).
  */
-function runsUnknownCommand(
+function runsUnknownCode(
   site: ShellCommandSite,
   completenessWrappers: readonly WrapperSpec[],
 ): boolean {
-  const { effective } = site.resolveInvokedCommand({ transparentWrappers: completenessWrappers });
+  const effective = resolveEffective(site, completenessWrappers);
   if (!effective.static) return true;
-  if (effective.text === 'eval') return true;
-  if (effective.text !== 'trap') return false;
+  const { text } = effective;
+  if (text === 'eval') return true;
+  if (SHELL_NAMES.has(pathBasename(text) ?? text)) return true;
+  if (!SOURCE_COMMANDS.has(text) && text !== 'trap') return false;
   // A static chain word is one of `site.argv`'s own (identity-stable) resolutions.
-  const trapIndex = site.argv.findIndex((word) => word === effective);
-  return trapSetsCodeString(site.argv.slice(trapIndex + 1));
+  const operands = site.argv.slice(site.argv.findIndex((word) => word === effective) + 1);
+  return text === 'trap' ? trapSetsCodeString(operands) : operands.length > 0;
 }
 
 /** `text`, and also its basename when `text` is a path (contains a slash). */
 function namesFor(text: string): readonly string[] {
-  const slash = text.lastIndexOf('/');
-  return slash === -1 ? [text] : [text, text.slice(slash + 1)];
+  const base = pathBasename(text);
+  return base === null ? [text] : [text, base];
 }
 
 /**
@@ -192,7 +254,9 @@ export const noUnusedDeclarations = createRule<[NoUnusedDeclarationsOptions?], '
       // The completeness check follows the harvest's table plus shells
       // invoked as commands, so `bash -c '…'` and `sh -c '…'` resolve to an
       // embedded command (as in `no-dynamic-invocation`) instead of stopping
-      // at the shell. `env -S` is already embedded in the defaults.
+      // at the shell. `env -S` is already embedded in the defaults. Path
+      // forms (`/bin/bash`, `/usr/bin/env`) are followed per site by
+      // `resolveEffective`.
       const completenessWrappers: readonly WrapperSpec[] = [...transparentWrappers, SHELL_WRAPPER];
       // Bound once so the hook keeps its convention as `this`, however it is written.
       const removeDeclaration = convention.removeDeclaration?.bind(convention);
@@ -200,7 +264,7 @@ export const noUnusedDeclarations = createRule<[NoUnusedDeclarationsOptions?], '
       return {
         File() {
           const sites = sourceCode.getCommandSites();
-          if (sites.some((site) => runsUnknownCommand(site, completenessWrappers))) return;
+          if (sites.some((site) => runsUnknownCode(site, completenessWrappers))) return;
 
           const used = new Set<string>();
           for (const name of harvestCommands(sourceCode, { transparentWrappers }).keys()) {

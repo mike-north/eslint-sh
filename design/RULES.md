@@ -36,7 +36,7 @@ Reports any statement whose executed command cannot be statically enumerated: `"
 
 ### `no-undeclared-commands` / `no-unused-declarations` — pluggable convention
 
-Consume the `DeclarationConvention` interface (PACKAGES.md). eslint-sh determines *usage* (via the harvest logic: every static command name, minus shell builtins and functions defined in-file, following configured transparent wrappers); the convention determines *declaration*. `no-unused-declarations` autofixes by deleting the stale declaration through a convention-provided edit hook, since only the convention knows its own syntax. The builtin list is dialect-aware (bash builtins vs POSIX special builtins) and versioned data, not hardcoded in rule logic.
+Consume the `DeclarationConvention` interface (PACKAGES.md). eslint-sh determines *usage* (via the harvest logic: every static command name, minus shell builtins and functions defined in-file, following configured transparent wrappers); the convention determines *declaration*. `no-unused-declarations` autofixes by deleting the stale declaration through a convention-provided edit hook, since only the convention knows its own syntax. The builtin list is dialect-aware (bash builtins vs POSIX special builtins) and versioned data, not hardcoded in rule logic. The two rules use different completeness policies on purpose: `no-undeclared-commands` reports wherever usage is known, but `no-unused-declarations` reports nothing in a file that may run code it cannot read (a dynamic command, an embedded command string, `eval`, a code-string `trap`, a sourced file, or a shell reading stdin), because over-reporting an undeclared command is safe and deleting a declaration is not.
 
 ### `require-network-wrapper` — configurable wrapper contract
 

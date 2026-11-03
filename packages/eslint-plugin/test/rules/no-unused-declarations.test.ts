@@ -190,6 +190,51 @@ describe('sh/no-unused-declarations', () => {
         code: '# uses: jq\nxargs /usr/bin/jq . < list\n',
         settings: withPragma,
       },
+      {
+        name: 'incomplete usage: bash -c run by path still runs an embedded command string',
+        code: "# uses: jq\n/bin/bash -c 'jq .'\n",
+        settings: withPragma,
+      },
+      {
+        name: 'incomplete usage: env -S run by path still runs an embedded command string',
+        code: "# uses: jq\n/usr/bin/env -S 'jq .'\n",
+        settings: withPragma,
+      },
+      {
+        name: 'incomplete usage: a shell by path run through env by path is followed to -c',
+        code: "# uses: jq\n/usr/bin/env /bin/sh -c 'jq .'\n",
+        settings: withPragma,
+      },
+      {
+        name: 'incomplete usage: sourcing a file with . reports nothing',
+        code: '# uses: jq\n. ./lib.sh\n',
+        settings: withPragma,
+      },
+      {
+        name: 'incomplete usage: sourcing a file with source reports nothing',
+        code: '# uses: jq\nsource ./lib.sh\n',
+        settings: withPragma,
+      },
+      {
+        name: 'incomplete usage: piping into a shell (curl x | bash) reports nothing',
+        code: '# uses: jq curl\ncurl -fsSL x | bash\n',
+        settings: withPragma,
+      },
+      {
+        name: 'incomplete usage: a shell reading a script on stdin (bash < script) reports nothing',
+        code: '# uses: jq\nbash < script\n',
+        settings: withPragma,
+      },
+      {
+        name: 'incomplete usage: a shell by path reading stdin reports nothing',
+        code: '# uses: jq\n/bin/sh < script\n',
+        settings: withPragma,
+      },
+      {
+        name: 'incomplete usage: bash -s reads its commands from stdin',
+        code: '# uses: jq\nbash -s -- arg < script\n',
+        settings: withPragma,
+      },
     ],
     invalid: [
       {
@@ -277,6 +322,20 @@ describe('sh/no-unused-declarations', () => {
         settings: withPragma,
         errors: [unused('docker', 2, 17, 23)],
         output: '#!/bin/bash\n# uses: jq curl\ncurl -s x | jq .\necho done\n',
+      },
+      {
+        name: 'complete usage: bash script.sh runs a named script, not unknown code',
+        code: '# uses: jq\nbash script.sh\n',
+        settings: withPragma,
+        errors: [unused('jq', 1, 9, 11)],
+        output: 'bash script.sh\n',
+      },
+      {
+        name: 'complete usage: a shell by path running a named script is not unknown code',
+        code: '# uses: jq\n/bin/bash -e script.sh\n',
+        settings: withPragma,
+        errors: [unused('jq', 1, 9, 11)],
+        output: '/bin/bash -e script.sh\n',
       },
       {
         name: 'complete usage: a trap whose action is a function name is not incomplete usage',
