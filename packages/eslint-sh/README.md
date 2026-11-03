@@ -112,7 +112,7 @@ export default defineConfig([
 | Option            | Allowed values                                                          | Default    | Effect                                                                                                                                                                                                                                                                                                                                                                     |
 | ----------------- | ----------------------------------------------------------------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `dialect`         | `"bash"`, `"posix"`, `"mksh"`, `"bats"`, `"zsh"`                        | `"bash"`   | Selects which shell grammar the parser accepts. Enforcement is partial: some non-dialect constructs are rejected (e.g. bash array literals under `posix`), but others (e.g. `[[ ... ]]`, `let`) are accepted as ordinary commands — see the [per-dialect enforcement table](https://github.com/mike-north/sh-ast/blob/main/packages/sh-ast/README.md#dialect-enforcement). |
-| `shellVersion`    | A numeric `MAJOR` or `MAJOR.MINOR` string, e.g. `"5"` or `"3.2"`        | unset      | Reserved for the rule layer (e.g. a future bash-3.2 compatibility check); has no effect on parsing, and no built-in rule reads it yet.                                                                                                                                                                                                                                     |
+| `shellVersion`    | A numeric `MAJOR` or `MAJOR.MINOR` string, e.g. `"5"` or `"3.2"`        | unset      | The Bash version your scripts must run on. It has no effect on parsing; the `compat/*` rules read it to report features that version lacks. Unset means the newest version. See [version compatibility](https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-plugin/docs/compat.md).                                                                          |
 | `directivePrefix` | Lowercase, hyphen-separated words, e.g. `"eslint"` or `"shellcheck-sh"` | `"eslint"` | The prefix directive/inline-config comments must start with — e.g. the default recognizes `# eslint-disable-next-line ...`.                                                                                                                                                                                                                                                |
 
 ## Troubleshooting
@@ -264,10 +264,10 @@ from what the plugin actually does.
   export default defineConfig([{ files: ['**/*.sh'], extends: [sh.configs.recommended] }]);
   ```
 
-- **Setting `shellVersion` doesn't change anything.** That's expected today — see the
-  `languageOptions` reference table above: `shellVersion` is reserved for a future rule layer and
-  has no effect on parsing, and none of the current built-in rules reads it. It does not
-  enforce bash 3.2 compatibility.
+- **Setting `shellVersion` doesn't change anything.** `shellVersion` has no effect on parsing,
+  and only the `compat/*` rules read it. No preset enables them yet, so enable the ones you want,
+  for example `'sh/compat/no-mapfile': 'error'`. See
+  [version compatibility](https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-plugin/docs/compat.md).
 - **`# eslint-disable-next-line ...` comments don't seem to do anything.** First check that the
   rule is enabled, through a preset or your `rules` config. For example,
   `# eslint-disable-next-line sh/no-eval -- reviewed dynamic evaluation` suppresses an enabled

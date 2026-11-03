@@ -9,7 +9,8 @@
  * preset alone fails it. For every catalog rule that exists in the registry,
  * membership in each preset must equal the column; a rule the catalog lists
  * but the registry does not ship yet is reported as a skipped test, named so
- * the output lists it.
+ * the output lists it. A namespace row (`compat/*`) covers every registered
+ * rule in that namespace (`compat/no-mapfile`).
  *
  * Membership only: severities are criterion 1 and 2's concern
  * (`configs-membership.test.ts`), since the table does not carry them.
@@ -82,10 +83,24 @@ function parseCatalog(markdown: string): CatalogRow[] {
   return rows;
 }
 
+/**
+ * Whether the catalog row named `pattern` covers the registered rule `rule`:
+ * by exact name, or as a namespace row (`compat/*`) that stands for every rule
+ * in that namespace (`compat/no-mapfile`).
+ */
+function rowCovers(pattern: string, rule: string): boolean {
+  return pattern === rule || (pattern.endsWith('/*') && rule.startsWith(pattern.slice(0, -1)));
+}
+
 const catalog = parseCatalog(readFileSync(RULES_MD, 'utf8'));
-const registered = new Set(Object.keys(sh.rules));
-const implemented = catalog.filter((row) => registered.has(row.rule));
-const notImplemented = catalog.filter((row) => !registered.has(row.rule));
+const registered = Object.keys(sh.rules);
+/** One entry per registered rule a catalog row covers, carrying that row's Configs. */
+const implemented: CatalogRow[] = catalog.flatMap((row) =>
+  registered.filter((rule) => rowCovers(row.rule, rule)).map((rule) => ({ ...row, rule })),
+);
+const notImplemented = catalog.filter(
+  (row) => !registered.some((rule) => rowCovers(row.rule, rule)),
+);
 
 /** The rule names (without `sh/`) a preset enables. */
 function presetMembers(preset: { rules?: Record<string, unknown> }): string[] {
@@ -111,6 +126,14 @@ describe('the catalog parser', () => {
     expect(catalog).toContainEqual({ rule: 'compat/*', configs: ['3.2', 'P'] });
   });
 
+  it('covers a namespaced rule with its namespace row, and only that rule namespace', () => {
+    expect(rowCovers('compat/*', 'compat/no-mapfile')).toBe(true);
+    expect(rowCovers('compat/*', 'no-mapfile')).toBe(false);
+    expect(rowCovers('compat/*', 'compatible-rule')).toBe(false);
+    expect(rowCovers('no-eval', 'no-eval')).toBe(true);
+    expect(rowCovers('no-eval', 'no-eval-extra')).toBe(false);
+  });
+
   it('rejects markdown without a catalog table', () => {
     expect(() => parseCatalog('# No table here\n\n| A | B |\n|---|---|\n')).toThrow(
       /no table with a "\| Rule \| Configs \|" header/,
@@ -125,16 +148,18 @@ describe('the catalog parser', () => {
 
 describe('preset membership matches the catalog Configs column (criterion 4)', () => {
   it('every registered rule has a catalog row', () => {
-    const catalogued = new Set(catalog.map((row) => row.rule));
-    expect([...registered].filter((rule) => !catalogued.has(rule))).toEqual([]);
+    expect(registered.filter((rule) => !catalog.some((row) => rowCovers(row.rule, rule)))).toEqual(
+      [],
+    );
   });
 
   it.each(implemented)('$rule: recommended iff R, agent-authored iff A', expectMembershipMatches);
 
   it('neither preset enables a rule the catalog does not assign to it', () => {
-    const byRule = new Map(catalog.map((row) => [row.rule, row.configs]));
+    const configsOf = (rule: string) =>
+      catalog.find((row) => rowCovers(row.rule, rule))?.configs ?? [];
     const stray = (preset: { rules?: Record<string, unknown> }, marker: string) =>
-      presetMembers(preset).filter((rule) => !(byRule.get(rule) ?? []).includes(marker));
+      presetMembers(preset).filter((rule) => !configsOf(rule).includes(marker));
 
     expect(stray(sh.configs.recommended, 'R')).toEqual([]);
     expect(stray(sh.configs['agent-authored'], 'A')).toEqual([]);

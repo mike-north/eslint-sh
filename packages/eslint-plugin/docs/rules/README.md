@@ -8,6 +8,8 @@ See the [canonical quickstart](https://github.com/mike-north/eslint-sh/blob/main
 
 | Rule | Configs | Autofix | Suggestions | Purpose |
 | ---- | ------- | ------- | ----------- | ------- |
+| [`sh/compat/no-associative-arrays`](./compat/no-associative-arrays.md) | none | No | No | Disallow `declare -A` / `typeset -A` when the target shell lacks associative arrays. |
+| [`sh/compat/no-mapfile`](./compat/no-mapfile.md) | none | No | Yes | Disallow `mapfile` / `readarray` when the target shell lacks them, suggesting a read loop. |
 | [`sh/no-dynamic-invocation`](./no-dynamic-invocation.md) | `agent-authored` | No | No | Require each executed command to be statically identifiable, including through wrappers. |
 | [`sh/no-eval`](./no-eval.md) | `recommended`, `agent-authored` | No | No | Disallow `eval` and sourcing a path that is not a static literal. |
 | [`sh/no-secret-flags`](./no-secret-flags.md) | `recommended`, `agent-authored` | No | No | Flag literal secrets passed through command-line flags. |
@@ -18,8 +20,13 @@ See the [canonical quickstart](https://github.com/mike-north/eslint-sh/blob/main
 | [`sh/require-strict-mode`](./require-strict-mode.md) | `recommended`, `agent-authored` | Yes (when insertion satisfies the rule) | No | Require strict-mode options near the start of the script. |
 
 `recommended` enables `no-secret-flags` at `warn` and its other rules at `error`.
-`agent-authored` enables all eight rules at `error`. No built-in rule currently offers editor
-suggestions; the Autofix column describes edits available through `eslint --fix`.
+`agent-authored` enables the eight rules above that are not `compat/*` at `error`. The Autofix
+column describes edits available through `eslint --fix`; the Suggestions column, edits you apply
+one at a time from your editor.
+
+The `compat/*` rules report shell features that your target shell lacks, as set by
+`languageOptions.shellVersion` and `dialect`. They report nothing when `shellVersion` is unset,
+and no preset enables them yet; see [version compatibility](../compat.md).
 
 `no-undeclared-commands` and `no-unused-declarations` report nothing until you bind
 `settings.sh.declarationConvention` (see [declaration conventions](../declaration-conventions.md)).

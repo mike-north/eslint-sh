@@ -1,0 +1,63 @@
+# Version compatibility (`compat/*` rules)
+
+The `compat/*` rules report shell features that the shell you deploy to does not have. They
+are for scripts that must run on an older Bash, such as the Bash 3.2 that macOS ships as
+`/bin/bash`, or on a plain POSIX `sh`.
+
+The parser does not do this for you. It accepts everything its grammar knows, whatever target
+you configure: Bash mode parses `declare -A` and `mapfile` even with `shellVersion: "3.2"`, and
+POSIX mode parses `declare -A` as an ordinary command. Only the `compat/*` rules enforce the
+target.
+
+## Rules
+
+| Rule | Feature | Bash | POSIX sh |
+| ---- | ------- | ---- | -------- |
+| [`sh/compat/no-associative-arrays`](./rules/compat/no-associative-arrays.md) | `declare -A`, `typeset -A` | 4.0 | no |
+| [`sh/compat/no-mapfile`](./rules/compat/no-mapfile.md) | `mapfile`, `readarray` | 4.0 | no |
+
+The Bash column is the oldest Bash release that has the feature. No preset enables these rules
+yet; enable them yourself.
+
+## Setting the target
+
+Every `compat/*` rule reads the same two `languageOptions`, and nothing else. They have no rule
+options of their own:
+
+```js
+// eslint.config.js
+import { defineConfig } from 'eslint/config';
+import sh from '@eslint-sh/eslint-plugin';
+
+export default defineConfig({
+  files: ['**/*.sh'],
+  extends: [sh.configs.recommended],
+  languageOptions: { dialect: 'bash', shellVersion: '3.2' },
+  rules: {
+    'sh/compat/no-associative-arrays': 'error',
+    'sh/compat/no-mapfile': 'error',
+  },
+});
+```
+
+A gated feature is available, and its rule reports nothing, according to these rules:
+
+- **`shellVersion` unset means the newest version.** With no `shellVersion`, every Bash feature
+  is available and no `compat/*` rule reports under `dialect: "bash"`. Set a version to opt in.
+- **Versions compare numerically, major first, then minor.** `shellVersion` has the shape
+  `MAJOR[.MINOR]`. A missing minor is `0`, so `"4"` is the same as `"4.0"`. Each part is a
+  number, not text, so `"3.10"` is newer than `"3.2"` and still older than `"4.0"`. A feature
+  is available when `shellVersion` is its minimum version or newer.
+- **`dialect: "posix"` makes Bash-only features unavailable at any `shellVersion`.** A POSIX sh
+  script cannot rely on a feature that only Bash has, whatever version number is configured.
+- **`dialect: "bats"` is gated as Bash**, because Bats test files run under Bash.
+  `shellVersion` is the version of that Bash.
+- **`dialect: "mksh"` and `dialect: "zsh"` are not gated.** These shells number their own
+  releases, so a `shellVersion` there is not a Bash version, and the rules have no data on
+  which of their releases added which feature. The `compat/*` rules report nothing for them.
+
+## Fixes
+
+The `compat/*` rules never autofix, because the portable alternative can change how a script
+behaves. Where a rewrite with the same behavior exists, the rule offers it as an editor
+suggestion that you apply by choice. Each rule's page says when it offers one.

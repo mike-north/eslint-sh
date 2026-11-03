@@ -140,7 +140,6 @@ export interface ShellLanguageOptions extends Record<string, unknown> {
     // (undocumented)
     readonly dialect?: ShellDialect;
     readonly directivePrefix?: string;
-    // (undocumented)
     readonly shellVersion?: string;
 }
 
