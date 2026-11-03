@@ -5,6 +5,7 @@
 ```ts
 
 import { Argv0Resolution } from 'sh-ast/analyze';
+import type { ConfigObject } from '@eslint/core';
 import type { Directive } from '@eslint/core';
 import type { File as File_2 } from '@eslint/core';
 import type { FileProblem } from '@eslint/core';
@@ -22,20 +23,6 @@ import type { WordResolution } from 'sh-ast/analyze';
 export { Argv0Resolution }
 
 // @public
-const _default: {
-    meta: {
-        name: string;
-        version: string;
-        namespace: string;
-    };
-    languages: {
-        sh: ShellLanguage;
-    };
-    rules: {};
-};
-export default _default;
-
-// @public
 export interface NormalizedShellLanguageOptions extends Record<string, unknown> {
     // (undocumented)
     readonly dialect: ShellDialect;
@@ -46,6 +33,23 @@ export interface NormalizedShellLanguageOptions extends Record<string, unknown> 
     // (undocumented)
     toJSON(): ShellLanguageOptionsJSON;
 }
+
+// @public
+const plugin: {
+    meta: {
+        name: string;
+        version: string;
+        namespace: string;
+    };
+    languages: {
+        sh: ShellLanguage;
+    };
+    rules: {};
+    configs: {
+        recommended: ConfigObject;
+    };
+};
+export default plugin;
 
 // @public
 export function resolveWord(word: ShellNode, options?: ResolveWordOptions): WordResolution;

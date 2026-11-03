@@ -6,7 +6,8 @@ typed shell AST.
 This is the canonical quickstart for the `eslint-sh` / `@eslint-sh/eslint-plugin` project — start
 here regardless of which of the two packages you install.
 
-**Roadmap:** built-in lint rules and shared configs are planned but not implemented yet.
+**Roadmap:** built-in lint rules are planned but not implemented yet. The `configs.recommended`
+preset ships today with no rules enabled.
 
 ## Installation
 
@@ -166,7 +167,7 @@ from what the plugin actually does.
 Thin umbrella re-exporting `@eslint-sh/eslint-plugin`'s plugin object unchanged as this
 package's default export — `import sh from "eslint-sh"` and `import sh from "@eslint-sh/eslint-plugin"`
 refer to the same object. `@eslint-sh/eslint-plugin` currently ships `ShellLanguage`/
-`ShellSourceCode` only; rules and shared configs are not implemented yet. Disable directives /
+`ShellSourceCode` and an empty `configs.recommended` preset; rules are not implemented yet. Disable directives /
 inline config are implemented and live. No lint rules ship yet, so the rule id in the
 troubleshooting section above is illustrative: after you register a custom rule as
 `sh/your-rule`, `# eslint-disable-next-line sh/your-rule -- justification` suppresses it on the
