@@ -8,6 +8,9 @@
  *
  * @see https://github.com/mike-north/eslint-sh/issues/110
  */
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { Linter } from 'eslint';
 import * as syntax from '../src/syntax/index.js';
 import { describe, expect, it } from 'vitest';
@@ -67,6 +70,25 @@ describe('public parser capabilities required by a printed ESLint fix', () => {
   });
   it('provides printing for the edited syntax tree', () => {
     expect(syntax).toHaveProperty('printSync', expect.any(Function));
+  });
+});
+
+describe('criterion 3: the example rule is written on the printed-fix helpers', () => {
+  const fixtureSource = readFileSync(
+    join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'printed-fix-rule.ts'),
+    'utf8',
+  );
+
+  it('copies and prints with getEditableSyntax and getPrintedReplacement', () => {
+    expect(fixtureSource).toContain('sourceCode.getEditableSyntax(');
+    expect(fixtureSource).toContain('sourceCode.getPrintedReplacement(');
+  });
+
+  it('never re-parses, walks a second tree, or computes byte offsets', () => {
+    expect(fixtureSource).not.toMatch(/\bparse(?:WithPositions)?Sync\b/);
+    expect(fixtureSource).not.toMatch(/\bwalk\(/);
+    expect(fixtureSource).not.toMatch(/TextEncoder|\.Offset\b|byteOffset/);
+    expect(fixtureSource).not.toMatch(/\bprintSync\b/);
   });
 });
 

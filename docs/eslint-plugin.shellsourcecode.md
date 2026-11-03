@@ -321,7 +321,7 @@ A `Stmt` root is adjusted so its text matches `node.range`<!-- -->. A statement'
 
 Returns the sh-ast record `node` was projected from: this file's original parse of `node`<!-- -->, with every field the lint view leaves out, including named token positions such as `BinaryCmd.OpPos`<!-- -->, `Stmt.Semicolon` and `Redirect.OpPos`<!-- -->. Pass those positions to [ShellSourceCode.getIndexFromSyntaxPos()](./eslint-plugin.shellsourcecode.getindexfromsyntaxpos.md) or [ShellSourceCode.getLocFromSyntaxPos()](./eslint-plugin.shellsourcecode.getlocfromsyntaxpos.md) to report on them, or pass the record to an `sh-ast/analyze` function.
 
-The returned record is read-only by contract. It is the language's original parse, shared by every rule and helper linting this file, and mutating it is unsupported: helpers such as [ShellSourceCode.resolveWordText()](./eslint-plugin.shellsourcecode.resolvewordtext.md) read the same record and would see the edit. It is not frozen, so a write does not throw. Make edits on a copy from [ShellSourceCode.getEditableSyntax()](./eslint-plugin.shellsourcecode.geteditablesyntax.md) instead.
+The returned record is read-only by contract. It is the language's original parse, shared by every rule and helper linting this file, and mutating it is unsupported: helpers such as [ShellSourceCode.resolveWordText()](./eslint-plugin.shellsourcecode.resolvewordtext.md) read the same record and would see the edit. It is not frozen, so a write does not throw. Make edits on an editable copy from [ShellSourceCode.getEditableSyntax()](./eslint-plugin.shellsourcecode.geteditablesyntax.md) instead.
 
 
 </td></tr>

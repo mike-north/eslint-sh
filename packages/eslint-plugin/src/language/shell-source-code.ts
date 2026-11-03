@@ -634,8 +634,8 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    * original parse, shared by every rule and helper linting this file, and
    * mutating it is unsupported: helpers such as
    * {@link ShellSourceCode.resolveWordText} read the same record and would see
-   * the edit. It is not frozen, so a write does not throw. Make edits on a
-   * copy from {@link ShellSourceCode.getEditableSyntax} instead.
+   * the edit. It is not frozen, so a write does not throw. Make edits on an
+   * editable copy from {@link ShellSourceCode.getEditableSyntax} instead.
    *
    * @param node - A view node from this file's lint tree.
    * @returns The original sh-ast record, or `undefined` when `node` has none
