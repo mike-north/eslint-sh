@@ -23,6 +23,7 @@ import { noUnusedDeclarations } from './no-unused-declarations.js';
 import { requireNetworkWrapper } from './require-network-wrapper.js';
 import { requireShebang } from './require-shebang.js';
 import { requireStrictMode } from './require-strict-mode.js';
+import { requireTtyGuard } from './require-tty-guard.js';
 
 /**
  * Built-in rules keyed by rule name (without the `sh/` namespace a user writes
@@ -39,4 +40,5 @@ export const rules: Record<string, RuleDefinition> = {
   'require-network-wrapper': requireNetworkWrapper,
   'require-shebang': requireShebang,
   'require-strict-mode': requireStrictMode,
+  'require-tty-guard': requireTtyGuard,
 };

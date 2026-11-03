@@ -16,10 +16,11 @@ See the [canonical quickstart](https://github.com/mike-north/eslint-sh/blob/main
 | [`sh/require-network-wrapper`](./require-network-wrapper.md) | `agent-authored` | No | No | Require network commands to run through your configured wrapper. |
 | [`sh/require-shebang`](./require-shebang.md) | `recommended`, `agent-authored` | Yes (missing shebang only) | No | Require a recognized shell interpreter on line 1. |
 | [`sh/require-strict-mode`](./require-strict-mode.md) | `recommended`, `agent-authored` | Yes (when insertion satisfies the rule) | No | Require strict-mode options near the start of the script. |
+| [`sh/require-tty-guard`](./require-tty-guard.md) | `agent-authored` | No | Yes | Require `read`, `select` and configured interactive commands to be guarded by a TTY test or supplied input. |
 
 `recommended` enables `no-secret-flags` at `warn` and its other rules at `error`.
-`agent-authored` enables all eight rules at `error`. No built-in rule currently offers editor
-suggestions; the Autofix column describes edits available through `eslint --fix`.
+`agent-authored` enables all nine rules at `error`. Only `require-tty-guard` offers editor suggestions; the Autofix column describes edits
+available through `eslint --fix`.
 
 `no-undeclared-commands` and `no-unused-declarations` report nothing until you bind
 `settings.sh.declarationConvention` (see [declaration conventions](../declaration-conventions.md)).

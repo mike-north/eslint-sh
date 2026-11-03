@@ -1,0 +1,274 @@
+/**
+ * `sh/require-tty-guard`: a command that waits for input from the terminal
+ * (`read`, `select`, or any configured command) must be guarded by a
+ * check that stdin is a terminal, or must have its input supplied explicitly.
+ *
+ * An unguarded interactive prompt hangs forever when a script runs without a
+ * terminal (CI, cron, an agent's tool call), and in automation it reads
+ * whatever happens to be on stdin. The rule is **purely syntactic**: it never
+ * tracks data or control flow, so its notion of "guarded" is deliberately
+ * shallow and exactly this:
+ *
+ * - **Guarded by a test.** The command is lexically inside the `then`/`else`
+ *   body of an `if` whose condition contains a TTY test, or it is the right
+ *   side of an `&&` whose left side contains one. A TTY test is `[ -t 0 ]`,
+ *   `test -t 0` or `[[ -t 0 ]]`; only file descriptor `0` counts. A guard
+ *   anywhere else (an earlier statement, a calling function, a `||` exit, a
+ *   `while` condition) is not seen.
+ * - **Input supplied explicitly.** The command, or any enclosing statement
+ *   (so `while read …; done < file` is covered), redirects fd 0 from a file,
+ *   here-document, or here-string; or it is the right side of a pipe; or it is
+ *   a `read -u N` from a descriptor other than 0.
+ *
+ * `select` is parsed as a loop, not a command, so it is recognized from the
+ * loop node. Command names are read through `ShellSourceCode.getCommandName`,
+ * so a dynamic command word is never matched.
+ *
+ * The suggestion wraps the offending statement in `if [ -t 0 ]; then … fi`.
+ */
+import type { ShellNode } from '../language/syntax-view.js';
+import type { ShellSourceCode } from '../language/shell-source-code.js';
+import { createRule } from './create-rule.js';
+
+/** Registry name of this rule. */
+const RULE_NAME = 'require-tty-guard';
+
+/** The interactive commands checked when `commands` is not configured. */
+const DEFAULT_COMMANDS: readonly string[] = ['read', 'select'];
+
+/**
+ * The options of `sh/require-tty-guard`.
+ *
+ * @internal
+ */
+export interface RequireTtyGuardOptions {
+  /** Replaces the default interactive commands (`read`, `select`). */
+  readonly commands?: readonly string[];
+}
+
+/** Message ids of this rule. @internal */
+export type RequireTtyGuardMessageId = 'unguardedInteractive' | 'wrapInTtyGuard';
+
+/**
+ * Operator codes of the faithful syntax tree (`sh-ast`'s `BinCmdOperator` and
+ * `RedirOperator` values, which the lint view preserves as numbers).
+ */
+const AND_STMT = 11;
+const PIPE = 13;
+const PIPE_ALL = 14;
+const REDIRECT_INPUT_OPS: ReadonlySet<number> = new Set([
+  65, // `<`
+  66, // `<>`
+  67, // `<&`
+  71, // `<<`
+  72, // `<<-`
+  73, // `<<<`
+]);
+const DUP_INPUT = 67;
+/** The `-t` unary test operator (`sh-ast`'s `TsFdTerm`). */
+const TS_FD_TERM = 123;
+
+/**
+ * Read options that consume an argument, so the next word is not a variable
+ * name or another option cluster.
+ */
+const READ_ARG_FLAGS: ReadonlySet<string> = new Set(['a', 'd', 'i', 'n', 'N', 'p', 't', 'u']);
+
+/** The static text of `node` if it is a `Word` with a known value. */
+function textOf(sourceCode: ShellSourceCode, node: ShellNode | undefined): string | null {
+  return node === undefined ? null : sourceCode.resolveWordText(node);
+}
+
+/**
+ * Whether `call` is a `[ … -t 0 … ]` or `test … -t 0 …` command. `-t 0` must
+ * appear as two adjacent static words.
+ */
+function isCommandTtyTest(call: ShellNode, sourceCode: ShellSourceCode): boolean {
+  const name = sourceCode.getCommandName(call);
+  if (name !== '[' && name !== 'test') return false;
+  const words = (call.args as readonly ShellNode[]).map((word) => textOf(sourceCode, word));
+  return words.some((word, i) => word === '-t' && words[i + 1] === '0');
+}
+
+/** Whether `test` is a `[[ -t 0 ]]` unary test. */
+function isClauseTtyTest(test: ShellNode, sourceCode: ShellSourceCode): boolean {
+  return test.op === TS_FD_TERM && textOf(sourceCode, test.x as ShellNode) === '0';
+}
+
+/** Whether `inner` lies within `outer`, by source range. */
+function within(inner: ShellNode, outer: readonly [number, number]): boolean {
+  return inner.range[0] >= outer[0] && inner.range[1] <= outer[1];
+}
+
+/** The source range covering a list of statements, or `null` if empty. */
+function listRange(stmts: readonly ShellNode[]): readonly [number, number] | null {
+  if (stmts.length === 0) return null;
+  return [stmts[0].range[0], stmts[stmts.length - 1].range[1]];
+}
+
+/**
+ * Whether a redirect on a statement feeds fd 0 from an explicit source:
+ * `< file`, `0< file`, `<<`, `<<<`, `<> file`, or `<&N` for `N` other than 0.
+ */
+function redirectsStdin(stmt: ShellNode, sourceCode: ShellSourceCode): boolean {
+  return (stmt.redirs as readonly ShellNode[]).some((redir) => {
+    if (typeof redir.op !== 'number' || !REDIRECT_INPUT_OPS.has(redir.op)) return false;
+    const fd = redir.n === undefined || redir.n === null ? '0' : (redir.n as ShellNode).value;
+    if (fd !== '0') return false;
+    return redir.op !== DUP_INPUT || textOf(sourceCode, redir.word as ShellNode) !== '0';
+  });
+}
+
+/**
+ * Whether a `read` takes input from a descriptor other than 0 (`-u 3`,
+ * `-u3`, `-ru 3`). A non-static descriptor counts as non-zero, because the
+ * rule cannot show it is stdin. Option parsing stops at `--` or the first
+ * non-option word.
+ */
+function readsFromOtherFd(call: ShellNode, sourceCode: ShellSourceCode): boolean {
+  const words = (call.args as readonly ShellNode[]).slice(1);
+  for (let i = 0; i < words.length; i += 1) {
+    const text = textOf(sourceCode, words[i]);
+    if (text === null || !text.startsWith('-') || text === '-' || text === '--') return false;
+    for (let j = 1; j < text.length; j += 1) {
+      const flag = text.charAt(j);
+      if (!READ_ARG_FLAGS.has(flag)) continue;
+      const rest = text.slice(j + 1);
+      if (flag === 'u') {
+        const fd = rest === '' ? textOf(sourceCode, words[i + 1]) : rest;
+        return fd !== '0';
+      }
+      if (rest === '') i += 1;
+      break;
+    }
+  }
+  return false;
+}
+
+/** Built-in rule `sh/require-tty-guard`. @internal */
+export const requireTtyGuard = createRule<[RequireTtyGuardOptions?], RequireTtyGuardMessageId>({
+  name: RULE_NAME,
+  meta: {
+    type: 'suggestion',
+    docs: {
+      description: 'Require interactive commands such as `read` to be guarded by `[ -t 0 ]`',
+    },
+    hasSuggestions: true,
+    schema: [
+      {
+        type: 'object',
+        properties: {
+          commands: { type: 'array', items: { type: 'string', minLength: 1 } },
+        },
+        additionalProperties: false,
+      },
+    ],
+    messages: {
+      unguardedInteractive:
+        '`{{command}}` waits for terminal input and hangs when stdin is not a terminal. Guard it with `[ -t 0 ]` or supply its input with a redirection.',
+      wrapInTtyGuard: 'Wrap the statement in `if [ -t 0 ]; then … fi`.',
+    },
+  },
+  create(context) {
+    const { sourceCode } = context;
+    const commands = new Set(context.options[0]?.commands ?? DEFAULT_COMMANDS);
+    // Interactive commands found in the file, checked once every guard is known.
+    const candidates: { node: ShellNode; name: string }[] = [];
+    const guards: ShellNode[] = [];
+
+    /** Whether any TTY test lies inside `range`. */
+    const guardIn = (range: readonly [number, number] | null): boolean =>
+      range !== null && guards.some((guard) => within(guard, range));
+
+    /** Whether `node` is a statement-list child inside a guarding `if`/`&&`. */
+    const isGuarded = (node: ShellNode): boolean => {
+      let child: ShellNode = node;
+      for (let parent = sourceCode.getParent(child); parent; parent = sourceCode.getParent(child)) {
+        if (parent.type === 'IfClause') {
+          const cond = listRange([
+            ...(parent.cond as ShellNode[]),
+            ...(parent.condlast as ShellNode[]),
+          ]);
+          const inCond = cond !== null && within(child, cond);
+          if (!inCond && guardIn(cond)) return true;
+        } else if (parent.type === 'BinaryCmd' && parent.op === AND_STMT) {
+          if (parent.y === child && guardIn((parent.x as ShellNode).range)) return true;
+        }
+        child = parent;
+      }
+      return false;
+    };
+
+    /** Whether stdin is supplied to `node` by a redirect or a pipe. */
+    const hasExplicitInput = (node: ShellNode): boolean => {
+      let child: ShellNode = node;
+      for (let parent = sourceCode.getParent(child); parent; parent = sourceCode.getParent(child)) {
+        if (parent.type === 'Stmt' && redirectsStdin(parent, sourceCode)) return true;
+        if (
+          parent.type === 'BinaryCmd' &&
+          (parent.op === PIPE || parent.op === PIPE_ALL) &&
+          parent.y === child
+        ) {
+          return true;
+        }
+        child = parent;
+      }
+      return false;
+    };
+
+    return {
+      CallExpr(node) {
+        if (isCommandTtyTest(node, sourceCode)) guards.push(node);
+        const name = sourceCode.getCommandName(node);
+        if (name === null || !commands.has(name)) return;
+        if (name === 'read' && readsFromOtherFd(node, sourceCode)) return;
+        candidates.push({ node, name });
+      },
+      UnaryTest(node) {
+        if (isClauseTtyTest(node, sourceCode)) guards.push(node);
+      },
+      ForClause(node) {
+        if (node.select === true && commands.has('select')) {
+          candidates.push({ node, name: 'select' });
+        }
+      },
+      'File:exit'() {
+        for (const { node, name } of candidates) {
+          if (hasExplicitInput(node) || isGuarded(node)) continue;
+          const stmt = sourceCode.getParent(node);
+          // A statement that runs in the background cannot be wrapped without
+          // changing what is backgrounded, so it gets no suggestion.
+          const wrappable = stmt?.type === 'Stmt' && stmt.background !== true;
+          context.report({
+            node,
+            messageId: 'unguardedInteractive',
+            data: { command: name },
+            suggest: wrappable
+              ? [
+                  {
+                    messageId: 'wrapInTtyGuard',
+                    fix: (fixer) => {
+                      // A statement's own range also covers a trailing `;`, which
+                      // must stay outside the wrapper, so the end is taken from
+                      // the command and its redirections.
+                      const end = Math.max(
+                        (stmt.cmd as ShellNode).range[1],
+                        ...(stmt.redirs as readonly ShellNode[]).map((redir) => redir.range[1]),
+                      );
+                      const text = sourceCode.text.slice(stmt.range[0], end);
+                      // A multi-line statement may end in a here-document
+                      // terminator, which must stay alone on its line.
+                      const body = text.includes('\n')
+                        ? `if [ -t 0 ]; then\n${text}\nfi`
+                        : `if [ -t 0 ]; then ${text}; fi`;
+                      return fixer.replaceTextRange([stmt.range[0], end], body);
+                    },
+                  },
+                ]
+              : [],
+          });
+        }
+      },
+    };
+  },
+});
