@@ -144,6 +144,27 @@ export interface DeclarationConvention {
 
 Rules `sh/no-undeclared-commands` and `sh/no-unused-declarations` consume it; they are inert unless a convention is configured (recommended config leaves them off).
 
+### Wrapper-rule factory
+
+The generic extension point for "command X must be run through wrapper Y" policies. A rule pack binds its own commands and wrapper; eslint-sh ships no wrapper name.
+
+```ts
+// The command's options before the subcommand reuse WrapperSpec's flag fields.
+interface WrapperRuleSubcommands
+  extends Pick<WrapperSpec, 'noArgFlags' | 'argFlags' | 'stopsChainFlags'> {
+  readonly names: readonly string[]; // subcommands that make an invocation count
+}
+interface WrapperRuleConfig {
+  readonly commands: readonly string[];
+  readonly wrapper: string | WrapperSpec; // WrapperSpec re-exported from sh-ast/analyze
+  readonly subcommands?: Readonly<Record<string, WrapperRuleSubcommands>>;
+  readonly docs?: { readonly url?: string; readonly description?: string }; // meta.docs overrides
+}
+function createWrapperRule(config: WrapperRuleConfig): RuleDefinition;
+```
+
+The returned rule is built with the internal `createRule`, so it declares `meta.languages: ["sh/sh"]`; it takes no options. Its `meta.docs.url` defaults to `docs/wrapper-rules.md` and its `meta.docs.description` to a sentence naming the policy; a pack's `docs` overrides either, so the link in a lint report can lead to the pack's own documentation. A static command word containing a slash matches a configured name by its basename, for listed commands and for every wrapper followed (`/usr/bin/curl` is `curl`; `/usr/local/bin/retry curl x` is wrapped), so a path cannot bypass the policy. A wrapper run by path is followed by re-resolving the site with that path added to the wrapper table under the named wrapper's spec. It reports `unwrappedCommand` on a listed command whose `resolveArgv0` chain (default transparent wrappers, plus the bound wrapper, plus each subcommand-restricted command modeled as a wrapper whose "wrapped word" is its subcommand) has no wrapper name before it. Nothing unknowable is guessed: a chain that stops at a dynamic word or an undeclared flag before a listed command, or a non-static subcommand, does not report. `sh/require-network-wrapper` is the built-in instance: its options (`wrapper`, `commands`, `alsoTreatAsNetwork`) produce a factory config per file, and with no `wrapper` it registers no listeners. Its `wrapper` option also accepts the JSON-expressible `WrapperSpec` fields, so a wrapper's flag shape can be declared in config.
+
 ## `@eslint-sh/ast-services`
 
 Same `sh-ast` parser, non-lint jobs. ESLint's fix model is text-range patches; whole-file reprinting and harvest jobs fight that grain, so they live here.

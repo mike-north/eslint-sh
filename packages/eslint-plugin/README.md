@@ -67,6 +67,10 @@ ShellLanguage }, rules, configs: { recommended } }`. `meta.version` always match
   `settings: { sh: { declarationConvention } }`. `commentPragma` is the reference convention,
   reading `# uses: jq curl` header comments. See [declaration
   conventions](./docs/declaration-conventions.md).
+- `createWrapperRule` / `WrapperRuleConfig` / `WrapperRuleSubcommands` / `WrapperSpec` — the
+  factory for "command X must be run through wrapper Y" rules a rule pack
+  binds to its own commands and wrapper. `sh/require-network-wrapper` is the built-in rule made
+  with it. See [wrapper rules](./docs/wrapper-rules.md).
 
 Syntax failures surface as fatal lint messages at mvdan/sh's reported byte offset, converted to
 the source's UTF-16 location. Failures without a valid syntax position use a 1:1 fallback.
