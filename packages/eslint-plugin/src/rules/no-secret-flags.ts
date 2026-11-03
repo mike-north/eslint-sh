@@ -1,0 +1,174 @@
+/**
+ * `sh/no-secret-flags`: a heuristic screen for secrets written as literal
+ * command-line flag values (`--password=hunter2`, `--token abc`).
+ *
+ * A command's argv is readable by every user on the machine (`ps`,
+ * `/proc/<pid>/cmdline`), and a literal value in a script is also committed
+ * with it. The correct pattern is a dynamic value (`--token="$TOKEN"`), or not
+ * passing the secret through argv at all: stdin, a credential helper, or the
+ * child process's environment.
+ *
+ * Scope, deliberately narrow:
+ *
+ * - Only command arguments are inspected: the words of a `CallExpr` after its
+ *   command word. Assignment values (`X="--token=abc"`), heredoc bodies,
+ *   here-strings, redirect targets, and `[[ … ]]` operands are never argv
+ *   words, so they are never matched.
+ * - Whether a word is static is answered only by
+ *   `ShellSourceCode#resolveWordText`. A value is reported only when its
+ *   whole word resolves statically; any expansion, substitution, glob, or
+ *   other dynamic part makes it fine.
+ * - Matching is a name pattern, not secret detection. Flags whose names
+ *   merely start with a secret-like word (`--author`, `--password-file`,
+ *   `--token-file`) also match the default pattern; the docs page lists these
+ *   expected false positives and the `patterns` option replaces the list.
+ */
+import { createRule } from './create-rule.js';
+import type { ShellNode } from '../language/syntax-view.js';
+
+/**
+ * The default flag-name patterns, as regex sources. A flag whose name matches
+ * any of them is treated as carrying a secret. Taken from the rule catalog's
+ * default for `no-secret-flags`.
+ */
+const DEFAULT_PATTERNS: readonly string[] = ['^--?(password|passwd|token|secret|api-?key|auth)'];
+
+/**
+ * The flags every pattern is compiled with. Case-insensitive, matching the
+ * default pattern's `/i`. No `u` flag: config validation checks each source
+ * with ESLint's JSON-schema `regex` format, which compiles without flags, and
+ * a few sources valid there are syntax errors under `u`. Adding `i` never
+ * turns a valid source into an invalid one, so a pattern that passed
+ * validation always compiles here.
+ */
+const PATTERN_FLAGS = 'i';
+
+/**
+ * The rule's single options object.
+ *
+ * @internal
+ */
+export interface NoSecretFlagsOptions {
+  /**
+   * Regex sources tested against each flag's name (the word up to, not
+   * including, its first `=`). Replaces {@link DEFAULT_PATTERNS} entirely.
+   */
+  readonly patterns?: readonly string[];
+}
+
+/**
+ * One secret-shaped flag found in a command's arguments.
+ *
+ * @internal
+ */
+export interface SecretFlagFinding {
+  /** The flag's name as written, without `=` or value: `--token`. */
+  readonly flag: string;
+  /** The first word of the finding: the flag word. */
+  readonly start: ShellNode;
+  /** The last word of the finding: the flag word itself, or its separate value word. */
+  readonly end: ShellNode;
+}
+
+/**
+ * Splits a static argument word into the flag name the patterns are tested
+ * against and the value written in the same word, if any. `--token=abc` is
+ * `{ name: '--token', value: 'abc' }`; `--token` is `{ name: '--token',
+ * value: undefined }`.
+ */
+function splitFlagWord(text: string): { readonly name: string; readonly value?: string } {
+  const eq = text.indexOf('=');
+  return eq === -1 ? { name: text } : { name: text.slice(0, eq), value: text.slice(eq + 1) };
+}
+
+/**
+ * Whether a static word following a valueless flag is that flag's value. A
+ * word starting with `-` is another flag (or `-`/`--`, the stdin and
+ * end-of-options conventions), and an empty word passes nothing; neither is a
+ * literal secret.
+ */
+function isLiteralValueWord(text: string): boolean {
+  return text !== '' && !text.startsWith('-');
+}
+
+/**
+ * The `sh/no-secret-flags` rule module, registered as `no-secret-flags`.
+ *
+ * @internal
+ */
+export const noSecretFlags = createRule<[NoSecretFlagsOptions?], 'secretFlag'>({
+  name: 'no-secret-flags',
+  meta: {
+    type: 'problem',
+    docs: {
+      description:
+        'Disallow secret-shaped command-line flags (`--password=`, `--token`, …) with a literal value',
+    },
+    schema: [
+      {
+        type: 'object',
+        properties: {
+          patterns: {
+            type: 'array',
+            items: { type: 'string', format: 'regex' },
+            minItems: 1,
+          },
+        },
+        additionalProperties: false,
+      },
+    ],
+    messages: {
+      secretFlag:
+        "'{{flag}}' passes a literal value on the command line, where any user can read it with `ps` and it is committed with the script. Read the secret from stdin, use a credential helper, or pass it to the child process through an environment variable instead.",
+    },
+  },
+  create(context) {
+    const sources = context.options[0]?.patterns ?? DEFAULT_PATTERNS;
+    const patterns = sources.map((source) => new RegExp(source, PATTERN_FLAGS));
+    const isSecretFlag = (name: string): boolean => patterns.some((pattern) => pattern.test(name));
+    const { sourceCode } = context;
+
+    /** Finds every secret-shaped flag with a literal value among `args` (argv, command word first). */
+    function findSecretFlags(args: readonly ShellNode[]): SecretFlagFinding[] {
+      const findings: SecretFlagFinding[] = [];
+      // `args[0]` is the command word, not an argument.
+      for (let i = 1; i < args.length; i++) {
+        const word = args.at(i);
+        if (word === undefined) continue;
+        const text = sourceCode.resolveWordText(word);
+        if (text === null) continue;
+        const { name, value } = splitFlagWord(text);
+        if (!isSecretFlag(name)) continue;
+
+        if (value !== undefined) {
+          // `--flag=value` in one word; an empty value passes nothing.
+          if (value !== '') findings.push({ flag: name, start: word, end: word });
+          continue;
+        }
+
+        // `--flag value` across two words: the next word is the value when it
+        // is static and not itself a flag.
+        const next = args.at(i + 1);
+        const nextText = next === undefined ? null : sourceCode.resolveWordText(next);
+        if (next !== undefined && nextText !== null && isLiteralValueWord(nextText)) {
+          findings.push({ flag: name, start: word, end: next });
+          i++; // the value word is consumed; it is not a flag in its own right
+        }
+      }
+      return findings;
+    }
+
+    return {
+      CallExpr(node) {
+        const args = Array.isArray(node.args) ? (node.args as readonly ShellNode[]) : [];
+        for (const { flag, start, end } of findSecretFlags(args)) {
+          context.report({
+            loc: { start: start.loc.start, end: end.loc.end },
+            messageId: 'secretFlag',
+            data: { flag },
+          });
+        }
+      },
+    };
+  },
+});

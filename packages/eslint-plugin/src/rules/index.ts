@@ -15,6 +15,7 @@
  * `rules: {}` and remains usable for consumer-supplied rules.
  */
 import type { RuleDefinition } from '@eslint/core';
+import { noSecretFlags } from './no-secret-flags.js';
 
 /**
  * Built-in rules keyed by rule name (without the `sh/` namespace a user writes
@@ -22,4 +23,6 @@ import type { RuleDefinition } from '@eslint/core';
  *
  * @internal
  */
-export const rules: Record<string, RuleDefinition> = {};
+export const rules: Record<string, RuleDefinition> = {
+  'no-secret-flags': noSecretFlags,
+};
