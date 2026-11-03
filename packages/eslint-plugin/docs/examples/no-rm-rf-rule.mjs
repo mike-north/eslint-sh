@@ -16,9 +16,13 @@
  *
  * Flag words are resolved with `@eslint-sh/eslint-plugin`'s view-aware
  * `resolveWord` (backed by `sh-ast/analyze`) rather than a
- * hand-rolled scan: a word is only ever treated as the literal text
- * `-rf`/`-fr` when it is *statically* that string (bare or quoted literal
- * concatenations); a word containing a `ParamExp`/`CmdSubst`/`ArithmExp`/
+ * hand-rolled scan: a word is only treated as a short-option cluster
+ * when it is *statically* that string (bare or
+ * quoted literal concatenations). Recursive (`r`/`R`) and force (`f`)
+ * flags accumulate across words before `--`; uppercase `F` is not force.
+ * Options are matched anywhere before `--`, GNU-style, even after operands.
+ * This teaching example does not model long options or option precedence.
+ * A word containing a `ParamExp`/`CmdSubst`/`ArithmExp`/
  * `ProcSubst` resolves to `{ static: false, reason }` (`'expansion'`,
  * `'tilde'`, `'glob'`, …) rather than being silently erased into a static
  * match — see `resolveWord`'s API docs. Importing
@@ -36,7 +40,7 @@ const noRmRf = {
   meta: {
     type: 'problem',
     docs: {
-      description: 'disallow `rm -rf`/`rm -fr` invocations',
+      description: 'disallow recursive-force `rm` invocations',
     },
     schema: [],
     messages: {
@@ -62,11 +66,15 @@ const noRmRf = {
         const endOfOptions = words.indexOf('--');
         const flagCandidates = words.slice(1, endOfOptions === -1 ? undefined : endOfOptions);
 
-        const isRecursiveForce = flagCandidates.some(
-          (word) =>
-            word !== null &&
-            (/^-[a-z]*r[a-z]*f[a-z]*$/i.test(word) || /^-[a-z]*f[a-z]*r[a-z]*$/i.test(word)),
+        // Only static short-option clusters contribute flags; operands,
+        // long options, and unresolved words supply no evidence. Recursive
+        // and force may occur in the same word or in separate words.
+        const shortOptions = flagCandidates.filter(
+          (word) => word !== null && /^-[a-zA-Z]+$/.test(word),
         );
+        const hasRecursive = shortOptions.some((word) => /[rR]/.test(word));
+        const hasForce = shortOptions.some((word) => word.includes('f'));
+        const isRecursiveForce = hasRecursive && hasForce;
 
         if (isRecursiveForce) {
           context.report({ node, loc: node.loc, messageId: 'rmRf' });

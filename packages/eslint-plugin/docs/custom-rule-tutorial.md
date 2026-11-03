@@ -22,8 +22,9 @@ outside a module`. `.mjs` marks each file as an ES module regardless of the surr
 
 The cookbook's `:command` [launch class](./selectors.md#the-six-launch-classes) matches every
 `CallExpr` node — every shell command invocation. That's the selector this tutorial's rule listens
-on; `create()` then narrows further (is the command `rm`? does it pass a combined `-rf`/`-fr`
-flag?) the same way a hand-written rule narrows any other selector-first ESLint rule.
+on; `create()` then narrows further (is the command `rm`? does it pass recursive and force short
+flags, such as `-rf`, `-fr`, or `-r -f`?) the same way a hand-written rule narrows any other
+selector-first ESLint rule.
 
 ## 2. Write the rule module
 
@@ -48,9 +49,13 @@ flag?) the same way a hand-written rule narrows any other selector-first ESLint 
  *
  * Flag words are resolved with `@eslint-sh/eslint-plugin`'s view-aware
  * `resolveWord` (backed by `sh-ast/analyze`) rather than a
- * hand-rolled scan: a word is only ever treated as the literal text
- * `-rf`/`-fr` when it is *statically* that string (bare or quoted literal
- * concatenations); a word containing a `ParamExp`/`CmdSubst`/`ArithmExp`/
+ * hand-rolled scan: a word is only treated as a short-option cluster
+ * when it is *statically* that string (bare or
+ * quoted literal concatenations). Recursive (`r`/`R`) and force (`f`)
+ * flags accumulate across words before `--`; uppercase `F` is not force.
+ * Options are matched anywhere before `--`, GNU-style, even after operands.
+ * This teaching example does not model long options or option precedence.
+ * A word containing a `ParamExp`/`CmdSubst`/`ArithmExp`/
  * `ProcSubst` resolves to `{ static: false, reason }` (`'expansion'`,
  * `'tilde'`, `'glob'`, …) rather than being silently erased into a static
  * match — see `resolveWord`'s API docs. Importing
@@ -68,7 +73,7 @@ const noRmRf = {
   meta: {
     type: 'problem',
     docs: {
-      description: 'disallow `rm -rf`/`rm -fr` invocations',
+      description: 'disallow recursive-force `rm` invocations',
     },
     schema: [],
     messages: {
@@ -94,11 +99,15 @@ const noRmRf = {
         const endOfOptions = words.indexOf('--');
         const flagCandidates = words.slice(1, endOfOptions === -1 ? undefined : endOfOptions);
 
-        const isRecursiveForce = flagCandidates.some(
-          (word) =>
-            word !== null &&
-            (/^-[a-z]*r[a-z]*f[a-z]*$/i.test(word) || /^-[a-z]*f[a-z]*r[a-z]*$/i.test(word)),
+        // Only static short-option clusters contribute flags; operands,
+        // long options, and unresolved words supply no evidence. Recursive
+        // and force may occur in the same word or in separate words.
+        const shortOptions = flagCandidates.filter(
+          (word) => word !== null && /^-[a-zA-Z]+$/.test(word),
         );
+        const hasRecursive = shortOptions.some((word) => /[rR]/.test(word));
+        const hasForce = shortOptions.some((word) => word.includes('f'));
+        const isRecursiveForce = hasRecursive && hasForce;
 
         if (isRecursiveForce) {
           context.report({ node, loc: node.loc, messageId: 'rmRf' });
@@ -123,6 +132,12 @@ A few things worth calling out:
   quoted literal (`rm`, `'r'm`, `"-rf"` all resolve), and `{ static: false, reason }` the moment any
   part of the word depends on a `ParamExp`/`CmdSubst`/`ArithmExp`/`ProcSubst` — never inventing a
   value for a dynamic word.
+- Short flags accumulate across static words before the first `--`: `rm -rf build`,
+  `rm -r -f build`, and `rm -R -f build` all report, while `rm -r build`, `rm -f build`,
+  and `rm -r -- -f` do not. Recursive accepts `r` or `R`; force is lowercase `f`, so `-rF`
+  does not supply both flags. Options are matched anywhere before `--`, GNU-style, even after
+  operands (for example, `rm build -rf` reports). This example focuses on short options; it does not
+  model long options or option precedence (such as a later `-i` overriding `-f`).
 - `context.report({ node, loc: node.loc, messageId: 'rmRf' })` reports with both a message (via
   `meta.messages.rmRf`) and an explicit location (`node.loc`, `ShellSourceCode`'s
   `{ start: { line, column }, end: { line, column } }` shape) — the two pieces every ESLint lint
@@ -178,9 +193,9 @@ rm -rf "$BUILD_DIR"
 ```
 
 the rule reports once, at the `CallExpr`'s location, with the message text from
-`meta.messages.rmRf`. Given a clean script with no `rm -rf`/`rm -fr` invocation, the rule produces
-no messages at all — both cases are asserted in `test/custom-rule-tutorial.test.ts` against a real
-`eslint` `Linter.verify()` run (not a hand-built approximation of one), using the real
+`meta.messages.rmRf`. Given a clean script with no `rm` invocation combining recursive and force
+short flags, the rule produces no messages at all — both cases are asserted in
+`test/custom-rule-tutorial.test.ts` against a real `eslint` `Linter.verify()` run (not a hand-built approximation of one), using the real
 `docs/examples/eslint.config.mjs` shown in step 3.
 
 ## 5. Every command in the file
