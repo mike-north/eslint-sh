@@ -134,6 +134,11 @@ describe('sh/no-unused-declarations', () => {
         settings: withPragma,
       },
       {
+        name: 'incomplete usage: a code-string trap behind a multi-wrapper chain reports nothing',
+        code: "# uses: jq\nsudo -u x env FOO=1 trap 'rm x' EXIT\n",
+        settings: withPragma,
+      },
+      {
         name: 'incomplete usage: bash -c runs an embedded command string, so nothing reports',
         code: "# uses: jq\nbash -c 'jq . f'\n",
         settings: withPragma,
@@ -274,6 +279,13 @@ describe('sh/no-unused-declarations', () => {
         settings: withPragma,
         errors: [unused('curl', 1, 12, 16)],
         output: '# uses: jq\njq .\n',
+      },
+      {
+        name: 'a print-only trap behind a multi-wrapper chain is not incomplete usage',
+        code: '# uses: jq\nsudo -u x env FOO=1 trap -p\n',
+        settings: withPragma,
+        errors: [unused('jq', 1, 9, 11)],
+        output: 'sudo -u x env FOO=1 trap -p\n',
       },
       {
         name: 'criterion 1: each stale declaration reports once, in source order',
