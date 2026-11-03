@@ -28,6 +28,12 @@
  *     `ShellSourceCode#getSyntax` and `#getIndexFromSyntaxPos`, matches its
  *     fence and reports exactly the `&&` step 6 names
  *     -> `describe('the report-on-an-operator example (step 6)')`.
+ *   - Issue #110: the "printed fix" example
+ *     (`docs/examples/no-backticks-rule.mjs`), built on
+ *     `ShellSourceCode#getEditableSyntax` and `#getPrintedReplacement`,
+ *     matches its fence, fixes exactly what step 8 shows, and the step's
+ *     nested-`if` formatting example is the real fixed output
+ *     -> `describe('the printed-fix example (step 8)')`.
  *
  * @see ../docs/custom-rule-tutorial.md — the tutorial this suite backs
  * @see ../docs/examples/no-rm-rf-rule.mjs — the shipped, canonical rule module
@@ -35,7 +41,9 @@
  * @see ../docs/examples/no-curl-in-functions-rule.mjs — the shipped every-command rule
  * @see ../docs/examples/no-and-or-as-if-rule.mjs — the shipped report-on-an-operator rule
  * @see https://github.com/mike-north/eslint-sh/issues/108
+ * @see ../docs/examples/no-backticks-rule.mjs — the shipped printed-fix rule
  * @see https://github.com/mike-north/eslint-sh/issues/109
+ * @see https://github.com/mike-north/eslint-sh/issues/110
  * @see https://www.shellcheck.net/wiki/SC2015 — `A && B || C` is not if-then-else
  */
 import { readFileSync } from 'node:fs';
@@ -44,6 +52,8 @@ import { fileURLToPath } from 'node:url';
 import { Linter } from 'eslint';
 import type { Linter as LinterNS, Rule } from 'eslint';
 import shPlugin from '../src/index.js';
+import type { ShellNode, ShellSourceCode } from '../src/index.js';
+import * as syntax from '../src/syntax/index.js';
 import { describe, expect, it } from 'vitest';
 
 const sh = String.raw;
@@ -83,6 +93,13 @@ const noCurlInFunctionsModule =
 const noAndOrAsIfModule = (await import('../docs/examples/no-and-or-as-if-rule.mjs')) as {
   default: Rule.RuleModule;
 };
+const noBackticksModule = (await import('../docs/examples/no-backticks-rule.mjs')) as {
+  default: Rule.RuleModule;
+};
+const canonicalPrintedFixSource = readFileSync(
+  join(examplesDir, 'no-backticks-rule.mjs'),
+  'utf8',
+).trimEnd();
 const canonicalOperatorSource = readFileSync(
   join(examplesDir, 'no-and-or-as-if-rule.mjs'),
   'utf8',
@@ -387,5 +404,124 @@ c || d
 e || f && g
 `),
     ).toEqual([]);
+  });
+});
+
+describe('the printed-fix example (step 8)', () => {
+  /** A flat config that registers `rule` as `my-rules/<name>`, the way step 3 registers a rule. */
+  function configFor(name: string, rule: Rule.RuleModule): LinterNS.Config[] {
+    return [
+      {
+        files: ['**/*.sh'],
+        plugins: { sh: shPlugin, 'my-rules': { rules: { [name]: rule } } },
+        language: 'sh/sh',
+        rules: { [`my-rules/${name}`]: 'error' },
+      },
+    ];
+  }
+
+  const config = configFor('no-backticks', noBackticksModule.default);
+
+  /** The body of the tutorial's ```sh fence that immediately follows `marker`. */
+  function shFenceAfter(marker: string): string {
+    const at = tutorialMarkdown.indexOf(marker);
+    expect(at).toBeGreaterThan(-1);
+    const fence = /```sh\n([\s\S]*?)```/.exec(tutorialMarkdown.slice(at));
+    return fence?.[1] ?? '';
+  }
+
+  it("the tutorial's fifth mjs fence is byte-for-byte identical to docs/examples/no-backticks-rule.mjs", () => {
+    expect(readMjsFences()[4]?.trimEnd()).toBe(canonicalPrintedFixSource);
+  });
+
+  it('reports both substitutions and fixes the file to exactly what step 8 shows', () => {
+    // Plain strings: `String.raw` would keep the backslashes that escape the backticks.
+    const fixture = 'now=`date +%s`\necho "uid: `id -u` 🎉"\n';
+    const expected = 'now=$(date +%s)\necho "uid: $(id -u) 🎉"\n';
+    expect(shFenceAfter('Register it the same way as the rule in step 3. For\n\n```sh\nnow=')).toBe(
+      fixture,
+    );
+    expect(shFenceAfter('`eslint --fix` rewrites the file to')).toBe(expected);
+
+    const linter = new Linter();
+    const messages = linter.verify(fixture, config, { filename: 'test.sh' });
+    expect(messages.map((m) => [m.line, m.column, m.message])).toEqual([
+      [1, 5, 'Use `$(…)` instead of backticks for command substitution.'],
+      // `echo "uid: ` is 11 characters, so the substitution starts at column 12.
+      [2, 12, 'Use `$(…)` instead of backticks for command substitution.'],
+    ]);
+    const fixed = linter.verifyAndFix(fixture, config, { filename: 'test.sh' });
+    expect(fixed).toEqual({ fixed: true, messages: [], output: expected });
+  });
+
+  it('fixes nested backticks without hand-written re-escaping', () => {
+    // The inner substitution is written `\`date\`` inside the outer backticks.
+    const fixed = new Linter().verifyAndFix('echo `echo \\`date\\``\n', config, {
+      filename: 'test.sh',
+    });
+    expect(fixed).toEqual({ fixed: true, messages: [], output: 'echo $(echo $(date))\n' });
+  });
+
+  it('does not report `$(…)` substitution', () => {
+    expect(
+      new Linter().verify(
+        sh`echo "$(date)"
+`,
+        config,
+        { filename: 'test.sh' },
+      ),
+    ).toEqual([]);
+  });
+
+  it("step 8's nested-if example is the real output of replacing a nested Stmt", () => {
+    const source = 'f() {\n  if true; then\n    echo old\n  fi\n}\n';
+    const rule = {
+      meta: { type: 'suggestion', fixable: 'code', schema: [] },
+      create(context: { sourceCode: ShellSourceCode; report(d: unknown): void }) {
+        return {
+          Stmt(node: ShellNode) {
+            const { sourceCode } = context;
+            if (sourceCode.getSyntax(node)?.Type !== 'Stmt' || node.cmd === undefined) {
+              return;
+            }
+            if ((node.cmd as ShellNode).type !== 'IfClause') {
+              return;
+            }
+            const copy = sourceCode.getEditableSyntax(node);
+            const edits: string[] = [];
+            syntax.walk(copy, (current) => {
+              if (current?.Type === 'Lit' && current.Value === 'old') {
+                current.Value = 'new';
+                edits.push(current.Value);
+              }
+              return true;
+            });
+            if (edits.length > 0) {
+              const { range, text } = sourceCode.getPrintedReplacement(node, copy);
+              context.report({
+                node,
+                message: 'rewrite',
+                fix: (fixer: Rule.RuleFixer) => fixer.replaceTextRange(range, text),
+              });
+            }
+          },
+        };
+      },
+    } as unknown as Rule.RuleModule;
+    const fixed = new Linter().verifyAndFix(source, configFor('nested-if', rule), {
+      filename: 'test.sh',
+    });
+    expect(fixed.output).toBe(shFenceAfter('formatting of its lines:'));
+  });
+
+  it("step 8's import lines name exports of @eslint-sh/eslint-plugin/syntax", () => {
+    expect(tutorialMarkdown).toContain(
+      "import { printSync } from '@eslint-sh/eslint-plugin/syntax';\n" +
+        "import type { Node, PrintOptions } from '@eslint-sh/eslint-plugin/syntax';",
+    );
+    expect(syntax).toHaveProperty('printSync', expect.any(Function));
+    expect(canonicalPrintedFixSource).toContain(
+      "@import { PrintOptions } from '@eslint-sh/eslint-plugin/syntax'",
+    );
   });
 });
