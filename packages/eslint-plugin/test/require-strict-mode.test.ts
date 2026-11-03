@@ -1,6 +1,10 @@
 /**
  * `sh/require-strict-mode` fixtures, grouped by the acceptance criterion of
- * issue #93 each one proves (the case `name` starts with `AC<n>`).
+ * issue #93 each one proves (the case `name` starts with `AC<n>`), plus the
+ * dialect-dependent default prologue of issue #133 (the case `name` starts
+ * with `#133 AC<n>`): with no configured `mode`, a `posix` file requires
+ * `set -eu`, every other dialect `set -euo pipefail`, and a configured `mode`
+ * wins whatever the dialect.
  *
  * Every expected value is written by hand from the rule's specification and
  * the fixture text: the reported message's `missing` list is the required
@@ -21,6 +25,9 @@ import { verifyShell } from './helpers.js';
 
 const DEFAULT_PROLOGUE = 'set -euo pipefail';
 const ALL_DEFAULT_MISSING = 'errexit, nounset, pipefail';
+const POSIX_DEFAULT_PROLOGUE = 'set -eu';
+const ALL_POSIX_DEFAULT_MISSING = 'errexit, nounset';
+const POSIX = { dialect: 'posix' } as const;
 
 /** The single report this rule makes, at line 1, column 1. */
 function missing(
@@ -111,6 +118,41 @@ describe('sh/require-strict-mode', () => {
         code: '#!/bin/sh\nset -eu\necho hi\n',
         options: [{ mode: ['errexit', 'nounset'] }],
         languageOptions: { dialect: 'posix' },
+      },
+
+      // #133: the dialect-dependent default, valid side.
+      {
+        name: '#133 AC1: a POSIX file with set -eu is clean with no configured mode',
+        code: '#!/bin/sh\nset -eu\necho hi\n',
+        languageOptions: POSIX,
+      },
+      {
+        name: '#133 AC1: an empty options object leaves mode unconfigured',
+        code: '#!/bin/sh\nset -eu\necho hi\n',
+        options: [{}],
+        languageOptions: POSIX,
+      },
+      {
+        name: '#133 AC1: other options do not configure mode',
+        code: '#!/bin/sh\necho 1\nset -eu\n',
+        options: [{ withinStatements: 2 }],
+        languageOptions: POSIX,
+      },
+      {
+        name: '#133 AC1: a POSIX file may still turn pipefail on',
+        code: '#!/bin/sh\nset -euo pipefail\necho hi\n',
+        languageOptions: POSIX,
+      },
+      {
+        name: '#133 AC1: a configured mode with pipefail wins under posix',
+        code: '#!/bin/sh\nset -euo pipefail\necho hi\n',
+        options: [{ mode: 'set -euo pipefail' }],
+        languageOptions: POSIX,
+      },
+      {
+        name: '#133 AC2: the zsh default is unchanged',
+        code: '#!/bin/zsh\nset -euo pipefail\necho hi\n',
+        languageOptions: { dialect: 'zsh' },
       },
 
       // AC6: re-enabling inside the window restores the requirement.
@@ -297,6 +339,104 @@ describe('sh/require-strict-mode', () => {
         output: '#!/bin/sh\nset -eu\necho hi\n',
       },
 
+      // #133: the dialect-dependent default, invalid side.
+      {
+        name: '#133 AC1: a POSIX file with only echo hi is fixed with set -eu',
+        code: '#!/bin/sh\necho hi\n',
+        languageOptions: POSIX,
+        errors: missing(ALL_POSIX_DEFAULT_MISSING, { prologue: POSIX_DEFAULT_PROLOGUE }),
+        output: '#!/bin/sh\nset -eu\necho hi\n',
+      },
+      {
+        name: '#133 AC1: a POSIX file without a shebang is fixed with set -eu at line 1',
+        code: 'echo hi\n',
+        languageOptions: POSIX,
+        errors: missing(ALL_POSIX_DEFAULT_MISSING, { prologue: POSIX_DEFAULT_PROLOGUE }),
+        output: 'set -eu\necho hi\n',
+      },
+      {
+        name: '#133 AC1: a POSIX partial prologue names only nounset, never pipefail',
+        code: '#!/bin/sh\nset -e\n',
+        languageOptions: POSIX,
+        errors: missing('nounset', { prologue: POSIX_DEFAULT_PROLOGUE }),
+        output: '#!/bin/sh\nset -eu\nset -e\n',
+      },
+      {
+        name: '#133 AC1: an empty options object under posix still uses set -eu',
+        code: '#!/bin/sh\necho hi\n',
+        options: [{}],
+        languageOptions: POSIX,
+        errors: missing(ALL_POSIX_DEFAULT_MISSING, { prologue: POSIX_DEFAULT_PROLOGUE }),
+        output: '#!/bin/sh\nset -eu\necho hi\n',
+      },
+      {
+        name: '#133 AC1: a configured string mode with pipefail wins under posix',
+        code: '#!/bin/sh\necho hi\n',
+        options: [{ mode: 'set -euo pipefail' }],
+        languageOptions: POSIX,
+        errors: missing(ALL_DEFAULT_MISSING),
+        output: '#!/bin/sh\nset -euo pipefail\necho hi\n',
+      },
+      {
+        name: '#133 AC1: a configured list mode with pipefail wins under posix',
+        code: '#!/bin/sh\nset -eu\n',
+        options: [{ mode: ['errexit', 'nounset', 'pipefail'] }],
+        languageOptions: POSIX,
+        errors: missing('pipefail'),
+        output: '#!/bin/sh\nset -euo pipefail\nset -eu\n',
+      },
+      {
+        // The dialect comes from `languageOptions`, not the shebang: a
+        // `#!/bin/sh` file linted under the default `bash` dialect keeps the
+        // Bash default.
+        name: '#133 AC2: a sh shebang under the default bash dialect keeps pipefail',
+        code: '#!/bin/sh\necho hi\n',
+        errors: missing(ALL_DEFAULT_MISSING),
+        output: '#!/bin/sh\nset -euo pipefail\necho hi\n',
+      },
+      {
+        name: '#133 AC2: an explicit bash dialect keeps set -euo pipefail',
+        code: '#!/bin/bash\necho hi\n',
+        languageOptions: { dialect: 'bash' },
+        errors: missing(ALL_DEFAULT_MISSING),
+        output: '#!/bin/bash\nset -euo pipefail\necho hi\n',
+      },
+      {
+        name: '#133 AC2: the mksh dialect keeps set -euo pipefail',
+        code: '#!/bin/mksh\necho hi\n',
+        languageOptions: { dialect: 'mksh' },
+        errors: missing(ALL_DEFAULT_MISSING),
+        output: '#!/bin/mksh\nset -euo pipefail\necho hi\n',
+      },
+      {
+        name: '#133 AC2: the zsh dialect keeps set -euo pipefail',
+        code: '#!/bin/zsh\necho hi\n',
+        languageOptions: { dialect: 'zsh' },
+        errors: missing(ALL_DEFAULT_MISSING),
+        output: '#!/bin/zsh\nset -euo pipefail\necho hi\n',
+      },
+      {
+        name: '#133 AC2: set -eu alone still misses pipefail under mksh',
+        code: '#!/bin/mksh\nset -eu\n',
+        languageOptions: { dialect: 'mksh' },
+        errors: missing('pipefail'),
+        output: '#!/bin/mksh\nset -euo pipefail\nset -eu\n',
+      },
+      {
+        name: '#133 AC2: set -eu alone still misses pipefail under zsh',
+        code: '#!/bin/zsh\nset -eu\n',
+        languageOptions: { dialect: 'zsh' },
+        errors: missing('pipefail'),
+        output: '#!/bin/zsh\nset -euo pipefail\nset -eu\n',
+      },
+      {
+        name: '#133: the bats dialect runs under Bash and keeps set -euo pipefail',
+        code: '#!/usr/bin/env bats\necho hi\n',
+        languageOptions: { dialect: 'bats' },
+        errors: missing(ALL_DEFAULT_MISSING),
+        output: '#!/usr/bin/env bats\nset -euo pipefail\necho hi\n',
+      },
+
       // AC6: disabling does not count; no fix, since the prologue would be undone again.
       {
         name: 'AC6: set -e then set +e reports',
@@ -356,15 +496,16 @@ describe('sh/require-strict-mode configuration errors (AC3)', () => {
   });
 });
 
-describe('sh/require-strict-mode through ESLint’s multi-pass fixer (AC4, AC6)', () => {
+describe('sh/require-strict-mode through ESLint’s multi-pass fixer (AC4, AC6, #133)', () => {
   /** Runs `Linter.verifyAndFix`, which reapplies fixes until none remain (at most 10 passes). */
-  function fix(code: string) {
+  function fix(code: string, languageOptions: { dialect?: string } = {}) {
     return new Linter().verifyAndFix(
       code,
       {
         files: ['**/*.sh'],
         plugins: { sh: shPlugin },
         language: 'sh/sh',
+        languageOptions,
         rules: { 'sh/require-strict-mode': 'error' },
       },
       { filename: 'script.sh' },
@@ -374,6 +515,12 @@ describe('sh/require-strict-mode through ESLint’s multi-pass fixer (AC4, AC6)'
   it('converges in one insertion and leaves the file clean', () => {
     const result = fix('#!/bin/bash\necho hi\n');
     expect(result.output).toBe('#!/bin/bash\nset -euo pipefail\necho hi\n');
+    expect(result.messages).toEqual([]);
+  });
+
+  it('#133: fixes a POSIX file to set -eu and leaves it clean, without pipefail', () => {
+    const result = fix('#!/bin/sh\necho hi\n', { dialect: 'posix' });
+    expect(result.output).toBe('#!/bin/sh\nset -eu\necho hi\n');
     expect(result.messages).toEqual([]);
   });
 
