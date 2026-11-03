@@ -20,6 +20,7 @@
  * when it is *statically* that string (bare or
  * quoted literal concatenations). Recursive (`r`/`R`) and force (`f`)
  * flags accumulate across words before `--`; uppercase `F` is not force.
+ * Options are matched anywhere before `--`, GNU-style, even after operands.
  * This teaching example does not model long options or option precedence.
  * A word containing a `ParamExp`/`CmdSubst`/`ArithmExp`/
  * `ProcSubst` resolves to `{ static: false, reason }` (`'expansion'`,

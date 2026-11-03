@@ -22,8 +22,9 @@ outside a module`. `.mjs` marks each file as an ES module regardless of the surr
 
 The cookbook's `:command` [launch class](./selectors.md#the-six-launch-classes) matches every
 `CallExpr` node — every shell command invocation. That's the selector this tutorial's rule listens
-on; `create()` then narrows further (is the command `rm`? does it pass a combined `-rf`/`-fr`
-flag?) the same way a hand-written rule narrows any other selector-first ESLint rule.
+on; `create()` then narrows further (is the command `rm`? does it pass recursive and force short
+flags, such as `-rf`, `-fr`, or `-r -f`?) the same way a hand-written rule narrows any other
+selector-first ESLint rule.
 
 ## 2. Write the rule module
 
@@ -52,6 +53,7 @@ flag?) the same way a hand-written rule narrows any other selector-first ESLint 
  * when it is *statically* that string (bare or
  * quoted literal concatenations). Recursive (`r`/`R`) and force (`f`)
  * flags accumulate across words before `--`; uppercase `F` is not force.
+ * Options are matched anywhere before `--`, GNU-style, even after operands.
  * This teaching example does not model long options or option precedence.
  * A word containing a `ParamExp`/`CmdSubst`/`ArithmExp`/
  * `ProcSubst` resolves to `{ static: false, reason }` (`'expansion'`,
@@ -133,8 +135,9 @@ A few things worth calling out:
 - Short flags accumulate across static words before the first `--`: `rm -rf build`,
   `rm -r -f build`, and `rm -R -f build` all report, while `rm -r build`, `rm -f build`,
   and `rm -r -- -f` do not. Recursive accepts `r` or `R`; force is lowercase `f`, so `-rF`
-  does not supply both flags. This example focuses on short options; it does not model
-  long options or option precedence (such as a later `-i` overriding `-f`).
+  does not supply both flags. Options are matched anywhere before `--`, GNU-style, even after
+  operands (for example, `rm build -rf` reports). This example focuses on short options; it does not
+  model long options or option precedence (such as a later `-i` overriding `-f`).
 - `context.report({ node, loc: node.loc, messageId: 'rmRf' })` reports with both a message (via
   `meta.messages.rmRf`) and an explicit location (`node.loc`, `ShellSourceCode`'s
   `{ start: { line, column }, end: { line, column } }` shape) — the two pieces every ESLint lint
@@ -190,9 +193,9 @@ rm -rf "$BUILD_DIR"
 ```
 
 the rule reports once, at the `CallExpr`'s location, with the message text from
-`meta.messages.rmRf`. Given a clean script with no `rm -rf`/`rm -fr` invocation, the rule produces
-no messages at all — both cases are asserted in `test/custom-rule-tutorial.test.ts` against a real
-`eslint` `Linter.verify()` run (not a hand-built approximation of one), using the real
+`meta.messages.rmRf`. Given a clean script with no `rm` invocation combining recursive and force
+short flags, the rule produces no messages at all — both cases are asserted in
+`test/custom-rule-tutorial.test.ts` against a real `eslint` `Linter.verify()` run (not a hand-built approximation of one), using the real
 `docs/examples/eslint.config.mjs` shown in step 3.
 
 ## 5. Every command in the file
