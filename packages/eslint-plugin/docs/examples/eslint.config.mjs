@@ -10,7 +10,8 @@ import noRmRf from './no-rm-rf-rule.mjs';
 
 export default [
   {
-    files: ['**/*.sh', '**/*.bash'],
+    // Extensionless scripts need `bin/?*`: ESLint never lints a file matched only by `bin/*` or `bin/**`.
+    files: ['**/*.sh', '**/*.bash', 'bin/?*'],
     plugins: {
       sh,
       'my-rules': { rules: { 'no-rm-rf': noRmRf } },

@@ -145,7 +145,8 @@ import noRmRf from './no-rm-rf-rule.mjs';
 
 export default [
   {
-    files: ['**/*.sh', '**/*.bash'],
+    // Extensionless scripts need `bin/?*`: ESLint never lints a file matched only by `bin/*` or `bin/**`.
+    files: ['**/*.sh', '**/*.bash', 'bin/?*'],
     plugins: {
       sh,
       'my-rules': { rules: { 'no-rm-rf': noRmRf } },
@@ -158,6 +159,9 @@ export default [
 ];
 ```
 
+- `files` covers `.sh`/`.bash` files and the extensionless scripts directly in `bin/`. Use
+  `bin/?*`, not `bin/*` or `bin/**`: ESLint skips a file that only a pattern ending in `*` or
+  `/**` matches. The `eslint-sh` README's Troubleshooting section lists other patterns that work.
 - `plugins.sh` supplies `languages.sh` (the `ShellLanguage`/`ShellSourceCode` core) — required for
   `language: 'sh/sh'` to resolve.
 - `plugins['my-rules']` is a second, minimal plugin object whose only job is to register the rule

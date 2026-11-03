@@ -30,13 +30,19 @@ import sh from 'eslint-sh'; // equivalent to: import sh from '@eslint-sh/eslint-
 
 export default defineConfig([
   {
-    files: ['**/*.sh', '**/*.bash'],
+    // Extensionless scripts need `bin/?*`: ESLint never lints a file matched only by `bin/*` or `bin/**`.
+    files: ['**/*.sh', '**/*.bash', 'bin/?*'],
     plugins: { sh },
     language: 'sh/sh',
     languageOptions: { dialect: 'bash', shellVersion: '3.2' },
   },
 ]);
 ```
+
+Shell scripts are often extensionless (`bin/deploy`), so list the directories that hold them
+with a pattern like `bin/?*`. A pattern that ends in `*` or `/**` (`bin/*`, `bin/**`) never makes a
+file lintable on its own, and ESLint skips the file without a warning. See
+[My extensionless scripts aren't being linted](#troubleshooting) below.
 
 `languageOptions` is entirely optional — omitting it is equivalent to
 `languageOptions: { dialect: 'bash' }`, since `dialect` defaults to `"bash"` (see the
@@ -107,6 +113,36 @@ from what the plugin actually does.
 
   The fix for both is the same one-line addition: set `language: 'sh/sh'` alongside
   `plugins: { sh }` in the config object.
+
+- **My extensionless scripts aren't being linted.** ESLint treats a `files` pattern that ends in
+  `*` or `/**` as one that only adds settings to files another pattern already matched. Such a
+  pattern never makes a file lintable on its own. So with this config:
+
+  ```js
+  export default [{ files: ['**/*.sh', 'bin/*'], plugins: { sh }, language: 'sh/sh' }];
+  ```
+
+  `eslint .` lints `bin/build.sh` but skips the extensionless `bin/deploy`. It prints no warning
+  and still exits 0. Use a pattern that matches the file by itself:
+
+  ```js
+  export default [{ files: ['**/*.sh', 'bin/?*'], plugins: { sh }, language: 'sh/sh' }];
+  ```
+
+  Each of these patterns lints `bin/deploy`:
+  - `bin/?*`: every file directly in `bin/`.
+  - `bin/!(*.*)`: only the files in `bin/` whose names have no dot, so `bin/helper.js` stays out.
+  - `bin/**/?*`: every file in `bin/` and its subdirectories.
+  - `bin/deploy`: just that one file.
+
+  To check whether ESLint will lint a file, print the config it resolves for that file:
+
+  ```sh
+  npx eslint --print-config bin/deploy
+  ```
+
+  It prints `undefined` when no `files` pattern makes the file lintable. When one does, it prints
+  the resolved config, which includes `"language": "sh/sh"`.
 
 - **A script I believe is valid reports a parse error.** The parser is dialect-sensitive: a
   construct that's valid in one shell grammar may be rejected in another. Given this config:

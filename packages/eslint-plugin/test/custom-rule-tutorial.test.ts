@@ -86,7 +86,9 @@ describe('tutorial code fences match the shipped example files (no drift) — cr
     // Assert against the shipped file's real text, not a substring probe
     // against the doc — the doc is already proven byte-identical to this
     // file above, so this pins down the specific wiring both must show.
-    expect(canonicalConfigSource).toMatch(/files:\s*\[\s*'\*\*\/\*\.sh',\s*'\*\*\/\*\.bash'\s*\]/);
+    expect(canonicalConfigSource).toMatch(
+      /files:\s*\[\s*'\*\*\/\*\.sh',\s*'\*\*\/\*\.bash',\s*'bin\/\?\*'\s*\]/,
+    );
     expect(canonicalConfigSource).toMatch(/plugins:\s*\{[^}]*\bsh\b/);
     expect(canonicalConfigSource).toContain("language: 'sh/sh'");
     expect(canonicalConfigSource).toMatch(
@@ -111,6 +113,15 @@ describe('the shipped example config actually runs — criterion 1', () => {
     expect(rule.meta.type).toBe('problem');
     expect(typeof rule.meta.messages.rmRf).toBe('string');
     expect(typeof rule.create).toBe('function');
+  });
+
+  // Issue #100: the tutorial config uses the README quickstart's pattern
+  // for extensionless scripts. `bin/*` would leave `bin/deploy` unlinted.
+  it('fires the rule on the extensionless bin/deploy through the shipped config', () => {
+    const messages = verifyWithExampleConfig(sh`rm -rf "$BUILD_DIR"\n`, 'bin/deploy');
+
+    expect(messages.some((m) => m.fatal)).toBe(false);
+    expect(messages.map((m) => m.ruleId)).toEqual(['my-rules/no-rm-rf']);
   });
 
   it('registers and fires the rule through docs/examples/eslint.config.mjs, unmodified', () => {
