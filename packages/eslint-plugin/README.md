@@ -62,6 +62,11 @@ ShellLanguage }, rules: {}, configs: { recommended } }`. `meta.version` always m
   this package can write custom rules that resolve static shell words (e.g. the `no-rm-rf` example
   in the [custom-rule tutorial](./docs/custom-rule-tutorial.md)) without a separate `sh-ast`
   install. Fabricated nodes are rejected because they have no original syntax association.
+- `DeclarationConvention` / `DeclaredCommand` / `commentPragma` — the extension point for how a
+  project declares the external commands its scripts use, bound with
+  `settings: { sh: { declarationConvention } }`. `commentPragma` is the reference convention,
+  reading `# uses: jq curl` header comments. See [declaration
+  conventions](./docs/declaration-conventions.md).
 
 Syntax failures surface as fatal lint messages at mvdan/sh's reported byte offset, converted to
 the source's UTF-16 location. Failures without a valid syntax position use a 1:1 fallback.

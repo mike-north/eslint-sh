@@ -17,12 +17,29 @@ import type { ResolveWordOptions } from 'sh-ast/analyze';
 import { RuleDefinition } from '@eslint/core';
 import { RuleDefinitionTypeOptions } from '@eslint/core';
 import type { RulesConfig } from '@eslint/core';
+import type { RuleTextEdit } from '@eslint/core';
+import type { RuleTextEditor } from '@eslint/core';
 import type { SourceLocation } from '@eslint/core';
 import { TextSourceCodeBase } from '@eslint/plugin-kit';
 import type { TraversalStep } from '@eslint/core';
 import type { WordResolution } from 'sh-ast/analyze';
 
 export { Argv0Resolution }
+
+// @public
+export const commentPragma: Readonly<Required<DeclarationConvention>>;
+
+// @public
+export interface DeclarationConvention {
+    declaredCommands(sourceCode: ShellSourceCode): DeclaredCommand[];
+    removeDeclaration?(sourceCode: ShellSourceCode, declared: DeclaredCommand, fixer: RuleTextEditor): RuleTextEdit | RuleTextEdit[] | null;
+}
+
+// @public
+export interface DeclaredCommand {
+    readonly name: string;
+    readonly range: readonly [number, number];
+}
 
 // @public
 export interface NormalizedShellLanguageOptions extends Record<string, unknown> {
