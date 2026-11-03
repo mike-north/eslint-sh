@@ -10,6 +10,10 @@
  * characters for `^^` and `,,`, the first character for `^` and `,`
  * (`${v%"${v#?}"}` is the first character and `${v#?}` the rest).
  *
+ * A pattern form (`${v^^a}`) changes only the characters the pattern matches,
+ * which a plain case-converting `tr` does not reproduce, so it gets a message
+ * that offers no `tr` equivalent.
+ *
  * What is read: a `ParamExp` whose operator is one of the four case
  * operators. The report is on the whole expansion.
  */
@@ -22,7 +26,7 @@ import { createCompatRule } from './create-compat-rule.js';
  *
  * @internal
  */
-export type NoCaseModificationMessageId = 'caseModification';
+export type NoCaseModificationMessageId = 'caseModification' | 'caseModificationPattern';
 
 /** What `tr` is given to convert, and to which case, for one operator. */
 interface CaseOperator {
@@ -72,6 +76,8 @@ export const noCaseModification = createCompatRule<NoCaseModificationMessageId>(
     messages: {
       caseModification:
         '`${…{{operator}}}` needs {{required}}, but this file targets {{target}}. Convert the case with `tr` instead, for example {{example}}.',
+      caseModificationPattern:
+        '`${…{{operator}}pattern}` needs {{required}}, but this file targets {{target}}. It changes only the characters the pattern matches, so a plain case-converting `tr` is not equivalent; spell out the matching characters instead (for example `tr a A`).',
     },
   },
   create(context, gate) {
@@ -83,6 +89,14 @@ export const noCaseModification = createCompatRule<NoCaseModificationMessageId>(
         if (spec === undefined) return;
         const param = node.param;
         const name = isShellNode(param) && typeof param.value === 'string' ? param.value : 'v';
+        if (isShellNode(exp) && exp.word !== null && exp.word !== undefined) {
+          context.report({
+            node,
+            messageId: 'caseModificationPattern',
+            data: { ...gate, operator: spec.operator },
+          });
+          return;
+        }
         context.report({
           node,
           messageId: 'caseModification',

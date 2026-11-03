@@ -96,6 +96,40 @@ describe('sh/compat/no-negative-array-index', () => {
         errors: [reported('bash 3.2', 1, 1, 10)],
       },
       {
+        name: '(a) unquoted unset of an element',
+        code: 'unset a[-1]\n',
+        languageOptions: BASH_3_2,
+        errors: [reported('bash 3.2', 1, 7, 12)],
+      },
+      {
+        name: '(a) quoted unset of an element',
+        code: 'unset "a[-2]"\n',
+        languageOptions: BASH_3_2,
+        errors: [reported('bash 3.2', 1, 7, 14)],
+      },
+      {
+        name: '(a) unset -v after options, through builtin',
+        code: 'builtin unset -v a[-1] b\n',
+        languageOptions: BASH_3_2,
+        errors: [reported('bash 3.2', 1, 18, 23)],
+      },
+      {
+        name: '(a) unset operand after --',
+        code: 'unset -- a[-1]\n',
+        languageOptions: BASH_3_2,
+        errors: [reported('bash 3.2', 1, 10, 15)],
+      },
+      {
+        name: '(a) -01 is negative one',
+        code: 'echo "${a[-01]}"\n',
+        languageOptions: BASH_3_2,
+        errors: [
+          reported('bash 3.2', 1, 7, 16, [
+            { name: 'a', n: '01', output: 'echo "${a[$((${#a[@]}-01))]}"\n' },
+          ]),
+        ],
+      },
+      {
         name: '(a) multibyte text around the read is preserved by the suggestion',
         code: 'echo "🎉 日本 é ${arr[-1]} 🎉"\n',
         languageOptions: BASH_3_2,

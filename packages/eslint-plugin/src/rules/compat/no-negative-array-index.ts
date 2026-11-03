@@ -17,10 +17,19 @@
  *
  * What is read: an `Index` that is a unary minus applied to a static decimal
  * integer, on a `ParamExp` or an `Assign`. A computed subscript such as
- * `-$n` is not a literal and is not reported, nor is `unset "arr[-1]"`, whose
- * subscript is inside a string.
+ * `-$n` is not a literal and is not reported, and neither is `-0`, which is
+ * zero. A `ParamExp` or `Assign` subscript is read from the syntax tree, so
+ * its operand can be any arithmetic node (`-(1)` holds a parenthesized one);
+ * only a plain word is resolved.
+ *
+ * Unsetting an element (`unset arr[-1]`, quoted or not) is reported from the
+ * `unset` command's operand text, since the parser keeps that operand as an
+ * ordinary word; option words (`-v`) never match an element name.
  */
 import { Minus } from 'sh-ast';
+import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
+import type { WrapperSpec } from 'sh-ast/analyze';
+import { BUILTIN_WRAPPER } from '../transparent-wrappers.js';
 import { isShellNode } from '../../language/syntax-view.js';
 import type { ShellNode } from '../../language/syntax-view.js';
 import { createCompatRule } from './create-compat-rule.js';
@@ -35,6 +44,18 @@ export type NoNegativeArrayIndexMessageId = 'negativeIndex' | 'useArrayLength';
 
 /** A bare negative-subscript read, the only shape the suggestion rewrites. */
 const BARE_READ = /^\$\{([A-Za-z_][A-Za-z0-9_]*)\[\s*-\s*(\d+)\s*\]\}$/u;
+
+/**
+ * The wrappers followed to find an `unset` command: `sh-ast/analyze`'s
+ * defaults (which include `command`) plus Bash's `builtin`.
+ */
+const TRANSPARENT_WRAPPERS: readonly WrapperSpec[] = [
+  ...DEFAULT_TRANSPARENT_WRAPPERS,
+  BUILTIN_WRAPPER,
+];
+
+/** An `unset` operand naming an element by a literal negative subscript. */
+const UNSET_NEGATIVE = /^[A-Za-z_][A-Za-z0-9_]*\[\s*-\s*\d+\s*\]$/u;
 
 /**
  * The `sh/compat/no-negative-array-index` rule module.
@@ -65,10 +86,31 @@ export const noNegativeArrayIndex = createCompatRule<NoNegativeArrayIndexMessage
     function isNegativeLiteral(index: unknown): boolean {
       if (!isShellNode(index) || index.type !== 'UnaryArithm' || index.op !== Minus) return false;
       const operand = index.x;
-      return isShellNode(operand) && /^\d+$/u.test(sourceCode.resolveWordText(operand) ?? '');
+      // The operand may be any arithmetic node (`-(1)` holds a ParenArithm);
+      // only a Word can be resolved, and `-0` is zero, not a negative index.
+      if (!isShellNode(operand) || operand.type !== 'Word') return false;
+      const digits = sourceCode.resolveWordText(operand) ?? '';
+      return /^\d+$/u.test(digits) && /[1-9]/u.test(digits);
     }
 
     return {
+      CallExpr(node: ShellNode) {
+        const invoked = sourceCode.resolveInvokedCommand(node, {
+          transparentWrappers: TRANSPARENT_WRAPPERS,
+        });
+        if (invoked?.effective.static !== true || invoked.effective.text !== 'unset') return;
+        // `chainIndices` index `node.args` directly, so slice before filtering.
+        const args: readonly unknown[] = Array.isArray(node.args) ? node.args : [];
+        for (const word of args.slice((invoked.chainIndices.at(-1) ?? 0) + 1).filter(isShellNode)) {
+          // An unquoted `a[-1]` holds a glob bracket, so it is not "static"; its
+          // written text is what names the element.
+          const text = sourceCode.resolveWordText(word) ?? sourceCode.getText(word);
+          if (text === '--') continue;
+          if (UNSET_NEGATIVE.test(text) && /[1-9]/u.test(text)) {
+            context.report({ node: word, messageId: 'negativeIndex', data: { ...gate } });
+          }
+        }
+      },
       ParamExp(node: ShellNode) {
         if (!isNegativeLiteral(node.index)) return;
         const match = BARE_READ.exec(sourceCode.getText(node));

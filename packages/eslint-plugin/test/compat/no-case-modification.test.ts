@@ -92,10 +92,34 @@ describe('sh/compat/no-case-modification', () => {
         ],
       },
       {
-        name: '(a) with a pattern',
-        code: 'x=${v^^[aeiou]}\n',
+        name: '(a) a pattern form offers no tr equivalent',
+        code: 'w=banana; echo "${w^^a}"\n',
         languageOptions: BASH_3_2,
-        errors: [reported('^^', UPPER, 'bash 3.2', 1, 3, 16)],
+        errors: [
+          {
+            messageId: 'caseModificationPattern',
+            data: { required: 'bash 4.0 or newer', target: 'bash 3.2', operator: '^^' },
+            line: 1,
+            column: 17,
+            endLine: 1,
+            endColumn: 24,
+          },
+        ],
+      },
+      {
+        name: '(a) a first-character pattern form offers no tr equivalent',
+        code: 'echo ${w,[A-Z]}\n',
+        languageOptions: BASH_3_2,
+        errors: [
+          {
+            messageId: 'caseModificationPattern',
+            data: { required: 'bash 4.0 or newer', target: 'bash 3.2', operator: ',' },
+            line: 1,
+            column: 6,
+            endLine: 1,
+            endColumn: 16,
+          },
+        ],
       },
       {
         name: '(a) the example names the variable',
