@@ -43,13 +43,13 @@ import sh from '@eslint-sh/eslint-plugin'; // or the umbrella: import sh from "e
 export default defineConfig([
   {
     files: ['**/*.sh', '**/*.bash'],
-    plugins: { sh },
-    language: 'sh/sh',
     languageOptions: { dialect: 'bash', shellVersion: '3.2' },
     extends: [sh.configs.recommended, sh.configs['bash-3.2']],
   },
 ]);
 ```
+
+The presets supply `plugins: { sh }` and `language: 'sh/sh'`, so the user's entry carries neither. Writing them anyway is harmless: `plugins: { sh }` registers the identical object.
 
 Plugin object:
 
@@ -59,14 +59,34 @@ declare const plugin: {
   languages: { sh: ShellLanguage };
   rules: Record<string, RuleModule>; // each rule declares meta.languages: ["sh/sh"]
   configs: {
-    recommended: Config[]; // safe defaults, no project conventions assumed
-    'agent-authored': Config[]; // strict pack for machine-written / human-reviewed scripts
-    'bash-3.2': Config[]; // macOS stock bash compatibility
-    'posix-portable': Config[]; // strict POSIX subset
+    recommended: Config; // safe defaults, no project conventions assumed
+    'agent-authored': Config; // strict pack for machine-written / human-reviewed scripts
+    'bash-3.2': Config; // macOS stock bash compatibility
+    'posix-portable': Config; // strict POSIX subset
   };
 };
 export default plugin;
 ```
+
+### Shared config shape (decided 2026-10-30)
+
+Every entry in `configs` is a **single config object with no `files` key** (also no `ignores` or `languageOptions`). `recommended` ships as:
+
+```js
+{ name: 'sh/recommended', plugins: { sh }, language: 'sh/sh', rules: { /* rule membership */ } }
+```
+
+where `plugins.sh` is the plugin's own default export. Users place it under their own `files`, either through `extends: [sh.configs.recommended]` or by spreading it: `{ ...sh.configs.recommended, files: ['**/*.sh'] }`. Configs compose: `extends: [sh.configs.recommended, sh.configs['bash-3.2']]`. There is no config factory.
+
+Why files-less:
+
+- **It removes the worst failure.** A config without `language: 'sh/sh'` makes ESLint parse shell as JavaScript and report a misleading `Parsing error`. None of this plugin's code runs then, so the plugin can't explain it. The preset carries the key, so a user who extends it never has to write it.
+- **No intersection trap.** ESLint intersects an extended config's `files` with the extending entry's `files`. A preset carrying `files: ['**/*.sh']` under `{ files: ['scripts/**'], extends: [preset] }` would leave `scripts/deploy` unlinted, silently. A files-less preset inherits the user's globs exactly: `files: ['scripts/?*']` lints the extensionless `scripts/deploy`, and `files: ['**/*.bash']` lints `x.bash`.
+- **Shell paths are the user's knowledge.** Extensionless scripts can only be matched by globs the user writes, and `bin/*` / `bin/**` don't match them (`bin/?*` does). No built-in glob list could cover them.
+- **Ecosystem-consistent.** `@eslint/js`, `@eslint/json` and `@eslint/css` ship `configs.recommended` without `files`. This preset adds `plugins` and `language` to that shape.
+- **Plugin key, not namespace.** `language: 'sh/sh'` resolves against the config's plugin key, not `meta.namespace`, so the preset registers the plugin under `sh` itself. A user's extra alias (`plugins: { shell: sh }`) coexists with it, and a user's own `plugins: { sh }` is the same object, so ESLint raises no "Cannot redefine plugin" error.
+
+Used bare (`export default [sh.configs.recommended]`), a files-less preset applies the shell parser to every file ESLint lints, including JavaScript. That misuse is loud (every JS file reports a parse error), not silent.
 
 `ShellSourceCode` public surface for rule authors (beyond the SourceCode contract): `getCommandName(callExpr): string | null` (resolves the static command word or null if dynamic), `resolveWordText(word): string | null` (literal text of a word iff statically known), `getComments(node)`, and `shellVersion`/`dialect` accessors mirroring language options. These helpers are the crux of shell-rule ergonomics — "is this word statically the string `jq`" is the question every command-level rule asks, and it must be answered identically everywhere (single quoting, concatenated literals, `DblQuoted` with no expansions all count as static; anything containing `ParamExp`/`CmdSubst` does not). `resolveWordText` is a planned `ShellSourceCode` method — not yet implemented.
 
