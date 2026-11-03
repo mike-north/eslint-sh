@@ -12,6 +12,8 @@ Selector-class support (`matchesSelectorClass`<!-- -->, the six launch esquery c
 
 Rule-author helpers (`resolveWordText`<!-- -->, `getCommandName`<!-- -->, `resolveInvokedCommand`<!-- -->, `getCommandSites`<!-- -->) answer "is this word statically the string `jq`<!-- -->?", "which command does this invocation run?", and "which commands does this file run, and where?" by delegating to `sh-ast/analyze`<!-- -->. They never reinterpret words themselves, so every rule gets the same answer for the same syntax. `dialect` and `shellVersion` expose the file's normalized language options.
 
+Syntax access (`getSyntax`<!-- -->, `getViewNode`<!-- -->, `getIndexFromSyntaxPos`<!-- -->, `getLocFromSyntaxPos`<!-- -->) reaches behind the lint view to the sh-ast records this file was parsed into: from a view node to its record and back, and from a record's byte positions (such as `BinaryCmd.OpPos`<!-- -->, which the view leaves out) to ESLint coordinates in this file's text.
+
 **Signature:**
 
 ```typescript
@@ -211,6 +213,22 @@ Unlike `JSONSourceCode` (whose block comments can span multiple physical lines, 
 </td></tr>
 <tr><td>
 
+[getIndexFromSyntaxPos(pos)](./eslint-plugin.shellsourcecode.getindexfromsyntaxpos.md)
+
+
+</td><td>
+
+
+</td><td>
+
+Converts a byte position from this file's original parse into the UTF-16 index ESLint uses for `range` and `text.slice`<!-- -->. sh-ast positions count UTF-8 bytes, so a raw `Offset` is wrong for any source with non-ASCII text before it. For example, in `echo 🎉 && echo 中文`<!-- -->, `getIndexFromSyntaxPos(binaryCmd.OpPos)` is the index where `&&` starts.
+
+The conversion is only correct for positions of this file's original parse, as read from [ShellSourceCode.getSyntax()](./eslint-plugin.shellsourcecode.getsyntax.md)<!-- -->'s records. The live positions of an edited or copied tree describe that edit, not this source.
+
+
+</td></tr>
+<tr><td>
+
 [getInlineConfigNodes()](./eslint-plugin.shellsourcecode.getinlineconfignodes.md)
 
 
@@ -225,6 +243,20 @@ Returns every `Comment` node whose text is a directive or inline-config candidat
 </td></tr>
 <tr><td>
 
+[getLocFromSyntaxPos(pos)](./eslint-plugin.shellsourcecode.getlocfromsyntaxpos.md)
+
+
+</td><td>
+
+
+</td><td>
+
+Converts a byte position from this file's original parse into a one-based ESLint location, the shape `context.report({ loc })` takes. The column counts UTF-16 code units, not bytes, and CRLF counts as one line break. Same contract as [ShellSourceCode.getIndexFromSyntaxPos()](./eslint-plugin.shellsourcecode.getindexfromsyntaxpos.md)<!-- -->.
+
+
+</td></tr>
+<tr><td>
+
 [getParent(node)](./eslint-plugin.shellsourcecode.getparent.md)
 
 
@@ -234,6 +266,38 @@ Returns every `Comment` node whose text is a directive or inline-config candidat
 </td><td>
 
 Returns the parent of `node`<!-- -->, or `undefined` for the root `File` node (or any node visited before `traverse()` has run once). ESLint always calls `traverse()` before any rule can call `getParent`<!-- -->/`getAncestors`<!-- -->, so in practice the map is always populated by the time a rule observes it.
+
+
+</td></tr>
+<tr><td>
+
+[getSyntax(node)](./eslint-plugin.shellsourcecode.getsyntax.md)
+
+
+</td><td>
+
+
+</td><td>
+
+Returns the sh-ast record `node` was projected from: this file's original parse of `node`<!-- -->, with every field the lint view leaves out, including named token positions such as `BinaryCmd.OpPos`<!-- -->, `Stmt.Semicolon` and `Redirect.OpPos`<!-- -->. Pass those positions to [ShellSourceCode.getIndexFromSyntaxPos()](./eslint-plugin.shellsourcecode.getindexfromsyntaxpos.md) or [ShellSourceCode.getLocFromSyntaxPos()](./eslint-plugin.shellsourcecode.getlocfromsyntaxpos.md) to report on them, or pass the record to an `sh-ast/analyze` function.
+
+The returned record is read-only by contract. It is the language's original parse, shared by every rule and helper linting this file, and mutating it is unsupported: helpers such as [ShellSourceCode.resolveWordText()](./eslint-plugin.shellsourcecode.resolvewordtext.md) read the same record and would see the edit. It is not frozen, so a write does not throw. Make edits on an editable copy of the syntax instead.
+
+
+</td></tr>
+<tr><td>
+
+[getViewNode(syntax)](./eslint-plugin.shellsourcecode.getviewnode.md)
+
+
+</td><td>
+
+
+</td><td>
+
+Returns the lint view node projected from `syntax`<!-- -->: the inverse of [ShellSourceCode.getSyntax()](./eslint-plugin.shellsourcecode.getsyntax.md)<!-- -->. The result is the same object (`===`<!-- -->) ESLint passes to rule visitors, so it can be passed to `context.report()`<!-- -->. Use it to come back to the view after navigating the original records, for example from a `Stmt` record's `Cmd`<!-- -->.
+
+Lookup is by object identity, so only the parser's own records match. sh-ast's `walk` passes its callback a fresh copy of each comment stored on a `Stmt`<!-- -->, `CaseItem` or `ArrayElem`<!-- -->, as Go's `syntax.Walk` does, so those `Comment` copies have no view node. Read the stored comment from the record's `Comments` array instead.
 
 
 </td></tr>

@@ -25,6 +25,12 @@ describe('criterion 1: default pattern, static value', () => {
     valid: [
       { name: 'a flag outside the default pattern', code: 'curl --user=abc https://x' },
       { name: 'a pattern word not at the start of the flag', code: 'cmd --my-token=abc' },
+      // Both were reported before #130; the secret word does not end the name.
+      { name: '--author does not end at auth', code: 'git commit --author=Me' },
+      {
+        name: '--password-stdin before a positional argument',
+        code: 'docker login --password-stdin reg',
+      },
     ],
     invalid: [
       {
@@ -80,18 +86,6 @@ describe('criterion 1: default pattern, static value', () => {
         // `f() { echo "$(login ` is 20 units, so `--token=abc` is columns 21–31.
         code: sh`f() { echo "$(login --token=abc)" | cat; }`,
         errors: [secretFlag('--token', 21, 32)],
-      },
-      {
-        // The docs page lists this as an expected false positive of the unanchored default.
-        name: 'documented false positive: --author matches the auth prefix',
-        code: 'git commit --author=Me',
-        errors: [secretFlag('--author', 12, 23)],
-      },
-      {
-        // The docs page lists this as an expected false positive: the next word is positional.
-        name: 'documented false positive: --password-stdin before a positional argument',
-        code: 'docker login --password-stdin reg',
-        errors: [secretFlag('--password-stdin', 14, 34)],
       },
       {
         name: 'multibyte (emoji) before the flag: columns count UTF-16 units',
@@ -159,9 +153,9 @@ describe('criterion 4: configurable pattern', () => {
         options: [{ patterns: ['^--pin$'] }],
       },
       {
-        name: 'the anchored pattern from the docs page drops the --author false positive',
-        code: 'git commit --author=Me --password-file=/run/s',
-        options: [{ patterns: ['^--?(password|passwd|token|secret|api-?key|auth)$'] }],
+        name: 'the exact-name list from the docs page leaves other secret-shaped flags alone',
+        code: 'cmd --secret=s --auth-token t',
+        options: [{ patterns: ['^--?(password|token|api-?key)$', '^--vault-pin$'] }],
       },
     ],
     invalid: [
@@ -176,6 +170,13 @@ describe('criterion 4: configurable pattern', () => {
         code: 'cmd --PIN 1234',
         options: [{ patterns: ['^--pin$'] }],
         errors: [secretFlag('--PIN', 5, 15)],
+      },
+      {
+        name: 'the exact-name list from the docs page reports its own names',
+        // `cmd --password=x ` is 17 units, so `--vault-pin` starts at column 18.
+        code: 'cmd --password=x --vault-pin 1234',
+        options: [{ patterns: ['^--?(password|token|api-?key)$', '^--vault-pin$'] }],
+        errors: [secretFlag('--password', 5, 17), secretFlag('--vault-pin', 18, 34)],
       },
       {
         name: 'any of several configured patterns reports',
@@ -245,6 +246,150 @@ describe('criterion 6: only command arguments are matched', () => {
         name: 'a command argument after a leading assignment still reports',
         code: 'X=1 cmd --token=abc',
         errors: [secretFlag('--token', 9, 20)],
+      },
+    ],
+  });
+});
+
+/**
+ * #130: the default pattern no longer reports a flag whose name continues past
+ * the secret word into a non-secret suffix (the `-stdin` and `-file` safe
+ * routes, or a longer word such as `--author`). Each flag list is copied from
+ * the issue's acceptance criteria.
+ */
+describe('#130 criterion 1: names that continue past the secret word are clean', () => {
+  const flags = [
+    '--password-stdin',
+    '--password-file',
+    '--token-file',
+    '--secret-file',
+    '--passwd-file',
+    '--author',
+  ];
+  runShellRuleTests('no-secret-flags', noSecretFlags, {
+    valid: [
+      ...flags.map((flag) => ({ name: `${flag}=value (one word)`, code: `cmd ${flag}=value` })),
+      ...flags.map((flag) => ({ name: `${flag} value (two words)`, code: `cmd ${flag} value` })),
+      {
+        name: 'the issue example: docker login --password-stdin <registry>',
+        code: 'docker login --password-stdin registry.example.com',
+      },
+      { name: 'the issue example: --password-file ./secret', code: 'cmd --password-file ./secret' },
+      { name: 'the issue example: --author "Jane"', code: 'git commit --author "Jane"' },
+    ],
+    invalid: [
+      {
+        name: 'an excluded flag does not hide a later secret flag',
+        // `docker login --password-stdin ` is 7 + 6 + 17 = 30 units, so `--token` starts at column 31.
+        code: 'docker login --password-stdin --token abc',
+        errors: [secretFlag('--token', 31, 42)],
+      },
+    ],
+  });
+});
+
+describe('#130 criterion 2: flags that carry the secret inline keep reporting', () => {
+  runShellRuleTests('no-secret-flags', noSecretFlags, {
+    valid: [],
+    invalid: [
+      // `cmd ` is 4 units, so every flag starts at column 5; `endColumn` is 5 plus the reported text's length.
+      { name: '--password=x', code: 'cmd --password=x', errors: [secretFlag('--password', 5, 17)] },
+      { name: '--passwd x', code: 'cmd --passwd x', errors: [secretFlag('--passwd', 5, 15)] },
+      { name: '--token x', code: 'cmd --token x', errors: [secretFlag('--token', 5, 14)] },
+      { name: '--secret=x', code: 'cmd --secret=x', errors: [secretFlag('--secret', 5, 15)] },
+      { name: '--api-key x', code: 'cmd --api-key x', errors: [secretFlag('--api-key', 5, 16)] },
+      { name: '--apikey=x', code: 'cmd --apikey=x', errors: [secretFlag('--apikey', 5, 15)] },
+      { name: '--auth x', code: 'cmd --auth x', errors: [secretFlag('--auth', 5, 13)] },
+      {
+        name: '--auth-token x (the auth- qualifier)',
+        code: 'cmd --auth-token x',
+        errors: [secretFlag('--auth-token', 5, 19)],
+      },
+      {
+        name: '--access-token x (the access- qualifier, newly matched)',
+        code: 'cmd --access-token x',
+        errors: [secretFlag('--access-token', 5, 21)],
+      },
+    ],
+  });
+});
+
+describe('#130 criterion 5: a patterns option still replaces the default entirely', () => {
+  runShellRuleTests('no-secret-flags', noSecretFlags, {
+    valid: [],
+    invalid: [
+      {
+        // The old prefix-only default, supplied by the user: nothing of the new
+        // default (its `-stdin` exclusion) is merged back in.
+        name: 'a user pattern matching --password-stdin reports it',
+        // `docker login ` is 13 units; `--password-stdin reg` is 20.
+        code: 'docker login --password-stdin reg',
+        options: [{ patterns: ['^--?(password|passwd|token|secret|api-?key|auth)'] }],
+        errors: [secretFlag('--password-stdin', 14, 34)],
+      },
+    ],
+  });
+});
+
+/**
+ * #130 left the exact shape of the default open beyond its two flag lists;
+ * these pin the choices recorded in RULES.md: a letter directly after the
+ * secret word stops the match (a digit or `-segment` does not), `authkey` and
+ * `authorization` are secret words of their own, and only the `access-` and
+ * `auth` qualifiers are matched before the secret word.
+ */
+describe('#130: what may follow the secret word, and its qualifiers', () => {
+  runShellRuleTests('no-secret-flags', noSecretFlags, {
+    valid: [
+      { name: 'a letter after auth: --author x', code: 'cmd --author x' },
+      { name: 'a letter after token: --tokens x', code: 'cmd --tokens x' },
+      { name: 'a letter after token: --tokenizer x', code: 'cmd --tokenizer x' },
+      { name: 'a letter after auth, single dash', code: 'grpcurl -authority example.com h:443' },
+      { name: 'a negation qualifier is not matched', code: 'mysql --no-password db' },
+    ],
+    invalid: [
+      // `cmd ` is 4 units, so each flag starts at column 5; `endColumn` is 5 plus the reported text's length.
+      { name: '--authkey=x', code: 'cmd --authkey=x', errors: [secretFlag('--authkey', 5, 16)] },
+      {
+        name: 'the tailscale example: --authkey=tskey-abc',
+        // `tailscale up ` is 13 units; `--authkey=tskey-abc` is 19.
+        code: 'tailscale up --authkey=tskey-abc',
+        errors: [secretFlag('--authkey', 14, 33)],
+      },
+      {
+        name: '--authorization x',
+        code: 'cmd --authorization x',
+        errors: [secretFlag('--authorization', 5, 22)],
+      },
+      {
+        name: '--authorization-token x',
+        code: 'cmd --authorization-token x',
+        errors: [secretFlag('--authorization-token', 5, 28)],
+      },
+      {
+        name: 'a digit after the secret word: --password2 x',
+        code: 'cmd --password2 x',
+        errors: [secretFlag('--password2', 5, 18)],
+      },
+      {
+        name: 'a digit after the secret word: --token1 x',
+        code: 'cmd --token1 x',
+        errors: [secretFlag('--token1', 5, 15)],
+      },
+      {
+        name: 'a digit after the secret word: --secret2=x',
+        code: 'cmd --secret2=x',
+        errors: [secretFlag('--secret2', 5, 16)],
+      },
+      {
+        name: 'the auth qualifier without a dash: --authtoken',
+        code: 'cmd --authtoken x',
+        errors: [secretFlag('--authtoken', 5, 18)],
+      },
+      {
+        name: 'a further -segment after the secret word still matches: --secret-key',
+        code: 'cmd --secret-key x',
+        errors: [secretFlag('--secret-key', 5, 19)],
       },
     ],
   });

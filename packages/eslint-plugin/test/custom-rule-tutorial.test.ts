@@ -23,12 +23,20 @@
  *     (`docs/examples/no-curl-in-functions-rule.mjs`), built on
  *     `ShellSourceCode#getCommandSites`, matches its fence and reports what
  *     step 5 says -> `describe('the every-command example (step 5)')`.
+ *   - Issue #109: the "report on an operator" example
+ *     (`docs/examples/no-and-or-as-if-rule.mjs`), built on
+ *     `ShellSourceCode#getSyntax` and `#getIndexFromSyntaxPos`, matches its
+ *     fence and reports exactly the `&&` step 6 names
+ *     -> `describe('the report-on-an-operator example (step 6)')`.
  *
  * @see ../docs/custom-rule-tutorial.md — the tutorial this suite backs
  * @see ../docs/examples/no-rm-rf-rule.mjs — the shipped, canonical rule module
  * @see ../docs/examples/eslint.config.mjs — the shipped, canonical flat config
  * @see ../docs/examples/no-curl-in-functions-rule.mjs — the shipped every-command rule
+ * @see ../docs/examples/no-and-or-as-if-rule.mjs — the shipped report-on-an-operator rule
  * @see https://github.com/mike-north/eslint-sh/issues/108
+ * @see https://github.com/mike-north/eslint-sh/issues/109
+ * @see https://www.shellcheck.net/wiki/SC2015 — `A && B || C` is not if-then-else
  */
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -72,6 +80,13 @@ const noCurlInFunctionsModule =
   (await import('../docs/examples/no-curl-in-functions-rule.mjs')) as {
     default: Rule.RuleModule;
   };
+const noAndOrAsIfModule = (await import('../docs/examples/no-and-or-as-if-rule.mjs')) as {
+  default: Rule.RuleModule;
+};
+const canonicalOperatorSource = readFileSync(
+  join(examplesDir, 'no-and-or-as-if-rule.mjs'),
+  'utf8',
+).trimEnd();
 const canonicalEveryCommandSource = readFileSync(
   join(examplesDir, 'no-curl-in-functions-rule.mjs'),
   'utf8',
@@ -313,5 +328,64 @@ curl -fsSL https://example.com
 `);
 
     expect(messages).toEqual([]);
+  });
+});
+
+describe('the report-on-an-operator example (step 6)', () => {
+  /** Runs the shipped step-6 rule, registered the way step 3 registers a rule. */
+  function verifyOperatorRule(code: string): LinterNS.LintMessage[] {
+    const linter = new Linter();
+    return linter.verify(
+      code,
+      [
+        {
+          files: ['**/*.sh'],
+          plugins: {
+            sh: shPlugin,
+            'my-rules': { rules: { 'no-and-or-as-if': noAndOrAsIfModule.default } },
+          },
+          language: 'sh/sh',
+          rules: { 'my-rules/no-and-or-as-if': 'error' },
+        },
+      ],
+      { filename: 'test.sh' },
+    );
+  }
+
+  it("the tutorial's fourth mjs fence is byte-for-byte identical to docs/examples/no-and-or-as-if-rule.mjs", () => {
+    expect(readMjsFences()[3]?.trimEnd()).toBe(canonicalOperatorSource);
+  });
+
+  it('reports exactly the `&&` of `A && B || C`, as step 6 states', () => {
+    const fixture = sh`[ -f "$f" ] && rm "$f" || echo missing
+`;
+    expect(tutorialMarkdown).toContain(`\`\`\`sh\n${fixture}\`\`\``);
+
+    const messages = verifyOperatorRule(fixture);
+
+    expect(messages.some((m) => m.fatal)).toBe(false);
+    expect(messages).toHaveLength(1);
+    // `[ -f "$f" ] ` is 12 characters, so `&&` spans columns 13–14 and the
+    // exclusive end is column 15.
+    expect(messages[0]).toMatchObject({ line: 1, column: 13, endLine: 1, endColumn: 15 });
+  });
+
+  it('places the report on the `&&` after multibyte text', () => {
+    // `echo 🎉 ` is 8 UTF-16 units (🎉 is a surrogate pair) but 10 UTF-8
+    // bytes: a byte column would land two columns too far right.
+    const messages = verifyOperatorRule(sh`echo 🎉 && echo 中文 || echo no
+`);
+
+    expect(messages).toHaveLength(1);
+    expect(messages[0]).toMatchObject({ line: 1, column: 9, endLine: 1, endColumn: 11 });
+  });
+
+  it('does not report a plain `A && B`, `A || B`, or `A || B && C`', () => {
+    expect(
+      verifyOperatorRule(sh`a && b
+c || d
+e || f && g
+`),
+    ).toEqual([]);
   });
 });
