@@ -36,6 +36,10 @@ describe('registered rules', () => {
   it('registers sh/require-strict-mode under its rule name', () => {
     expect(plugin.rules['require-strict-mode']).toBe(requireStrictMode);
   });
+
+  it('registers sh/no-undeclared-commands', () => {
+    expect(plugin.rules).toHaveProperty('no-undeclared-commands');
+  });
 });
 
 describe('zero-rule state (criterion 6)', () => {
