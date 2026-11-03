@@ -2,9 +2,9 @@
 
 Require the shebang to name the same kind of shell, bash or POSIX, as `languageOptions.dialect`.
 
-| Configs       | Fixable   | Languages |
-| ------------- | --------- | --------- |
-| `recommended` | not fixable | `sh/sh`   |
+| Configs                         | Fixable     | Languages |
+| ------------------------------- | ----------- | --------- |
+| `recommended`, `agent-authored` | not fixable | `sh/sh`   |
 
 ## Rule details
 

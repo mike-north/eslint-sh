@@ -128,6 +128,11 @@ describe('criterion 3: no shebang, or a matching shebang, is clean', () => {
         languageOptions: POSIX,
       },
       { name: 'a shebang on line 2 is not a shebang', code: '\n#!/bin/sh\necho hi\n' },
+      {
+        name: 'bash5 is not bash (exact basename match)',
+        code: '#!/bin/bash5\necho hi\n',
+        languageOptions: POSIX,
+      },
       { name: 'a relative interpreter is not read', code: '#!sh\necho hi\n' },
       { name: 'env with no command', code: '#!/usr/bin/env\necho hi\n' },
       { name: 'a non-shell interpreter', code: '#!/usr/bin/python3\necho hi\n' },
@@ -157,7 +162,7 @@ describe('multibyte content does not shift the report span', () => {
     valid: [],
     invalid: [
       {
-        // '#!/bin/sh -e # 🎉' is 17 UTF-16 code units: the emoji is a surrogate pair.
+        // '#!/bin/sh -e 🎉' is 15 UTF-16 code units (the emoji is a surrogate pair), so endColumn is 16.
         name: 'emoji after the interpreter',
         code: '#!/bin/sh -e 🎉\necho "日本語"\n',
         errors: [atLine1('posixShebangBashDialect', '#!/bin/sh -e 🎉', 16)],

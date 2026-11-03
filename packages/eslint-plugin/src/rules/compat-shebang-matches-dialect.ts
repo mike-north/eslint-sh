@@ -38,7 +38,7 @@ export type ShebangMatchesDialectMessageIds = 'posixShebangBashDialect' | 'bashS
 const POSIX_SHELLS: ReadonlySet<string> = new Set(['sh', 'dash', 'ash']);
 
 /** The UTF-8 byte order mark as it appears in a decoded string. */
-const BOM = '﻿';
+const BOM = '\uFEFF';
 
 /**
  * Which mismatch, if any, the shebang's shell and the dialect form. `undefined`
