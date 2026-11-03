@@ -12,6 +12,7 @@
  *   equivalent)"
  */
 import { Linter } from 'eslint';
+import { defineConfig } from 'eslint/config';
 import { describe, expect, it } from 'vitest';
 import shFromUmbrella from '../src/index.js';
 import shFromPlugin from '@eslint-sh/eslint-plugin';
@@ -64,5 +65,21 @@ describe('eslint-sh umbrella default export (criterion 6)', () => {
 
   it('exposes plugin.meta identically (name, namespace, version) through both imports', () => {
     expect(shFromUmbrella.meta).toEqual(shFromPlugin.meta);
+  });
+});
+
+describe('eslint-sh umbrella configs (https://github.com/mike-north/eslint-sh/issues/78, criterion 7)', () => {
+  it("exposes configs.recommended by reference equality with the plugin's", () => {
+    expect(shFromUmbrella.configs.recommended).toBe(shFromPlugin.configs.recommended);
+  });
+
+  it('lints a .sh fixture through the umbrella preset with no language key', () => {
+    const messages = new Linter().verify(
+      'if [[ "$1" == "foo" ]]; then echo matched; fi\n',
+      defineConfig({ files: ['**/*.sh'], extends: [shFromUmbrella.configs.recommended] }),
+      { filename: 'test.sh' },
+    );
+
+    expect(messages).toEqual([]);
   });
 });

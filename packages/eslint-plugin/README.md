@@ -14,8 +14,9 @@ this package directly.
 
 `ShellLanguage`/`ShellSourceCode` core, plus the six launch esquery selector classes — see the
 [selector cookbook](./docs/selectors.md) (shipped with this package) for ready-made selector
-recipes. Rules and shared `configs` are not implemented yet — `plugin.rules` is intentionally
-empty here. Disable directives / inline config are implemented and live: all four
+recipes. One shared config ships: `configs.recommended`, which supplies `plugins: { sh }` and
+`language: 'sh/sh'` and enables no rules yet. No lint rules are implemented yet — `plugin.rules`
+is intentionally empty here. Disable directives / inline config are implemented and live: all four
 `# eslint-disable*` comment forms, unused-directive detection, and `linterOptions.noInlineConfig`
 interplay work through ESLint's native machinery. No lint rules ship with this package yet, so the
 rule id below is illustrative — but once you register a custom rule of your own, the directives
@@ -25,7 +26,10 @@ suppress it: for a rule you've configured as `sh/your-rule`,
 ## Public API
 
 - `plugin` (default export) — `{ meta: { name, version, namespace: "sh" }, languages: { sh:
-ShellLanguage }, rules: {} }`. `meta.version` always matches this package's `package.json`.
+ShellLanguage }, rules: {}, configs: { recommended } }`. `meta.version` always matches this
+  package's `package.json`. `configs.recommended` is a single config object with no `files` key;
+  extend it under your own `files`:
+  `defineConfig({ files: ['**/*.sh'], extends: [sh.configs.recommended] })`.
 - `ShellLanguage` — the `@eslint/core` `Language` implementation: `fileType: "text"`,
   `lineStart`/`columnStart: 1`, `nodeTypeKey: "type"`, the consumer's schema-derived `visitorKeys`,
   `validateLanguageOptions`/`normalizeLanguageOptions` for the

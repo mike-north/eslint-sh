@@ -1,5 +1,6 @@
 /** Exposes the ESLint language, source view, and rule-author helpers as one plugin boundary. */
-import type { Plugin } from '@eslint/core';
+import type { ConfigObject, Plugin } from '@eslint/core';
+import { createRecommendedConfig } from './configs/recommended.js';
 import { ShellLanguage } from './language/shell-language.js';
 import { readPackageVersion } from './version.js';
 
@@ -15,8 +16,11 @@ export { resolveWord } from './language/word-resolution.js';
 export type { ShellFile, ShellNode, ShellComment, ShellPosition } from './language/syntax-view.js';
 export type { ShellDialect } from './language/shell-language-options.js';
 
+/* eslint-disable @api-extractor-tools/public-on-non-exported -- `plugin` is exported below as
+   `export default plugin`; the rule only recognizes inline exports. */
 /**
- * The `@eslint-sh/eslint-plugin` plugin object: `languages.sh` provides
+ * The `@eslint-sh/eslint-plugin` plugin object, this package's default
+ * export (`import sh from '@eslint-sh/eslint-plugin'`). `languages.sh` provides
  * `ShellLanguage` / `ShellSourceCode`, selected in a flat config via
  * `language: "sh/sh"` (`namespace: "sh"`). `meta.version` is read from this
  * package's own `package.json` at runtime — never hardcoded (see
@@ -25,11 +29,19 @@ export type { ShellDialect } from './language/shell-language-options.js';
  * The empty `rules` registry lets consumers supply their own rules while
  * sharing parsing, selectors, source coordinates, and directive semantics.
  *
+ * `configs.recommended` is the `sh/recommended` preset: a single config
+ * object carrying `plugins: { sh }` and `language: "sh/sh"` but no `files`,
+ * so it inherits the globs of the entry that extends it:
+ * `{ files: [...], extends: [sh.configs.recommended] }`. Every shipped
+ * config is a single object of this files-less shape.
+ *
  * Re-exported, unchanged, as the default export of the `eslint-sh` umbrella
  * package: importing this package or the umbrella package both yield the
  * same plugin object.
+ *
+ * @public
  */
-export default {
+const plugin = {
   meta: {
     name: '@eslint-sh/eslint-plugin',
     version: readPackageVersion(),
@@ -39,4 +51,12 @@ export default {
     sh: new ShellLanguage(),
   },
   rules: {},
+  // Filled in below: each shipped config registers this very object under
+  // `plugins.sh`, so the plugin must exist before its configs can.
+  configs: {} as { recommended: ConfigObject },
 } satisfies Plugin;
+/* eslint-enable @api-extractor-tools/public-on-non-exported */
+
+plugin.configs.recommended = createRecommendedConfig(plugin);
+
+export default plugin;
