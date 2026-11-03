@@ -15,6 +15,7 @@
  * `rules: {}` and remains usable for consumer-supplied rules.
  */
 import type { RuleDefinition } from '@eslint/core';
+import { compatShebangMatchesDialect } from './compat-shebang-matches-dialect.js';
 import { noDynamicInvocation } from './no-dynamic-invocation.js';
 import { noEval } from './no-eval.js';
 import { noSecretEnvReads } from './no-secret-env-reads.js';
@@ -33,6 +34,7 @@ import { requireStrictMode } from './require-strict-mode.js';
  * @internal
  */
 export const rules: Record<string, RuleDefinition> = {
+  'compat/shebang-matches-dialect': compatShebangMatchesDialect,
   'no-dynamic-invocation': noDynamicInvocation,
   'no-eval': noEval,
   'no-secret-env-reads': noSecretEnvReads,

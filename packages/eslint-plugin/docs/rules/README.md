@@ -8,6 +8,7 @@ See the [canonical quickstart](https://github.com/mike-north/eslint-sh/blob/main
 
 | Rule | Configs | Autofix | Suggestions | Purpose |
 | ---- | ------- | ------- | ----------- | ------- |
+| [`sh/compat/shebang-matches-dialect`](./compat/shebang-matches-dialect.md) | `recommended`, `agent-authored` | No | No | Require the shebang to name the same kind of shell (bash or POSIX) as `languageOptions.dialect`. |
 | [`sh/no-dynamic-invocation`](./no-dynamic-invocation.md) | `agent-authored` | No | No | Require each executed command to be statically identifiable, including through wrappers. |
 | [`sh/no-eval`](./no-eval.md) | `recommended`, `agent-authored` | No | No | Disallow `eval` and sourcing a path that is not a static literal. |
 | [`sh/no-secret-env-reads`](./no-secret-env-reads.md) | `agent-authored` | No | No | Flag reads of secret-shaped environment variables outside allowed sinks. |

@@ -17,7 +17,7 @@ this package directly.
 [selector cookbook](./docs/selectors.md) (shipped with this package) for ready-made selector
 recipes. Two shared configs ship, each supplying `plugins: { sh }` and `language: 'sh/sh'`:
 `configs.recommended` enables the convention-free rules (`sh/require-strict-mode`,
-`sh/require-shebang`, `sh/no-eval`, `sh/no-unchecked-cd` at `error`; `sh/no-secret-flags` at `warn`), and
+`sh/require-shebang`, `sh/no-eval`, `sh/no-unchecked-cd`, `sh/compat/shebang-matches-dialect` at `error`; `sh/no-secret-flags` at `warn`), and
 `configs['agent-authored']` adds the contract rules (`sh/no-dynamic-invocation`,
 `sh/no-secret-env-reads`, `sh/no-undeclared-commands`, `sh/no-unused-declarations`,
 `sh/require-network-wrapper`), with every
