@@ -131,14 +131,135 @@ describe('criterion 1: one view-aware entry per command site', () => {
     );
   });
 
-  it('returns a frozen array of frozen entries, so one rule cannot corrupt another', () => {
-    const { sites } = lintObservingSites(code);
-    expect(Object.isFrozen(sites)).toBe(true);
-    expect(sites.every((site) => Object.isFrozen(site))).toBe(true);
-  });
-
   it('returns an empty array for a file with no commands', () => {
     expect(lintObservingSites('# only a comment\n').sites).toEqual([]);
+  });
+});
+
+describe('shared sites are immutable, so one rule cannot change what another reads', () => {
+  // `sudo` and `date` share one `function` frame object; `sudo` has a wrapper to follow.
+  const code = 'f() { sudo rm "$(date)"; }\n';
+
+  /** What the second rule read, after the first rule tried to corrupt the shared data. */
+  interface IObserved {
+    readonly attempts: Record<string, boolean>;
+    readonly sites: readonly ShellCommandSite[];
+    readonly invoked: (string | null)[];
+    readonly names: (string | null)[];
+  }
+
+  /**
+   * Lints `code` with two rules: `corrupt` tries every write a rule could make
+   * through `getCommandSites()` and `resolveInvokedCommand()`, recording
+   * whether each one took effect, before `observe` reads the same file's data.
+   * `Reflect.set`/`Reflect.deleteProperty` report a refused write as `false`
+   * rather than throwing, so every attempt runs.
+   */
+  function lintWithCorruptingRule(): IObserved {
+    const attempts: Record<string, boolean> = {};
+    let observed: Omit<IObserved, 'attempts'> | undefined;
+    const corrupt: Rule.RuleModule = {
+      meta: { type: 'problem', schema: [] },
+      create(context) {
+        const sourceCode = context.sourceCode as unknown as ShellSourceCode;
+        return {
+          File() {
+            expect(sourceCode.getCommandSites()).toHaveLength(2);
+            const [sudo, date] = sourceCode.getCommandSites();
+            const sites: unknown[] = sourceCode.getCommandSites() as unknown[];
+            attempts['sites array: push'] = Reflect.set(sites, sites.length, sudo);
+            attempts['site.argv0: replace'] = Reflect.set(sudo, 'argv0', {});
+            attempts['argv0.text: rewrite'] = Reflect.set(sudo.argv0, 'text', 'evil');
+            attempts['argv: replace an entry'] = Reflect.set(sudo.argv, 1, sudo.argv[0]);
+            attempts['argv: truncate'] = Reflect.set(sudo.argv, 'length', 0);
+            attempts['argv[1].text: rewrite'] = Reflect.set(sudo.argv[1] ?? {}, 'text', 'evil');
+            attempts['context: truncate'] = Reflect.set(date.context, 'length', 0);
+            attempts['function frame: rename'] = Reflect.set(date.context[0] ?? {}, 'name', 'g');
+            attempts['frame: delete kind'] = Reflect.deleteProperty(date.context[0] ?? {}, 'kind');
+            const chain = sudo.resolveInvokedCommand().chain;
+            attempts['chain word: rewrite'] = Reflect.set(chain[0] ?? {}, 'text', 'evil');
+          },
+        };
+      },
+    };
+    const observe: Rule.RuleModule = {
+      meta: { type: 'problem', schema: [] },
+      create(context) {
+        const sourceCode = context.sourceCode as unknown as ShellSourceCode;
+        const invoked: (string | null)[] = [];
+        const names: (string | null)[] = [];
+        return {
+          CallExpr(node: Rule.Node) {
+            const call = node as unknown as ShellNode;
+            const res = sourceCode.resolveInvokedCommand(call);
+            invoked.push(res?.effective.static ? res.effective.text : null);
+            names.push(sourceCode.getCommandName(call));
+          },
+          'File:exit'() {
+            observed = { sites: sourceCode.getCommandSites(), invoked, names };
+          },
+        };
+      },
+    };
+    const messages = verifyShell(code, {
+      plugins: { probe: { rules: { corrupt, observe } } },
+      rules: { 'probe/corrupt': 'error', 'probe/observe': 'error' },
+    });
+    expect(messages).toEqual([]);
+    if (observed === undefined) throw new Error('the observing rule never ran');
+    return { attempts, ...observed };
+  }
+
+  it('refuses every write the first rule attempts', () => {
+    const { attempts } = lintWithCorruptingRule();
+    expect(attempts).toEqual({
+      'sites array: push': false,
+      'site.argv0: replace': false,
+      'argv0.text: rewrite': false,
+      'argv: replace an entry': false,
+      'argv: truncate': false,
+      'argv[1].text: rewrite': false,
+      'context: truncate': false,
+      'function frame: rename': false,
+      'frame: delete kind': false,
+      'chain word: rewrite': false,
+    });
+  });
+
+  it('shows the second rule the original sites and helper answers', () => {
+    const { sites, invoked, names } = lintWithCorruptingRule();
+    expect(sites).toHaveLength(2);
+    expect(sites[0]?.argv0).toEqual({ static: true, text: 'sudo' });
+    expect(texts(sites[0]?.argv ?? [])).toEqual(['sudo', 'rm', null]);
+    expect(sites[1]?.context).toEqual([{ kind: 'function', name: 'f' }, { kind: 'cmdSubst' }]);
+    expect(sites[0]?.context).toEqual([{ kind: 'function', name: 'f' }]);
+    // Visitor order: the `sudo` CallExpr, then the nested `date`.
+    expect(names).toEqual(['sudo', 'date']);
+    expect(invoked).toEqual(['rm', 'date']);
+  });
+
+  it('throws on a write from strict-mode rule code', () => {
+    const { sites } = lintObservingSites(code);
+    const sudo = sites[0];
+    expect(() => {
+      (sudo.argv as WordResolution[]).push(sudo.argv0);
+    }).toThrow(TypeError);
+    expect(() => {
+      (sudo.context as CommandContext[]).pop();
+    }).toThrow(TypeError);
+  });
+
+  it('deep-freezes every entry, its context frames, and its word resolutions', () => {
+    const { sites } = lintObservingSites(code);
+    expect(Object.isFrozen(sites)).toBe(true);
+    for (const site of sites) {
+      expect(Object.isFrozen(site)).toBe(true);
+      expect(Object.isFrozen(site.context)).toBe(true);
+      expect(site.context.every((frame) => Object.isFrozen(frame))).toBe(true);
+      expect(Object.isFrozen(site.argv)).toBe(true);
+      expect(site.argv.every((word) => Object.isFrozen(word))).toBe(true);
+      expect(Object.isFrozen(site.argv0)).toBe(true);
+    }
   });
 });
 

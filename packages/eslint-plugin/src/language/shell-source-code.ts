@@ -504,7 +504,9 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    * Enumeration runs at most once per file, shared with
    * {@link ShellSourceCode.getCommandName} and
    * {@link ShellSourceCode.resolveInvokedCommand}, and every call returns the
-   * same frozen array. If the file's nesting exceeds `enumerateCommands`'s
+   * same array. Because every rule shares it, the array and everything in each
+   * entry except `node` are deeply frozen (see `ShellCommandSite`): no rule can
+   * change what another rule reads. If the file's nesting exceeds `enumerateCommands`'s
    * recursion guard, its `ShAnalyzeMaxDepthError` propagates unchanged, as it
    * does for those helpers: a partial list would silently omit real commands.
    *

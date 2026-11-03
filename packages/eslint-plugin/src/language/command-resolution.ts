@@ -43,6 +43,14 @@ export interface CommandSiteIndex {
  *
  * Read one through `ShellSourceCode.getCommandSites()`.
  *
+ * Every rule linting a file sees the same sites, so each one is deeply
+ * frozen: the entry, its `context` array and every frame in it, its `argv`
+ * array, and every `WordResolution` in `argv` (`argv0` included). Writing to
+ * any of them throws in strict-mode code and is ignored otherwise, so one rule
+ * cannot change what another rule reads. The `node` is the shared lint view
+ * node, which, like every node ESLint passes to rules, is not frozen and must
+ * not be modified.
+ *
  * @public
  */
 export interface ShellCommandSite {
@@ -78,6 +86,9 @@ export interface ShellCommandSite {
    * `transparentWrappers` replaces `sh-ast/analyze`'s
    * `DEFAULT_TRANSPARENT_WRAPPERS`; spread the defaults into the array to
    * extend them instead.
+   * @returns A new result on every call. Its `chain` array belongs to the
+   * caller, but the word resolutions in it that come from this site's `argv`
+   * are the same frozen objects.
    * @throws `ShAnalyzeInvalidWrapperSpecError` (from `sh-ast/analyze`) when
    * `options.transparentWrappers` contains a malformed entry.
    */
@@ -94,6 +105,13 @@ export interface ShellCommandSite {
  * about which words form argv and how they resolve, which is exactly the drift
  * this bridge exists to prevent.
  *
+ * The index is shared by every rule linting the file, and its data reaches
+ * rules: `getCommandSites` exposes each site's `context`, `argv0` and `argv`,
+ * and `resolveArgv0` puts `argv`'s own resolution objects into the `chain` it
+ * returns. Analysis also shares one `context` array and its frames between
+ * sibling commands. So every site is frozen in place here, before any rule
+ * can see it (see {@link freezeCommandSite}).
+ *
  * @throws TypeError when `file` has no associated parsed syntax.
  * @throws `ShAnalyzeMaxDepthError` (from `sh-ast/analyze`) when the file's
  * nesting exceeds analysis's recursion guard. It propagates unchanged: a
@@ -105,8 +123,29 @@ export function buildCommandSiteIndex(file: ShellFile): CommandSiteIndex {
   if (syntax?.Type !== 'File') {
     throw new TypeError('expected a parsed shell File from this language adapter');
   }
-  const sites = enumerateCommands(syntax);
+  const sites = Object.freeze(enumerateCommands(syntax).map(freezeCommandSite));
   return { sites, byNode: new Map(sites.map((site) => [site.node, site])) };
+}
+
+/**
+ * Freezes the data a rule can reach through `site`: the site, its `context`
+ * array and each frame, its `argv` array and each resolution (`argv0` is
+ * `argv[0]`, frozen again harmlessly). `site.node` is the parser's syntax
+ * record, which rules never receive, and is left alone.
+ *
+ * Freezing in place, instead of copying, keeps every value identical to what
+ * analysis returned. That is safe because `enumerateCommands` builds these
+ * objects fresh on each call, and nothing in `sh-ast/analyze` writes to them
+ * after it returns: `resolveArgv0` only reads a site. A frame's fields are
+ * primitives or source text, so freezing each frame shallowly is complete.
+ */
+function freezeCommandSite(site: CommandSite): CommandSite {
+  for (const frame of site.context) Object.freeze(frame);
+  Object.freeze(site.context);
+  for (const word of site.argv) Object.freeze(word);
+  Object.freeze(site.argv);
+  Object.freeze(site.argv0);
+  return Object.freeze(site);
 }
 
 /**
@@ -114,7 +153,9 @@ export function buildCommandSiteIndex(file: ShellFile): CommandSiteIndex {
  * Each `node` comes from the syntax → view association recorded when `file`
  * was projected, so no second walk of the view is needed and the node is the
  * very object ESLint's traversal visits. The returned array and its entries
- * are frozen: the same array is shared by every rule linting this file.
+ * are frozen, and the `context`, `argv0` and `argv` they carry were frozen
+ * when the index was built: the same array is shared by every rule linting
+ * this file.
  *
  * @throws Error when a site's `CallExpr` has no view node in `file`. Analysis
  * of the same parse only reports parser nodes the projection saw, so this
