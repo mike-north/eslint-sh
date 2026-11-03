@@ -1,7 +1,7 @@
 # `sh/no-eval`
 
-Disallow `eval`, and `source` of paths that are not static literals, so that every line of
-code a script runs can be reviewed before it runs.
+Disallow `eval`, and `source` or `.` of a path that is not a static literal, so that every line
+of code a script runs can be reviewed before it runs.
 
 | Configs | Fixable      | Languages |
 | ------- | ------------ | --------- |
@@ -63,6 +63,7 @@ eval "echo hi"            # eval, even of a literal string
 eval "$cmd"               # eval of a value assembled at run time
 command eval "$cmd"       # eval reached through the `command` wrapper
 builtin eval "$cmd"       # eval reached through the `builtin` wrapper
+exec eval "$cmd"          # eval reached through the `exec` wrapper
 source "$DIR/lib.sh"      # the path depends on $DIR
 . $(pick)                 # the path is computed by a command substitution
 source ~/lib.sh           # the path depends on $HOME

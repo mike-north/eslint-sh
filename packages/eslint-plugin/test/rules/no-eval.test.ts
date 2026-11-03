@@ -99,6 +99,11 @@ describe('sh/no-eval', () => {
         errors: [{ messageId: 'noEval', line: 1, column: 1, endLine: 1, endColumn: 18 }],
       },
       {
+        name: 'criterion 2: eval behind exec reports',
+        code: 'exec eval "$x"\n',
+        errors: [{ messageId: 'noEval', line: 1, column: 1, endLine: 1, endColumn: 15 }],
+      },
+      {
         name: 'criterion 2: eval behind a chain of wrappers reports once',
         code: 'builtin command eval "$x"\n',
         errors: [{ messageId: 'noEval', line: 1, column: 1, endLine: 1, endColumn: 26 }],

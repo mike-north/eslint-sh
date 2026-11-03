@@ -73,7 +73,7 @@ export const noEval = createRule<[], NoEvalMessageId>({
   meta: {
     type: 'problem',
     docs: {
-      description: 'Disallow `eval`, and `source` of paths that are not static literals',
+      description: 'Disallow `eval`, and `source` or `.` of a path that is not a static literal',
     },
     schema: [],
     messages: {
