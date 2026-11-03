@@ -3,4 +3,11 @@
 'eslint-sh': minor
 ---
 
-Add the `sh/no-unused-declarations` rule. With a declaration convention bound in `settings.sh.declarationConvention`, it reports each declaration of a command the script never uses, once, at the declaration's range. Usage is computed exactly as `sh/no-undeclared-commands` computes it, so the two rules never disagree: builtins, functions defined in the file and dynamic command words are not used commands, and wrappers count along with the command they run. The `transparentWrappers` option adds your own wrappers, so with `['with-retry']`, `with-retry curl` uses `curl`. When the convention provides a `removeDeclaration` hook, each report carries that hook's fix: with `commentPragma`, fixing `# uses: jq curl` when only `jq` is used yields `# uses: jq`, and a line whose names are all unused is removed. Without the hook, the rule reports with no fix. With no convention bound, the rule reports nothing. It is not part of any shipped config.
+Add the `sh/no-unused-declarations` rule. With a declaration convention bound in `settings.sh.declarationConvention`, it reports each declaration of a command the script never uses, once, at the declaration's range. The fix deletes declarations, so the rule reports only names the script certainly doesn't run:
+
+- A file reports nothing when it may run a command the rule can't name: a dynamic command word (`"$cmd"`, `"$@"`, a loop variable, `$(…)` in command position), `bash -c`, `sh -c` or `env -S`, `eval`, or a `trap` whose action is a code string. `sh/no-dynamic-invocation` reports those sites.
+- A name is used when the script runs it as a command, counted exactly as `sh/no-undeclared-commands` counts it, including through wrappers.
+- A name is also used when it is a whole argument word of any command (`xargs jq`, `find -exec jq {} \;`).
+- A path also uses its basename (`/usr/bin/jq` uses `jq`).
+
+The `transparentWrappers` option adds your own wrappers. When the convention provides a `removeDeclaration` hook, each report carries that hook's fix: with `commentPragma`, fixing `# uses: jq curl` when only `jq` is used yields `# uses: jq`, and a line whose names are all unused is removed. Without the hook, the rule reports with no fix. With no convention bound, the rule reports nothing. It is not part of any shipped config.
