@@ -83,13 +83,13 @@ export default defineConfig([{ files: ['**/*.sh', 'bin/?*'], extends: [sh.config
 ```
 
 - **`sh.configs.recommended`** enables the rules that assume no project conventions:
-  `sh/require-strict-mode`, `sh/require-shebang`, `sh/no-eval` and `sh/no-unchecked-cd` at
-  `error`, and
+  `sh/require-strict-mode`, `sh/require-shebang`, `sh/no-eval`, `sh/no-unchecked-cd` and
+  `sh/compat/shebang-matches-dialect` at `error`, and
   `sh/no-secret-flags` at `warn`.
 - **`sh.configs['agent-authored']`** is for scripts that are machine-written and human-reviewed.
   It enables every `recommended` rule plus the contract rules, all at `error`:
-  `sh/no-dynamic-invocation`, `sh/no-undeclared-commands`, `sh/no-unused-declarations` and
-  `sh/require-network-wrapper`. `sh/no-secret-flags` is `error` here too.
+  `sh/no-dynamic-invocation`, `sh/no-secret-env-reads`, `sh/no-undeclared-commands`,
+  `sh/no-unused-declarations` and `sh/require-network-wrapper`. `sh/no-secret-flags` is `error` here too.
 
 Three `agent-authored` rules report nothing until you configure them. `sh/no-undeclared-commands`
 and `sh/no-unused-declarations` need a declaration convention bound in

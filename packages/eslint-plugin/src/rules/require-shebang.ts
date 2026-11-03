@@ -26,6 +26,7 @@
  */
 import type { ShellDialect } from '../language/shell-language-options.js';
 import { createRule } from './create-rule.js';
+import { shebangShell } from './shebang-interpreter.js';
 
 /**
  * How the fix spells the interpreter it inserts: `env` resolves the shell
@@ -80,84 +81,8 @@ const SHELL_FOR_DIALECT: Readonly<Record<ShellDialect, string>> = {
   bats: 'bats',
 };
 
-/**
- * `env` options that consume the following word as their argument
- * (GNU coreutils and BSD spellings). Skipping that word keeps it from being
- * mistaken for the command `env` runs.
- */
-const ENV_OPTIONS_WITH_ARGUMENT: ReadonlySet<string> = new Set([
-  '-u',
-  '--unset',
-  '-C',
-  '--chdir',
-  '-P',
-]);
-
-/** A `NAME=value` word, which `env` treats as an environment assignment. */
-const ENV_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/u;
-
 /** The UTF-8 byte order mark as it appears in a decoded string. */
 const BOM = '\uFEFF';
-
-/** The final path segment of `path` (`/usr/local/bin/bash` → `bash`). */
-function basename(path: string): string {
-  return path.slice(path.lastIndexOf('/') + 1);
-}
-
-/**
- * The command an `env` shebang runs, given the words after `env`, or
- * `undefined` when there is none. Options, their arguments, and `NAME=value`
- * assignments are skipped. `-S` (split string) is transparent here because
- * the shebang's words are already split on whitespace, so `env -S bash -e`
- * runs `bash`.
- */
-function envCommand(words: readonly string[]): string | undefined {
-  for (let index = 0; index < words.length; index++) {
-    const word = words[index];
-    if (word === '--') {
-      return words[index + 1];
-    }
-    if (word === '-S' || word === '--split-string') {
-      continue;
-    }
-    if (word.startsWith('--split-string=')) {
-      return word.slice('--split-string='.length) || words[index + 1];
-    }
-    if (word.startsWith('-S')) {
-      return word.slice('-S'.length);
-    }
-    if (ENV_OPTIONS_WITH_ARGUMENT.has(word)) {
-      index++;
-      continue;
-    }
-    if (word.startsWith('-') || ENV_ASSIGNMENT.test(word)) {
-      continue;
-    }
-    return word;
-  }
-  return undefined;
-}
-
-/**
- * Whether the shebang line's interpreter part (everything after `#!`) runs a
- * recognized shell: either an absolute path whose basename is a recognized
- * shell (`/usr/local/bin/bash`), or an absolute path to `env` whose command is
- * one (`/usr/bin/env bash`, `/usr/bin/env -S bash -e`). A relative
- * interpreter (`#!bash`) is not recognized: the kernel would resolve it
- * against the caller's working directory, not `PATH`.
- */
-function runsRecognizedShell(interpreterSpec: string): boolean {
-  const [interpreter, ...args] = interpreterSpec.trim().split(/\s+/u);
-  if (!interpreter.startsWith('/')) {
-    return false;
-  }
-  const name = basename(interpreter);
-  if (name !== 'env') {
-    return RECOGNIZED_SHELLS.has(name);
-  }
-  const command = envCommand(args);
-  return command !== undefined && RECOGNIZED_SHELLS.has(basename(command));
-}
 
 /** The shebang line the fix inserts for `dialect`, in the configured `style`. */
 function shebangFor(dialect: ShellDialect, style: ShebangStyle): string {
@@ -214,7 +139,8 @@ export const requireShebang = createRule<[RequireShebangOptions], RequireShebang
 
         if (text.startsWith('#!')) {
           const shebangLine = firstLine.startsWith(BOM) ? firstLine.slice(1) : firstLine;
-          if (!runsRecognizedShell(shebangLine.slice('#!'.length))) {
+          const shell = shebangShell(shebangLine.slice('#!'.length));
+          if (shell === undefined || !RECOGNIZED_SHELLS.has(shell)) {
             context.report({
               loc,
               messageId: 'unrecognizedInterpreter',
