@@ -43,11 +43,19 @@ positions, which the shell does not split or glob:
 `"$@"` is clean. Unquoted `$@`, `$*`, and `${arr[@]}` report.
 
 The rule decides from where the expansion is written, not from what it holds at run time. It does
-no dataflow analysis, so `n=3; seq $n` reports even though `$n` can never split. It applies the
-same positions under every `languageOptions.dialect`, including `zsh`. zsh does not split
-unquoted parameters by default, but quoting them is still correct there.
+no dataflow analysis, so `n=3; seq $n` reports even though `$n` can never split.
+
+The positions are the same under every `languageOptions.dialect`, with one exception. Under
+`dialect: "zsh"`, the rule does not report parameter expansions, because zsh neither splits nor
+globs an unquoted parameter by default. It still reports command substitutions under zsh, because
+zsh does split those. The rule does not detect a zsh script that turns on `SH_WORD_SPLIT` or
+`GLOB_SUBST` (for example with `setopt sh_word_split`), so such a script gets no reports for its
+unquoted parameters.
 
 ### Suggestion
+
+The message says the expansion undergoes field splitting and pathname expansion. Field splitting
+uses the characters in `IFS`, which are space, tab, and newline unless the script changes them.
 
 Each report offers one suggestion: wrap the reported expansion, and only that part of the word, in
 double quotes. `cp x$a"y" dest` becomes `cp x"$a""y" dest`. The rule never autofixes, because a

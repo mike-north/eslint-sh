@@ -25,6 +25,11 @@
  *   glob characters (`$#`, `$?`, `$$`, `$!`, `$-`) and length expansions
  *   (`${#var}`).
  *
+ * - **zsh**: under `dialect: "zsh"`, parameter expansions are not reported,
+ *   because zsh neither splits nor globs an unquoted parameter by default.
+ *   Command substitutions still report there, since zsh does split them. A
+ *   zsh script that enables `SH_WORD_SPLIT` or `GLOB_SUBST` is not detected.
+ *
  * Only the syntactic position counts: the rule does no dataflow, so
  * `n=3; seq $n` reports even though `$n` cannot split. Each report carries a
  * suggestion that wraps the one expansion in double quotes; it is never an
@@ -123,12 +128,15 @@ export const quoteExpansions = createRule<[], QuoteExpansionsMessageId>({
     schema: [],
     messages: {
       unquotedExpansion:
-        'Unquoted `{{expansion}}` is split on whitespace and expanded as a glob. Quote it unless the splitting is intended.',
+        'Unquoted `{{expansion}}` undergoes field splitting on `IFS` and pathname expansion. Quote it unless the splitting is intended.',
       wrapInQuotes: 'Wrap `{{expansion}}` in double quotes.',
     },
   },
   create(context) {
     const { sourceCode } = context;
+    // zsh splits command substitutions but not parameters (absent
+    // `SH_WORD_SPLIT`/`GLOB_SUBST`), so only `CmdSubst` is checked there.
+    const checkParamExp = sourceCode.dialect !== 'zsh';
 
     /**
      * Reports `node` (a `ParamExp` or `CmdSubst`) when it is a direct,
@@ -164,6 +172,6 @@ export const quoteExpansions = createRule<[], QuoteExpansionsMessageId>({
       });
     }
 
-    return { ParamExp: check, CmdSubst: check };
+    return checkParamExp ? { ParamExp: check, CmdSubst: check } : { CmdSubst: check };
   },
 });

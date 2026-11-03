@@ -18,10 +18,14 @@
  */
 import { describe, expect, it } from 'vitest';
 import { quoteExpansions } from '../../src/rules/quote-expansions.js';
+import { verifyShell } from '../helpers.js';
 import { runShellRuleTests } from '../rule-tester.js';
 
 /** A bash-dialect case, for constructs (`[[ ]]`, arrays, `local`, `select`) POSIX sh lacks. */
 const BASH = { dialect: 'bash' } as const;
+
+/** A zsh-dialect case: zsh splits unquoted command substitutions but not parameters. */
+const ZSH = { dialect: 'zsh' } as const;
 
 /**
  * The one error a fixture with a single unquoted expansion reports: the
@@ -58,6 +62,16 @@ describe('sh/quote-expansions', () => {
   it('criterion 3: offers suggestions and is never an autofix', () => {
     expect(quoteExpansions.meta?.fixable).toBeUndefined();
     expect(quoteExpansions.meta?.hasSuggestions).toBe(true);
+  });
+
+  it('criterion 1: the message names field splitting on IFS and pathname expansion', () => {
+    const messages = verifyShell('rm $file\n', { rules: { 'sh/quote-expansions': 'error' } });
+    expect(messages.map((message) => message.message)).toEqual([
+      'Unquoted `$file` undergoes field splitting on `IFS` and pathname expansion. Quote it unless the splitting is intended.',
+    ]);
+    expect(messages[0]?.suggestions?.map((suggestion) => suggestion.desc)).toEqual([
+      'Wrap `$file` in double quotes.',
+    ]);
   });
 
   runShellRuleTests('quote-expansions', quoteExpansions, {
@@ -142,6 +156,11 @@ describe('sh/quote-expansions', () => {
         code: 'printf "%s" "$@"\nexec "$@"\n',
       },
       {
+        name: 'zsh: an unquoted parameter is not split or globbed, so it does not report',
+        code: 'rm $file ${name} $@\nfor f in $files; do :; done\n',
+        languageOptions: ZSH,
+      },
+      {
         name: 'criterion 1: text that only looks like an expansion is not one',
         code: "echo '$a' \\$b\n# rm $c\n",
       },
@@ -214,6 +233,12 @@ describe('sh/quote-expansions', () => {
         name: 'criterion 1 (command argument): a report on a later line',
         code: 'echo ok\nrm $f\n',
         errors: [unquoted('$f', 2, 4, 6, 'echo ok\nrm "$f"\n')],
+      },
+      {
+        name: 'zsh: an unquoted command substitution is still split, so it reports',
+        code: 'rm $(pick) $file\n',
+        languageOptions: ZSH,
+        errors: [unquoted('$(pick)', 1, 4, 11, 'rm "$(pick)" $file\n')],
       },
       {
         name: 'criterion 1 (for list): the words after in',
