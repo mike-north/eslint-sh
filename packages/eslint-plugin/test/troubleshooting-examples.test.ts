@@ -33,6 +33,10 @@
  *    output and the one-line fix" -> the "mode (a)" / "mode (b)" cases in
  *    `describe('every worked example ...')`, plus the one-line-fix
  *    assertion in `describe('the missing-language entry ...')`.
+ *  - issue #103 "the README Troubleshooting section gains an entry titled by
+ *    the symptom ... CI-executed by the existing harness" -> `describe('the
+ *    non-shell-file entry is extracted from the README and run for real —
+ *    issue #103')`.
  *
  * @see ../../eslint-sh/README.md — the "Troubleshooting" section this suite backs
  * @see ./custom-rule-tutorial.test.ts — the fence-extraction/byte-identity
@@ -47,6 +51,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Linter } from 'eslint';
 import type { Linter as LinterNS } from 'eslint';
+import { defineConfig } from 'eslint/config';
 import { describe, expect, it } from 'vitest';
 import shPlugin from '../src/index.js';
 
@@ -79,6 +84,32 @@ function extractTroubleshootingSection(fullReadme: string): string {
 const troubleshootingSection = extractTroubleshootingSection(readme);
 
 /**
+ * One top-level Troubleshooting entry: from the `- **<title>` bullet that
+ * starts with `title` up to the next top-level `- **` bullet (or the end of
+ * the section). Entries whose examples don't fit the generic
+ * config/script/error shape are driven by their own `describe` blocks
+ * through this slice, so they don't shift the generic fence indices below.
+ */
+function extractEntry(section: string, title: string): string {
+  const start = section.indexOf(`\n- **${title}`);
+  if (start === -1) {
+    throw new Error(`Troubleshooting section has no entry titled '${title}'`);
+  }
+  const rest = section.slice(start + 1);
+  const next = rest.slice(1).search(/\n- \*\*/);
+  return next === -1 ? rest : rest.slice(0, next + 1);
+}
+
+/** Titles of the entries tested by dedicated `describe` blocks instead of the generic cases. */
+const DEDICATED_ENTRY_TITLES = ['Every JavaScript file reports a shell parsing error'];
+
+/** The Troubleshooting section without its dedicated entries: the generic cases' fence source. */
+const genericSection = DEDICATED_ENTRY_TITLES.reduce(
+  (section, title) => section.replace(extractEntry(section, title), ''),
+  troubleshootingSection,
+);
+
+/**
  * Strips the common leading whitespace shared by every non-blank line —
  * fenced code blocks nested inside Markdown list items are indented to
  * match their list item, which this suite's regex-based extraction below
@@ -102,9 +133,9 @@ function extractFences(section: string, lang: string): string[] {
   return [...section.matchAll(fenceRe)].map((match) => dedent(match[1]));
 }
 
-const configFences = extractFences(troubleshootingSection, 'js');
-const scriptFences = extractFences(troubleshootingSection, 'sh');
-const errorFences = extractFences(troubleshootingSection, 'text');
+const configFences = extractFences(genericSection, 'js');
+const scriptFences = extractFences(genericSection, 'sh');
+const errorFences = extractFences(genericSection, 'text');
 
 /**
  * Builds a real flat-config array from a documented `js` config fence by
@@ -190,6 +221,73 @@ describe('every worked example in the Troubleshooting section is extracted from 
       }
     },
   );
+});
+
+describe('the non-shell-file entry is extracted from the README and run for real — issue #103', () => {
+  const title = 'Every JavaScript file reports a shell parsing error';
+  const entry = extractEntry(troubleshootingSection, title);
+  // In document order: the bare config, the linted JavaScript file, the fix.
+  const [bareConfigFence, sourceFence, fixedConfigFence] = extractFences(entry, 'js');
+  const [documentedError] = extractFences(entry, 'text');
+
+  /**
+   * Builds the config a fence describes. Only the two shapes this entry
+   * documents are recognized, and anything else throws, so an edit to
+   * either fence must be mirrored here rather than silently ignored.
+   */
+  function configFromPresetFence(fence: string): LinterNS.Config[] {
+    const normalized = fence.replace(/\s+/g, ' ').trim();
+    if (normalized === 'export default defineConfig([sh.configs.recommended]);') {
+      return defineConfig([shPlugin.configs.recommended]);
+    }
+    if (
+      normalized ===
+      "export default defineConfig([{ files: ['**/*.sh'], extends: [sh.configs.recommended] }]);"
+    ) {
+      return defineConfig([{ files: ['**/*.sh'], extends: [shPlugin.configs.recommended] }]);
+    }
+    throw new Error(`Unrecognized preset config fence:\n${fence}`);
+  }
+
+  it('is titled by the symptom', () => {
+    expect(troubleshootingSection).toContain(`- **${title}.**`);
+  });
+
+  it('extracted exactly 3 js fences and 1 text fence from the entry', () => {
+    expect(extractFences(entry, 'js')).toHaveLength(3);
+    expect(extractFences(entry, 'text')).toHaveLength(1);
+  });
+
+  it('the bare-preset config produces exactly the documented message on index.js', () => {
+    const messages = verify(`${sourceFence}\n`, configFromPresetFence(bareConfigFence), 'index.js');
+
+    expect(messages).toHaveLength(1);
+    expect(messages[0]?.fatal).toBe(true);
+    expect(messages[0]?.line).toBe(1);
+    expect(messages[0]?.column).toBe(1);
+    expect(messages[0]?.message).toBe(documentedError);
+  });
+
+  it('the documented fix lints index.js as JavaScript with no messages', () => {
+    const messages = verify(
+      `${sourceFence}\n`,
+      configFromPresetFence(fixedConfigFence),
+      'index.js',
+    );
+
+    expect(messages).toEqual([]);
+  });
+
+  it('negative: the documented fix still lints a .sh file as shell', () => {
+    // `[[ ... ]]` fails JavaScript parsing, so zero messages means the shell language ran.
+    const messages = verify(
+      'if [[ "$1" == "foo" ]]; then echo matched; fi\n',
+      configFromPresetFence(fixedConfigFence),
+      'a.sh',
+    );
+
+    expect(messages).toEqual([]);
+  });
 });
 
 describe('the [[ ... ]]-under-posix claim — issue #60', () => {
