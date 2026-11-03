@@ -89,7 +89,8 @@ export default defineConfig([{ files: ['**/*.sh', 'bin/?*'], extends: [sh.config
 - **`sh.configs['agent-authored']`** is for scripts that are machine-written and human-reviewed.
   It enables every `recommended` rule plus the contract rules, all at `error`:
   `sh/no-dynamic-invocation`, `sh/no-secret-env-reads`, `sh/no-undeclared-commands`,
-  `sh/no-unused-declarations`, `sh/require-network-wrapper` and `sh/require-tty-guard`.
+  `sh/no-unused-declarations`, `sh/require-network-wrapper`, `sh/require-tty-guard` and `sh/max-script-complexity`
+  (which caps function count, nesting depth and statement count).
   `sh/no-secret-flags` and `sh/quote-expansions` are `error` here too.
 
 Three `agent-authored` rules report nothing until you configure them. `sh/no-undeclared-commands`

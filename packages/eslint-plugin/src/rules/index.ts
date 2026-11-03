@@ -20,6 +20,7 @@ import type { RuleDefinition } from '@eslint/core';
 import { noAssociativeArrays } from './compat/no-associative-arrays.js';
 import { noMapfile } from './compat/no-mapfile.js';
 import { compatShebangMatchesDialect } from './compat/shebang-matches-dialect.js';
+import { maxScriptComplexity } from './max-script-complexity.js';
 import { noDynamicInvocation } from './no-dynamic-invocation.js';
 import { noEval } from './no-eval.js';
 import { noSecretEnvReads } from './no-secret-env-reads.js';
@@ -43,6 +44,7 @@ export const rules: Record<string, RuleDefinition> = {
   'compat/no-associative-arrays': noAssociativeArrays,
   'compat/no-mapfile': noMapfile,
   'compat/shebang-matches-dialect': compatShebangMatchesDialect,
+  'max-script-complexity': maxScriptComplexity,
   'no-dynamic-invocation': noDynamicInvocation,
   'no-eval': noEval,
   'no-secret-env-reads': noSecretEnvReads,
