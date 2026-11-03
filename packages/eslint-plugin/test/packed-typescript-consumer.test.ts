@@ -1,0 +1,122 @@
+/**
+ * Packed-artifact type-check test for https://github.com/mike-north/eslint-sh/issues/163: the
+ * published declaration rollups (`.`, `./syntax`, `./syntax/analyze`) must compile for a real
+ * TypeScript consumer, so a dropped re-export or a broken subpath `types` target cannot ship
+ * unnoticed while the runtime imports still work.
+ *
+ * Criterion → test mapping:
+ *   - criterion 1 (`tsc --noEmit` on a consumer importing the root, `/syntax` and
+ *     `/syntax/analyze` and using a type from each) → the `it` below, driven by `CONSUMER_SOURCE`.
+ *   - criterion 2 (runs against the packed tarball) → `beforeAll` installs the tarball produced by
+ *     a real `npm pack` into a fresh project; the consumer resolves only through that install.
+ *   - criterion 3 (fails when the rollup is broken) → the consumer names every type through the
+ *     rollups, so deleting a re-export from `src/` and rebuilding the api-extractor output makes
+ *     `tsc` report TS2305/TS2694; the PR description records such a run.
+ *
+ * `--ignore-scripts` skips `prepack`; the rollups are produced beforehand by `check:api-report`,
+ * which the Nx `test` target depends on.
+ *
+ * @see https://www.typescriptlang.org/tsconfig/#moduleResolution — `nodenext` honours `exports`
+ * @see https://nodejs.org/api/packages.html#subpath-exports — how the subpaths resolve
+ */
+import { execFileSync, spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+const packageDir = join(dirname(fileURLToPath(import.meta.url)), '..');
+
+/**
+ * The consumer: one type-only import from each entry point, each used in a typed position so an
+ * unresolved or missing name is a compile error rather than an unused-import no-op. `printSync`
+ * and `enumerateCommands` also pin that the value exports are declared, not just the types.
+ */
+const CONSUMER_SOURCE = `import type { ShellLanguageOptions, ShellNode } from '@eslint-sh/eslint-plugin';
+import { printSync, type PrintOptions } from '@eslint-sh/eslint-plugin/syntax';
+import { enumerateCommands, type CommandSite } from '@eslint-sh/eslint-plugin/syntax/analyze';
+
+export const options: ShellLanguageOptions = { dialect: 'bash' };
+export const printOptions: PrintOptions = {};
+export function nodeType(node: ShellNode): string {
+  return node.type;
+}
+export const print: typeof printSync = printSync;
+export function siteCount(sites: readonly CommandSite[]): number {
+  return sites.length;
+}
+export const enumerate: typeof enumerateCommands = enumerateCommands;
+`;
+
+/** A strict, ESM, `nodenext` project: the resolution mode that follows `exports` conditions. */
+const CONSUMER_TSCONFIG = {
+  compilerOptions: {
+    target: 'ES2022',
+    module: 'nodenext',
+    moduleResolution: 'nodenext',
+    strict: true,
+    noEmit: true,
+    skipLibCheck: false,
+    types: [],
+  },
+  files: ['consumer.ts'],
+};
+
+let projectDir: string;
+let tarballAbsPath: string | undefined;
+
+describe('the packed tarball type-checks for a TypeScript consumer (issue #163)', () => {
+  beforeAll(() => {
+    const stdout = execFileSync('npm', ['pack', '--json', '--ignore-scripts'], {
+      cwd: packageDir,
+      encoding: 'utf8',
+    });
+    const jsonStart = stdout.indexOf('[');
+    if (jsonStart === -1) {
+      throw new Error(`npm pack --json produced no JSON array:\n${stdout}`);
+    }
+    const [packed] = JSON.parse(stdout.slice(jsonStart)) as [{ filename: string }];
+    tarballAbsPath = join(packageDir, packed.filename);
+
+    projectDir = mkdtempSync(join(tmpdir(), 'eslint-sh-packed-types-'));
+    writeFileSync(
+      join(projectDir, 'package.json'),
+      JSON.stringify({
+        name: 'packed-types-consumer',
+        version: '1.0.0',
+        private: true,
+        type: 'module',
+      }),
+    );
+    execFileSync('npm', ['install', '--no-audit', '--no-fund', 'eslint@^10', tarballAbsPath], {
+      cwd: projectDir,
+      encoding: 'utf8',
+    });
+    writeFileSync(join(projectDir, 'consumer.ts'), CONSUMER_SOURCE);
+    writeFileSync(join(projectDir, 'tsconfig.json'), JSON.stringify(CONSUMER_TSCONFIG));
+  }, 180_000);
+
+  afterAll(() => {
+    if (tarballAbsPath) {
+      rmSync(tarballAbsPath, { force: true });
+    }
+    if (projectDir) {
+      rmSync(projectDir, { recursive: true, force: true });
+    }
+  });
+
+  it('compiles a consumer of the root, /syntax and /syntax/analyze declarations with tsc --noEmit', () => {
+    // The workspace's pinned compiler runs with the installed project as cwd, so module
+    // resolution sees only that project's `node_modules` (the packed tarball), never workspace sources.
+    const tsc = createRequire(join(packageDir, 'package.json')).resolve('typescript/bin/tsc');
+    const result = spawnSync(process.execPath, [tsc, '--noEmit', '-p', 'tsconfig.json'], {
+      cwd: projectDir,
+      encoding: 'utf8',
+    });
+
+    expect(`${result.stdout}${result.stderr}`).toBe('');
+    expect(result.status).toBe(0);
+  }, 120_000);
+});
