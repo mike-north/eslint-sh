@@ -5,7 +5,7 @@ a script can run is readable from its source.
 
 | Configs | Fixable      | Languages |
 | ------- | ------------ | --------- |
-| none    | not fixable  | `sh/sh`   |
+| `agent-authored` | not fixable | `sh/sh` |
 
 ## Rule details
 
