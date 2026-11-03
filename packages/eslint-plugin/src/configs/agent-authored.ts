@@ -46,6 +46,7 @@ const agentAuthoredRules: Readonly<RulesConfig> = {
   'sh/no-secret-env-reads': 'error',
   'sh/no-undeclared-commands': 'error',
   'sh/no-unused-declarations': 'error',
+  'sh/prefer-local': 'error',
   'sh/require-network-wrapper': 'error',
   'sh/require-tty-guard': 'error',
 };

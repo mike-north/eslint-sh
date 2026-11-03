@@ -46,6 +46,7 @@ const EXPECTED_AGENT_AUTHORED_RULES = {
   'sh/no-undeclared-commands': 'error',
   'sh/no-unused-declarations': 'error',
   'sh/require-network-wrapper': 'error',
+  'sh/prefer-local': 'error',
   'sh/max-script-complexity': 'error',
   'sh/require-tty-guard': 'error',
 };
