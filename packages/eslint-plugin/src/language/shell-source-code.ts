@@ -14,7 +14,11 @@ import type {
   SourceLocation,
   TraversalStep,
 } from '@eslint/core';
-import type { ShellLanguageOptions } from './shell-language-options.js';
+import type { ResolveArgv0Options } from 'sh-ast/analyze';
+import { resolveArgv0 } from 'sh-ast/analyze';
+import type { ShellDialect, ShellLanguageOptions } from './shell-language-options.js';
+import { commandSiteFor } from './command-resolution.js';
+import { resolveWord } from './word-resolution.js';
 
 /**
  * Shared instance — `ConfigCommentParser` is stateless (see
@@ -248,6 +252,13 @@ function withUnusedDirectiveFixRange(comment: ShNode, text: string): ShNode {
  * classes) is implemented on `ShellLanguage` — see `shell-language.ts` and
  * `selector-classes.ts`.
  *
+ * Rule-author helpers (`resolveWordText`, `getCommandName`,
+ * `resolveInvokedCommand`) answer "is this word statically the string `jq`?"
+ * and "which command does this invocation run?" by delegating to
+ * `sh-ast/analyze`. They never reinterpret words themselves, so every rule
+ * gets the same answer for the same syntax. `dialect` and `shellVersion`
+ * expose the file's normalized language options.
+ *
  * @public
  */
 export class ShellSourceCode extends TextSourceCodeBase<{
@@ -305,14 +316,134 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    */
   #inlineConfigNodes: ShellComment[] | undefined;
 
-  constructor(options: { text: string; ast: ShFile; directivePrefix?: string }) {
+  /** The normalized `languageOptions.dialect` this file was parsed with. */
+  readonly #dialect: ShellDialect;
+
+  /** The configured `languageOptions.shellVersion`, if the config supplied one. */
+  readonly #shellVersion: string | undefined;
+
+  constructor(options: {
+    text: string;
+    ast: ShFile;
+    directivePrefix?: string;
+    dialect?: ShellDialect;
+    shellVersion?: string;
+  }) {
     super(options);
-    // Defensive default for direct construction outside the `ShellLanguage`
+    // Defensive defaults for direct construction outside the `ShellLanguage`
     // pipeline (e.g. unit tests) — `ShellLanguage.createSourceCode` always
-    // supplies the already-normalized, defaulted value.
+    // supplies the already-normalized, defaulted values.
     this.#directivePrefix = options.directivePrefix ?? 'eslint';
+    this.#dialect = options.dialect ?? 'bash';
+    this.#shellVersion = options.shellVersion;
     this.#directiveLabels = buildDirectiveLabels(this.#directivePrefix);
     this.#inlineConfigPattern = buildInlineConfigPattern(this.#directivePrefix);
+  }
+
+  /**
+   * The shell dialect this file was parsed as: the normalized
+   * `languageOptions.dialect`, which defaults to `"bash"` when the config
+   * leaves it unset. Rules use it to gate dialect-specific checks.
+   */
+  get dialect(): ShellDialect {
+    return this.#dialect;
+  }
+
+  /**
+   * The configured `languageOptions.shellVersion` (a `MAJOR[.MINOR]` string
+   * such as `"3.2"`), or `undefined` when the config does not set one. The
+   * parser never reads it; it exists for rules that gate on shell version.
+   */
+  get shellVersion(): string | undefined {
+    return this.#shellVersion;
+  }
+
+  /**
+   * Returns the literal text of `word` when it is statically a known string,
+   * or `null` when its value depends on run time.
+   *
+   * Delegates to `sh-ast/analyze`'s `resolveWord` (through this package's
+   * `resolveWord` export). A word is static only when every part is literal
+   * after shell quote removal: bare literals, single quotes, and double quotes
+   * with no expansions, including concatenations such as `j'q'`. Any
+   * parameter expansion, command substitution, glob, brace expansion, or
+   * triggering tilde makes the word dynamic.
+   *
+   * Tilde handling follows the word's grammar position. An argument of a
+   * simple command (a `CallExpr` word) is resolved with
+   * `{ context: 'command-argument' }`, the same context `getCommandName`
+   * uses, so `resolveWordText(callExpr.args[0])` and
+   * `getCommandName(callExpr)` always agree. Any other word uses
+   * `sh-ast/analyze`'s conservative default, which also treats a `~` after an
+   * unquoted `:` as an expansion.
+   *
+   * @param word - A parsed `Word` node from this file's lint tree.
+   * @returns The resolved text, or `null` when the word is not static.
+   * @throws TypeError when `word` is not a parsed shell `Word`.
+   */
+  resolveWordText(word: ShNode): string | null {
+    const parent = this.getParent(word);
+    const isCommandArgument =
+      parent?.type === 'CallExpr' && Array.isArray(parent.args) && parent.args.includes(word);
+    const resolution = resolveWord(
+      word,
+      isCommandArgument ? { context: 'command-argument' } : undefined,
+    );
+    return resolution.static ? resolution.text : null;
+  }
+
+  /**
+   * Returns the static name of the command word (`argv[0]`) of `callExpr`
+   * exactly as written, or `null` when that word is dynamic. Transparent
+   * wrappers are **not** followed: `sudo rm x` yields `"sudo"`. Use
+   * {@link ShellSourceCode.resolveInvokedCommand} for the command a wrapper
+   * chain actually runs.
+   *
+   * Delegates to `sh-ast/analyze`: the answer is the `argv0` resolution of
+   * the `CommandSite` that `enumerateCommands` reports for this `CallExpr`.
+   * Leading `VAR=val` assignments are not part of argv, so
+   * `FOO=1 jq .` yields `"jq"`. An assignment-only statement (`FOO=1`) runs
+   * no command and yields `null`.
+   *
+   * @param callExpr - A parsed `CallExpr` node from this file's lint tree.
+   * @returns The command word's static text, or `null`.
+   * @throws TypeError when `callExpr` is not a parsed shell `CallExpr`.
+   */
+  getCommandName(callExpr: ShNode): string | null {
+    const argv0 = commandSiteFor(callExpr)?.argv0;
+    return argv0?.static ? argv0.text : null;
+  }
+
+  /**
+   * Returns the static name of the command `callExpr` actually runs once
+   * transparent wrappers (`env`, `sudo`, `nohup`, `exec`, …) are followed, or
+   * `null` when it cannot be known statically.
+   *
+   * Delegates to `sh-ast/analyze`'s `resolveArgv0` with the `CommandSite`
+   * that `enumerateCommands` reports for this `CallExpr`, so it inherits that
+   * function's guarantee that a dynamic word is never guessed through:
+   * `sudo -u x "$prog"` and `exec "$@"` yield `null`, never `"sudo"` or
+   * `"exec"`. An unrecognized wrapper flag or a flag that embeds the command
+   * (`env -S '…'`) also yields `null`. An assignment-only statement yields
+   * `null`.
+   *
+   * @param callExpr - A parsed `CallExpr` node from this file's lint tree.
+   * @param options - Passed to `resolveArgv0` unchanged.
+   * `transparentWrappers` replaces `sh-ast/analyze`'s
+   * `DEFAULT_TRANSPARENT_WRAPPERS`; spread the defaults into the array to
+   * extend them instead.
+   * @returns The effective command's static name, or `null`.
+   * @throws TypeError when `callExpr` is not a parsed shell `CallExpr`.
+   * @throws `ShAnalyzeInvalidWrapperSpecError` (from `sh-ast/analyze`) when
+   * `options.transparentWrappers` contains a malformed entry.
+   */
+  resolveInvokedCommand(callExpr: ShNode, options?: ResolveArgv0Options): string | null {
+    const site = commandSiteFor(callExpr);
+    if (!site) {
+      return null;
+    }
+    const { effective } = resolveArgv0(site, options);
+    return effective.static ? effective.text : null;
   }
 
   /**

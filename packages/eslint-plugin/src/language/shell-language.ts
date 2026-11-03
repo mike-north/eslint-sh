@@ -163,7 +163,9 @@ export class ShellLanguage implements Language {
    * `createSourceCode` is called) — `directivePrefix` is therefore always
    * present, but `?? 'eslint'` stays as an explicit, honest fallback for
    * direct construction (e.g. tests that skip the `Language` normalization
-   * step), mirroring `parse()`'s `dialect` default above.
+   * step), mirroring `parse()`'s `dialect` default above. `dialect` and
+   * `shellVersion` are forwarded so rules read the same normalized values
+   * through `sourceCode.dialect` / `sourceCode.shellVersion`.
    */
   createSourceCode(
     file: File,
@@ -174,6 +176,10 @@ export class ShellLanguage implements Language {
       text: file.body as string,
       ast: parseResult.ast,
       directivePrefix: context.languageOptions.directivePrefix ?? 'eslint',
+      dialect: context.languageOptions.dialect ?? 'bash',
+      ...(context.languageOptions.shellVersion === undefined
+        ? {}
+        : { shellVersion: context.languageOptions.shellVersion }),
     });
   }
 }

@@ -10,6 +10,7 @@ import type { FileProblem } from '@eslint/core';
 import type { Language } from '@eslint/core';
 import type { OkParseResult } from '@eslint/core';
 import type { ParseResult } from '@eslint/core';
+import type { ResolveArgv0Options } from 'sh-ast/analyze';
 import type { ResolveWordOptions } from 'sh-ast/analyze';
 import type { RulesConfig } from '@eslint/core';
 import type { SourceLocation } from '@eslint/core';
@@ -133,6 +134,8 @@ export class ShellSourceCode extends TextSourceCodeBase<{
         text: string;
         ast: ShellFile;
         directivePrefix?: string;
+        dialect?: ShellDialect;
+        shellVersion?: string;
     });
     applyInlineConfig(): {
         configs: {
@@ -143,12 +146,17 @@ export class ShellSourceCode extends TextSourceCodeBase<{
         }[];
         problems: FileProblem[];
     };
+    get dialect(): ShellDialect;
+    getCommandName(callExpr: ShellNode): string | null;
     getDisableDirectives(): {
         directives: Directive[];
         problems: FileProblem[];
     };
     getInlineConfigNodes(): ShellComment[];
     getParent(node: ShellNode): ShellNode | undefined;
+    resolveInvokedCommand(callExpr: ShellNode, options?: ResolveArgv0Options): string | null;
+    resolveWordText(word: ShellNode): string | null;
+    get shellVersion(): string | undefined;
     traverse(): Iterable<TraversalStep>;
 }
 

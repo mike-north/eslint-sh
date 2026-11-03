@@ -10,6 +10,8 @@ Directive support (`getDisableDirectives`<!-- -->, `getInlineConfigNodes`<!-- --
 
 Selector-class support (`matchesSelectorClass`<!-- -->, the six launch esquery classes) is implemented on `ShellLanguage` — see `shell-language.ts` and `selector-classes.ts`<!-- -->.
 
+Rule-author helpers (`resolveWordText`<!-- -->, `getCommandName`<!-- -->, `resolveInvokedCommand`<!-- -->) answer "is this word statically the string `jq`<!-- -->?" and "which command does this invocation run?" by delegating to `sh-ast/analyze`<!-- -->. They never reinterpret words themselves, so every rule gets the same answer for the same syntax. `dialect` and `shellVersion` expose the file's normalized language options.
+
 **Signature:**
 
 ```typescript
@@ -56,6 +58,73 @@ Constructs a new instance of the `ShellSourceCode` class
 </td></tr>
 </tbody></table>
 
+## Properties
+
+<table><thead><tr><th>
+
+Property
+
+
+</th><th>
+
+Modifiers
+
+
+</th><th>
+
+Type
+
+
+</th><th>
+
+Description
+
+
+</th></tr></thead>
+<tbody><tr><td>
+
+[dialect](./eslint-plugin.shellsourcecode.dialect.md)
+
+
+</td><td>
+
+`readonly`
+
+
+</td><td>
+
+[ShellDialect](./eslint-plugin.shelldialect.md)
+
+
+</td><td>
+
+The shell dialect this file was parsed as: the normalized `languageOptions.dialect`<!-- -->, which defaults to `"bash"` when the config leaves it unset. Rules use it to gate dialect-specific checks.
+
+
+</td></tr>
+<tr><td>
+
+[shellVersion](./eslint-plugin.shellsourcecode.shellversion.md)
+
+
+</td><td>
+
+`readonly`
+
+
+</td><td>
+
+string \| undefined
+
+
+</td><td>
+
+The configured `languageOptions.shellVersion` (a `MAJOR[.MINOR]` string such as `"3.2"`<!-- -->), or `undefined` when the config does not set one. The parser never reads it; it exists for rules that gate on shell version.
+
+
+</td></tr>
+</tbody></table>
+
 ## Methods
 
 <table><thead><tr><th>
@@ -85,6 +154,22 @@ Description
 </td><td>
 
 Returns the whole-file inline rule configuration found among [ShellSourceCode.getInlineConfigNodes()](./eslint-plugin.shellsourcecode.getinlineconfignodes.md)<!-- -->'s comments — a bare `<prefix> <rule-config>` comment (e.g. `# eslint sh/rule-a: "error"`<!-- -->), parsed with `ConfigCommentParser.parseJSONLikeConfig`<!-- -->. Mirrors `@eslint/json`<!-- -->'s `JSONSourceCode.applyInlineConfig`<!-- -->. This is the surface `linterOptions.noInlineConfig: true` suppresses (ESLint core skips calling this method — and `getDisableDirectives`<!-- -->, together, since both are gated by the same flag in `eslint`<!-- -->'s own `linter.js` — and instead calls `getInlineConfigNodes` to emit a "has no effect" warning per comment).
+
+
+</td></tr>
+<tr><td>
+
+[getCommandName(callExpr)](./eslint-plugin.shellsourcecode.getcommandname.md)
+
+
+</td><td>
+
+
+</td><td>
+
+Returns the static name of the command word (`argv[0]`<!-- -->) of `callExpr` exactly as written, or `null` when that word is dynamic. Transparent wrappers are \*\*not\*\* followed: `sudo rm x` yields `"sudo"`<!-- -->. Use [ShellSourceCode.resolveInvokedCommand()](./eslint-plugin.shellsourcecode.resolveinvokedcommand.md) for the command a wrapper chain actually runs.
+
+Delegates to `sh-ast/analyze`<!-- -->: the answer is the `argv0` resolution of the `CommandSite` that `enumerateCommands` reports for this `CallExpr`<!-- -->. Leading `VAR=val` assignments are not part of argv, so `FOO=1 jq .` yields `"jq"`<!-- -->. An assignment-only statement (`FOO=1`<!-- -->) runs no command and yields `null`<!-- -->.
 
 
 </td></tr>
@@ -129,6 +214,40 @@ Returns every `Comment` node whose text is a directive or inline-config candidat
 </td><td>
 
 Returns the parent of `node`<!-- -->, or `undefined` for the root `File` node (or any node visited before `traverse()` has run once). ESLint always calls `traverse()` before any rule can call `getParent`<!-- -->/`getAncestors`<!-- -->, so in practice the map is always populated by the time a rule observes it.
+
+
+</td></tr>
+<tr><td>
+
+[resolveInvokedCommand(callExpr, options)](./eslint-plugin.shellsourcecode.resolveinvokedcommand.md)
+
+
+</td><td>
+
+
+</td><td>
+
+Returns the static name of the command `callExpr` actually runs once transparent wrappers (`env`<!-- -->, `sudo`<!-- -->, `nohup`<!-- -->, `exec`<!-- -->, …) are followed, or `null` when it cannot be known statically.
+
+Delegates to `sh-ast/analyze`<!-- -->'s `resolveArgv0` with the `CommandSite` that `enumerateCommands` reports for this `CallExpr`<!-- -->, so it inherits that function's guarantee that a dynamic word is never guessed through: `sudo -u x "$prog"` and `exec "$@"` yield `null`<!-- -->, never `"sudo"` or `"exec"`<!-- -->. An unrecognized wrapper flag or a flag that embeds the command (`env -S '…'`<!-- -->) also yields `null`<!-- -->. An assignment-only statement yields `null`<!-- -->.
+
+
+</td></tr>
+<tr><td>
+
+[resolveWordText(word)](./eslint-plugin.shellsourcecode.resolvewordtext.md)
+
+
+</td><td>
+
+
+</td><td>
+
+Returns the literal text of `word` when it is statically a known string, or `null` when its value depends on run time.
+
+Delegates to `sh-ast/analyze`<!-- -->'s `resolveWord` (through this package's `resolveWord` export). A word is static only when every part is literal after shell quote removal: bare literals, single quotes, and double quotes with no expansions, including concatenations such as `j'q'`<!-- -->. Any parameter expansion, command substitution, glob, brace expansion, or triggering tilde makes the word dynamic.
+
+Tilde handling follows the word's grammar position. An argument of a simple command (a `CallExpr` word) is resolved with `{ context: 'command-argument' }`<!-- -->, the same context `getCommandName` uses, so `resolveWordText(callExpr.args[0])` and `getCommandName(callExpr)` always agree. Any other word uses `sh-ast/analyze`<!-- -->'s conservative default, which also treats a `~` after an unquoted `:` as an expansion.
 
 
 </td></tr>

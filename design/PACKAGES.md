@@ -68,9 +68,30 @@ declare const plugin: {
 export default plugin;
 ```
 
-`ShellSourceCode` public surface for rule authors (beyond the SourceCode contract): `getCommandName(callExpr): string | null` (resolves the static command word or null if dynamic), `resolveWordText(word): string | null` (literal text of a word iff statically known), `getComments(node)`, and `shellVersion`/`dialect` accessors mirroring language options. These helpers are the crux of shell-rule ergonomics — "is this word statically the string `jq`" is the question every command-level rule asks, and it must be answered identically everywhere (single quoting, concatenated literals, `DblQuoted` with no expansions all count as static; anything containing `ParamExp`/`CmdSubst` does not). `resolveWordText` is a planned `ShellSourceCode` method — not yet implemented.
+`ShellSourceCode` public surface for rule authors (beyond the SourceCode contract). `sh-ast/analyze` is the source of truth for every answer below: each helper maps the lint view node back to its original syntax and delegates, and none reinterprets words itself. "Is this word statically the string `jq`" is the question every command-level rule asks, and delegating is what makes it answered identically everywhere (single quoting, concatenated literals, `DblQuoted` with no expansions all count as static; anything containing `ParamExp`/`CmdSubst` does not).
 
-The package-root `resolveWord` adapts a parsed lint Word to the original syntax before calling `sh-ast/analyze` (`import { resolveWord } from '@eslint-sh/eslint-plugin'`), so a project that installs only this package can resolve static shell words in custom rules without a separate `sh-ast` install. This is a distinct, already-shipped export — not the planned `ShellSourceCode.resolveWordText` method above.
+```ts
+class ShellSourceCode {
+  /** Literal text when `resolveWord` reports the word static, else null. */
+  resolveWordText(word: ShellNode): string | null;
+  /** Static argv0 text from the `enumerateCommands` site; wrappers are not followed. */
+  getCommandName(callExpr: ShellNode): string | null;
+  /** `resolveArgv0`'s effective command; null when the chain hits an unknowable word. */
+  resolveInvokedCommand(callExpr: ShellNode, options?: ResolveArgv0Options): string | null;
+  /** Normalized `languageOptions.dialect` (default `"bash"`). */
+  get dialect(): ShellDialect;
+  /** Configured `languageOptions.shellVersion`, or undefined. */
+  get shellVersion(): string | undefined;
+}
+```
+
+- `resolveWordText` resolves an argument of a simple command (a word in `CallExpr.args`) with `{ context: 'command-argument' }`, the same context `enumerateCommands` uses for argv, so `resolveWordText(callExpr.args[0])` always equals `getCommandName(callExpr)`. Every other word uses `resolveWord`'s conservative default, which also tilde-expands after an unquoted `:` as assignment values do.
+- `getCommandName` and `resolveInvokedCommand` take the `CommandSite` that `enumerateCommands` reports for the `CallExpr`'s own subtree. An assignment-only statement (`FOO=1`) runs no command and yields `null` from both.
+- `resolveInvokedCommand` passes `options` to `resolveArgv0` unchanged. `transparentWrappers` replaces `DEFAULT_TRANSPARENT_WRAPPERS`; spread the defaults to extend them. A dynamic word, an unrecognized wrapper flag, or a flag that embeds the command (`env -S '…'`) all yield `null`, never a guess.
+- Non-view inputs (fabricated nodes, or a node of the wrong type) throw `TypeError`.
+- `getComments(node)` is planned and not yet implemented.
+
+The package-root `resolveWord` adapts a parsed lint Word to the original syntax before calling `sh-ast/analyze` (`import { resolveWord } from '@eslint-sh/eslint-plugin'`), so a project that installs only this package can resolve static shell words in custom rules without a separate `sh-ast` install. It returns the full `WordResolution` (including the `reason` for a dynamic word); `ShellSourceCode.resolveWordText` is the `string | null` convenience over the same analysis.
 
 ### Pluggable declaration-convention interface
 

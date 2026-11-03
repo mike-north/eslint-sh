@@ -36,7 +36,12 @@ ShellLanguage }, rules: {} }`. `meta.version` always matches this package's `pac
 - `ShellSourceCode` — extends `@eslint/plugin-kit`'s `TextSourceCodeBase`; implements `traverse()`
   (driven by the consumer's `visitorKeys`, yielding two-phase `VisitNodeStep`s), `getParent()`, and
   the disable-directive surface (`getDisableDirectives()`, `getInlineConfigNodes()`,
-  `applyInlineConfig()`).
+  `applyInlineConfig()`). Rule authors get helpers that delegate to `sh-ast/analyze`, so every rule
+  gets the same answer: `resolveWordText(word)` (a word's literal text, or `null` if it is not
+  static), `getCommandName(callExpr)` (the static command word, without following wrappers), and
+  `resolveInvokedCommand(callExpr, { transparentWrappers? })` (the command actually run once
+  wrappers such as `env`, `sudo`, and `exec` are followed, or `null` when that cannot be known). The
+  `dialect` and `shellVersion` accessors return the file's normalized language options.
 - `ShellLanguageOptions` / `NormalizedShellLanguageOptions` / `ShellLanguageOptionsJSON` — the
   `languageOptions` types (`dialect`, `shellVersion`, `directivePrefix`). `directivePrefix` is the
   prefix directive/inline-config comments must start with — e.g. the default `"eslint"` recognizes
