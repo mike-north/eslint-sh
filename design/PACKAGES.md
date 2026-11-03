@@ -36,7 +36,7 @@ Versioning note: the parser's minor bumps identify changes to the pinned mvdan/s
 ## `@eslint-sh/eslint-plugin`
 
 ```js
-// eslint.config.js — what a user writes
+// eslint.config.mjs — what a user writes
 import { defineConfig } from 'eslint/config';
 import sh from '@eslint-sh/eslint-plugin'; // or the umbrella: import sh from "eslint-sh"
 
