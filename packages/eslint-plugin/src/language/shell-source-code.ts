@@ -23,7 +23,8 @@ import type {
   SourceLocation,
   TraversalStep,
 } from '@eslint/core';
-import type { Node as SyntaxNode, SyntaxPos } from 'sh-ast';
+import { SYNTAX_INTERFACES, printSync } from 'sh-ast';
+import type { Node as SyntaxNode, PrintOptions, Stmt, SyntaxPos } from 'sh-ast';
 import type {
   Argv0Resolution,
   CommandSite,
@@ -258,6 +259,56 @@ function exactByteOffset(pos: SyntaxPos): number {
 }
 
 /**
+ * The record types `printSync` accepts as a root: `File`, `Stmt`, `Word`,
+ * `Assign`, every `Command` and every `WordPart` (sh-ast's documented
+ * supported roots). Any other record makes upstream's printer fail, so
+ * {@link ShellSourceCode.getPrintedReplacement} rejects it up front with a
+ * `TypeError` that names the type instead of surfacing a printer error.
+ */
+const printableRootTypes: ReadonlySet<string> = new Set([
+  'File',
+  'Stmt',
+  'Word',
+  'Assign',
+  ...SYNTAX_INTERFACES.Command,
+  ...SYNTAX_INTERFACES.WordPart,
+]);
+
+/**
+ * Returns `edited`'s record type when it is a printable root, and throws a
+ * `TypeError` naming the type otherwise. `edited` is checked as an unknown
+ * value because rule code can pass anything.
+ */
+function printableRootType(edited: SyntaxNode): string {
+  const candidate: unknown = edited;
+  if (
+    typeof candidate !== 'object' ||
+    candidate === null ||
+    !('Type' in candidate) ||
+    typeof candidate.Type !== 'string'
+  ) {
+    throw new TypeError('expected an sh-ast syntax record to print');
+  }
+  if (!printableRootTypes.has(candidate.Type)) {
+    throw new TypeError(
+      `cannot print a ${candidate.Type} as a fix: printSync accepts File, Stmt, Word, Assign, ` +
+        'Command and WordPart roots',
+    );
+  }
+  return candidate.Type;
+}
+
+/**
+ * Whether the printer writes `stmt`'s terminator itself. A background (`&`),
+ * coprocess (`|&`) or disowned statement prints its own operator; any other
+ * statement prints with no terminator at all, because upstream leaves `;` to
+ * the enclosing statement list.
+ */
+function printsOwnTerminator(stmt: Stmt): boolean {
+  return stmt.Background || stmt.Coprocess || stmt.Disown;
+}
+
+/**
  * Wraps `comment` in a shallow copy whose `.range` is
  * {@link computeUnusedDirectiveFixRange}'s (possibly widened) range, while
  * every other property — critically `.loc`, which ESLint core also reads
@@ -312,6 +363,10 @@ function withUnusedDirectiveFixRange(comment: ShNode, text: string): ShNode {
  * this file was parsed into: from a view node to its record and back, and
  * from a record's byte positions (such as `BinaryCmd.OpPos`, which the view
  * leaves out) to ESLint coordinates in this file's text.
+ *
+ * Printed fixes (`getEditableSyntax`, `getPrintedReplacement`) edit an
+ * independent copy of a view node's record and print it with sh-ast's
+ * printer, returning the source range and text for `fixer.replaceTextRange`.
  *
  * @public
  */
@@ -579,8 +634,8 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    * original parse, shared by every rule and helper linting this file, and
    * mutating it is unsupported: helpers such as
    * {@link ShellSourceCode.resolveWordText} read the same record and would see
-   * the edit. It is not frozen, so a write does not throw. Make edits on an
-   * editable copy of the syntax instead.
+   * the edit. It is not frozen, so a write does not throw. Make edits on a
+   * copy from {@link ShellSourceCode.getEditableSyntax} instead.
    *
    * @param node - A view node from this file's lint tree.
    * @returns The original sh-ast record, or `undefined` when `node` has none
@@ -615,6 +670,124 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    */
   getViewNode(syntax: SyntaxNode): ShNode | undefined {
     return viewForSyntax(this.ast, syntax);
+  }
+
+  /**
+   * Returns an independent, editable deep copy of the sh-ast record `node`
+   * was parsed from: the first half of a printed fix. Edit the copy, then pass
+   * it to {@link ShellSourceCode.getPrintedReplacement}.
+   *
+   * The copy is `structuredClone` of the record
+   * {@link ShellSourceCode.getSyntax} returns. sh-ast documents and tests
+   * ordinary `structuredClone` as the supported way to make an independent
+   * editable copy of a syntax subtree (sh-ast 0.7.0 README, "Editing and
+   * printing"), so no second parse is involved. The copy owns its records,
+   * arrays, positions and byte buffers. Editing it leaves this file's original
+   * syntax, its lint view, its cached traversal and the answers of view-aware
+   * helpers such as `resolveWord` and
+   * {@link ShellSourceCode.resolveWordText} unchanged. Each call returns a new
+   * copy.
+   *
+   * The copy's position fields keep their original values, and the copy has
+   * no view node: {@link ShellSourceCode.getViewNode},
+   * {@link ShellSourceCode.getIndexFromSyntaxPos} and the parse's position
+   * snapshot describe the original source, not the edit. Keep `node` to know
+   * which source range the fix replaces.
+   *
+   * @param node - A view node from this file's lint tree.
+   * @returns A deep copy of `node`'s original sh-ast record.
+   * @throws TypeError when `node` has no original record in this file: an
+   * auxiliary view (such as the `Slice` of `${x:1:2}`), a view node of another
+   * file, or an object that did not come from the parser.
+   */
+  getEditableSyntax(node: ShNode): SyntaxNode {
+    return structuredClone(this.#originalSyntaxFor(node));
+  }
+
+  /**
+   * Prints `edited` with sh-ast's `printSync` and pairs the text with the
+   * source range it replaces, so a printed fix is
+   * `fix: (fixer) => fixer.replaceTextRange(r.range, r.text)`. `edited` is
+   * usually a copy from {@link ShellSourceCode.getEditableSyntax} of `node`
+   * or of one of its ancestors.
+   *
+   * The range is `node.range`, except that a `File` root replaces the whole
+   * text (`[0, text.length]`) whatever `node` is, which allows whole-file
+   * regeneration. `options` is passed to `printSync` unchanged.
+   *
+   * The printer formats; it does not replay the source. Its output starts at
+   * column 0 and indents nested lines with upstream's indentation (tabs by
+   * default, `Indent` spaces when `options.Indent` is set). Replacing a
+   * multi-line root nested inside other code, such as an `if` statement in a
+   * function body, therefore keeps the shell meaning but may change the
+   * formatting of its lines. Use a `Word` or `WordPart` root for a surgical
+   * fix that leaves the surrounding source as written.
+   *
+   * A `Stmt` root is adjusted so its text matches `node.range`. A statement's
+   * own leading and trailing comments lie outside its range, so they are not
+   * printed (the copy passed in is not modified). When `node` is a statement
+   * whose range ends in its `;` or `&` terminator, upstream prints the
+   * statement without a `;`, so a `;` is appended unless the edited statement
+   * prints its own `&`, `|&` or disown operator. Without this, replacing `a`
+   * in `a; b` would produce `a b`.
+   *
+   * @param node - A view node from this file's lint tree: the node the fix
+   * replaces.
+   * @param edited - The record to print: a `File`, `Stmt`, `Word`, `Assign`,
+   * `Command` or `WordPart`.
+   * @param options - Forwarded to `printSync` unchanged.
+   * @returns The range to replace and the printed text to put there.
+   * @throws TypeError when `node` has no original record in this file (see
+   * {@link ShellSourceCode.getEditableSyntax}), when `edited` is not a
+   * printable root (the message names its type), or when the printer's output
+   * is not valid UTF-8. Non-UTF-8 output comes back from `printSync` as a
+   * `Uint8Array` and is never decoded lossily into a fix.
+   * @throws `PrintError` or `PrintPanicError` (from sh-ast) when upstream's
+   * printer fails for `edited` or `options`.
+   */
+  getPrintedReplacement(
+    node: ShNode,
+    edited: SyntaxNode,
+    options?: PrintOptions,
+  ): { range: [number, number]; text: string } {
+    const original = this.#originalSyntaxFor(node);
+    const rootType = printableRootType(edited);
+    const root = edited.Type === 'Stmt' ? { ...edited, Comments: null } : edited;
+    const printed = printSync(root, options);
+    if (typeof printed !== 'string') {
+      throw new TypeError(
+        'printSync produced output that is not valid UTF-8; a text fix cannot hold it without ' +
+          'lossy decoding',
+      );
+    }
+    if (rootType === 'File') {
+      return { range: [0, this.text.length], text: printed };
+    }
+    const dropsTerminator =
+      edited.Type === 'Stmt' &&
+      original.Type === 'Stmt' &&
+      original.Semicolon.IsValid &&
+      !printsOwnTerminator(edited);
+    return {
+      range: [node.range[0], node.range[1]],
+      text: dropsTerminator ? `${printed};` : printed,
+    };
+  }
+
+  /**
+   * `node`'s original record in this file, or a `TypeError` when it has none,
+   * so the printed-fix helpers never copy or replace a range they cannot tie
+   * to this file's parse.
+   */
+  #originalSyntaxFor(node: ShNode): SyntaxNode {
+    const syntax = this.getSyntax(node);
+    if (syntax === undefined) {
+      throw new TypeError(
+        'expected a view node parsed from this file; auxiliary views, view nodes of other ' +
+          'files and objects that did not come from the parser have no original syntax',
+      );
+    }
+    return syntax;
   }
 
   /**

@@ -103,14 +103,15 @@ const source = "printf '%s\\n' 'old 🎉'\n";
 let observedEdits = 0;
 const rule = createPrintedFixRule(
   'file',
-  ({ sourceCode, originalRoot, originalJson, originalSteps, editableFile }) => {
+  ({ sourceCode, originalRoot, originalJson, originalSteps, editable }) => {
     observedEdits += 1;
     assert.equal(sourceCode.ast, originalRoot);
     assert.equal(JSON.stringify(sourceCode.ast), originalJson);
     assert.deepEqual([...sourceCode.traverse()], originalSteps);
     assert.equal([...sourceCode.traverse()][0], originalSteps[0]);
     assert.equal(sourceCode.getText(), source);
-    assert.notEqual(editableFile, originalRoot);
+    assert.equal(editable.Type, 'File');
+    assert.notEqual(editable, sourceCode.getSyntax(originalRoot));
     assert.ok(originalJson.includes('old 🎉'));
     assert.equal(originalJson.includes('new 🎉'), false);
     assert.equal(sourceCode.getParent(originalRoot.stmts[0]), originalRoot);
@@ -153,6 +154,12 @@ const printedFixOperations = operations.slice(firstLintOperations.length);
 assert.ok(
   printedFixOperations.includes('print'),
   'fix did not use the actual upstream printer bridge',
+);
+// The helpers edit a copy of the original syntax; only re-linting the fixed output parses again.
+assert.equal(
+  printedFixOperations.includes('parse'),
+  false,
+  'printed fix re-parsed the source instead of copying its syntax',
 );
 console.log(
   JSON.stringify({

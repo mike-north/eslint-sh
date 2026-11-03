@@ -1,7 +1,12 @@
 /**
- * Printed fixes operate on a separate editable syntax tree. These real ESLint
- * cases distinguish whole-file regeneration from range replacement, and retain
- * source-bound lint observations across the edit/print operation.
+ * Printed fixes edit an independent copy of the original syntax
+ * (`ShellSourceCode#getEditableSyntax`) and print it into a fix
+ * (`ShellSourceCode#getPrintedReplacement`). These real ESLint cases run the
+ * example rule in `fixtures/printed-fix-rule.ts`, distinguish whole-file
+ * regeneration from range replacement, and retain source-bound lint
+ * observations across the edit/print operation.
+ *
+ * @see https://github.com/mike-north/eslint-sh/issues/110
  */
 import { Linter } from 'eslint';
 import * as syntax from '../src/syntax/index.js';
@@ -90,7 +95,7 @@ describe('printed fixes through the real language adapter', () => {
     let observedEdits = 0;
     const config = configuration(
       'file',
-      ({ sourceCode, originalRoot, originalJson, originalSteps, editableFile }) => {
+      ({ sourceCode, originalRoot, originalJson, originalSteps, editable }) => {
         observedEdits += 1;
         expect(sourceCode.ast).toBe(originalRoot);
         expect(JSON.stringify(sourceCode.ast)).toBe(originalJson);
@@ -98,7 +103,9 @@ describe('printed fixes through the real language adapter', () => {
         expect([...sourceCode.traverse()][0]).toBe(originalSteps[0]);
         expect(sourceCode.getText()).toBe(minimalSource);
         const raw = syntaxForNode(sourceCode.ast);
-        expect(raw).not.toBe(editableFile);
+        expect(editable.Type).toBe('File');
+        expect(raw).not.toBe(editable);
+        expect(JSON.stringify(editable)).toContain('new 🎉');
         expect(JSON.stringify(raw)).toContain('old 🎉');
         expect(JSON.stringify(raw)).not.toContain('new 🎉');
         const statement = sourceCode.ast.stmts.at(0);
@@ -114,21 +121,24 @@ describe('printed fixes through the real language adapter', () => {
     expect(observedEdits).toBe(1);
   });
 
-  it('retains the original parse position snapshot when a separate editable tree is printed', () => {
+  it('retains the original parse position snapshot when an editable copy is printed', () => {
     const original = syntax.parseWithPositionsSync(minimalSource, { KeepComments: true });
     const root = adaptSyntaxFile(original.File, minimalSource, original.Positions);
     const sourceCode = new ShellSourceCode({ ast: root, text: minimalSource });
     const beforeBounds = original.Positions.get(original.File);
     const beforeRaw = JSON.stringify(original.File);
     const beforeSteps = [...sourceCode.traverse()];
-    const editable = syntax.parseSync(minimalSource, { KeepComments: true });
+    const editable = sourceCode.getEditableSyntax(root);
     syntax.walk(editable, (node) => {
       if (node?.Type === 'SglQuoted' && node.Value === 'old 🎉') {
         node.Value = 'new 🎉';
       }
       return true;
     });
-    expect(syntax.printSync(editable)).toBe("printf '%s\\n' 'new 🎉'\n");
+    expect(sourceCode.getPrintedReplacement(root, editable)).toEqual({
+      range: [0, minimalSource.length],
+      text: "printf '%s\\n' 'new 🎉'\n",
+    });
     expect(original.Positions.get(original.File)).toEqual(beforeBounds);
     expect(original.Positions.get(editable)).toBeUndefined();
     expect(JSON.stringify(original.File)).toBe(beforeRaw);

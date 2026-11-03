@@ -14,6 +14,8 @@ Rule-author helpers (`resolveWordText`<!-- -->, `getCommandName`<!-- -->, `resol
 
 Syntax access (`getSyntax`<!-- -->, `getViewNode`<!-- -->, `getIndexFromSyntaxPos`<!-- -->, `getLocFromSyntaxPos`<!-- -->) reaches behind the lint view to the sh-ast records this file was parsed into: from a view node to its record and back, and from a record's byte positions (such as `BinaryCmd.OpPos`<!-- -->, which the view leaves out) to ESLint coordinates in this file's text.
 
+Printed fixes (`getEditableSyntax`<!-- -->, `getPrintedReplacement`<!-- -->) edit an independent copy of a view node's record and print it with sh-ast's printer, returning the source range and text for `fixer.replaceTextRange`<!-- -->.
+
 **Signature:**
 
 ```typescript
@@ -213,6 +215,24 @@ Unlike `JSONSourceCode` (whose block comments can span multiple physical lines, 
 </td></tr>
 <tr><td>
 
+[getEditableSyntax(node)](./eslint-plugin.shellsourcecode.geteditablesyntax.md)
+
+
+</td><td>
+
+
+</td><td>
+
+Returns an independent, editable deep copy of the sh-ast record `node` was parsed from: the first half of a printed fix. Edit the copy, then pass it to [ShellSourceCode.getPrintedReplacement()](./eslint-plugin.shellsourcecode.getprintedreplacement.md)<!-- -->.
+
+The copy is `structuredClone` of the record [ShellSourceCode.getSyntax()](./eslint-plugin.shellsourcecode.getsyntax.md) returns. sh-ast documents and tests ordinary `structuredClone` as the supported way to make an independent editable copy of a syntax subtree (sh-ast 0.7.0 README, "Editing and printing"), so no second parse is involved. The copy owns its records, arrays, positions and byte buffers. Editing it leaves this file's original syntax, its lint view, its cached traversal and the answers of view-aware helpers such as `resolveWord` and [ShellSourceCode.resolveWordText()](./eslint-plugin.shellsourcecode.resolvewordtext.md) unchanged. Each call returns a new copy.
+
+The copy's position fields keep their original values, and the copy has no view node: [ShellSourceCode.getViewNode()](./eslint-plugin.shellsourcecode.getviewnode.md)<!-- -->, [ShellSourceCode.getIndexFromSyntaxPos()](./eslint-plugin.shellsourcecode.getindexfromsyntaxpos.md) and the parse's position snapshot describe the original source, not the edit. Keep `node` to know which source range the fix replaces.
+
+
+</td></tr>
+<tr><td>
+
 [getIndexFromSyntaxPos(pos)](./eslint-plugin.shellsourcecode.getindexfromsyntaxpos.md)
 
 
@@ -271,6 +291,26 @@ Returns the parent of `node`<!-- -->, or `undefined` for the root `File` node (o
 </td></tr>
 <tr><td>
 
+[getPrintedReplacement(node, edited, options)](./eslint-plugin.shellsourcecode.getprintedreplacement.md)
+
+
+</td><td>
+
+
+</td><td>
+
+Prints `edited` with sh-ast's `printSync` and pairs the text with the source range it replaces, so a printed fix is `fix: (fixer) => fixer.replaceTextRange(r.range, r.text)`<!-- -->. `edited` is usually a copy from [ShellSourceCode.getEditableSyntax()](./eslint-plugin.shellsourcecode.geteditablesyntax.md) of `node` or of one of its ancestors.
+
+The range is `node.range`<!-- -->, except that a `File` root replaces the whole text (`[0, text.length]`<!-- -->) whatever `node` is, which allows whole-file regeneration. `options` is passed to `printSync` unchanged.
+
+The printer formats; it does not replay the source. Its output starts at column 0 and indents nested lines with upstream's indentation (tabs by default, `Indent` spaces when `options.Indent` is set). Replacing a multi-line root nested inside other code, such as an `if` statement in a function body, therefore keeps the shell meaning but may change the formatting of its lines. Use a `Word` or `WordPart` root for a surgical fix that leaves the surrounding source as written.
+
+A `Stmt` root is adjusted so its text matches `node.range`<!-- -->. A statement's own leading and trailing comments lie outside its range, so they are not printed (the copy passed in is not modified). When `node` is a statement whose range ends in its `;` or `&` terminator, upstream prints the statement without a `;`<!-- -->, so a `;` is appended unless the edited statement prints its own `&`<!-- -->, `|&` or disown operator. Without this, replacing `a` in `a; b` would produce `a b`<!-- -->.
+
+
+</td></tr>
+<tr><td>
+
 [getSyntax(node)](./eslint-plugin.shellsourcecode.getsyntax.md)
 
 
@@ -281,7 +321,7 @@ Returns the parent of `node`<!-- -->, or `undefined` for the root `File` node (o
 
 Returns the sh-ast record `node` was projected from: this file's original parse of `node`<!-- -->, with every field the lint view leaves out, including named token positions such as `BinaryCmd.OpPos`<!-- -->, `Stmt.Semicolon` and `Redirect.OpPos`<!-- -->. Pass those positions to [ShellSourceCode.getIndexFromSyntaxPos()](./eslint-plugin.shellsourcecode.getindexfromsyntaxpos.md) or [ShellSourceCode.getLocFromSyntaxPos()](./eslint-plugin.shellsourcecode.getlocfromsyntaxpos.md) to report on them, or pass the record to an `sh-ast/analyze` function.
 
-The returned record is read-only by contract. It is the language's original parse, shared by every rule and helper linting this file, and mutating it is unsupported: helpers such as [ShellSourceCode.resolveWordText()](./eslint-plugin.shellsourcecode.resolvewordtext.md) read the same record and would see the edit. It is not frozen, so a write does not throw. Make edits on an editable copy of the syntax instead.
+The returned record is read-only by contract. It is the language's original parse, shared by every rule and helper linting this file, and mutating it is unsupported: helpers such as [ShellSourceCode.resolveWordText()](./eslint-plugin.shellsourcecode.resolvewordtext.md) read the same record and would see the edit. It is not frozen, so a write does not throw. Make edits on a copy from [ShellSourceCode.getEditableSyntax()](./eslint-plugin.shellsourcecode.geteditablesyntax.md) instead.
 
 
 </td></tr>
