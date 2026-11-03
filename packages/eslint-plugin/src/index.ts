@@ -17,6 +17,11 @@ export { resolveWord } from './language/word-resolution.js';
 export type { Argv0Resolution } from 'sh-ast/analyze';
 export type { ShellFile, ShellNode, ShellComment, ShellPosition } from './language/syntax-view.js';
 export type { ShellDialect } from './language/shell-language-options.js';
+export type {
+  DeclarationConvention,
+  DeclaredCommand,
+} from './declaration-conventions/declaration-convention.js';
+export { commentPragma } from './declaration-conventions/comment-pragma.js';
 
 /* eslint-disable @api-extractor-tools/public-on-non-exported -- `plugin` is exported below as
    `export default plugin`; the rule only recognizes inline exports. */
