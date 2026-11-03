@@ -18,10 +18,12 @@
  *   `ShellSourceCode#resolveWordText`. A value is reported only when its
  *   whole word resolves statically; any expansion, substitution, glob, or
  *   other dynamic part makes it fine.
- * - Matching is a name pattern, not secret detection. Flags whose names
- *   merely start with a secret-like word (`--author`, `--password-file`,
- *   `--token-file`) also match the default pattern; the docs page lists these
- *   expected false positives and the `patterns` option replaces the list.
+ * - Matching is a name pattern, not secret detection. The default pattern
+ *   stops matching when a letter directly follows the secret word, so
+ *   `--author` is not `--auth`. It also excludes the `-stdin` and `-file`
+ *   suffixes, which name the safe routes the message recommends
+ *   (`--password-stdin`, `--token-file`). Other names that only look secret
+ *   can still match; the `patterns` option replaces the list.
  */
 import { createRule } from './create-rule.js';
 import type { ShellNode } from '../language/syntax-view.js';
@@ -30,8 +32,29 @@ import type { ShellNode } from '../language/syntax-view.js';
  * The default flag-name patterns, as regex sources. A flag whose name matches
  * any of them is treated as carrying a secret. Taken from the rule catalog's
  * default for `no-secret-flags`.
+ *
+ * The one default pattern reads, left to right:
+ *
+ * - `(?!.*-(?:stdin|file)$)`: a name ending in `-stdin` or `-file` never
+ *   matches. Those flags take the secret from stdin or name a file that holds
+ *   it, which are the alternatives the rule recommends, and the word after
+ *   `--password-stdin` is a positional argument, not a value.
+ * - `--?`: one or two leading dashes.
+ * - `(?:access-|auth-?)?`: an optional qualifier, so `--access-token`,
+ *   `--auth-token`, and `--authtoken` match. Other qualifiers stay
+ *   unmatched (`--my-token`), because a general prefix would also catch
+ *   negations such as `--no-password`, which take no value.
+ * - `(?:password|passwd|token|secret|api-?key|auth(?:key|orization)?)`: the
+ *   secret word. `authkey` (`tailscale up --authkey=…`) and `authorization`
+ *   are spelled out because the next part would otherwise reject them.
+ * - `(?![a-z])`: no letter may directly follow the secret word, so a longer
+ *   word that only starts with one (`--author`, `--tokens`, `--tokenizer`)
+ *   does not match. A digit (`--password2`, `--token1`) or a further
+ *   `-segment` (`--secret-key`, `--authorization-token`) still matches.
  */
-const DEFAULT_PATTERNS: readonly string[] = ['^--?(password|passwd|token|secret|api-?key|auth)'];
+const DEFAULT_PATTERNS: readonly string[] = [
+  '^(?!.*-(?:stdin|file)$)--?(?:access-|auth-?)?(?:password|passwd|token|secret|api-?key|auth(?:key|orization)?)(?![a-z])',
+];
 
 /**
  * The flags every pattern is compiled with. Case-insensitive, matching the

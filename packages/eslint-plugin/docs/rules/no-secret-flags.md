@@ -34,17 +34,27 @@ heredoc bodies, here-strings, `[[ … ]]` operands, and `case` patterns are neve
 behind wrappers are still checked, because their flags are arguments of the same command:
 `sudo mysql --password=hunter2` reports.
 
-This is a heuristic screen on flag names, not secret detection. The default pattern has no end
-anchor, so any flag whose name starts with a listed word matches. Expect false positives on flags
-like these:
+This is a heuristic screen on flag names, not secret detection. The default pattern matches a
+flag whose name, after its dashes, is a secret word: `password`, `passwd`, `token`, `secret`,
+`api-key` (or `apikey`), `auth`, `authkey`, or `authorization`. The word may follow an `access-`
+or `auth` qualifier (`--access-token`, `--auth-token`, `--authtoken`). It may be followed by a
+digit (`--password2`, `--token1`) or by another `-segment` (`--secret-key`,
+`--authorization-token`). The pattern leaves two kinds of name alone:
 
-- `git commit --author="Name <email>"` (`--author` starts with `auth`).
-- `--password-file=/run/secrets/db` and `--token-file=…`, which name a file rather than a secret.
-- `docker login --password-stdin registry.example.com`, where the next word is a positional
-  argument rather than the flag's value.
+- Names ending in `-stdin` or `-file`, such as `--password-stdin`, `--password-file`, and
+  `--token-file`. These flags read the secret from stdin or from a file, which are the alternatives
+  this rule recommends. In `docker login --password-stdin registry.example.com`, the next word is a
+  positional argument, not the flag's value.
+- Names with a letter directly after the secret word, such as `--author` (`auth` + `or`),
+  `--tokens`, and `--tokenizer` (`token` + a letter). These are longer words that only start
+  with a secret word.
 
-Suppress a single false positive with a disable comment that says why, or narrow the `patterns`
-option for your project.
+Other qualifiers aren't matched, so `--my-token` is not reported. A general prefix would also
+match negations such as `--no-password`, which take no value. Add a project's own flag names
+with the `patterns` option.
+
+Expect some false positives: a name such as `--token-type` still matches. Suppress a single false
+positive with a disable comment that says why, or narrow the `patterns` option for your project.
 
 ## Options
 
@@ -53,7 +63,7 @@ option for your project.
   case-insensitively, like the default. An invalid source fails config validation with an error that
   names the rule and the source.
 
-  Default: `["^--?(password|passwd|token|secret|api-?key|auth)"]`.
+  Default: `["^(?!.*-(?:stdin|file)$)--?(?:access-|auth-?)?(?:password|passwd|token|secret|api-?key|auth(?:key|orization)?)(?![a-z])"]`.
 
 ```js
 // eslint.config.js
@@ -61,8 +71,8 @@ option for your project.
   rules: {
     'sh/no-secret-flags': [
       'error',
-      // Anchored names: no longer matches --author or --password-file.
-      { patterns: ['^--?(password|passwd|token|secret|api-?key|auth)$'] },
+      // Only these exact names, plus a project-specific flag.
+      { patterns: ['^--?(password|token|api-?key)$', '^--vault-pin$'] },
     ],
   },
 }
@@ -81,12 +91,15 @@ sudo deploy --api-key='k-123'                  # quoting doesn't make it dynamic
 ### Correct
 
 ```sh
-curl --token="$API_TOKEN" https://api.example.com   # dynamic value
-mysql --password="$(pass show db/app)"              # command substitution
-printf '%s' "$DB_PASSWORD" | db-cli --password -    # read from stdin
-mytool --auth --verbose                             # valueless flag
-DB_PASSWORD="$DB_PASSWORD" db-cli                   # passed through the environment
-X="--token=abc"                                     # not a command argument
+curl --token="$API_TOKEN" https://api.example.com                          # dynamic value
+mysql --password="$(pass show db/app)"                                     # command substitution
+printf '%s' "$DB_PASSWORD" | db-cli --password -                           # read from stdin
+printf '%s' "$REG_TOKEN" | docker login --password-stdin reg.example.com   # a -stdin flag
+db-cli --password-file=/run/secrets/db                                     # a -file flag names a file
+git commit --author="Jane <jane@example.com>"                              # --author is not --auth
+mytool --auth --verbose                                                    # valueless flag
+DB_PASSWORD="$DB_PASSWORD" db-cli                                          # passed through the environment
+X="--token=abc"                                                            # not a command argument
 ```
 
 ## When not to use it
