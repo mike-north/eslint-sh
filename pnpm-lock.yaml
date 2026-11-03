@@ -440,8 +440,8 @@ importers:
         specifier: ^0.7.2
         version: 0.7.2
       sh-ast:
-        specifier: ^0.6.0
-        version: 0.6.0
+        specifier: ^0.6.1
+        version: 0.6.1
     devDependencies:
       eslint:
         specifier: ^10.7.0
@@ -2392,8 +2392,8 @@ packages:
     engines: {node: '>=10'}
     hasBin: true
 
-  sh-ast@0.6.0:
-    resolution: {integrity: sha512-5BJWuWmD9raLNxc6X5ptRPT3HBcSi+SqJtFlOc8x5C2DH8/MtQ6MTxVEcO7PwkyFH/e24E1VTn2N/oou+uEvsQ==}
+  sh-ast@0.6.1:
+    resolution: {integrity: sha512-KyUVNxfBQqW1xylcQz0MDpybHeoMagJz1jHTN5x/uir/UX2Rnfikh4+JQ89MtR86e4K55eIWPH+W0cS5NqTdNw==}
 
   shebang-command@2.0.0:
     resolution: {integrity: sha512-kHxr2zZpYtdmrN1qDjrrX/Z1rR1kG8Dx+gkpK1G4eXmvXswmcE1hTWBWYUzlraYw1/yZp6YuDY77YtvbN0dmDA==}
@@ -4921,7 +4921,7 @@ snapshots:
 
   semver@7.8.5: {}
 
-  sh-ast@0.6.0: {}
+  sh-ast@0.6.1: {}
 
   shebang-command@2.0.0:
     dependencies:
