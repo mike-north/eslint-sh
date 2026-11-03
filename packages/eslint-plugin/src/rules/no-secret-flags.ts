@@ -19,11 +19,11 @@
  *   whole word resolves statically; any expansion, substitution, glob, or
  *   other dynamic part makes it fine.
  * - Matching is a name pattern, not secret detection. The default pattern
- *   ends each secret word at a word boundary, so `--author` is not `--auth`,
- *   and excludes the `-stdin` and `-file` suffixes, which name the safe
- *   routes the message recommends (`--password-stdin`, `--token-file`). Other
- *   names that only look secret can still match; the `patterns` option
- *   replaces the list.
+ *   stops matching when a letter directly follows the secret word, so
+ *   `--author` is not `--auth`. It also excludes the `-stdin` and `-file`
+ *   suffixes, which name the safe routes the message recommends
+ *   (`--password-stdin`, `--token-file`). Other names that only look secret
+ *   can still match; the `patterns` option replaces the list.
  */
 import { createRule } from './create-rule.js';
 import type { ShellNode } from '../language/syntax-view.js';
@@ -44,13 +44,16 @@ import type { ShellNode } from '../language/syntax-view.js';
  *   `--auth-token`, and `--authtoken` match. Other qualifiers stay
  *   unmatched (`--my-token`), because a general prefix would also catch
  *   negations such as `--no-password`, which take no value.
- * - `(?:password|passwd|token|secret|api-?key|auth)`: the secret word.
- * - `(?![a-z0-9])`: the secret word ends there, so a longer word that only
- *   starts with one (`--author`, `--tokenizer`) does not match. A further
- *   `-segment` still matches (`--secret-key`).
+ * - `(?:password|passwd|token|secret|api-?key|auth(?:key|orization)?)`: the
+ *   secret word. `authkey` (`tailscale up --authkey=…`) and `authorization`
+ *   are spelled out because the next part would otherwise reject them.
+ * - `(?![a-z])`: no letter may directly follow the secret word, so a longer
+ *   word that only starts with one (`--author`, `--tokens`, `--tokenizer`)
+ *   does not match. A digit (`--password2`, `--token1`) or a further
+ *   `-segment` (`--secret-key`, `--authorization-token`) still matches.
  */
 const DEFAULT_PATTERNS: readonly string[] = [
-  '^(?!.*-(?:stdin|file)$)--?(?:access-|auth-?)?(?:password|passwd|token|secret|api-?key|auth)(?![a-z0-9])',
+  '^(?!.*-(?:stdin|file)$)--?(?:access-|auth-?)?(?:password|passwd|token|secret|api-?key|auth(?:key|orization)?)(?![a-z])',
 ];
 
 /**

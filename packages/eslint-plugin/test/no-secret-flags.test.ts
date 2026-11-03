@@ -333,17 +333,54 @@ describe('#130 criterion 5: a patterns option still replaces the default entirel
 
 /**
  * #130 left the exact shape of the default open beyond its two flag lists;
- * these pin the choices recorded in RULES.md: a word boundary after the secret
- * word, and only the `access-` and `auth` qualifiers before it.
+ * these pin the choices recorded in RULES.md: a letter directly after the
+ * secret word stops the match (a digit or `-segment` does not), `authkey` and
+ * `authorization` are secret words of their own, and only the `access-` and
+ * `auth` qualifiers are matched before the secret word.
  */
-describe('#130: word boundary and qualifiers of the default pattern', () => {
+describe('#130: what may follow the secret word, and its qualifiers', () => {
   runShellRuleTests('no-secret-flags', noSecretFlags, {
     valid: [
-      { name: 'a longer word starting with token', code: 'train --tokenizer bert' },
-      { name: 'a longer word starting with auth', code: 'grpcurl -authority example.com h:443' },
+      { name: 'a letter after auth: --author x', code: 'cmd --author x' },
+      { name: 'a letter after token: --tokens x', code: 'cmd --tokens x' },
+      { name: 'a letter after token: --tokenizer x', code: 'cmd --tokenizer x' },
+      { name: 'a letter after auth, single dash', code: 'grpcurl -authority example.com h:443' },
       { name: 'a negation qualifier is not matched', code: 'mysql --no-password db' },
     ],
     invalid: [
+      // `cmd ` is 4 units, so each flag starts at column 5; `endColumn` is 5 plus the reported text's length.
+      { name: '--authkey=x', code: 'cmd --authkey=x', errors: [secretFlag('--authkey', 5, 16)] },
+      {
+        name: 'the tailscale example: --authkey=tskey-abc',
+        // `tailscale up ` is 13 units; `--authkey=tskey-abc` is 19.
+        code: 'tailscale up --authkey=tskey-abc',
+        errors: [secretFlag('--authkey', 14, 33)],
+      },
+      {
+        name: '--authorization x',
+        code: 'cmd --authorization x',
+        errors: [secretFlag('--authorization', 5, 22)],
+      },
+      {
+        name: '--authorization-token x',
+        code: 'cmd --authorization-token x',
+        errors: [secretFlag('--authorization-token', 5, 28)],
+      },
+      {
+        name: 'a digit after the secret word: --password2 x',
+        code: 'cmd --password2 x',
+        errors: [secretFlag('--password2', 5, 18)],
+      },
+      {
+        name: 'a digit after the secret word: --token1 x',
+        code: 'cmd --token1 x',
+        errors: [secretFlag('--token1', 5, 15)],
+      },
+      {
+        name: 'a digit after the secret word: --secret2=x',
+        code: 'cmd --secret2=x',
+        errors: [secretFlag('--secret2', 5, 16)],
+      },
       {
         name: 'the auth qualifier without a dash: --authtoken',
         code: 'cmd --authtoken x',

@@ -36,16 +36,18 @@ behind wrappers are still checked, because their flags are arguments of the same
 
 This is a heuristic screen on flag names, not secret detection. The default pattern matches a
 flag whose name, after its dashes, is a secret word: `password`, `passwd`, `token`, `secret`,
-`api-key` (or `apikey`), or `auth`. The word may follow an `access-` or `auth` qualifier
-(`--access-token`, `--auth-token`, `--authtoken`) and may be followed by another `-segment`
-(`--secret-key`). The pattern leaves two kinds of name alone:
+`api-key` (or `apikey`), `auth`, `authkey`, or `authorization`. The word may follow an `access-`
+or `auth` qualifier (`--access-token`, `--auth-token`, `--authtoken`). It may be followed by a
+digit (`--password2`, `--token1`) or by another `-segment` (`--secret-key`,
+`--authorization-token`). The pattern leaves two kinds of name alone:
 
 - Names ending in `-stdin` or `-file`, such as `--password-stdin`, `--password-file`, and
   `--token-file`. These flags read the secret from stdin or from a file, which are the alternatives
   this rule recommends. In `docker login --password-stdin registry.example.com`, the next word is a
   positional argument, not the flag's value.
-- Longer words that only start with a secret word, such as `--author` (`auth`) and `--tokenizer`
-  (`token`). The secret word has to end at a word boundary.
+- Names with a letter directly after the secret word, such as `--author` (`auth` + `or`),
+  `--tokens`, and `--tokenizer` (`token` + a letter). These are longer words that only start
+  with a secret word.
 
 Other qualifiers aren't matched, so `--my-token` is not reported. A general prefix would also
 match negations such as `--no-password`, which take no value. Add a project's own flag names
@@ -61,7 +63,7 @@ positive with a disable comment that says why, or narrow the `patterns` option f
   case-insensitively, like the default. An invalid source fails config validation with an error that
   names the rule and the source.
 
-  Default: `["^(?!.*-(?:stdin|file)$)--?(?:access-|auth-?)?(?:password|passwd|token|secret|api-?key|auth)(?![a-z0-9])"]`.
+  Default: `["^(?!.*-(?:stdin|file)$)--?(?:access-|auth-?)?(?:password|passwd|token|secret|api-?key|auth(?:key|orization)?)(?![a-z])"]`.
 
 ```js
 // eslint.config.js
