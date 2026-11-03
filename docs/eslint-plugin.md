@@ -43,7 +43,7 @@ Directive support (`getDisableDirectives`<!-- -->, `getInlineConfigNodes`<!-- --
 
 Selector-class support (`matchesSelectorClass`<!-- -->, the six launch esquery classes) is implemented on `ShellLanguage` — see `shell-language.ts` and `selector-classes.ts`<!-- -->.
 
-Rule-author helpers (`resolveWordText`<!-- -->, `getCommandName`<!-- -->, `resolveInvokedCommand`<!-- -->) answer "is this word statically the string `jq`<!-- -->?" and "which command does this invocation run?" by delegating to `sh-ast/analyze`<!-- -->. They never reinterpret words themselves, so every rule gets the same answer for the same syntax. `dialect` and `shellVersion` expose the file's normalized language options.
+Rule-author helpers (`resolveWordText`<!-- -->, `getCommandName`<!-- -->, `resolveInvokedCommand`<!-- -->, `getCommandSites`<!-- -->) answer "is this word statically the string `jq`<!-- -->?", "which command does this invocation run?", and "which commands does this file run, and where?" by delegating to `sh-ast/analyze`<!-- -->. They never reinterpret words themselves, so every rule gets the same answer for the same syntax. `dialect` and `shellVersion` expose the file's normalized language options.
 
 
 </td></tr>
@@ -124,6 +124,23 @@ One command a script declares it depends on, as reported by a [DeclarationConven
 </td><td>
 
 The result of [ShellLanguage.normalizeLanguageOptions()](./eslint-plugin.shelllanguage.normalizelanguageoptions.md)<!-- -->: `dialect` and `directivePrefix` are always resolved to concrete values (defaulted when the caller didn't specify them), and `toJSON()` provides the "custom serialization" ESLint's languages guide recommends (https://eslint.org/docs/latest/extend/languages, "normalizeLanguageOptions") so that config caching keyed off `JSON.stringify(languageOptions)` is stable irrespective of the input object's own key order — `JSON.stringify` calls `toJSON()` automatically when present.
+
+
+</td></tr>
+<tr><td>
+
+[ShellCommandSite](./eslint-plugin.shellcommandsite.md)
+
+
+</td><td>
+
+One command invocation in a linted shell file, in lint-view terms: an `sh-ast/analyze` `CommandSite` whose `node` is the `CallExpr` view node ESLint passes to rule visitors, so a rule can `context.report()` on it.
+
+The data comes from `sh-ast/analyze`<!-- -->'s `enumerateCommands` and is facts only: how the command is reached and what its words resolve to, never a verdict on whether running it is safe. A dynamic (`static: false`<!-- -->) `argv0` is a normal result.
+
+Read one through `ShellSourceCode.getCommandSites()`<!-- -->.
+
+Every rule linting a file sees the same sites, so each one is deeply frozen: the entry, its `context` array and every frame in it, its `argv` array, and every `WordResolution` in `argv` (`argv0` included). Writing to any of them throws in strict-mode code and is ignored otherwise, so one rule cannot change what another rule reads. The `node` is the shared lint view node, which, like every node ESLint passes to rules, is not frozen and must not be modified.
 
 
 </td></tr>
