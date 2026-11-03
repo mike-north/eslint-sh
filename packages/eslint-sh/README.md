@@ -1,14 +1,21 @@
 # eslint-sh
 
-Shell script parsing and syntax-error reporting for ESLint, with custom-rule authoring over a
-typed shell AST.
+Shell script linting for ESLint: enforce project conventions and contracts with built-in rules,
+shared presets, and custom rules over a typed shell AST.
 
 This is the canonical quickstart for the `eslint-sh` / `@eslint-sh/eslint-plugin` project — start
 here regardless of which of the two packages you install.
 
-**Roadmap:** built-in lint rules are arriving one at a time; each is documented under the plugin's
-[`docs/rules/`](https://github.com/mike-north/eslint-sh/tree/main/packages/eslint-plugin/docs/rules).
-Two presets ship: `configs.recommended` and `configs['agent-authored']` (see [Presets](#presets)).
+Eight built-in rules ship in two presets: `configs.recommended` and
+`configs['agent-authored']` (see [Presets](#presets)). Browse the
+[rules index](https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-plugin/docs/rules/README.md)
+for each rule's purpose, preset membership, and autofix availability.
+
+**Run both eslint-sh and shellcheck.** shellcheck catches shell correctness problems such as
+quoting and word-splitting mistakes. eslint-sh enforces your project's policy: strict mode,
+command declarations, network wrappers, and other conventions. It complements shellcheck; it
+does not aim to reproduce shellcheck's diagnostic catalog. See the
+[design rationale](https://github.com/mike-north/eslint-sh/blob/main/design/README.md#eslint-sh-and-shellcheck).
 
 ## Installation
 
@@ -22,9 +29,10 @@ npm install --save-dev eslint-sh
 
 ## Usage
 
-This config reports shell syntax (parse) errors and enables no rules, so a "0 problems" result
-means the script parsed without a syntax error, not that it is problem-free. Extend a
-[preset](#presets) to enable the built-in rules.
+Start with `sh.configs.recommended`. It supplies the shell language and plugin registration,
+reports syntax errors, and enables the convention-free rules: require a shebang and strict
+mode, disallow `eval` and dynamic sourcing, and warn about literal secrets in flags. You supply
+the paths to your shell scripts.
 
 ```js
 // eslint.config.mjs
@@ -35,12 +43,23 @@ export default defineConfig([
   {
     // Extensionless scripts need `bin/?*`: ESLint never lints a file matched only by `bin/*` or `bin/**`.
     files: ['**/*.sh', '**/*.bash', 'bin/?*'],
-    plugins: { sh },
-    language: 'sh/sh',
-    languageOptions: { dialect: 'bash', shellVersion: '3.2' },
+    extends: [sh.configs.recommended],
   },
 ]);
 ```
+
+For example, save this as `bin/deploy` (or `scripts/example.sh`):
+
+```sh
+#!/usr/bin/env bash
+set -euo pipefail
+if [[ "$#" -gt 0 ]]; then echo "$1"; fi
+```
+
+Run `npx eslint .` to lint your scripts, or `npx eslint . --fix` to apply available autofixes.
+This script passes the recommended rules. A script without a shebang or strict mode reports
+errors, and `--fix` can insert both. A clean result means the enabled rules found no problems;
+keep running shellcheck alongside eslint-sh for general shell correctness checks.
 
 Shell scripts are often extensionless (`bin/deploy`), so list the directories that hold them
 with a pattern like `bin/?*`. A pattern that ends in `*` or `/**` (`bin/*`, `bin/**`) never makes a
@@ -51,8 +70,8 @@ file lintable on its own, and ESLint skips the file without a warning. See
 `languageOptions: { dialect: 'bash' }`, since `dialect` defaults to `"bash"` (see the
 `languageOptions` reference table below). This README's own [custom-rule tutorial](https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-plugin/docs/custom-rule-tutorial.md)
 config omits `languageOptions` for exactly that reason — it targets bash, the default, so
-there's nothing to override; add it explicitly (as above) when you need a non-default
-`dialect`, a `shellVersion` hint, or a custom `directivePrefix`.
+there's nothing to override. Add `languageOptions: { dialect: 'posix' }` to your config entry
+when targeting POSIX shell, or set a `shellVersion` hint or custom `directivePrefix` as needed.
 
 ## Presets
 
@@ -247,11 +266,12 @@ from what the plugin actually does.
 
 - **Setting `shellVersion` doesn't change anything.** That's expected today — see the
   `languageOptions` reference table above: `shellVersion` is reserved for a future rule layer and
-  has no effect on parsing while no lint rules ship.
-- **`# eslint-disable-next-line ...` comments don't seem to do anything.** No lint rules ship yet
-  in this release, so there's nothing for a disable comment to suppress until you register a
-  custom rule (see the `@eslint-sh/eslint-plugin` README's "Writing your own rules" section). If
-  you've registered a custom rule and the directive still isn't recognized, check
+  has no effect on parsing, and none of the current built-in rules reads it. It does not
+  enforce bash 3.2 compatibility.
+- **`# eslint-disable-next-line ...` comments don't seem to do anything.** First check that the
+  rule is enabled, through a preset or your `rules` config. For example,
+  `# eslint-disable-next-line sh/no-eval -- reviewed dynamic evaluation` suppresses an enabled
+  `sh/no-eval` finding on the following line. If the directive still isn't recognized, check
   `languageOptions.directivePrefix` — it must match the prefix your comment uses (the default
   `"eslint"` only recognizes `# eslint-disable-next-line ...`, not a custom prefix).
 - **A disable directive's rule id doesn't match anything I've registered.** An unknown rule id in
@@ -302,9 +322,9 @@ refer to the same object. Its named exports and its `syntax` / `syntax/analyze` 
 plugin's, re-exported unchanged (see [Writing custom rules](#writing-custom-rules)). `@eslint-sh/eslint-plugin` currently ships `ShellLanguage`/
 `ShellSourceCode`, the built-in rules documented under its `docs/rules/`, and the `recommended`
 and `agent-authored` [presets](#presets). Disable directives / inline config are implemented and
-live. The rule id in the troubleshooting section above is illustrative: after you register a
-custom rule as `sh/your-rule`, `# eslint-disable-next-line sh/your-rule -- justification`
-suppresses it on the following line.
+live. Disable comments suppress enabled built-in rules and custom rules alike; for example,
+`# eslint-disable-next-line sh/no-eval -- justification` suppresses that rule on the following
+line.
 
 For the plugin's public API reference (types, exports, selector cookbook, and a custom-rule
 authoring tutorial), see the `@eslint-sh/eslint-plugin` package's README.

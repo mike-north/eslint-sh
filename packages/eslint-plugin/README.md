@@ -1,12 +1,13 @@
 # @eslint-sh/eslint-plugin
 
-The underlying ESLint plugin behind the `eslint-sh` umbrella package: shell script parsing and
-syntax-error reporting for ESLint, with custom-rule authoring over a typed shell AST. Provides the
+Shell script linting for ESLint: enforce project conventions and contracts with built-in rules,
+shared presets, and custom rules over a typed shell AST. This is the underlying plugin behind
+the `eslint-sh` umbrella package. It provides the
 `ShellLanguage` / `ShellSourceCode` core that lets ESLint parse and traverse `.sh`/`.bash` files,
 backed by `sh-ast`.
 
-For installation, the config example, the `languageOptions` reference table, the capability
-caveat, and troubleshooting, see the [`eslint-sh` package's README](https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-sh/README.md) —
+For installation, the config example, the `languageOptions` reference table, the shellcheck
+positioning, and troubleshooting, see the [`eslint-sh` package's README](https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-sh/README.md) —
 that's the canonical quickstart for this project, and applies whether you install `eslint-sh` or
 this package directly.
 
@@ -20,8 +21,13 @@ recipes. Two shared configs ship, each supplying `plugins: { sh }` and `language
 `configs['agent-authored']` adds the contract rules (`sh/no-dynamic-invocation`,
 `sh/no-undeclared-commands`, `sh/no-unused-declarations`, `sh/require-network-wrapper`), with every
 rule at `error`. Its convention and wrapper rules report nothing until you bind a declaration
-convention or a wrapper. Built-in rules are documented under [`docs/rules/`](./docs/rules/) (for
-example [`sh/require-strict-mode`](./docs/rules/require-strict-mode.md)). Disable directives / inline config are implemented and live: all four
+convention or a wrapper. The [rules index](./docs/rules/README.md) lists all eight built-in rules,
+their presets, and
+autofix availability. Run shellcheck alongside eslint-sh: shellcheck catches shell correctness
+problems; eslint-sh enforces project policy (see the
+[design rationale](https://github.com/mike-north/eslint-sh/blob/main/design/README.md#eslint-sh-and-shellcheck)).
+
+Disable directives / inline config are implemented and live: all four
 `# eslint-disable*` comment forms, unused-directive detection, and `linterOptions.noInlineConfig`
 interplay work through ESLint's native machinery. The rule id below is illustrative; the
 directives suppress built-in rules and your own custom rules alike: for a rule you've configured as `sh/your-rule`,

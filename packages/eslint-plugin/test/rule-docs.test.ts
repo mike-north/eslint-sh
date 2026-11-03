@@ -3,8 +3,9 @@
  * registry has a committed docs page at `docs/rules/<rule-name>.md`, every
  * docs page there belongs to a registered rule, and each rule's
  * `meta.docs.url` points at its own page. The committed template
- * `docs/rules/_template.md` is the one file exempt from the orphan check, and
- * it must carry the sections every rule page needs.
+ * `docs/rules/_template.md` and the rules index `README.md` describe the
+ * collection rather than individual rules. The template must carry the
+ * sections every rule page needs.
  *
  * The comparison is a pure function, unit-tested on synthetic inputs below so
  * the gate is shown to fail when it should, then applied to the real registry
@@ -29,20 +30,24 @@ const TEMPLATE_FILE = '_template.md';
 interface DocsPageMismatches {
   /** Registered rules with no `<rule-name>.md` page. */
   readonly missingPages: readonly string[];
-  /** `*.md` pages (other than the template) with no registered rule. */
+  /** Individual `*.md` rule pages with no registered rule. */
   readonly orphanPages: readonly string[];
 }
 
 /**
  * Compares registered rule names against the file names found in
- * `docs/rules/`. Non-markdown files are ignored; the template is never an
- * orphan.
+ * `docs/rules/`. Non-markdown files, the template, and the index do not
+ * represent individual rules and cannot be orphans.
  */
 function findDocsPageMismatches(
   ruleNames: readonly string[],
   docsFiles: readonly string[],
 ): DocsPageMismatches {
-  const pages = new Set(docsFiles.filter((file) => file.endsWith('.md') && file !== TEMPLATE_FILE));
+  const pages = new Set(
+    docsFiles.filter(
+      (file) => file.endsWith('.md') && file !== TEMPLATE_FILE && file !== 'README.md',
+    ),
+  );
   const names = new Set(ruleNames);
   return {
     missingPages: ruleNames.filter((name) => !pages.has(`${name}.md`)).sort(),
@@ -71,8 +76,8 @@ describe('docs-page gate logic (criterion 5)', () => {
     });
   });
 
-  it('exempts only the template from the orphan check', () => {
-    expect(findDocsPageMismatches([], ['_template.md', '_other.md'])).toEqual({
+  it('exempts the template and collection index from the orphan check', () => {
+    expect(findDocsPageMismatches([], ['_template.md', 'README.md', '_other.md'])).toEqual({
       missingPages: [],
       orphanPages: ['_other.md'],
     });
