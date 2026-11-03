@@ -38,6 +38,7 @@ const agentAuthoredRules: Readonly<RulesConfig> = {
   'sh/no-dynamic-invocation': 'error',
   'sh/no-undeclared-commands': 'error',
   'sh/no-unused-declarations': 'error',
+  'sh/prefer-local': 'error',
   'sh/require-network-wrapper': 'error',
 };
 
