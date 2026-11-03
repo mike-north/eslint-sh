@@ -47,6 +47,7 @@ export const recommendedRules: Readonly<RulesConfig> = {
   'sh/require-shebang': 'error',
   'sh/no-eval': 'error',
   'sh/no-secret-flags': 'warn',
+  'sh/compat/shebang-matches-dialect': 'error',
 };
 
 /**

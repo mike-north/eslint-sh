@@ -17,11 +17,11 @@ this package directly.
 [selector cookbook](./docs/selectors.md) (shipped with this package) for ready-made selector
 recipes. Two shared configs ship, each supplying `plugins: { sh }` and `language: 'sh/sh'`:
 `configs.recommended` enables the convention-free rules (`sh/require-strict-mode`,
-`sh/require-shebang`, `sh/no-eval` at `error`; `sh/no-secret-flags` at `warn`), and
+`sh/require-shebang`, `sh/no-eval`, `sh/compat/shebang-matches-dialect` at `error`; `sh/no-secret-flags` at `warn`), and
 `configs['agent-authored']` adds the contract rules (`sh/no-dynamic-invocation`,
 `sh/no-undeclared-commands`, `sh/no-unused-declarations`, `sh/require-network-wrapper`), with every
 rule at `error`. Its convention and wrapper rules report nothing until you bind a declaration
-convention or a wrapper. The [rules index](./docs/rules/README.md) lists all eight built-in rules,
+convention or a wrapper. The [rules index](./docs/rules/README.md) lists all nine built-in rules,
 their presets, and
 autofix availability. Run shellcheck alongside eslint-sh: shellcheck catches shell correctness
 problems; eslint-sh enforces project policy (see the
