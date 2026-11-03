@@ -16,14 +16,13 @@ import { parseWithPositionsSync } from 'sh-ast';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ShellFile, ShellNode } from '../src/index.js';
 import { ShellSourceCode } from '../src/language/shell-source-code.js';
-import type * as SyntaxView from '../src/language/syntax-view.js';
 import { adaptSyntaxFile, projectedComments, walkShell } from '../src/language/syntax-view.js';
 import { verifyShell } from './helpers.js';
 
 // Observes every walkShell call made from outside syntax-view (the plugin's
 // source code object included) while keeping its real behavior.
 vi.mock('../src/language/syntax-view.js', async (importOriginal) => {
-  const actual = await importOriginal<typeof SyntaxView>();
+  const actual = await importOriginal<typeof import('../src/language/syntax-view.js')>();
   return { ...actual, walkShell: vi.fn(actual.walkShell) };
 });
 
