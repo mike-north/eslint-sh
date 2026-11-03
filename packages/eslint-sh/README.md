@@ -11,8 +11,9 @@ preset ships today with no rules enabled.
 
 ## Installation
 
-Requires `eslint@^10` as a peer dependency (already listed as a peer in `eslint-sh`'s
-`package.json`, so a compatible `eslint` install satisfies it automatically):
+Requires `eslint@^10.2.0` (ESLint 10.2 or any later 10.x release) as a peer dependency (already
+listed as a peer in `eslint-sh`'s `package.json`, so a compatible `eslint` install satisfies it
+automatically):
 
 ```sh
 npm install --save-dev eslint-sh
