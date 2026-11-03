@@ -43,8 +43,8 @@ describe('plugin.meta (criterion 5)', () => {
     expect(plugin.meta.namespace).toBe('sh');
   });
 
-  it('registers the ShellLanguage under the "sh" languages key and ships no rules yet (M2 scope)', () => {
+  it('registers the ShellLanguage under the "sh" languages key and ships its built-in rules', () => {
     expect(plugin.languages.sh).toBeDefined();
-    expect(plugin.rules).toEqual({});
+    expect(plugin.rules).toHaveProperty('require-strict-mode');
   });
 });
