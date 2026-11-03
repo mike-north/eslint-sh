@@ -4,7 +4,13 @@ import {
   TextSourceCodeBase,
   VisitNodeStep,
 } from '@eslint/plugin-kit';
-import { isShellComment, isShellNode, shellVisitorKeys, walkShell } from './syntax-view.js';
+import {
+  isShellComment,
+  isShellNode,
+  projectedComments,
+  shellVisitorKeys,
+  walkShell,
+} from './syntax-view.js';
 import type { ShellFile as ShFile, ShellNode as ShNode, ShellComment } from './syntax-view.js';
 import type {
   Directive as IDirective,
@@ -247,8 +253,8 @@ function withUnusedDirectiveFixRange(comment: ShNode, text: string): ShNode {
  * `applyInlineConfig`) recognizes all four disable-comment forms
  * (`<prefix>-disable`, `<prefix>-enable`, `<prefix>-disable-line`,
  * `<prefix>-disable-next-line`) plus whole-file inline rule config
- * (bare `<prefix> <rule-config>`), sourced from `Comment` nodes gathered via
- * the consumer's `walkShell()` and parsed with
+ * (bare `<prefix> <rule-config>`), sourced from the tree's `Comment` nodes
+ * and parsed with
  * `@eslint/plugin-kit`'s `ConfigCommentParser` — the same building blocks
  * `@eslint/json`'s `JSONSourceCode` uses, generalized so the `<prefix>` is
  * configurable (default `"eslint"`; see `ShellLanguageOptions.directivePrefix`)
@@ -310,7 +316,7 @@ export class ShellSourceCode extends TextSourceCodeBase<{
   readonly #inlineConfigPattern: RegExp;
 
   /**
-   * Comments gathered through the consumer's child graph. Source-order sorting
+   * Comments in the consumer's child graph. Source-order sorting
    * is required for repeated inline configuration; schema field order does not
    * encode physical source order. The lint view is a stable parse snapshot.
    */
@@ -591,15 +597,22 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    * Returns retained comments in source order. Reflection-field order can place
    * a later enclosing comment before an earlier nested comment, so sort by the
    * exact derived source span before directive and inline-config processing.
+   *
+   * A tree built by the parser already recorded its comments during projection,
+   * so no extra tree walk is needed. Only a tree constructed some other way
+   * (for example, passed directly to the constructor) is walked to find them.
    */
   #getComments(): ShellComment[] {
     if (!this.#comments) {
-      const comments: ShellComment[] = [];
-      walkShell(this.ast, (node) => {
-        if (isShellComment(node)) {
-          comments.push(node);
-        }
-      });
+      const projected = projectedComments(this.ast);
+      const comments: ShellComment[] = projected === undefined ? [] : [...projected];
+      if (projected === undefined) {
+        walkShell(this.ast, (node) => {
+          if (isShellComment(node)) {
+            comments.push(node);
+          }
+        });
+      }
       comments.sort((a, b) => a.range[0] - b.range[0] || a.range[1] - b.range[1]);
       this.#comments = comments;
     }

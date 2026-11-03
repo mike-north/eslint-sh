@@ -23,6 +23,10 @@ describe('registered rules', () => {
   it('registers sh/no-secret-flags', () => {
     expect(plugin.rules).toHaveProperty('no-secret-flags');
   });
+
+  it('registers sh/require-shebang', () => {
+    expect(plugin.rules).toHaveProperty('require-shebang');
+  });
 });
 
 describe('zero-rule state (criterion 6)', () => {

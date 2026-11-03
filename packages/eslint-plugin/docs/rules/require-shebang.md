@@ -1,0 +1,152 @@
+# `sh/require-shebang`
+
+Require line 1 of every shell file to be a shebang that runs a recognized shell.
+
+| Configs | Fixable | Languages |
+| ------- | ------- | --------- |
+| none yet | autofix (missing shebang only) | `sh/sh` |
+
+## Rule details
+
+A script without a shebang runs under whichever shell happens to invoke it. A bash script
+started as `sh deploy.sh`, or by a tool that defaults to `/bin/sh`, then fails in confusing
+ways far from the real cause. A shebang makes the file's interpreter explicit.
+
+This rule reads line 1 of the file and reports two problems:
+
+- **`missingShebang`**: line 1 does not start with `#!`. A comment, a blank line, or
+  whitespace before `#!` all count as missing. An empty file is missing a shebang too.
+- **`unrecognizedInterpreter`**: line 1 is a shebang, but it does not run one of the
+  recognized shells: `bash`, `sh`, `dash`, `ksh`, `mksh`, `zsh` or `bats`. Each one is
+  accepted two ways:
+  - by absolute path: `#!/bin/bash`, `#!/usr/local/bin/bash`, with any arguments after it;
+  - through `env` named by absolute path: `#!/usr/bin/env bash`,
+    `#!/usr/bin/env -S bash -e`. The rule skips `env` options, their arguments and
+    `NAME=value` assignments to find the command `env` runs.
+
+  A relative interpreter such as `#!bash` or `#!env bash` is reported, because the kernel
+  resolves it against the caller's working directory, not `PATH`.
+
+A UTF-8 byte order mark before `#!` does not stop the shebang from counting.
+
+The rule does **not** check that the shebang agrees with `languageOptions.dialect`.
+`#!/bin/sh` in a file linted with `dialect: 'bash'` is accepted here. That mismatch belongs
+to `compat/shebang-matches-dialect`, so one problem is never reported under two rule names.
+
+### Autofix
+
+For `missingShebang`, the fix inserts one line above line 1. The interpreter comes from
+`languageOptions.dialect`:
+
+| `dialect`          | Inserted with `style: 'env'` | Inserted with `style: 'absolute'` |
+| ------------------ | ---------------------------- | --------------------------------- |
+| `bash` (default)   | `#!/usr/bin/env bash`        | `#!/bin/bash`                     |
+| `posix`            | `#!/usr/bin/env sh`          | `#!/bin/sh`                       |
+| `mksh`             | `#!/usr/bin/env mksh`        | `#!/bin/mksh`                     |
+| `zsh`              | `#!/usr/bin/env zsh`         | `#!/bin/zsh`                      |
+| `bats`             | `#!/usr/bin/env bats`        | `#!/bin/bats`                     |
+
+The inserted line ends with the file's own line break (`\r\n` in a CRLF file). For an empty
+file the fix produces exactly the shebang line and a newline.
+
+`unrecognizedInterpreter` has no fix. The file names some other interpreter, and choosing a
+shell for it is a decision for a person.
+
+## Options
+
+This rule takes one options object:
+
+- `style` (`'env' | 'absolute'`, default `'env'`): how the autofix spells the shebang it
+  inserts. `'env'` writes `#!/usr/bin/env <shell>`, which finds the shell on `PATH`.
+  `'absolute'` writes `#!/bin/<shell>`. The option affects only the fix. Both spellings
+  are accepted when checking a file.
+
+Any other key, or any other `style` value, is a configuration error.
+
+```js
+// eslint.config.js
+{
+  rules: {
+    'sh/require-shebang': ['error', { style: 'absolute' }],
+  },
+}
+```
+
+## Examples
+
+### Incorrect
+
+```sh
+echo "hello"            # line 1 is a command: missingShebang
+```
+
+```sh
+# Deploys the site.     # line 1 is an ordinary comment: missingShebang
+echo "hello"
+```
+
+```sh
+#!/usr/bin/python3      # not a shell: unrecognizedInterpreter
+```
+
+```sh
+#!/usr/bin/env node     # env runs a non-shell: unrecognizedInterpreter
+```
+
+```sh
+#!bash                  # relative interpreter path: unrecognizedInterpreter
+```
+
+### Correct
+
+```sh
+#!/usr/bin/env bash
+echo "hello"
+```
+
+```sh
+#!/usr/local/bin/bash -euo pipefail
+echo "hello"
+```
+
+```sh
+#!/usr/bin/env -S bash -e
+echo "hello"
+```
+
+```sh
+#!/bin/sh
+# Accepted even under dialect: 'bash'; see compat/shebang-matches-dialect.
+echo "hello"
+```
+
+## When not to use it
+
+Files that are only ever sourced (`. ./lib.sh`, `source lib.sh`) are never executed, so their
+shebang is never read. If your project keeps such libraries without a shebang, turn the rule
+off for them with `files` or `ignores` in your config:
+
+```js
+// eslint.config.js
+export default [
+  {
+    files: ['**/*.sh'],
+    ignores: ['lib/**/*.sh'],
+    rules: { 'sh/require-shebang': 'error' },
+  },
+];
+```
+
+The rule does not detect sourced libraries on its own.
+
+## Relationship to shellcheck
+
+eslint-sh is a convention and contract linter: a policy layer, where shellcheck is the gotcha
+layer. Run shellcheck beside it.
+
+shellcheck's SC2148 ("Tips depend on target shell and yours is unknown") fires when a file has
+no shebang and no `shell=` directive. shellcheck's aim is to know which shell to analyze for,
+so a `# shellcheck shell=bash` directive or a `--shell` flag silences it. This rule enforces
+the policy that the script itself names its interpreter, which a directive or a command-line
+flag does not satisfy. It also autofixes the missing line from your configured dialect.
+shellcheck's SC1008 ("This shebang was unrecognized") overlaps `unrecognizedInterpreter`.

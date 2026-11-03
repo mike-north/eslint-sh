@@ -12,36 +12,73 @@ export interface ISourceCoordinate {
   readonly column: number;
 }
 
+/**
+ * Sentinel in the byte table for an offset that falls inside a multi-byte
+ * UTF-8 sequence: such an offset has no JavaScript string counterpart.
+ */
+const INTERIOR_BYTE = -1;
+
 /** Source-bound conversion shared by tree projection and diagnostic adaptation. @internal */
 export class SourceCoordinates {
-  /** Only complete UTF-8 character boundaries have meaningful JavaScript counterparts. */
-  readonly #byteIndices = new Map<number, number>();
+  /**
+   * UTF-16 index for every UTF-8 byte offset from 0 through the encoded
+   * length; {@link INTERIOR_BYTE} marks offsets that are not character
+   * boundaries. Byte offsets are the encoding `TextEncoder` produces for the
+   * source, so a lone surrogate occupies the three bytes of U+FFFD.
+   */
+  readonly #byteIndices: Int32Array;
   /** UTF-16 start indices of lines; CRLF becomes one line break at its LF. */
   readonly #lineStarts: number[] = [0];
   /** The source extent constrains all derived ranges, including empty-file fallback. */
   readonly #length: number;
 
-  /** Build one reusable coordinate index for the exact source passed to the parser. @internal */
+  /**
+   * Build one reusable coordinate index for the exact source passed to the parser.
+   * UTF-8 widths are computed from UTF-16 code units rather than by encoding.
+   * @internal
+   */
   constructor(source: string) {
     this.#length = source.length;
+    // No UTF-16 code unit needs more than three UTF-8 bytes (a surrogate pair
+    // is two units and four bytes), so this bounds the encoded length.
+    const byteIndices = new Int32Array(source.length * 3 + 1).fill(INTERIOR_BYTE);
+    byteIndices[0] = 0;
     let bytes = 0;
     let index = 0;
-    this.#byteIndices.set(0, 0);
-    const encoder = new TextEncoder();
-    for (const character of source) {
-      bytes += encoder.encode(character).length;
-      index += character.length;
-      this.#byteIndices.set(bytes, index);
-      if (character === '\n') {
+    while (index < source.length) {
+      const unit = source.charCodeAt(index);
+      let width = 3;
+      let units = 1;
+      if (unit < 0x80) {
+        width = 1;
+      } else if (unit < 0x800) {
+        width = 2;
+      } else if (unit >= 0xd800 && unit <= 0xdbff && index + 1 < source.length) {
+        const next = source.charCodeAt(index + 1);
+        if (next >= 0xdc00 && next <= 0xdfff) {
+          // A surrogate pair is one supplementary character: four bytes.
+          width = 4;
+          units = 2;
+        }
+      }
+      // Every other unit, including a lone surrogate (encoded as U+FFFD), is three bytes.
+      bytes += width;
+      index += units;
+      byteIndices[bytes] = index;
+      if (unit === 0x0a) {
         this.#lineStarts.push(index);
       }
     }
+    this.#byteIndices = byteIndices.subarray(0, bytes + 1);
   }
 
   /** Reject mismatched/out-of-source/interior-byte positions rather than inventing a fix boundary. @internal */
   fromByteOffset(offset: number): ISourceCoordinate {
-    const index = this.#byteIndices.get(offset);
-    if (!Number.isInteger(offset) || index === undefined) {
+    const index =
+      Number.isInteger(offset) && offset >= 0 && offset < this.#byteIndices.length
+        ? this.#byteIndices[offset]
+        : INTERIOR_BYTE;
+    if (index === INTERIOR_BYTE) {
       throw new RangeError(`byte offset ${String(offset)} is not a boundary in this source`);
     }
     return this.atIndex(index);
@@ -55,7 +92,7 @@ export class SourceCoordinates {
     let low = 0;
     let high = this.#lineStarts.length;
     while (low + 1 < high) {
-      const middle = Math.floor((low + high) / 2);
+      const middle = (low + high) >>> 1;
       if (this.#lineStarts[middle] <= index) {
         low = middle;
       } else {
