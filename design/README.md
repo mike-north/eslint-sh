@@ -54,4 +54,6 @@ Some consumers pin linter and ruleset versions as part of cryptographic attestat
 
 ## Status
 
-Design phase. See `design/ARCHITECTURE.md` (bridge contract and verified design findings), `design/PACKAGES.md` (APIs), `design/RULES.md` (rule catalog), `design/MILESTONES.md` (plan). The original spike proved the approach — real ESLint 10 linting real bash, with autofix and disable directives, through a synchronous mvdan/sh WASM bridge — and has since been productized and published as the standalone `sh-ast` package.
+M3 shipped: eight built-in rules, the `recommended` and `agent-authored` presets, declaration conventions, and the wrapper-rule factory. The launch stays on the 0.x line with a minor release; no 1.0.0 release is authorized. See the [canonical quickstart](../packages/eslint-sh/README.md) and [shipped rules index](../packages/eslint-plugin/docs/rules/README.md).
+
+The language core includes autofix, disable directives, and custom-rule authoring over the standalone `sh-ast` parser. The `bash-3.2` and `posix-portable` packs and `@eslint-sh/ast-services` described above remain planned work. See `design/ARCHITECTURE.md` (bridge contract), `design/PACKAGES.md` (APIs), `design/RULES.md` (full rule catalog), and `design/MILESTONES.md` (plan).

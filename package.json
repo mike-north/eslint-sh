@@ -1,6 +1,6 @@
 {
   "name": "eslint-sh-workspace",
-  "description": "Shell script parsing and syntax-error reporting for ESLint, with custom-rule authoring over a typed shell AST",
+  "description": "Shell script linting for ESLint, with built-in policy rules, shared presets, and custom rules over a typed shell AST",
   "version": "0.0.0",
   "author": "Mike North <michael.l.north@gmail.com>",
   "devDependencies": {
