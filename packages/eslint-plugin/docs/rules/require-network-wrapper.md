@@ -1,0 +1,108 @@
+# `sh/require-network-wrapper`
+
+Require network commands (`curl`, `wget`, `ssh`, `git fetch`, …) to be run through your project's
+configured wrapper, such as a retry or audit helper.
+
+| Configs | Fixable     | Languages |
+| ------- | ----------- | --------- |
+| none    | not fixable | `sh/sh`   |
+
+## Rule details
+
+Network calls fail in ways local commands don't: timeouts, rate limits, flaky DNS. Many projects
+route every network call through one wrapper that retries, logs, or proxies it. This rule checks
+that every network command a script runs goes through that wrapper.
+
+**The wrapper has no default.** Which wrapper your project uses is your policy, and a generic
+linter must not invent it. With no `wrapper` option, the rule is inert: it reports nothing.
+
+The rule checks every command in the file: top level, in functions, in pipelines, in
+conditionals, and inside command substitutions (`$(…)`). A network command is reported (message
+`unwrappedCommand`, on the whole command) unless the configured wrapper runs it. It is wrapped
+when the wrapper encloses it, directly (`retry curl x`) or through transparent wrappers such as
+`sudo`, `env`, or `nohup` (`retry sudo curl x`, `sudo retry curl x`). `sudo curl x` is not
+wrapped, and neither is the `curl` in `retry echo "$(curl x)"`: the command substitution is its
+own command. See [Wrapper rules](../wrapper-rules.md) for the full matching rules.
+
+A command run by path is matched by its basename, so `/usr/bin/curl x` and `./bin/curl x` report
+as `curl`. A wrapper run by path is the wrapper it names: `/usr/local/bin/retry curl x` is wrapped.
+
+`git` counts only for its network subcommands, `fetch`, `clone`, `pull`, and `push`. git's global
+options before the subcommand are skipped, so `git -C dir fetch` is reported as `git fetch`, and
+`git status` is not reported.
+
+The rule never guesses. A dynamic command word (`"$client" x`), an option your wrapper does not
+declare (`retry -n 3 curl x` when `retry` is configured as a plain name), and a dynamic git
+subcommand (`git "$op"`) leave the command unknown, and nothing is reported. Command strings run
+by another shell (`bash -c 'curl x'`) are not checked.
+
+It does not depend on `languageOptions`.
+
+## Options
+
+- `wrapper` (`string` or `WrapperSpec` object, no default): the wrapper network commands must be
+  run through. Without it the rule reports nothing. A string names a wrapper that takes no options
+  (or one of the default transparent wrappers, such as `timeout`, whose options are known). An
+  object declares the wrapper's options so the command after them is found:
+  `{ names: ['retry'], argFlags: ['-n'] }` makes `retry -n 3 curl x` wrapped. Its fields are
+  `names` (required; any of them counts as the wrapper), `noArgFlags`, `argFlags`,
+  `stopsChainFlags`, `unresolvableFlags`, `positionalOperandsBeforeCommand`, and
+  `assignmentOperands`, as in `sh-ast/analyze`'s `WrapperSpec`.
+- `commands` (`string[]`, default `["curl", "wget", "nc", "ssh", "scp", "rsync", "git"]`): the
+  network commands. Setting it replaces the default list. `git` keeps its subcommand restriction
+  wherever it is listed.
+- `alsoTreatAsNetwork` (`string[]`, default `[]`): more commands to check, added to `commands` (or
+  to its default).
+
+```js
+// eslint.config.js
+{
+  rules: {
+    'sh/require-network-wrapper': ['error', { wrapper: 'retry', alsoTreatAsNetwork: ['aws'] }],
+  },
+}
+```
+
+## Examples
+
+### Incorrect
+
+With `{ wrapper: 'retry' }`:
+
+```sh
+curl -fsSL https://example.com/install.sh   # curl is not wrapped
+retry echo start; curl x                    # retry wraps echo, not curl
+sudo curl x                                 # sudo is not the configured wrapper
+git -C repo fetch                           # reported as `git fetch`
+/usr/bin/curl x                             # a path to curl is still curl
+body="$(wget -qO- https://example.com)"     # commands inside $(…) are checked
+```
+
+### Correct
+
+With `{ wrapper: 'retry' }`:
+
+```sh
+retry curl -fsSL https://example.com/install.sh
+retry sudo rsync -a src/ host:dst/   # retry encloses sudo, which runs rsync
+/usr/local/bin/retry curl x          # a path to the wrapper is the wrapper
+git status                           # not a network subcommand
+body="$(retry wget -qO- https://example.com)"
+echo curl                            # an argument, not a command
+```
+
+## When not to use it
+
+Leave the rule off if your project has no single wrapper for network calls, or if network
+resilience is handled outside your scripts (for example by a proxy or by the CI runner). For a
+policy about commands other than network clients, define your own rule with
+[`createWrapperRule`](../wrapper-rules.md) rather than overloading `alsoTreatAsNetwork`.
+
+## Relationship to shellcheck
+
+eslint-sh is a convention and contract linter: a policy layer, where shellcheck is the gotcha
+layer. Run shellcheck beside it.
+
+shellcheck has no equivalent. It checks how commands are written, not which wrapper a project
+requires around them, and has no way to configure a project-specific wrapper. This rule exists
+because that requirement is a project contract, not a shell gotcha.

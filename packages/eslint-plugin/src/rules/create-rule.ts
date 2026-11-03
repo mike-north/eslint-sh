@@ -40,12 +40,18 @@ import type { ShellNode } from '../language/syntax-view.js';
 const SHELL_LANGUAGE_ID = 'sh/sh';
 
 /**
+ * Where this package's shipped docs live in the source repository: the
+ * committed `packages/eslint-plugin/docs/` directory.
+ */
+const PACKAGE_DOCS_BASE_URL =
+  'https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-plugin/docs/';
+
+/**
  * Where built-in rule docs pages live in the source repository. A rule named
  * `foo` is documented at `<this>/foo.md`, i.e. the committed file
  * `packages/eslint-plugin/docs/rules/foo.md`.
  */
-const RULE_DOCS_BASE_URL =
-  'https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-plugin/docs/rules/';
+const RULE_DOCS_BASE_URL = `${PACKAGE_DOCS_BASE_URL}rules/`;
 
 /**
  * The canonical documentation URL for the built-in rule `name`. This is the
@@ -57,6 +63,18 @@ const RULE_DOCS_BASE_URL =
  */
 export function ruleDocsUrl(name: string): string {
   return `${RULE_DOCS_BASE_URL}${name}.md`;
+}
+
+/**
+ * The documentation URL for `page`, a path relative to this package's `docs/`
+ * directory (`wrapper-rules.md` is the committed file
+ * `packages/eslint-plugin/docs/wrapper-rules.md`). Used for rules that are not
+ * in the registry, which have no `docs/rules/<name>.md` page of their own.
+ *
+ * @internal
+ */
+export function packageDocsUrl(page: string): string {
+  return `${PACKAGE_DOCS_BASE_URL}${page}`;
 }
 
 /**
@@ -147,10 +165,18 @@ export type ShellRuleMetaInput<RuleOptions extends unknown[], MessageIds extends
 export interface ShellRuleSpec<RuleOptions extends unknown[], MessageIds extends string> {
   /**
    * The rule's name without the plugin namespace (`require-shebang`, not
-   * `sh/require-shebang`). Must equal the rule's key in the registry and the
-   * basename of its docs page.
+   * `sh/require-shebang`). For a built-in rule it must equal the rule's key in
+   * the registry and the basename of its docs page.
    */
   readonly name: string;
+  /**
+   * The docs URL of a rule that is not in the registry. A rule made by one of
+   * this package's public factories (for example `createWrapperRule`) has no
+   * `docs/rules/<name>.md` page: it links its factory's page
+   * ({@link packageDocsUrl}), or the page its rule pack supplies. Omit it for
+   * a built-in rule, whose page is always `docs/rules/<name>.md`.
+   */
+  readonly docsUrl?: string;
   readonly meta: ShellRuleMetaInput<RuleOptions, MessageIds>;
   /** Builds the rule's listeners for one file; receives the shell-typed context. */
   readonly create: (context: ShellRuleContext<RuleOptions, MessageIds>) => ShellRuleVisitor;
@@ -159,20 +185,21 @@ export interface ShellRuleSpec<RuleOptions extends unknown[], MessageIds extends
 /**
  * Builds a built-in shell rule from its spec, filling in the metadata every
  * built-in rule must share: `meta.languages` is set to exactly `["sh/sh"]`
- * and `meta.docs.url` to the rule's docs page ({@link ruleDocsUrl}). The
- * factory-owned fields are written last, so even an untyped caller cannot
- * override them.
+ * and `meta.docs.url` to the rule's docs page ({@link ruleDocsUrl}, or the
+ * spec's `docsUrl` for a rule outside the registry). The factory-owned
+ * fields are written last, so even an untyped caller cannot override them.
  *
  * @internal
  */
 export function createRule<RuleOptions extends unknown[] = [], MessageIds extends string = string>(
   spec: ShellRuleSpec<RuleOptions, MessageIds>,
 ): ShellRuleDefinition<RuleOptions, MessageIds> {
-  const { name, meta, create } = spec;
+  const { name, docsUrl, meta, create } = spec;
+  const url = docsUrl ?? ruleDocsUrl(name);
   return {
     meta: {
       ...meta,
-      docs: { ...meta.docs, url: ruleDocsUrl(name) },
+      docs: { ...meta.docs, url },
       languages: [SHELL_LANGUAGE_ID],
     },
     create,

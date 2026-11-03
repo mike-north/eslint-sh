@@ -66,6 +66,27 @@ Description
 </th></tr></thead>
 <tbody><tr><td>
 
+[createWrapperRule(config)](./eslint-plugin.createwrapperrule.md)
+
+
+</td><td>
+
+Creates a rule that reports every listed command that is not run through `config.wrapper`<!-- -->, for a rule pack's "must be wrapped by X" policies:
+
+```js
+import { createWrapperRule } from '@eslint-sh/eslint-plugin';
+
+export const requireAudit = createWrapperRule({
+  commands: ['kubectl', 'terraform'],
+  wrapper: 'audit-run',
+});
+```
+The rule declares `meta.languages: ["sh/sh"]`<!-- -->, takes no options (the config is bound here), and reports with message id `unwrappedCommand`<!-- -->, naming the command and the wrapper. Its `meta.docs.url` and `meta.docs.description` default to this package's wrapper-rules page and a sentence naming the policy; `config.docs` overrides either. A listed command is wrapped when the wrapper encloses it in `sh-ast/analyze`<!-- -->'s transparent-wrapper chain, so `audit-run sudo kubectl apply` is wrapped. Command and wrapper words written as paths match by basename (`/usr/bin/kubectl`<!-- -->). Commands inside `$(…)`<!-- -->, functions, and pipelines are checked; a command whose name or subcommand is not static is not reported.
+
+
+</td></tr>
+<tr><td>
+
 [resolveWord(word, options)](./eslint-plugin.resolveword.md)
 
 
@@ -211,6 +232,30 @@ A node in the consumer's lint view. Scalar/child fields use lowercase upstream s
 </td><td>
 
 An ESLint location counts UTF-16 units, with both line and column starting at one.
+
+
+</td></tr>
+<tr><td>
+
+[WrapperRuleConfig](./eslint-plugin.wrapperruleconfig.md)
+
+
+</td><td>
+
+What a "must be run through a wrapper" rule enforces. Passed to [createWrapperRule()](./eslint-plugin.createwrapperrule.md)<!-- -->.
+
+
+</td></tr>
+<tr><td>
+
+[WrapperRuleSubcommands](./eslint-plugin.wrapperrulesubcommands.md)
+
+
+</td><td>
+
+Restricts a listed command to some of its subcommands, for commands such as `git` where only some subcommands are in scope (`git fetch` is a network call, `git status` is not).
+
+The flag fields are `WrapperSpec`<!-- -->'s own, picked from it so the two cannot drift, and describe the command's options that may appear before the subcommand (`git -C dir fetch`<!-- -->): `noArgFlags` take no operand (`--bare`<!-- -->), `argFlags` take one (`-C <dir>`<!-- -->), and `stopsChainFlags` mean the command runs no subcommand at all (`git --version fetch` prints the version, and is never reported). The subcommand is found the way a wrapped command is: declared options are skipped, and a flag the command does not declare leaves the subcommand unknown, so the invocation is not reported.
 
 
 </td></tr>

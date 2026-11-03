@@ -10,6 +10,7 @@
 import { describe, expect, it } from 'vitest';
 import plugin from '../src/index.js';
 import { rules } from '../src/rules/index.js';
+import { requireNetworkWrapper } from '../src/rules/require-network-wrapper.js';
 import { requireStrictMode } from '../src/rules/require-strict-mode.js';
 import { verifyShell } from './helpers.js';
 
@@ -39,6 +40,14 @@ describe('registered rules', () => {
 
   it('registers sh/require-strict-mode under its rule name', () => {
     expect(plugin.rules['require-strict-mode']).toBe(requireStrictMode);
+  });
+
+  it('registers sh/no-undeclared-commands', () => {
+    expect(plugin.rules).toHaveProperty('no-undeclared-commands');
+  });
+
+  it('registers sh/require-network-wrapper under its rule name', () => {
+    expect(plugin.rules['require-network-wrapper']).toBe(requireNetworkWrapper);
   });
 });
 
