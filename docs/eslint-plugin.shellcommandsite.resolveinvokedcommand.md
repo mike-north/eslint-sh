@@ -52,6 +52,8 @@ _(Optional)_ Forwarded to `resolveArgv0` unchanged. `transparentWrappers` replac
 
 Argv0Resolution
 
+A new result on every call. Its `chain` array belongs to the caller, but the word resolutions in it that come from this site's `argv` are the same frozen objects.
+
 ## Exceptions
 
 `ShAnalyzeInvalidWrapperSpecError` (from `sh-ast/analyze`<!-- -->) when `options.transparentWrappers` contains a malformed entry.

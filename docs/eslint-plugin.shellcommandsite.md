@@ -10,6 +10,8 @@ The data comes from `sh-ast/analyze`<!-- -->'s `enumerateCommands` and is facts 
 
 Read one through `ShellSourceCode.getCommandSites()`<!-- -->.
 
+Every rule linting a file sees the same sites, so each one is deeply frozen: the entry, its `context` array and every frame in it, its `argv` array, and every `WordResolution` in `argv` (`argv0` included). Writing to any of them throws in strict-mode code and is ignored otherwise, so one rule cannot change what another rule reads. The `node` is the shared lint view node, which, like every node ESLint passes to rules, is not frozen and must not be modified.
+
 **Signature:**
 
 ```typescript
