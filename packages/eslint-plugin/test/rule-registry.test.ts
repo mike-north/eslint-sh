@@ -26,6 +26,10 @@ describe('registered rules', () => {
     expect(plugin.rules).toHaveProperty('no-secret-flags');
   });
 
+  it('registers sh/no-dynamic-invocation', () => {
+    expect(plugin.rules).toHaveProperty('no-dynamic-invocation');
+  });
+
   it('registers sh/no-eval', () => {
     expect(plugin.rules).toHaveProperty('no-eval');
   });

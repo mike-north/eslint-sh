@@ -50,6 +50,7 @@ describe('plugin.meta (criterion 5)', () => {
   it('ships its built-in rules on plugin.rules', () => {
     expect(plugin.rules).toHaveProperty('no-secret-flags');
     expect(plugin.rules).toHaveProperty('no-eval');
+    expect(plugin.rules).toHaveProperty('no-dynamic-invocation');
     expect(plugin.rules).toHaveProperty('require-shebang');
     expect(plugin.rules).toHaveProperty('require-strict-mode');
     expect(plugin.rules).toHaveProperty('require-network-wrapper');

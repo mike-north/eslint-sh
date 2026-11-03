@@ -26,6 +26,7 @@ import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
 import type { WrapperSpec } from 'sh-ast/analyze';
 import { isShellNode } from '../language/syntax-view.js';
 import { createRule } from './create-rule.js';
+import { BUILTIN_WRAPPER } from './transparent-wrappers.js';
 
 /** The registry name of this rule (`sh/no-eval` in a user's config). */
 const RULE_NAME = 'no-eval';
@@ -39,21 +40,9 @@ const RULE_NAME = 'no-eval';
 export type NoEvalMessageId = 'noEval' | 'dynamicSource';
 
 /**
- * Bash's `builtin [shell-builtin [args …]]`: runs the named builtin, bypassing
- * any function of the same name. It takes no options of its own, so the word
- * after it is the command it runs.
- *
- * `sh-ast/analyze`'s default wrapper table leaves `builtin` out; this rule adds
- * it so `builtin eval …` is recognized as `eval`.
- *
- * @see https://www.gnu.org/software/bash/manual/bash.html#Bash-Builtins — `builtin`
- */
-const BUILTIN_WRAPPER: WrapperSpec = { names: ['builtin'] };
-
-/**
  * The wrappers followed to find the command an invocation actually runs:
  * `sh-ast/analyze`'s defaults (`command`, `exec`, `env`, `sudo`, …) plus
- * {@link BUILTIN_WRAPPER}.
+ * Bash's `builtin`, so `builtin eval …` is recognized as `eval`.
  */
 const TRANSPARENT_WRAPPERS: readonly WrapperSpec[] = [
   ...DEFAULT_TRANSPARENT_WRAPPERS,

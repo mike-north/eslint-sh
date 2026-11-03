@@ -111,6 +111,15 @@ const projectionPlans: ReadonlyMap<string, readonly IFieldProjection[]> = new Ma
  */
 const projectedCommentsByRoot = new WeakMap<ShellNode, readonly ShellComment[]>();
 
+/**
+ * The coordinate index each root was projected with, keyed by root identity.
+ * Upstream byte positions are only meaningful against the exact source they
+ * were parsed from, so the one index projection built for that source is the
+ * one every later byte → UTF-16 conversion for the file reuses. Roots this
+ * module did not build have no entry.
+ */
+const projectedCoordinatesByRoot = new WeakMap<ShellNode, SourceCoordinates>();
+
 /** ESLint child relationships follow the consumer projection, including auxiliary views; not upstream Walk ordering. @internal */
 export const shellVisitorKeys: Readonly<Record<string, readonly string[]>> = Object.freeze(
   Object.fromEntries(
@@ -159,6 +168,17 @@ function isShellFile(node: ShellNode): node is ShellFile {
  */
 export function projectedComments(root: ShellNode): readonly ShellComment[] | undefined {
   return projectedCommentsByRoot.get(root);
+}
+
+/**
+ * Returns the coordinate index `root` was projected with: the conversion for
+ * the exact source `root`'s original parse came from. Undefined when `root`
+ * was not built by {@link adaptSyntaxFile}, which means there is no original
+ * parse whose positions could be converted.
+ * @internal
+ */
+export function projectedCoordinates(root: ShellNode): SourceCoordinates | undefined {
+  return projectedCoordinatesByRoot.get(root);
 }
 
 /** Returns the actual parser node, or undefined for consumer-created/synthetic views. @internal */
@@ -304,6 +324,7 @@ export function adaptSyntaxFile(
   }
   projectedViews.set(root, views);
   projectedCommentsByRoot.set(root, comments);
+  projectedCoordinatesByRoot.set(root, coordinates);
   return root;
 }
 
