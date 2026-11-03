@@ -25,6 +25,10 @@ describe('registered rules', () => {
     expect(plugin.rules).toHaveProperty('no-secret-flags');
   });
 
+  it('registers sh/require-shebang', () => {
+    expect(plugin.rules).toHaveProperty('require-shebang');
+  });
+
   it('registers sh/require-strict-mode under its rule name', () => {
     expect(plugin.rules['require-strict-mode']).toBe(requireStrictMode);
   });

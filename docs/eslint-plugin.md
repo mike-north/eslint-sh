@@ -39,7 +39,7 @@ Implements `matchesSelectorClass` (the six launch esquery selector classes — s
 
 `ShellSourceCode` — the `SourceCode` object ESLint uses to work with a parsed shell file. Extends `@eslint/plugin-kit`<!-- -->'s `TextSourceCodeBase`<!-- -->, which already implements `getLoc`<!-- -->/`getRange`<!-- -->/`getText`<!-- -->/`lines` (both by reading the normalized node's own `loc`<!-- -->/`range` fields — see the consumer's source-view contract), `getLocFromIndex`<!-- -->, and `getIndexFromLoc`<!-- -->; this class adds the two members the base class deliberately leaves unimplemented: `traverse()` (base throws "Not implemented") and `getParent()` (base throws "Not implemented", and `getAncestors()` — already implemented generically in terms of `getParent()` — falls out for free).
 
-Directive support (`getDisableDirectives`<!-- -->, `getInlineConfigNodes`<!-- -->, `applyInlineConfig`<!-- -->) recognizes all four disable-comment forms (`<prefix>-disable`<!-- -->, `<prefix>-enable`<!-- -->, `<prefix>-disable-line`<!-- -->, `<prefix>-disable-next-line`<!-- -->) plus whole-file inline rule config (bare `<prefix> <rule-config>`<!-- -->), sourced from `Comment` nodes gathered via the consumer's `walkShell()` and parsed with `@eslint/plugin-kit`<!-- -->'s `ConfigCommentParser` — the same building blocks `@eslint/json`<!-- -->'s `JSONSourceCode` uses, generalized so the `<prefix>` is configurable (default `"eslint"`<!-- -->; see `ShellLanguageOptions.directivePrefix`<!-- -->) rather than hardcoded to `"eslint"`<!-- -->.
+Directive support (`getDisableDirectives`<!-- -->, `getInlineConfigNodes`<!-- -->, `applyInlineConfig`<!-- -->) recognizes all four disable-comment forms (`<prefix>-disable`<!-- -->, `<prefix>-enable`<!-- -->, `<prefix>-disable-line`<!-- -->, `<prefix>-disable-next-line`<!-- -->) plus whole-file inline rule config (bare `<prefix> <rule-config>`<!-- -->), sourced from the tree's `Comment` nodes and parsed with `@eslint/plugin-kit`<!-- -->'s `ConfigCommentParser` — the same building blocks `@eslint/json`<!-- -->'s `JSONSourceCode` uses, generalized so the `<prefix>` is configurable (default `"eslint"`<!-- -->; see `ShellLanguageOptions.directivePrefix`<!-- -->) rather than hardcoded to `"eslint"`<!-- -->.
 
 Selector-class support (`matchesSelectorClass`<!-- -->, the six launch esquery classes) is implemented on `ShellLanguage` — see `shell-language.ts` and `selector-classes.ts`<!-- -->.
 
@@ -89,6 +89,34 @@ Description
 
 </th></tr></thead>
 <tbody><tr><td>
+
+[DeclarationConvention](./eslint-plugin.declarationconvention.md)
+
+
+</td><td>
+
+How a project declares the external commands its shell scripts depend on.
+
+Implement this to teach the plugin a project's own declaration syntax, then bind it with `settings: { sh: { declarationConvention: myConvention } }`<!-- -->. Until a convention is bound, rules that consume one report nothing.
+
+Bind it through `settings`<!-- -->, not through a rule's options: ESLint copies rule options with `structuredClone`<!-- -->, which cannot copy functions. Define it as a plain object whose methods are its own properties, and bind it in one config entry: when two matching config entries both set it, ESLint merges the two objects property by property, which drops methods inherited from a class prototype and can mix methods from two different conventions.
+
+[commentPragma](./eslint-plugin.commentpragma.md) is the reference implementation.
+
+
+</td></tr>
+<tr><td>
+
+[DeclaredCommand](./eslint-plugin.declaredcommand.md)
+
+
+</td><td>
+
+One command a script declares it depends on, as reported by a [DeclarationConvention](./eslint-plugin.declarationconvention.md)<!-- -->.
+
+
+</td></tr>
+<tr><td>
 
 [NormalizedShellLanguageOptions](./eslint-plugin.normalizedshelllanguageoptions.md)
 
@@ -183,6 +211,29 @@ Description
 
 </th></tr></thead>
 <tbody><tr><td>
+
+[commentPragma](./eslint-plugin.commentpragma.md)
+
+
+</td><td>
+
+The reference [DeclarationConvention](./eslint-plugin.declarationconvention.md)<!-- -->: a script declares the external commands it uses in `# uses:` comments in its header.
+
+```sh
+#!/usr/bin/env bash
+# uses: jq curl
+# uses: git
+set -euo pipefail
+```
+declares `jq`<!-- -->, `curl`<!-- -->, and `git`<!-- -->. The header is the run of blank and comment-only lines at the top of the file; a `# uses:` comment after the first command is not a declaration. Several pragma lines accumulate, names are whitespace-separated, and each declaration's `range` covers exactly that name. A word starting with `#` ends the list and begins a trailing remark: `# uses: jq # for json` declares only `jq`<!-- -->.
+
+Its `removeDeclaration` hook deletes one name and the whitespace that separated it, or the whole pragma line (with its `\n` or `\r\n`<!-- -->) when that name was the line's last.
+
+Bind it with `settings: { sh: { declarationConvention: commentPragma } }`<!-- -->.
+
+
+</td></tr>
+<tr><td>
 
 [plugin](./eslint-plugin.plugin.md)
 

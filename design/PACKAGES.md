@@ -116,15 +116,31 @@ The package-root `resolveWord` adapts a parsed lint Word to the original syntax 
 
 ### Pluggable declaration-convention interface
 
-The generic extension point that downstream rule packs (including Toolsmith's) bind. eslint-sh defines the interface and ships one reference implementation (`comment-pragma`, reading `# uses: jq curl` headers); consumers supply their own via rule options or a shared setting:
+The generic extension point that downstream rule packs (including Toolsmith's) bind. eslint-sh defines the interface and ships one reference implementation, `commentPragma`, which reads `# uses: jq curl` header comments (a `#`-word ends a pragma's name list, so `# uses: jq # for json` declares only `jq`). Consumers supply their own convention through the shared setting `settings.sh.declarationConvention`:
 
 ```ts
+import type { RuleTextEdit, RuleTextEditor } from '@eslint/core';
+
+export interface DeclaredCommand {
+  readonly name: string;
+  /** UTF-16 [start, end) offsets into sourceCode.text, covering just this declaration. */
+  readonly range: readonly [number, number];
+}
+
 export interface DeclarationConvention {
-  /** Extract the set of commands a script declares it uses. */
+  /** Every command the script declares, in source order. */
   declaredCommands(sourceCode: ShellSourceCode): DeclaredCommand[];
+  /** Optional edit hook: the fix that deletes one stale declaration, or null. */
+  removeDeclaration?(
+    sourceCode: ShellSourceCode,
+    declared: DeclaredCommand,
+    fixer: RuleTextEditor,
+  ): RuleTextEdit | RuleTextEdit[] | null;
 }
 // settings: { sh: { declarationConvention: myConvention } }
 ```
+
+`settings.sh.declarationConvention` is the binding that works in practice. ESLint flat config copies every rule's options with `structuredClone`, which cannot copy functions: a convention passed as a rule option is rejected by ESLint ("could not be cloned"), and a class instance arrives with its methods stripped. The internal resolver consuming rules share (`resolveDeclarationConvention`) still checks a rule's `declarationConvention` option before the setting, then returns `null`. A configured value without a `declaredCommands` method is a configuration error that names the offending setting. Conventions should be plain objects bound in one config entry, because ESLint merges `settings` from several matching entries property by property.
 
 Rules `sh/no-undeclared-commands` and `sh/no-unused-declarations` consume it; they are inert unless a convention is configured (recommended config leaves them off).
 

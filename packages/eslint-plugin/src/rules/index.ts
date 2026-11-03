@@ -16,6 +16,7 @@
  */
 import type { RuleDefinition } from '@eslint/core';
 import { noSecretFlags } from './no-secret-flags.js';
+import { requireShebang } from './require-shebang.js';
 import { requireStrictMode } from './require-strict-mode.js';
 
 /**
@@ -26,5 +27,6 @@ import { requireStrictMode } from './require-strict-mode.js';
  */
 export const rules: Record<string, RuleDefinition> = {
   'no-secret-flags': noSecretFlags,
+  'require-shebang': requireShebang,
   'require-strict-mode': requireStrictMode,
 };
