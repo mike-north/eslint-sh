@@ -14,6 +14,9 @@
  * plugin under `sh` and selects `language: 'sh/sh'`, so the two presets are
  * interchangeable inside a user's `extends`.
  *
+ * `max-script-complexity` keeps a machine-written script small enough for a
+ * reviewer to read in one sitting.
+ *
  * Three members are inert until configured: `no-undeclared-commands` and
  * `no-unused-declarations` need a declaration convention bound in
  * `settings.sh.declarationConvention`, and `require-network-wrapper` needs a
@@ -36,6 +39,7 @@ const agentAuthoredRules: Readonly<RulesConfig> = {
   ...recommendedRules,
   'sh/no-secret-flags': 'error',
   'sh/no-dynamic-invocation': 'error',
+  'sh/max-script-complexity': 'error',
   'sh/no-undeclared-commands': 'error',
   'sh/no-unused-declarations': 'error',
   'sh/require-network-wrapper': 'error',

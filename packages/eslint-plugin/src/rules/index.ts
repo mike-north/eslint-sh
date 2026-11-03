@@ -15,6 +15,7 @@
  * `rules: {}` and remains usable for consumer-supplied rules.
  */
 import type { RuleDefinition } from '@eslint/core';
+import { maxScriptComplexity } from './max-script-complexity.js';
 import { noDynamicInvocation } from './no-dynamic-invocation.js';
 import { noEval } from './no-eval.js';
 import { noSecretFlags } from './no-secret-flags.js';
@@ -31,6 +32,7 @@ import { requireStrictMode } from './require-strict-mode.js';
  * @internal
  */
 export const rules: Record<string, RuleDefinition> = {
+  'max-script-complexity': maxScriptComplexity,
   'no-dynamic-invocation': noDynamicInvocation,
   'no-eval': noEval,
   'no-secret-flags': noSecretFlags,
