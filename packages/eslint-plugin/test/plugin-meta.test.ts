@@ -52,5 +52,6 @@ describe('plugin.meta (criterion 5)', () => {
     expect(plugin.rules).toHaveProperty('no-eval');
     expect(plugin.rules).toHaveProperty('require-shebang');
     expect(plugin.rules).toHaveProperty('require-strict-mode');
+    expect(plugin.rules).toHaveProperty('require-network-wrapper');
   });
 });

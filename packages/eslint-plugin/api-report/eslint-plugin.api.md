@@ -24,6 +24,7 @@ import type { SourceLocation } from '@eslint/core';
 import { TextSourceCodeBase } from '@eslint/plugin-kit';
 import type { TraversalStep } from '@eslint/core';
 import { WordResolution } from 'sh-ast/analyze';
+import { WrapperSpec } from 'sh-ast/analyze';
 
 export { Argv0Resolution }
 
@@ -31,6 +32,9 @@ export { CommandContext }
 
 // @public
 export const commentPragma: Readonly<Required<DeclarationConvention>>;
+
+// @public
+export function createWrapperRule(config: WrapperRuleConfig): RuleDefinition;
 
 // @public
 export interface DeclarationConvention {
@@ -202,6 +206,26 @@ export class ShellSourceCode extends TextSourceCodeBase<{
 }
 
 export { WordResolution }
+
+// @public
+export interface WrapperRuleConfig {
+    readonly commands: readonly string[];
+    readonly subcommands?: Readonly<Record<string, WrapperRuleSubcommands>>;
+    readonly wrapper: string | WrapperSpec;
+}
+
+// @public
+export type WrapperRuleMessageId = 'unwrappedCommand';
+
+// @public
+export interface WrapperRuleSubcommands {
+    readonly argFlags?: readonly string[];
+    readonly names: readonly string[];
+    readonly noArgFlags?: readonly string[];
+    readonly stopsChainFlags?: readonly string[];
+}
+
+export { WrapperSpec }
 
 // (No @packageDocumentation comment for this package)
 

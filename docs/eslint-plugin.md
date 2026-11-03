@@ -64,6 +64,27 @@ Description
 </th></tr></thead>
 <tbody><tr><td>
 
+[createWrapperRule(config)](./eslint-plugin.createwrapperrule.md)
+
+
+</td><td>
+
+Creates a rule that reports every listed command that is not run through `config.wrapper`<!-- -->, for a rule pack's "must be wrapped by X" policies:
+
+```js
+import { createWrapperRule } from '@eslint-sh/eslint-plugin';
+
+export const requireAudit = createWrapperRule({
+  commands: ['kubectl', 'terraform'],
+  wrapper: 'audit-run',
+});
+```
+The rule declares `meta.languages: ["sh/sh"]`<!-- -->, takes no options (the config is bound here), and reports with message id `unwrappedCommand`<!-- -->, naming the command and the wrapper. A listed command is wrapped when the wrapper encloses it in `sh-ast/analyze`<!-- -->'s transparent-wrapper chain, so `audit-run sudo kubectl apply` is wrapped. Commands inside `$(…)`<!-- -->, functions, and pipelines are checked; a command whose name or subcommand is not static is not reported.
+
+
+</td></tr>
+<tr><td>
+
 [resolveWord(word, options)](./eslint-plugin.resolveword.md)
 
 
@@ -212,6 +233,30 @@ An ESLint location counts UTF-16 units, with both line and column starting at on
 
 
 </td></tr>
+<tr><td>
+
+[WrapperRuleConfig](./eslint-plugin.wrapperruleconfig.md)
+
+
+</td><td>
+
+What a "must be run through a wrapper" rule enforces. Passed to [createWrapperRule()](./eslint-plugin.createwrapperrule.md)<!-- -->.
+
+
+</td></tr>
+<tr><td>
+
+[WrapperRuleSubcommands](./eslint-plugin.wrapperrulesubcommands.md)
+
+
+</td><td>
+
+Restricts a listed command to some of its subcommands, for commands such as `git` where only some subcommands are in scope (`git fetch` is a network call, `git status` is not).
+
+The flag fields describe the command's own options that may appear before the subcommand (`git -C dir fetch`<!-- -->), in `sh-ast/analyze`<!-- -->'s `WrapperSpec` vocabulary. The subcommand is found the way a wrapped command is: options the command declares are skipped, and a flag it does not declare leaves the subcommand unknown, so the invocation is not reported.
+
+
+</td></tr>
 </tbody></table>
 
 ## Variables
@@ -290,6 +335,17 @@ Description
 </td><td>
 
 The dialect labels understood by ESLint configuration, mapped to upstream numeric variants when parsing.
+
+
+</td></tr>
+<tr><td>
+
+[WrapperRuleMessageId](./eslint-plugin.wrapperrulemessageid.md)
+
+
+</td><td>
+
+The message ids a wrapper rule reports with: `unwrappedCommand` names the command (with its subcommand, when one was matched) and the wrapper.
 
 
 </td></tr>
