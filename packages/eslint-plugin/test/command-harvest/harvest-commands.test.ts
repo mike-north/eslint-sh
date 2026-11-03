@@ -162,6 +162,16 @@ describe('harvestCommands', () => {
       expect(harvested.get('curl')?.node.range).toEqual([10, 14]);
     });
 
+    it('is the word at its own argv position through a multi-wrapper chain', () => {
+      const code = 'sudo -u x env FOO=1 jq .\n';
+      const harvested = harvestCommands(sourceCodeFor(code));
+      // `sudo` is offsets 0–4, `env` 10–13, and `jq` 20–22; `x` and `FOO=1` are never commands.
+      expect([...harvested.keys()]).toEqual(['sudo', 'env', 'jq']);
+      expect(harvested.get('sudo')?.node.range).toEqual([0, 4]);
+      expect(harvested.get('env')?.node.range).toEqual([10, 13]);
+      expect(harvested.get('jq')?.node.range).toEqual([20, 22]);
+    });
+
     it('is inside the substitution for a command first used in $(…)', () => {
       const code = 'x=$(date)\ndate\n';
       // `date` inside `$(…)` is offsets 4–8, before the bare `date` at 10.

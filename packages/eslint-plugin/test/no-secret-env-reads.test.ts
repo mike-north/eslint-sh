@@ -130,6 +130,8 @@ describe('criterion 3: reads report, assignments do not', () => {
       { name: 'assignment from a command', code: 'API_KEY="$(pass show api)"' },
       { name: 'append assignment', code: 'DB_PASSWORD+=x' },
       { name: 'prefix assignment to a secret-shaped name', code: 'API_KEY=abc tool' },
+      // Documented false negative: a bare name in arithmetic is not a parameter expansion.
+      { name: 'arithmetic read without a dollar sign', code: 'echo $((A_KEY+1))' },
     ],
     invalid: [
       {

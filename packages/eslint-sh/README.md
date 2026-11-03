@@ -83,7 +83,8 @@ export default defineConfig([{ files: ['**/*.sh', 'bin/?*'], extends: [sh.config
 ```
 
 - **`sh.configs.recommended`** enables the rules that assume no project conventions:
-  `sh/require-strict-mode`, `sh/require-shebang` and `sh/no-eval` at `error`, and
+  `sh/require-strict-mode`, `sh/require-shebang`, `sh/no-eval` and `sh/no-unchecked-cd` at
+  `error`, and
   `sh/no-secret-flags` at `warn`.
 - **`sh.configs['agent-authored']`** is for scripts that are machine-written and human-reviewed.
   It enables every `recommended` rule plus the contract rules, all at `error`:

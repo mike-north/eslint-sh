@@ -42,6 +42,13 @@ comment that says why, narrow `patterns`, or list the command in `allowedSinks`:
 - Reads that copy the secret into another variable (`KEY=$API_KEY`), which the rule cannot follow.
 - Reads by a command you have already vetted but not listed in `allowedSinks`.
 
+### Expected false negatives
+
+The rule matches parameter expansions only. These reads are not reported:
+
+- Arithmetic reads, such as `$((A_KEY+1))` and `(( A_KEY > 0 ))`, where the variable is named
+  without a `$`.
+
 ## Options
 
 - `patterns` (`string[]`, at least one entry). Regular-expression sources tested against each
