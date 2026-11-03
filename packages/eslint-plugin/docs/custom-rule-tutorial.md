@@ -51,9 +51,9 @@ flag?) the same way a hand-written rule narrows any other selector-first ESLint 
  * hand-rolled scan: a word is only ever treated as the literal text
  * `-rf`/`-fr` when it is *statically* that string (bare or quoted literal
  * concatenations); a word containing a `ParamExp`/`CmdSubst`/`ArithmExp`/
- * `ProcSubst` resolves to `null` ("unknown") rather than being silently
- * erased into a static match or a static non-match — the same static-word
- * contract `design/PACKAGES.md` documents for `resolveWordText`. Importing
+ * `ProcSubst` resolves to `{ static: false, reason }` (`'expansion'`,
+ * `'tilde'`, `'glob'`, …) rather than being silently erased into a static
+ * match — see `resolveWord`'s API docs. Importing
  * it from the plugin package (rather than `sh-ast/analyze` directly) means
  * a project that installs only `@eslint-sh/eslint-plugin` has everything
  * this rule needs, with no separate `sh-ast` install or npm-hoisting

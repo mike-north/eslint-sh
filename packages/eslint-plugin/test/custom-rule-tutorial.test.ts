@@ -78,6 +78,13 @@ describe('tutorial code fences match the shipped example files (no drift) — cr
     expect(fences[1]?.trimEnd()).toBe(canonicalConfigSource);
   });
 
+  it("the rule module's doc comment states resolveWord's real dynamic-word result, not `null` (issue #113)", () => {
+    // `resolveWord` returns `{ static: false, reason }` for a dynamic word
+    // (sh-ast/analyze `WordResolution`); it never returns `null`.
+    expect(canonicalRuleSource).toContain('resolves to `{ static: false, reason }`');
+    expect(canonicalRuleSource).not.toContain('resolves to `null`');
+  });
+
   it('the tutorial links to the selector cookbook', () => {
     expect(tutorialMarkdown).toContain('./selectors.md');
   });
