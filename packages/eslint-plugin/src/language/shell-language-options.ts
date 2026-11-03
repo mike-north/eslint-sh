@@ -47,9 +47,10 @@ function isValidDirectivePrefix(value: unknown): value is string {
  * string — including `''` and `'not-a-version'` — with zero feedback). This
  * validates *shape only*, not membership in a known-versions list: a
  * shape-valid but nonexistent version like `'99.99'` is intentionally
- * accepted, per this issue's acceptance criteria and non-goals (deciding
- * `shellVersion`'s consumption semantics, and per-dialect known-version
- * allowlists, are separate concerns left to the rule layer).
+ * accepted, per this issue's acceptance criteria and non-goals (per-dialect
+ * known-version allowlists are out of scope). How rules consume
+ * `shellVersion` is defined by the `compat/*` rules' gate
+ * (`src/rules/compat/version-gates.ts`, documented in `docs/compat.md`).
  */
 const SHELL_VERSION_PATTERN = /^\d+(?:\.\d+)?$/u;
 
@@ -74,6 +75,14 @@ function isValidShellVersionShape(value: string): boolean {
  */
 export interface ShellLanguageOptions extends Record<string, unknown> {
   readonly dialect?: ShellDialect;
+
+  /**
+   * The Bash version (`MAJOR[.MINOR]`, such as `"3.2"`) the scripts must run
+   * on. The parser ignores it. The `compat/*` rules read it: unset means the
+   * newest version, versions compare numerically by major then minor, and
+   * under `dialect: "posix"` Bash-only features are unavailable at any
+   * version.
+   */
   readonly shellVersion?: string;
 
   /**

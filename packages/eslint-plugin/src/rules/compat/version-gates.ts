@@ -1,0 +1,149 @@
+/**
+ * The version-gate table every `compat/*` rule reads, and the one function
+ * that decides whether a gated feature is available to a file.
+ *
+ * A gate is data: a feature name mapped to the oldest Bash release that has
+ * it and whether POSIX sh has it. A new gate is a new row here, not new
+ * decision logic in a rule. The semantics of `languageOptions.shellVersion`
+ * and `languageOptions.dialect` for gating are defined once, by
+ * {@link isFeatureAvailable}, and documented for users in `docs/compat.md`.
+ *
+ * @see https://tiswww.case.edu/php/chet/bash/NEWS — Bash release notes, the
+ *   source of every minimum version below
+ */
+import type { ShellDialect, ShellLanguageOptions } from '../../language/shell-language-options.js';
+
+/** Where one feature is available. */
+interface FeatureGate {
+  /**
+   * The oldest Bash release (`MAJOR.MINOR`) that has the feature, or `null`
+   * when every Bash release eslint-sh can target has it (so only a
+   * non-Bash dialect can lack it).
+   */
+  readonly bash: string | null;
+  /** Whether POSIX sh (`dialect: "posix"`) has the feature. */
+  readonly posix: boolean;
+}
+
+/**
+ * The name of a gated feature: a row of {@link FEATURE_GATES}.
+ *
+ * @internal
+ */
+export type CompatFeature = 'associativeArrays' | 'mapfile';
+
+/**
+ * Every gated feature, keyed by the name rules pass to
+ * {@link isFeatureAvailable}.
+ */
+const FEATURE_GATES: Readonly<Record<CompatFeature, FeatureGate>> = Object.freeze({
+  /** `declare -A` / `typeset -A`: Bash 4.0 NEWS, "associative arrays". */
+  associativeArrays: Object.freeze({ bash: '4.0', posix: false }),
+  /** The `mapfile` builtin and its `readarray` synonym: Bash 4.0 NEWS. */
+  mapfile: Object.freeze({ bash: '4.0', posix: false }),
+});
+
+/**
+ * The two `languageOptions` fields gating reads. Both the raw and the
+ * normalized options satisfy it; an unset `dialect` means `"bash"`, as it
+ * does for the parser.
+ *
+ * @internal
+ */
+export type GateLanguageOptions = Pick<ShellLanguageOptions, 'dialect' | 'shellVersion'>;
+
+/** A `MAJOR[.MINOR]` version split into numbers; a missing minor is `0`. */
+type NumericVersion = readonly [major: number, minor: number];
+
+/**
+ * Splits a `MAJOR[.MINOR]` string into numbers, so `"4"` is `[4, 0]` and
+ * `"3.10"` is `[3, 10]`. Returns `undefined` for any other shape; the
+ * language's option validation already rejects those, so the gate never
+ * sees one from a real config.
+ */
+function parseVersion(version: string): NumericVersion | undefined {
+  if (!/^\d+(?:\.\d+)?$/u.test(version)) return undefined;
+  const [major, minor = '0'] = version.split('.');
+  return [Number(major), Number(minor)];
+}
+
+/**
+ * Compares two `MAJOR[.MINOR]` versions numerically, major first, then minor:
+ * negative when `a` is older, `0` when equal, positive when `a` is newer. So
+ * `"3.10"` is newer than `"3.2"`, and `"4"` equals `"4.0"`.
+ */
+function compareVersions(a: NumericVersion, b: NumericVersion): number {
+  return a[0] !== b[0] ? a[0] - b[0] : a[1] - b[1];
+}
+
+/**
+ * The dialects whose `shellVersion` is a Bash version. `bats` test files run
+ * under Bash, so they are gated exactly like `bash` files.
+ */
+const BASH_DIALECTS: ReadonlySet<ShellDialect> = new Set(['bash', 'bats']);
+
+/**
+ * Whether `feature` is available to a file linted with `languageOptions`.
+ *
+ * - `dialect: "posix"`: available only when the gate's `posix` is `true`,
+ *   at any `shellVersion` (a Bash-only feature is never available).
+ * - `dialect: "bash"` (the default) or `"bats"`: an unset `shellVersion`
+ *   means the newest Bash, so every Bash feature is available. A set
+ *   `shellVersion` makes the feature available when it is the gate's `bash`
+ *   minimum or newer, comparing major then minor numerically (`"4"` is
+ *   `4.0`; `"3.10"` is newer than `"3.2"`). A `null` minimum is available at
+ *   every version.
+ * - `dialect: "mksh"` or `"zsh"`: the table carries no data for these
+ *   shells, and their `shellVersion` numbers their own releases, not Bash's,
+ *   so no gate applies and every feature is available.
+ *
+ * @internal
+ */
+export function isFeatureAvailable(
+  feature: CompatFeature,
+  languageOptions: GateLanguageOptions,
+): boolean {
+  const gate = FEATURE_GATES[feature];
+  const dialect = languageOptions.dialect ?? 'bash';
+  if (dialect === 'posix') return gate.posix;
+  if (!BASH_DIALECTS.has(dialect)) return true;
+  const { shellVersion } = languageOptions;
+  if (shellVersion === undefined || gate.bash === null) return true;
+  const target = parseVersion(shellVersion);
+  const minimum = parseVersion(gate.bash);
+  if (target === undefined || minimum === undefined) return true;
+  return compareVersions(target, minimum) >= 0;
+}
+
+/**
+ * Human-readable words for a gate's report: what the feature needs
+ * (`required`, such as `bash 4.0 or newer`) and what the file targets
+ * (`target`, such as `bash 3.2` or `POSIX sh`). Compat rule messages
+ * interpolate both as `{{required}}` and `{{target}}`.
+ *
+ * @internal
+ */
+export interface GateDescription {
+  readonly required: string;
+  readonly target: string;
+}
+
+/**
+ * Describes why `feature` is unavailable under `languageOptions`, for a
+ * report's message data. Call it only when {@link isFeatureAvailable} is
+ * `false`.
+ *
+ * @internal
+ */
+export function describeGate(
+  feature: CompatFeature,
+  languageOptions: GateLanguageOptions,
+): GateDescription {
+  const gate = FEATURE_GATES[feature];
+  const required = gate.bash === null ? 'bash' : `bash ${gate.bash} or newer`;
+  const target =
+    (languageOptions.dialect ?? 'bash') === 'posix'
+      ? 'POSIX sh'
+      : `bash ${languageOptions.shellVersion ?? ''}`.trim();
+  return { required, target };
+}

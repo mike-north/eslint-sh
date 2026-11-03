@@ -10,10 +10,10 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { compatShebangMatchesDialect } from '../src/rules/compat-shebang-matches-dialect.js';
-import { rules } from '../src/rules/index.js';
-import sh from '../src/index.js';
-import { runShellRuleTests } from './rule-tester.js';
+import { compatShebangMatchesDialect } from '../../src/rules/compat/shebang-matches-dialect.js';
+import { rules } from '../../src/rules/index.js';
+import sh from '../../src/index.js';
+import { runShellRuleTests } from '../rule-tester.js';
 
 const NAME = 'compat/shebang-matches-dialect';
 const POSIX = { dialect: 'posix' } as const;
@@ -182,6 +182,7 @@ describe('criterion 4: registration and the require-strict-mode link', () => {
     const doc = readFileSync(
       join(
         dirname(fileURLToPath(import.meta.url)),
+        '..',
         '..',
         'docs',
         'rules',
