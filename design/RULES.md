@@ -24,6 +24,7 @@ Config membership: R = `recommended`, A = `agent-authored` (superset of R plus c
 | `no-unchecked-cd` | R, A | suggest | `cd` outside `&&`/<code>&#124;&#124;</code>/`if` context (subsumed by strict mode `-e`, kept for non-strict files) |
 | `prefer-local` | A | fix | function-level variables declared `local` |
 | `max-script-complexity` | A | — | caps on function count/nesting/statement count |
+| `compat/shebang-matches-dialect` | R, A, P | — | shebang names a POSIX shell under `dialect: bash`, or bash under `dialect: posix` |
 | `compat/*` (version packs) | 3.2, P | suggest | feature gates driven by `shellVersion`/`dialect` |
 
 *\* inert until the consumer supplies configuration (convention or wrapper name); shipping defaults would smuggle project conventions into the generic layer.*

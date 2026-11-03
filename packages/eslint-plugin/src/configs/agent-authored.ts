@@ -40,6 +40,7 @@ const agentAuthoredRules: Readonly<RulesConfig> = {
   'sh/no-secret-flags': 'error',
   'sh/no-dynamic-invocation': 'error',
   'sh/max-script-complexity': 'error',
+  'sh/no-secret-env-reads': 'error',
   'sh/no-undeclared-commands': 'error',
   'sh/no-unused-declarations': 'error',
   'sh/require-network-wrapper': 'error',

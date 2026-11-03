@@ -34,6 +34,10 @@ describe('registered rules', () => {
     expect(plugin.rules).toHaveProperty('max-script-complexity');
   });
 
+  it('registers sh/no-unchecked-cd', () => {
+    expect(plugin.rules).toHaveProperty('no-unchecked-cd');
+  });
+
   it('registers sh/no-eval', () => {
     expect(plugin.rules).toHaveProperty('no-eval');
   });

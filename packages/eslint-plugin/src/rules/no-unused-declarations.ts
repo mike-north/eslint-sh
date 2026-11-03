@@ -56,7 +56,7 @@
  */
 import type { RuleTextEditor } from '@eslint/core';
 import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
-import type { Argv0ChainWord, WordResolution, WrapperSpec } from 'sh-ast/analyze';
+import type { Argv0Resolution, WordResolution, WrapperSpec } from 'sh-ast/analyze';
 import { harvestCommands } from '../command-harvest/harvest-commands.js';
 import { harvestWrapperTable } from '../command-harvest/wrapper-table.js';
 import type { ShellCommandSite } from '../language/command-resolution.js';
@@ -159,16 +159,17 @@ function pathBasename(text: string): string | null {
  * `createWrapperRule` follows path-named wrappers. Each round adds a new
  * path, and a site has finitely many words, so the loop ends.
  */
-function resolveEffective(site: ShellCommandSite, table: readonly WrapperSpec[]): Argv0ChainWord {
+function resolveEffective(site: ShellCommandSite, table: readonly WrapperSpec[]): Argv0Resolution {
   let current = table;
   for (;;) {
-    const { effective } = site.resolveInvokedCommand({ transparentWrappers: current });
-    if (!effective.static) return effective;
+    const resolution = site.resolveInvokedCommand({ transparentWrappers: current });
+    const { effective } = resolution;
+    if (!effective.static) return resolution;
     const path = effective.text;
     const base = pathBasename(path);
-    if (base === null || current.some((spec) => spec.names.includes(path))) return effective;
+    if (base === null || current.some((spec) => spec.names.includes(path))) return resolution;
     const spec = PATH_FOLLOWED_WRAPPERS.find((entry) => entry.names.includes(base));
-    if (spec === undefined) return effective;
+    if (spec === undefined) return resolution;
     current = [{ ...spec, names: [path] }, ...current];
   }
 }
@@ -220,14 +221,16 @@ function runsUnknownCode(
   completenessWrappers: readonly WrapperSpec[],
 ): boolean {
   if (passesShellCommandString(site.argv)) return true;
-  const effective = resolveEffective(site, completenessWrappers);
+  const resolution = resolveEffective(site, completenessWrappers);
+  const { effective, chainIndices } = resolution;
   if (!effective.static) return true;
   const { text } = effective;
   if (text === 'eval') return true;
   if (SHELL_NAMES.has(pathBasename(text) ?? text)) return true;
   if (!SOURCE_COMMANDS.has(text) && text !== 'trap') return false;
-  // A static chain word is one of `site.argv`'s own (identity-stable) resolutions.
-  const operands = site.argv.slice(site.argv.findIndex((word) => word === effective) + 1);
+  // `chainIndices` locates the effective command in argv; its operands follow it.
+  const effectiveIndex = chainIndices.at(-1);
+  const operands = effectiveIndex === undefined ? [] : site.argv.slice(effectiveIndex + 1);
   return text === 'trap' ? trapSetsCodeString(operands) : operands.length > 0;
 }
 
