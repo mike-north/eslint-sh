@@ -49,6 +49,10 @@ describe('registered rules', () => {
   it('registers sh/require-network-wrapper under its rule name', () => {
     expect(plugin.rules['require-network-wrapper']).toBe(requireNetworkWrapper);
   });
+
+  it('registers sh/no-unused-declarations', () => {
+    expect(plugin.rules).toHaveProperty('no-unused-declarations');
+  });
 });
 
 describe('zero-rule state (criterion 6)', () => {
