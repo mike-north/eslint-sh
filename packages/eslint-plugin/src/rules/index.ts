@@ -27,6 +27,7 @@ import { noSecretFlags } from './no-secret-flags.js';
 import { noUncheckedCd } from './no-unchecked-cd.js';
 import { noUndeclaredCommands } from './no-undeclared-commands.js';
 import { noUnusedDeclarations } from './no-unused-declarations.js';
+import { quoteExpansions } from './quote-expansions.js';
 import { requireNetworkWrapper } from './require-network-wrapper.js';
 import { requireShebang } from './require-shebang.js';
 import { requireStrictMode } from './require-strict-mode.js';
@@ -49,6 +50,7 @@ export const rules: Record<string, RuleDefinition> = {
   'no-unchecked-cd': noUncheckedCd,
   'no-undeclared-commands': noUndeclaredCommands,
   'no-unused-declarations': noUnusedDeclarations,
+  'quote-expansions': quoteExpansions,
   'require-network-wrapper': requireNetworkWrapper,
   'require-shebang': requireShebang,
   'require-strict-mode': requireStrictMode,
