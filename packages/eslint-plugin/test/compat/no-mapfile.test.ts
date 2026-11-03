@@ -239,3 +239,14 @@ describe('the suggested loop fills the array as mapfile -t does', () => {
     expect(runBash(`${loop('a')}; ${PRINT}`, input)).toBe(expected);
   });
 });
+
+describe('the suggested loop assigns REPLY, which mapfile does not', () => {
+  const SHOW_REPLY = 'printf "<%s>\\n" "${REPLY-unset}"';
+  it.each([
+    ['REPLY set beforehand', 'REPLY=kept; ', '<kept>\n', '<>\n'],
+    ['REPLY unset beforehand', 'unset REPLY; ', '<unset>\n', '<>\n'],
+  ])('%s', (_name, setup, afterMapfile, afterLoop) => {
+    expect(runBash(`${setup}mapfile -t a; ${SHOW_REPLY}`, 'x\nlast')).toBe(afterMapfile);
+    expect(runBash(`${setup}${loop('a')}; ${SHOW_REPLY}`, 'x\nlast')).toBe(afterLoop);
+  });
+});

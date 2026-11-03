@@ -9,14 +9,19 @@
  * transparent wrappers (`command mapfile …`, `builtin readarray …`), through
  * `ShellSourceCode.resolveInvokedCommand`.
  *
- * The suggestion rewrites the one shape whose behavior a loop reproduces
- * exactly, `mapfile -t [NAME]` written directly (no wrapper, no leading
+ * The suggestion rewrites the one shape whose array contents a loop
+ * reproduces exactly, `mapfile -t [NAME]` written directly (no wrapper, no leading
  * `VAR=value` assignment) in a Bash-family file: it becomes a brace group
  * that empties the array and appends each line read by
  * `while IFS= read -r … || [ -n "$REPLY" ]`. The `|| [ -n "$REPLY" ]` keeps a
- * final line that has no trailing newline, as `mapfile -t` does; reading into
- * `REPLY` (no variable name) keeps every byte of the line and touches no
- * variable of the script's own. The brace group keeps the command a single
+ * final line that has no trailing newline, as `mapfile -t` does. Reading with
+ * no variable name keeps every byte of the line, but it assigns `REPLY`:
+ * unlike `mapfile`, the loop leaves `REPLY` set to the empty string, whatever
+ * it held (or whether it was set) before. `REPLY` is `read`'s own default
+ * variable, so this is the narrowest side effect a read loop can have; the
+ * alternatives (a named loop variable, or saving and restoring `REPLY` in
+ * another variable) overwrite a name the script is likelier to use. The
+ * suggestion message states the tradeoff. The brace group keeps the command a single
  * unit, so a redirection (`< file`) or pipeline (`cmd | mapfile -t a`) still
  * feeds the loop. Other options (`-d`, `-n`, `-O`, `-s`, `-u`, `-C`, or no
  * `-t`, which keeps each newline) and POSIX files, which have no arrays at
@@ -101,7 +106,7 @@ export const noMapfile = createCompatRule<NoMapfileMessageId>({
       mapfile:
         '`{{command}}` needs {{required}}, but this file targets {{target}}. Read the lines with a `while IFS= read -r` loop instead.',
       useReadLoop:
-        'Replace with a `while IFS= read -r` loop that appends each line to `{{array}}`.',
+        'Replace with a `while IFS= read -r` loop that appends each line to `{{array}}` (the loop also sets `REPLY` to the empty string).',
     },
   },
   create(context, gate) {

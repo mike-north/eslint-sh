@@ -38,8 +38,12 @@ mapfile -t lines < in.txt
 ```
 
 - `|| [ -n "$REPLY" ]` keeps a last line that has no trailing newline, as `mapfile -t` does.
-- Reading into `REPLY` (no variable name) keeps each line unchanged, including leading and
-  trailing spaces and backslashes, and does not overwrite any variable of your own.
+- Reading with no variable name keeps each line unchanged, including leading and trailing
+  spaces and backslashes. The tradeoff is that `read` stores each line in `REPLY`, which
+  `mapfile` does not touch. After the loop, `REPLY` is the empty string, whatever it held
+  before. `REPLY` is `read`'s own default variable, so this overwrites less than a named loop
+  variable such as `line` would. If your script uses `REPLY` across this command, save it
+  first or edit the loop.
 - The brace group keeps the replacement a single command, so a redirection (`< in.txt`,
   `<<< "$text"`, `< <(cmd)`) or a pipeline (`cmd | mapfile -t lines`) still feeds the loop.
 - With no `NAME`, `mapfile` fills `MAPFILE`, and so does the loop.
