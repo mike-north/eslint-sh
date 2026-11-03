@@ -508,8 +508,9 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    * lists every word resolved along the way, outermost wrapper first, and
    * `chainIndices` gives each entry's position in the command's `argv` (as
    * {@link ShellSourceCode.getCommandSites} reports it). When `effective` is
-   * static, the effective command's arguments are the `argv` entries after
-   * `chainIndices.at(-1)`.
+   * static, the effective command's arguments are
+   * `argv.slice(chainIndices.at(-1)! + 1)`: every entry after the effective
+   * command's own index.
    *
    * Enumeration runs once per file, the first time any command helper is
    * called. If the file's nesting exceeds `enumerateCommands`'s recursion
