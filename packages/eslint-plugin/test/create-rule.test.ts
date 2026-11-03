@@ -83,13 +83,16 @@ describe('createRule: factory-owned metadata (criterion 1)', () => {
     const probe: Plugin = { rules: { 'my-rule': makeRule() } };
     const linter = new Linter();
     // No `language` key: the file is linted as ESLint's default `js/js`.
-    expect(() =>
+    const lintJs = () =>
       linter.verify(
         'const x = 1;\n',
         { files: ['**/*.js'], plugins: { probe }, rules: { 'probe/my-rule': 'error' } },
         { filename: 'test.js' },
-      ),
-    ).toThrow(/rules do not support the language "js\/js":\s*- "probe\/my-rule"/u);
+      );
+    // Match only the facts the error must carry (the rejected language and
+    // rule id), not ESLint's exact wording, which may change between releases.
+    expect(lintJs).toThrow(/"js\/js"/u);
+    expect(lintJs).toThrow(/"probe\/my-rule"/u);
   });
 });
 

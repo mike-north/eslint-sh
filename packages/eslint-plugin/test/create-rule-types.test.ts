@@ -28,7 +28,17 @@ function readTestCompilerOptions(): ts.CompilerOptions {
     throw new Error(ts.flattenDiagnosticMessageText(read.error.messageText, '\n'));
   }
   const config: unknown = read.config;
-  return ts.parseJsonConfigFileContent(config, ts.sys, testDir).options;
+  const parsed = ts.parseJsonConfigFileContent(config, ts.sys, testDir);
+  // An invalid tsconfig would otherwise silently fall back to default options
+  // and check the fixture under the wrong compiler settings.
+  if (parsed.errors.length > 0) {
+    throw new Error(
+      parsed.errors
+        .map((error) => ts.flattenDiagnosticMessageText(error.messageText, '\n'))
+        .join('\n'),
+    );
+  }
+  return parsed.options;
 }
 
 /** Diagnostics for the fixture, rendered as `file:line: TSxxxx message` for readable failures. */

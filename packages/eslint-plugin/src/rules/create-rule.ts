@@ -33,7 +33,8 @@ import type { ShellNode } from '../language/syntax-view.js';
 /**
  * The `"<plugin namespace>/<language key>"` identifier this plugin's language
  * is selected by in a flat config (`language: "sh/sh"`), and therefore the only
- * entry every built-in rule's `meta.languages` may contain. *
+ * entry every built-in rule's `meta.languages` may contain.
+ *
  * @internal
  */
 const SHELL_LANGUAGE_ID = 'sh/sh';
@@ -50,7 +51,8 @@ const RULE_DOCS_BASE_URL =
  * The canonical documentation URL for the built-in rule `name`. This is the
  * single place the URL scheme is spelled; the factory uses it to fill
  * `meta.docs.url`, and the docs-page tests use it to check each registered
- * rule points at its own committed page. *
+ * rule points at its own committed page.
+ *
  * @internal
  */
 export function ruleDocsUrl(name: string): string {
@@ -62,7 +64,8 @@ export function ruleDocsUrl(name: string): string {
  * esquery selectors written against the lint view's spelling (for example
  * `CallExpr[args.0.parts.0.value='jq']`), optionally suffixed with `:exit`.
  * ESLint calls each listener with the matched node and its parent (the parent
- * is `undefined` for the root `File`). *
+ * is `undefined` for the root `File`).
+ *
  * @internal
  */
 export type ShellRuleVisitor = Record<
@@ -74,7 +77,8 @@ export type ShellRuleVisitor = Record<
  * The `context` a shell rule's `create()` receives: ESLint's `RuleContext`
  * specialized to this language, so `context.sourceCode` is
  * {@link ShellSourceCode}, `context.languageOptions` is
- * {@link ShellLanguageOptions}, and report descriptors take {@link ShellNode}s. *
+ * {@link ShellLanguageOptions}, and report descriptors take {@link ShellNode}s.
+ *
  * @internal
  */
 export type ShellRuleContext<
@@ -91,7 +95,8 @@ export type ShellRuleContext<
 /**
  * A complete shell rule module, as produced by {@link createRule} and listed in
  * the rule registry. It is an ordinary ESLint `RuleDefinition`, specialized to
- * the shell language's source code, nodes, and visitor shape. *
+ * the shell language's source code, nodes, and visitor shape.
+ *
  * @internal
  */
 export type ShellRuleDefinition<
@@ -110,7 +115,8 @@ export type ShellRuleDefinition<
 /**
  * The `meta.docs` an author writes: everything ESLint accepts except `url`,
  * which the factory derives from the rule name. Typed `never` so supplying a
- * URL by hand is a compile error rather than a silently-overwritten value. *
+ * URL by hand is a compile error rather than a silently-overwritten value.
+ *
  * @internal
  */
 export type ShellRuleDocsInput = Omit<RulesMetaDocs, 'url'> & { readonly url?: never };
@@ -119,7 +125,8 @@ export type ShellRuleDocsInput = Omit<RulesMetaDocs, 'url'> & { readonly url?: n
  * The `meta` an author writes: everything ESLint accepts except the fields the
  * factory owns. `languages` (and its deprecated singular predecessor
  * `language`) are typed `never`, so any author-supplied value — in particular
- * one naming a language other than `sh/sh` — is a compile error. *
+ * one naming a language other than `sh/sh` — is a compile error.
+ *
  * @internal
  */
 export type ShellRuleMetaInput<RuleOptions extends unknown[], MessageIds extends string> = Omit<
@@ -133,7 +140,8 @@ export type ShellRuleMetaInput<RuleOptions extends unknown[], MessageIds extends
 
 /**
  * What an author hands to {@link createRule}: the rule's registry name (used
- * to derive its docs URL), its author-owned metadata, and its `create()`. *
+ * to derive its docs URL), its author-owned metadata, and its `create()`.
+ *
  * @internal
  */
 export interface ShellRuleSpec<RuleOptions extends unknown[], MessageIds extends string> {
@@ -153,7 +161,8 @@ export interface ShellRuleSpec<RuleOptions extends unknown[], MessageIds extends
  * built-in rule must share: `meta.languages` is set to exactly `["sh/sh"]`
  * and `meta.docs.url` to the rule's docs page ({@link ruleDocsUrl}). The
  * factory-owned fields are written last, so even an untyped caller cannot
- * override them. *
+ * override them.
+ *
  * @internal
  */
 export function createRule<RuleOptions extends unknown[] = [], MessageIds extends string = string>(
