@@ -1,7 +1,12 @@
 /**
  * `sh/require-strict-mode`: a script must turn on its strict-mode shell
- * options (by default `errexit`, `nounset` and `pipefail`, i.e.
- * `set -euo pipefail`) within its first few top-level statements.
+ * options within its first few top-level statements. With no configured
+ * `mode`, the required options depend on the file's dialect: `errexit`,
+ * `nounset` and `pipefail` (`set -euo pipefail`) for `bash`, `bats`, `mksh`
+ * and `zsh`, and only `errexit` and `nounset` (`set -eu`) for `posix`, whose
+ * shells did not accept `pipefail` before POSIX.1-2024 (older `dash` and
+ * BusyBox `ash` still reject it). A configured `mode` always wins, whatever
+ * the dialect.
  *
  * A script without strict mode keeps running after a failed command, an unset
  * variable, or a failed pipeline stage, turning one failed step into silent
@@ -28,6 +33,7 @@
  * file whose window later disables an option (`set +e`) gets a report but no
  * fix, rather than a fix that repeats forever.
  */
+import type { ShellDialect } from '../language/shell-language-options.js';
 import type { ShellNode } from '../language/syntax-view.js';
 import type { ShellSourceCode } from '../language/shell-source-code.js';
 import { createRule } from './create-rule.js';
@@ -50,7 +56,9 @@ export interface RequireStrictModeOptions {
    * whose enabled options become the requirement and whose text is what the
    * autofix inserts, or the list of required long option names
    * (`["errexit", "nounset"]`), for which the autofix inserts a `set` command
-   * spelled from that list.
+   * spelled from that list. When omitted, it is `"set -eu"` for a file
+   * whose dialect is `posix` and `"set -euo pipefail"` for every other
+   * dialect.
    */
   readonly mode?: string | readonly string[];
   /**
@@ -64,8 +72,28 @@ export interface RequireStrictModeOptions {
   readonly withinStatements?: number;
 }
 
-/** The prologue `mode` defaults to. */
+/**
+ * The prologue an unconfigured `mode` falls back to for every dialect except
+ * `posix`.
+ */
 const DEFAULT_PROLOGUE = 'set -euo pipefail';
+
+/**
+ * The prologue an unconfigured `mode` falls back to under the `posix`
+ * dialect: strict mode without `pipefail`, so the autofix never inserts a
+ * line that a pre-POSIX.1-2024 `sh` rejects. `pipefail` stays available
+ * there by configuring `mode`.
+ */
+const POSIX_DEFAULT_PROLOGUE = 'set -eu';
+
+/**
+ * The prologue used when `mode` is not configured, chosen by the file's
+ * dialect. Only `posix` differs; `bats` files run under Bash and keep the
+ * Bash default.
+ */
+function defaultPrologueFor(dialect: ShellDialect): string {
+  return dialect === 'posix' ? POSIX_DEFAULT_PROLOGUE : DEFAULT_PROLOGUE;
+}
 
 /** How many top-level statements `withinStatements` defaults to. */
 const DEFAULT_WITHIN_STATEMENTS = 5;
@@ -187,7 +215,7 @@ export const requireStrictMode = createRule<[RequireStrictModeOptions], 'missing
     type: 'problem',
     docs: {
       description:
-        'require the configured strict-mode options (`set -euo pipefail` by default) near the top of the file',
+        'require the configured strict-mode options (`set -euo pipefail` by default, `set -eu` for POSIX) near the top of the file',
     },
     fixable: 'code',
     schema: [
@@ -211,9 +239,11 @@ export const requireStrictMode = createRule<[RequireStrictModeOptions], 'missing
         additionalProperties: false,
       },
     ],
+    // `mode` has no static default: an unconfigured `mode` resolves per file
+    // from the dialect (see `defaultPrologueFor`), so it must stay absent here
+    // for the rule to tell "not configured" apart from a configured value.
     defaultOptions: [
       {
-        mode: DEFAULT_PROLOGUE,
         allowShebangOnly: false,
         withinStatements: DEFAULT_WITHIN_STATEMENTS,
       },
@@ -225,9 +255,11 @@ export const requireStrictMode = createRule<[RequireStrictModeOptions], 'missing
   },
   create(context) {
     const [options] = context.options;
-    const { required, prologue } = resolveRequirement(options.mode ?? DEFAULT_PROLOGUE);
-    const withinStatements = options.withinStatements ?? DEFAULT_WITHIN_STATEMENTS;
     const { sourceCode } = context;
+    const { required, prologue } = resolveRequirement(
+      options.mode ?? defaultPrologueFor(sourceCode.dialect),
+    );
+    const withinStatements = options.withinStatements ?? DEFAULT_WITHIN_STATEMENTS;
 
     return {
       File(node) {

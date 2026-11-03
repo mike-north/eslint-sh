@@ -1,7 +1,7 @@
 # `sh/require-strict-mode`
 
-Require a script to turn on its strict-mode shell options (`set -euo pipefail` by default) within
-its first few statements.
+Require a script to turn on its strict-mode shell options (`set -euo pipefail` by default, or
+`set -eu` for POSIX `sh`) within its first few statements.
 
 | Configs | Fixable | Languages |
 | ------- | ------- | --------- |
@@ -13,10 +13,11 @@ A script without strict mode keeps going after things fail. A command that fails
 was never set, or a failed stage in the middle of a pipeline does not stop the script, so one
 failed step turns into wrong output or a damaged state further down. This rule enforces the policy
 once, at the top of the file: by default `errexit` (`-e`), `nounset` (`-u`) and `pipefail` must be
-on within the first 5 statements.
+on within the first 5 statements. Under the `posix` dialect, the default leaves out `pipefail` (see
+[Dialects](#dialects)).
 
 The rule checks the **set of options turned on**, not the literal text. All of these satisfy the
-default:
+Bash default:
 
 ```sh
 set -euo pipefail
@@ -54,14 +55,32 @@ offered only when inserting the prologue would satisfy the rule. For example, `s
 `set +e` in the window is reported with no fix, because the `set +e` would turn `errexit` off
 again. Decide what that `set +e` is for, then edit the file by hand.
 
-The rule does not depend on `languageOptions`. It applies the configured `mode` whatever the
-`dialect` is. For POSIX `sh` scripts, configure a mode without `pipefail` (see below).
+### Dialects
+
+When `mode` is not configured, the required prologue depends on `languageOptions.dialect`:
+
+| `dialect`                                    | Default prologue    |
+| -------------------------------------------- | ------------------- |
+| `bash` (the default), `bats`, `mksh`, `zsh`  | `set -euo pipefail` |
+| `posix`                                      | `set -eu`           |
+
+`pipefail` became part of POSIX only in POSIX.1-2024, and older `dash` and BusyBox `ash` builds
+still reject `set -o pipefail`. An autofix that inserted it would break a working `#!/bin/sh` script
+on those shells, so under `posix` the default requires and inserts only `set -eu`. A `posix` file
+may still turn `pipefail` on; the rule just doesn't require it.
+
+A configured `mode` always wins, whatever the dialect. To require `pipefail` in POSIX scripts too,
+configure it (see below).
+
+The dialect comes from `languageOptions`, not from the shebang. A `#!/bin/sh` file linted under the
+default `bash` dialect gets the `set -euo pipefail` default.
 
 ## Options
 
 This rule takes one options object:
 
-- `mode` (`string | string[]`, default `"set -euo pipefail"`): the required prologue.
+- `mode` (`string | string[]`, default `"set -euo pipefail"`, or `"set -eu"` under the `posix`
+  dialect): the required prologue.
   - A **string** must be a `set` command that only turns options on, such as `"set -eu"` or
     `"set -o errexit -o nounset"`. The options it turns on are what the rule requires, and the
     string is the exact text the autofix inserts. A string that is not such a command (for example
@@ -103,7 +122,7 @@ This rule takes one options object:
 }
 ```
 
-For POSIX `sh` scripts, where you don't want to require `pipefail`:
+For POSIX `sh` scripts that only run on shells with `pipefail` support, and should require it:
 
 ```js
 // eslint.config.js
@@ -111,7 +130,7 @@ For POSIX `sh` scripts, where you don't want to require `pipefail`:
   files: ['**/*.sh'],
   languageOptions: { dialect: 'posix' },
   rules: {
-    'sh/require-strict-mode': ['error', { mode: ['errexit', 'nounset'] }],
+    'sh/require-strict-mode': ['error', { mode: ['errexit', 'nounset', 'pipefail'] }],
   },
 }
 ```
@@ -173,7 +192,7 @@ set -e
 
 ```sh
 #!/bin/sh
-# with { mode: ['errexit', 'nounset'] }
+# with languageOptions: { dialect: 'posix' } and no configured mode
 set -eu
 ```
 

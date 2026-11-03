@@ -10,7 +10,7 @@ Config membership: R = `recommended`, A = `agent-authored` (superset of R plus c
 
 | Rule | Configs | Fix | One-liner |
 |---|---|---|---|
-| `require-strict-mode` | R, A | fix | `set -euo pipefail` (configurable) present near the top |
+| `require-strict-mode` | R, A | fix | `set -euo pipefail` (`set -eu` under `posix`; configurable) present near the top |
 | `require-shebang` | R, A | fix | first line is a recognized shebang matching the configured dialect |
 | `quote-expansions` | R, A | suggest | unquoted `$var`/`$(...)` in list contexts |
 | `no-dynamic-invocation` | A | — | argv[0] must be statically enumerable |
@@ -46,7 +46,7 @@ Options: `{ commands: string[], wrapper: string, alsoTreatAsNetwork?: string[] }
 
 ### `require-strict-mode` — fix
 
-Reports files lacking the configured prologue within the first N (default 5) non-comment statements. Options: `mode: "set -euo pipefail" | string[]`, `allowShebangOnly: boolean`. Autofix inserts after the shebang. POSIX-portable config swaps the default to `set -eu` (pipefail is not POSIX — the packs must not fight each other; fixtures assert the combination). Why not shellcheck: shellcheck warns about *consequences* of missing `-e` case-by-case; this enforces the *policy*.
+Reports files lacking the configured prologue within the first N (default 5) non-comment statements. Options: `mode: string | string[]`, `allowShebangOnly: boolean`. Autofix inserts after the shebang. The default prologue depends on the dialect: when `mode` is not configured, a file whose `languageOptions.dialect` is `posix` requires `set -eu` (`errexit`, `nounset`), and `bash`, `bats`, `mksh` and `zsh` require `set -euo pipefail`. `pipefail` was added to POSIX only in POSIX.1-2024, and older `dash` and BusyBox `ash` reject it, so a `pipefail` default would let the autofix break a working `#!/bin/sh` script; under `posix` it stays opt-in through `mode`. A configured `mode` always wins, whatever the dialect. The dialect is read from `languageOptions`, not the shebang (fixtures assert the combination). Why not shellcheck: shellcheck warns about *consequences* of missing `-e` case-by-case; this enforces the *policy*.
 
 ### `quote-expansions` — suggestion
 
