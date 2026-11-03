@@ -109,6 +109,40 @@ describe('declaredCommands (criterion 2)', () => {
     ]);
   });
 
+  describe('a trailing `#` remark ends the name list', () => {
+    it('does not declare the words of the remark', () => {
+      // jq at 8..10; " # for json" is a remark, not the names "#", "for", "json".
+      expect(declared('# uses: jq # for json\n')).toEqual([{ name: 'jq', range: [8, 10] }]);
+    });
+
+    it('stops at a `#`-word with no space after the `#`', () => {
+      // jq 8..10, curl 11..15, then "#json-tools" starts the remark.
+      expect(declared('# uses: jq curl #json-tools\n')).toEqual([
+        { name: 'jq', range: [8, 10] },
+        { name: 'curl', range: [11, 15] },
+      ]);
+    });
+
+    it('declares nothing when the remark comes first', () => {
+      expect(declared('# uses: # nothing yet\n')).toEqual([]);
+    });
+
+    it('keeps a name that merely contains `#` after its first character', () => {
+      // "c#sharp" (7 units) at 8..15, " ", jq at 16..18.
+      expect(declared('# uses: c#sharp jq\n')).toEqual([
+        { name: 'c#sharp', range: [8, 15] },
+        { name: 'jq', range: [16, 18] },
+      ]);
+    });
+
+    it('reports only the declared names through ESLint', () => {
+      const messages = lintDeclarations('# uses: jq # for json\necho\n', {
+        convention: commentPragma,
+      });
+      expect(messages.map((m) => m.message)).toEqual(['declared jq']);
+    });
+  });
+
   it('treats a blank CRLF line as part of the header', () => {
     // "#!/bin/sh\r\n" 11, "\r\n" 13; "# uses: " → jq at 21..23.
     expect(declared('#!/bin/sh\r\n\r\n# uses: jq\r\necho\r\n')).toEqual([
@@ -164,6 +198,25 @@ describe('removeDeclaration (criterion 2)', () => {
 
   it('keeps the `\\r\\n` when removing one name from a CRLF pragma', () => {
     expect(removing('# uses: jq curl\r\necho\r\n', 'curl')).toBe('# uses: jq\r\necho\r\n');
+  });
+
+  it('removes a name before a trailing remark and keeps the remark', () => {
+    expect(removing('# uses: jq curl # for json\necho\n', 'curl')).toBe(
+      '# uses: jq # for json\necho\n',
+    );
+    expect(removing('# uses: jq curl # for json\necho\n', 'jq')).toBe(
+      '# uses: curl # for json\necho\n',
+    );
+  });
+
+  it('removes the whole line, remark included, when its only name is removed', () => {
+    expect(removing('#!/bin/sh\n# uses: jq # for json\necho\n', 'jq')).toBe('#!/bin/sh\necho\n');
+  });
+
+  it('never removes the words of a trailing remark', () => {
+    expect(removing('# uses: jq # for json\necho\n', 'for', 'json')).toBe(
+      '# uses: jq # for json\necho\n',
+    );
   });
 
   it('removes an indented pragma line including its indentation', () => {

@@ -19,6 +19,10 @@
  *   `uses:`).
  * - The rest of a pragma line is a whitespace-separated list of command
  *   names. Several pragma lines accumulate, in source order.
+ * - The list ends at the first word that starts with `#`: everything from
+ *   there to the end of the line is a trailing remark, so
+ *   `# uses: jq # for json` declares only `jq`. Without this, a remark's
+ *   words would be declared, then reported unused and deleted by a fix.
  *
  * Header lines are found by scanning the text rather than the syntax tree.
  * That is exact here: before the first command nothing can open a quote,
@@ -48,7 +52,10 @@ interface PragmaLine {
  */
 const HEADER_LINE = /^[ \t]*(?:#[\s\S]*)?$/u;
 
-/** A pragma line; group 1 is the whitespace-separated name list after `uses:`. */
+/**
+ * A pragma line; group 1 is everything after `uses:`: the whitespace-separated
+ * name list, then optionally a `#`-word and a trailing remark.
+ */
 const PRAGMA_LINE = /^[ \t]*#[ \t]*uses:([\s\S]*)$/u;
 
 /** One name in a pragma's name list. */
@@ -82,10 +89,15 @@ function readPragmaLines(text: string): PragmaLine[] {
     if (pragma) {
       const list = pragma[1];
       const listStart = lineStart + content.length - list.length;
-      const names = [...list.matchAll(PRAGMA_NAME)].map((match): DeclaredCommand => ({
-        name: match[0],
-        range: [listStart + match.index, listStart + match.index + match[0].length],
-      }));
+      const names: DeclaredCommand[] = [];
+      for (const match of list.matchAll(PRAGMA_NAME)) {
+        // A `#`-word starts a trailing remark (`# uses: jq # for json`), not a name.
+        if (match[0].startsWith('#')) break;
+        names.push({
+          name: match[0],
+          range: [listStart + match.index, listStart + match.index + match[0].length],
+        });
+      }
       pragmas.push({ lineStart, contentEnd, lineEnd, names });
     }
 
@@ -167,7 +179,8 @@ function removeDeclaration(
  * comment-only lines at the top of the file; a `# uses:` comment after the
  * first command is not a declaration. Several pragma lines accumulate, names
  * are whitespace-separated, and each declaration's `range` covers exactly
- * that name.
+ * that name. A word starting with `#` ends the list and begins a trailing
+ * remark: `# uses: jq # for json` declares only `jq`.
  *
  * Its `removeDeclaration` hook deletes one name and the whitespace that
  * separated it, or the whole pragma line (with its `\n` or `\r\n`) when that

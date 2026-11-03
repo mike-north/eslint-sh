@@ -71,9 +71,15 @@ This script declares `jq`, `curl`, and `git`.
   Whitespace is allowed before the `#` and between `#` and `uses:`.
 - **Names.** The rest of the line is a whitespace-separated list of names. Several pragma lines
   accumulate. Each declaration's `range` covers exactly that name.
+- **Trailing remarks.** The list ends at the first word that starts with `#`. Everything from
+  there to the end of the line is a remark, not a name: `# uses: jq curl # for the release API`
+  declares only `jq` and `curl`. A `#` later in a word does not end the list (`c#sharp` is a
+  name).
 - **Edit hook.** `removeDeclaration` deletes one name and the whitespace that separated it:
-  removing `curl` from `# uses: jq curl` leaves `# uses: jq`. When the name was the line's last,
-  the whole line goes, with its `\n` or `\r\n` line ending.
+  removing `curl` from `# uses: jq curl` leaves `# uses: jq`, and from
+  `# uses: jq curl # for the release API` leaves `# uses: jq # for the release API`. When the name
+  was the line's last, the whole line goes, remark included, with its `\n` or `\r\n` line
+  ending.
 
 Bind it in your flat config:
 

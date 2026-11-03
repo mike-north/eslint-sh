@@ -55,6 +55,13 @@ describe('the page (criterion 5)', () => {
     expect(page).toContain('readonly range: readonly [number, number];');
   });
 
+  it('documents that a `#`-word ends a pragma name list as a trailing remark', () => {
+    expect(page).toContain(
+      '**Trailing remarks.** The list ends at the first word that starts with `#`.',
+    );
+    expect(page).toContain('`# uses: jq curl # for the release API`');
+  });
+
   it('shows commentPragma and how to bind it', () => {
     expect(page).toContain("import sh, { commentPragma } from '@eslint-sh/eslint-plugin';");
     expect(page).toContain('settings: { sh: { declarationConvention: commentPragma } },');
