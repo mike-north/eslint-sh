@@ -43,8 +43,9 @@ describe('plugin.meta (criterion 5)', () => {
     expect(plugin.meta.namespace).toBe('sh');
   });
 
-  it('registers the ShellLanguage under the "sh" languages key and ships no rules yet (M2 scope)', () => {
+  it('registers the ShellLanguage under the "sh" languages key and the built-in rules under rules', () => {
     expect(plugin.languages.sh).toBeDefined();
-    expect(plugin.rules).toEqual({});
+    // Membership, not an exact key set: the registry grows rule by rule.
+    expect(plugin.rules).toHaveProperty('require-shebang');
   });
 });

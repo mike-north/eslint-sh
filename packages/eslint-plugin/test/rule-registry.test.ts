@@ -1,8 +1,8 @@
 /**
  * The built-in rule registry (`src/rules/index.ts`) is the single source of
- * the plugin object's `rules` (issue #89 criterion 3), and an empty registry
- * is a valid, working state (criterion 6): the plugin exports `rules: {}` and
- * still parses and lints shell files.
+ * the plugin object's `rules` (issue #89 criterion 3), and registered rules
+ * are inert until configured (criterion 6): with no rules turned on, the
+ * plugin still parses and lints shell files and reports only syntax errors.
  *
  * @see design/PACKAGES.md — `@eslint-sh/eslint-plugin` plugin object:
  *   `rules: Record<string, RuleModule>`
@@ -18,16 +18,19 @@ describe('rule registry (criterion 3)', () => {
   });
 });
 
-describe('zero-rule state (criterion 6)', () => {
-  it('exports rules: {} while the registry is empty', () => {
-    expect(plugin.rules).toEqual({});
+describe('registered rules', () => {
+  it('ships each built-in rule under its registry name', () => {
+    // Other rules may be registered too; this checks membership, not the exact key set.
+    expect(plugin.rules).toHaveProperty('require-shebang');
   });
+});
 
-  it('still lints a valid shell file cleanly with no rules', () => {
+describe('no rules configured (criterion 6)', () => {
+  it('still lints a valid shell file cleanly with no rules configured', () => {
     expect(verifyShell('#!/usr/bin/env bash\necho "hello"\n')).toEqual([]);
   });
 
-  it('still reports shell syntax errors with no rules', () => {
+  it('still reports shell syntax errors with no rules configured', () => {
     // `if` without `fi` cannot parse; the language reports it as a fatal message.
     const messages = verifyShell('if true; then\n  echo hi\n');
     expect(messages).toHaveLength(1);
