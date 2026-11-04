@@ -1,5 +1,5 @@
 /**
- * What `sh/compat/shebang-matches-dialect` accepts as a shebang on line 1:
+ * What `sh/shebang-matches-dialect` accepts as a shebang on line 1:
  * the line must start with `#!`. A comment that merely names a shell path is
  * not a shebang, and a U+FEFF character at the end of the line is ordinary
  * trailing text (only a leading one is a byte order mark), so it neither hides
@@ -8,15 +8,15 @@
  * Every expected value is written by hand: the report spans all of line 1,
  * so `endColumn` is the line's length in UTF-16 units plus one.
  *
- * @see ../../docs/rules/compat/shebang-matches-dialect.md
+ * @see ../docs/rules/shebang-matches-dialect.md
  * @see https://github.com/mike-north/eslint-sh/issues/153
  */
 import { describe } from 'vitest';
-import { compatShebangMatchesDialect } from '../../src/rules/compat/shebang-matches-dialect.js';
-import { runShellRuleTests } from '../rule-tester.js';
+import { shebangMatchesDialect } from '../src/rules/shebang-matches-dialect.js';
+import { runShellRuleTests } from './rule-tester.js';
 
-describe('sh/compat/shebang-matches-dialect: recognizing the shebang line', () => {
-  runShellRuleTests('compat/shebang-matches-dialect', compatShebangMatchesDialect, {
+describe('sh/shebang-matches-dialect: recognizing the shebang line', () => {
+  runShellRuleTests('shebang-matches-dialect', shebangMatchesDialect, {
     valid: [
       {
         name: 'a comment naming /bin/sh is not a shebang',

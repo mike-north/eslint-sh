@@ -29,7 +29,7 @@ describe('removing the only name of a file that is a single unterminated pragma'
     const code = '# uses: jq';
     const sourceCode = sourceCodeFor(code);
     const [declared] = commentPragma.declaredCommands(sourceCode);
-    expect(declared).toEqual({ name: 'jq', range: [8, 10] });
+    expect(declared).toEqual({ kind: 'script', name: 'jq', range: [8, 10] });
     expect(commentPragma.removeDeclaration(sourceCode, declared, recordingFixer)).toEqual({
       range: [0, 10],
       text: '',
