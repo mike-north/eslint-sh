@@ -10,6 +10,10 @@
  *
  * @see https://tiswww.case.edu/php/chet/bash/NEWS — Bash release notes, the
  *   source of every minimum version below
+ * @see https://pubs.opengroup.org/onlinepubs/9799919799/utilities/V3_chap02.html
+ *   — POSIX Shell Command Language: section 2.4 (reserved words) and section
+ *   2.9.1.4 (command search) leave the results of the `doubleBracket`,
+ *   `letCommand` and `sourceCommand` rows unspecified
  */
 import type { ShellDialect, ShellLanguageOptions } from '../../language/shell-language-options.js';
 
@@ -35,9 +39,12 @@ export type CompatFeature =
   | 'caseModification'
   | 'coproc'
   | 'declareGlobal'
+  | 'doubleBracket'
   | 'lastpipe'
+  | 'letCommand'
   | 'mapfile'
-  | 'negativeArrayIndex';
+  | 'negativeArrayIndex'
+  | 'sourceCommand';
 
 /**
  * Every gated feature, keyed by the name rules pass to
@@ -58,8 +65,20 @@ const FEATURE_GATES: Readonly<Record<CompatFeature, FeatureGate>> = Object.freez
    * `-g` option".
    */
   declareGlobal: Object.freeze({ bash: '4.2', posix: false }),
+  /**
+   * The `[[ … ]]` conditional. POSIX section 2.4 lists `[[` and `]]` among the
+   * words whose results are unspecified; every Bash has it, and dash runs it
+   * as a command that does not exist.
+   */
+  doubleBracket: Object.freeze({ bash: null, posix: false }),
   /** `shopt -s lastpipe`: Bash 4.2 NEWS, "a new `lastpipe` shell option". */
   lastpipe: Object.freeze({ bash: '4.2', posix: false }),
+  /**
+   * The `let` builtin. POSIX section 2.9.1.4 lists `let` among the command
+   * names whose results are unspecified; every Bash has it, and dash has no
+   * such command.
+   */
+  letCommand: Object.freeze({ bash: null, posix: false }),
   /** The `mapfile` builtin and its `readarray` synonym: Bash 4.0 NEWS. */
   mapfile: Object.freeze({ bash: '4.0', posix: false }),
   /**
@@ -70,6 +89,12 @@ const FEATURE_GATES: Readonly<Record<CompatFeature, FeatureGate>> = Object.freez
    * use works.
    */
   negativeArrayIndex: Object.freeze({ bash: '4.3', posix: false }),
+  /**
+   * The `source` builtin, Bash's name for `.`. POSIX section 2.9.1.4 lists
+   * `source` among the command names whose results are unspecified; every Bash
+   * has it, and dash has no such command.
+   */
+  sourceCommand: Object.freeze({ bash: null, posix: false }),
 });
 
 /**

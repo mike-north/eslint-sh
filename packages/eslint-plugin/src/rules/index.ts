@@ -21,9 +21,12 @@ import { noAssociativeArrays } from './compat/no-associative-arrays.js';
 import { noCaseModification } from './compat/no-case-modification.js';
 import { noCoproc } from './compat/no-coproc.js';
 import { noDeclareG } from './compat/no-declare-g.js';
+import { noDoubleBracket } from './compat/no-double-bracket.js';
 import { noLastpipeSemantics } from './compat/no-lastpipe-semantics.js';
+import { noLet } from './compat/no-let.js';
 import { noMapfile } from './compat/no-mapfile.js';
 import { noNegativeArrayIndex } from './compat/no-negative-array-index.js';
+import { noSource } from './compat/no-source.js';
 import { compatShebangMatchesDialect } from './compat/shebang-matches-dialect.js';
 import { maxScriptComplexity } from './max-script-complexity.js';
 import { noDynamicInvocation } from './no-dynamic-invocation.js';
@@ -51,9 +54,12 @@ export const rules: Record<string, RuleDefinition> = {
   'compat/no-case-modification': noCaseModification,
   'compat/no-coproc': noCoproc,
   'compat/no-declare-g': noDeclareG,
+  'compat/no-double-bracket': noDoubleBracket,
   'compat/no-lastpipe-semantics': noLastpipeSemantics,
+  'compat/no-let': noLet,
   'compat/no-mapfile': noMapfile,
   'compat/no-negative-array-index': noNegativeArrayIndex,
+  'compat/no-source': noSource,
   'compat/shebang-matches-dialect': compatShebangMatchesDialect,
   'max-script-complexity': maxScriptComplexity,
   'no-dynamic-invocation': noDynamicInvocation,

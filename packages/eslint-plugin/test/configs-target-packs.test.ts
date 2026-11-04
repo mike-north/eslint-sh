@@ -6,9 +6,10 @@
  *
  * - criterion 1: `bash-3.2` is `languageOptions.shellVersion: '3.2'` plus
  *   every `compat/*` version gate (the seven rules in `docs/compat.md`);
- *   `posix-portable` is `dialect: 'posix'` plus the same gates, the
- *   shebang/dialect check, and `require-strict-mode` set to `set -eu`. The
- *   catalog-driven column check lives in `configs-rules-catalog.test.ts`.
+ *   `posix-portable` is `dialect: 'posix'` plus the same gates, the POSIX-only
+ *   gates of issue #210, the shebang/dialect check, and `require-strict-mode`
+ *   set to `set -eu`. The catalog-driven column check lives in
+ *   `configs-rules-catalog.test.ts`.
  * - criterion 2: the posix pack and `require-strict-mode` do not fight. A
  *   `#!/bin/sh` script with `set -eu` is clean, and a script without it gets
  *   exactly one strict-mode error whose autofix (`set -eu`, no `pipefail`)
@@ -20,6 +21,7 @@
  * @see ../docs/compat.md
  * @see ../../../design/RULES.md — the `require-strict-mode` and compat pack entries
  */
+import { readFileSync } from 'node:fs';
 import { Linter } from 'eslint';
 import { defineConfig } from 'eslint/config';
 import { describe, expect, it } from 'vitest';
@@ -36,6 +38,9 @@ const COMPAT_GATES = [
   'sh/compat/no-mapfile',
   'sh/compat/no-negative-array-index',
 ];
+
+/** Gates every Bash satisfies, so only `posix-portable` has a use for them. */
+const POSIX_ONLY_GATES = ['sh/compat/no-double-bracket', 'sh/compat/no-let', 'sh/compat/no-source'];
 
 describe("sh.configs['bash-3.2'] membership and shape (criterion 1)", () => {
   const pack = sh.configs['bash-3.2'];
@@ -70,7 +75,7 @@ describe("sh.configs['posix-portable'] membership and shape (criterion 1)", () =
     expect(pack.rules).toEqual({
       'sh/require-strict-mode': ['error', { mode: 'set -eu' }],
       'sh/compat/shebang-matches-dialect': 'error',
-      ...Object.fromEntries(COMPAT_GATES.map((rule) => [rule, 'error'])),
+      ...Object.fromEntries([...COMPAT_GATES, ...POSIX_ONLY_GATES].map((rule) => [rule, 'error'])),
     });
   });
 
@@ -182,5 +187,26 @@ describe('posix-portable and require-strict-mode do not fight (criterion 2)', ()
     expect(summarize(lintWithPack('posix-portable', source).messages).map((m) => m.ruleId)).toEqual(
       ['sh/compat/shebang-matches-dialect'],
     );
+  });
+});
+
+/**
+ * The sentence that introduces `posix-portable` in a markdown file: from its
+ * bullet to the first full stop followed by whitespace, with lines joined.
+ */
+function introducingSentence(relativePath: string): string {
+  const markdown = readFileSync(new URL(relativePath, import.meta.url), 'utf8');
+  const start = markdown.indexOf("- **`sh.configs['posix-portable']`**");
+  expect(start, relativePath).toBeGreaterThanOrEqual(0);
+  const sentence = /^.*?\.(?=\s)/su.exec(markdown.slice(start))?.[0] ?? '';
+  return sentence.replace(/\s+/gu, ' ');
+}
+
+describe('the sentence introducing posix-portable says what it does and does not check (issue #210)', () => {
+  it.each(['../docs/compat.md', '../../eslint-sh/README.md'])('%s', (relativePath) => {
+    const sentence = introducingSentence(relativePath);
+    expect(sentence).toContain('fail on dash');
+    expect(sentence).toContain('but not `local`, `echo -e`');
+    expect(sentence).toContain('does not prove a script runs under every POSIX `sh`');
   });
 });

@@ -32,6 +32,33 @@ describe('isFeatureAvailable: gate table rows (criterion 1)', () => {
   });
 });
 
+describe('isFeatureAvailable: POSIX-only gates (issue #210)', () => {
+  const POSIX_ONLY = ['doubleBracket', 'letCommand', 'sourceCommand'] as const;
+
+  it.each(POSIX_ONLY)('%s is unavailable under posix at any shellVersion', (feature) => {
+    expect(isFeatureAvailable(feature, { dialect: 'posix' })).toBe(false);
+    expect(isFeatureAvailable(feature, { dialect: 'posix', shellVersion: '5.2' })).toBe(false);
+  });
+
+  it.each(POSIX_ONLY)('%s is available on every bash, including 3.2', (feature) => {
+    expect(isFeatureAvailable(feature, {})).toBe(true);
+    expect(isFeatureAvailable(feature, { dialect: 'bash', shellVersion: '3.2' })).toBe(true);
+    expect(isFeatureAvailable(feature, { dialect: 'bats', shellVersion: '3.2' })).toBe(true);
+  });
+
+  it.each(POSIX_ONLY)('%s is not gated for mksh or zsh', (feature) => {
+    expect(isFeatureAvailable(feature, { dialect: 'mksh' })).toBe(true);
+    expect(isFeatureAvailable(feature, { dialect: 'zsh' })).toBe(true);
+  });
+
+  it.each(POSIX_ONLY)('%s describes its target as POSIX sh', (feature) => {
+    expect(describeGate(feature, { dialect: 'posix' })).toEqual({
+      required: 'bash',
+      target: 'POSIX sh',
+    });
+  });
+});
+
 describe('isFeatureAvailable: shellVersion semantics (criterion 2)', () => {
   it('treats an unset shellVersion as the newest Bash', () => {
     expect(isFeatureAvailable('mapfile', {})).toBe(true);

@@ -26,6 +26,9 @@ Config membership: R = `recommended`, A = `agent-authored` (superset of R plus c
 | `max-script-complexity` | A | — | caps on function count/nesting/statement count |
 | `compat/shebang-matches-dialect` | R, A, P | — | shebang names a POSIX shell under `dialect: bash`, or bash under `dialect: posix` |
 | `compat/*` (version packs) | 3.2, P | suggest | feature gates driven by `shellVersion`/`dialect` |
+| `compat/no-double-bracket` | P | — | `[[ … ]]` under `dialect: posix`; fails on dash |
+| `compat/no-let` | P | — | `let` under `dialect: posix`; fails on dash |
+| `compat/no-source` | P | suggest | `source` under `dialect: posix`; fails on dash |
 
 *\* inert until the consumer supplies configuration (convention or wrapper name); shipping defaults would smuggle project conventions into the generic layer.*
 
@@ -72,6 +75,8 @@ One rule namespace, many small rules, all reading `context.languageOptions.shell
 The bash-3.2 pack (macOS stock bash), each rule with the portable alternative in its message: `compat/no-associative-arrays` (→ "consider pushing keyed-lookup logic into `jq`"), `compat/no-mapfile` (→ `while IFS= read -r` loop; suggestion provides it), `compat/no-case-modification` (`${var,,}`/`${var^^}` → `tr`), `compat/no-negative-array-index` (→ `${arr[$((${#arr[@]}-1))]}`), `compat/no-declare-g`, `compat/no-coproc`, `compat/no-lastpipe-semantics` (flag `shopt -s lastpipe`), plus a data-driven gate table (feature → minimum version) so new gates are table rows, not new rule logic.
 
 The posix-portable pack gates bash-isms when `dialect: "posix"` scripts are edited under bash tooling or when a bash file claims `#!/bin/sh`: `compat/shebang-matches-dialect` is the keystone rule (a `#!/bin/sh` shebang with `dialect: bash` config, or bash syntax under a sh shebang, is reported at the shebang).
+
+The pack also has POSIX-only gates, rows with `bash: null` because every Bash has the feature: `compat/no-double-bracket`, `compat/no-let` and `compat/no-source`. These rules report a command name, since the `posix` parser reads all three as ordinary commands. `POSIX-PORTABLE-SCOPE.md` records which constructs are in scope, why `local`, `echo -e` and others stay with shellcheck, and what dash, BusyBox ash, `bash --posix` and ksh93 actually do with each. The preset reports named constructs that fail on dash; it is not a proof of portability, and its description says so where it is introduced.
 
 Gate semantics (issue #151; user-facing statement in `packages/eslint-plugin/docs/compat.md`): every compat rule is built with `createCompatRule` over one gate-table row `{ bash: minVersion | null, posix: boolean }` (`null` = every Bash has it). An unset `shellVersion` means the newest version, so no compat rule reports. Versions compare numerically by major then minor (`"4"` = `4.0`, `"3.10"` > `"3.2"`). `dialect: "posix"` makes Bash-only features unavailable at any `shellVersion`. `bats` is gated as Bash; `mksh` and `zsh` are not gated (their `shellVersion` numbers their own releases and the table has no data for them). Compat rules live under the `compat/` rule namespace (`sh/compat/no-mapfile`) with docs at `docs/rules/compat/<name>.md`; the catalog's `compat/*` row covers each compat rule that has no row of its own (`compat/shebang-matches-dialect` keeps its own row, and all three sources live in `src/rules/compat/`). `compat/no-associative-arrays` reads `declare`/`typeset` options only (not `local -A`, `readonly -A`, `export -A`). `compat/no-mapfile`'s suggestion rewrites exactly `mapfile -t [NAME]` written directly in a Bash-family file, to `{ NAME=(); while IFS= read -r || [ -n "$REPLY" ]; do NAME+=("$REPLY"); done; }`.
 

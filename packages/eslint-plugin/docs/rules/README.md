@@ -14,9 +14,12 @@ See the [canonical quickstart](https://github.com/mike-north/eslint-sh/blob/main
 | [`sh/compat/no-case-modification`](./compat/no-case-modification.md) | `bash-3.2`, `posix-portable` | No | No | Disallow `${v^^}`, `${v,,}` and variants when the target shell lacks them, pointing at `tr`. |
 | [`sh/compat/no-coproc`](./compat/no-coproc.md) | `bash-3.2`, `posix-portable` | No | No | Disallow `coproc` when the target shell lacks it. |
 | [`sh/compat/no-declare-g`](./compat/no-declare-g.md) | `bash-3.2`, `posix-portable` | No | No | Disallow `declare -g` / `typeset -g` when the target shell lacks the option. |
+| [`sh/compat/no-double-bracket`](./compat/no-double-bracket.md) | `posix-portable` | No | No | Disallow `[[ … ]]` when the target shell is POSIX sh, pointing at `[` and `case`. |
 | [`sh/compat/no-lastpipe-semantics`](./compat/no-lastpipe-semantics.md) | `bash-3.2`, `posix-portable` | No | No | Disallow `shopt -s lastpipe` when the target shell lacks the option. |
+| [`sh/compat/no-let`](./compat/no-let.md) | `posix-portable` | No | No | Disallow `let` when the target shell is POSIX sh, pointing at arithmetic expansion. |
 | [`sh/compat/no-mapfile`](./compat/no-mapfile.md) | `bash-3.2`, `posix-portable` | No | Yes | Disallow `mapfile` / `readarray` when the target shell lacks them, suggesting a read loop. |
 | [`sh/compat/no-negative-array-index`](./compat/no-negative-array-index.md) | `bash-3.2`, `posix-portable` | No | Yes | Disallow negative array subscripts when the target shell lacks them, suggesting a length-based index. |
+| [`sh/compat/no-source`](./compat/no-source.md) | `posix-portable` | No | Yes | Disallow `source` when the target shell is POSIX sh, suggesting `.`. |
 | [`sh/compat/shebang-matches-dialect`](./compat/shebang-matches-dialect.md) | `recommended`, `agent-authored`, `posix-portable` | No | No | Require the shebang to name the same kind of shell (bash or POSIX) as `languageOptions.dialect`. |
 | [`sh/max-script-complexity`](./max-script-complexity.md) | `agent-authored` | No | No | Cap a script's function count, nesting depth and statement count. |
 | [`sh/no-dynamic-invocation`](./no-dynamic-invocation.md) | `agent-authored` | No | No | Require each executed command to be statically identifiable, including through wrappers. |
@@ -34,9 +37,9 @@ See the [canonical quickstart](https://github.com/mike-north/eslint-sh/blob/main
 | [`sh/require-tty-guard`](./require-tty-guard.md) | `agent-authored` | No | Yes | Require `read`, `select` and configured interactive commands to be guarded by a TTY test or supplied input. |
 
 `recommended` enables `no-secret-flags` and `quote-expansions` at `warn` and its other rules at
-`error`. `agent-authored` enables every rule above except the version-gated `compat/*` rules (every
+`error`. `agent-authored` enables every rule above except the gated `compat/*` rules (every
 `compat/` rule but `compat/shebang-matches-dialect`), all at `error`. `compat/no-mapfile`,
-`compat/no-negative-array-index`, `no-unchecked-cd`, `quote-expansions` and `require-tty-guard`
+`compat/no-negative-array-index`, `compat/no-source`, `no-unchecked-cd`, `quote-expansions` and `require-tty-guard`
 offer editor suggestions, which you apply one at a time from your editor; the Autofix column
 describes edits available through `eslint --fix`. `quote-expansions` suggests quoting instead of
 fixing because only the script's author knows whether the splitting was intended.
@@ -46,7 +49,11 @@ shell features that your target shell lacks, as set by `languageOptions.shellVer
 `dialect`. They report nothing when `shellVersion` is unset, so the `bash-3.2` preset sets it to `3.2`
 and the `posix-portable` preset sets `dialect: "posix"`; each enables all of them.
 See [version compatibility](../compat.md). `posix-portable` also enables
-`compat/shebang-matches-dialect` and `require-strict-mode` (as `set -eu`).
+`compat/shebang-matches-dialect`, `require-strict-mode` (as `set -eu`) and the POSIX-only gates
+`compat/no-double-bracket`, `compat/no-let` and `compat/no-source`, which report those constructs
+under `dialect: "posix"` because they fail on dash. It does not report `local`, `echo -e` or the
+other constructs listed under
+[what `posix-portable` does not report](../compat.md#what-posix-portable-does-not-report).
 To run these rules beside shellcheck, see [shellcheck](../shellcheck.md).
 
 `no-undeclared-commands` and `no-unused-declarations` report nothing until you bind
