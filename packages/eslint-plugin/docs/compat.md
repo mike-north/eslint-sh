@@ -182,6 +182,13 @@ script whose shebang says `sh`, so run it beside eslint-sh; see [shellcheck](./s
 
 `local` is left out because it works on dash and BusyBox ash, although POSIX does not define it and
 ksh93 has no such command. `echo -e` is left out because it never fails: only its output differs.
+`declare`, `typeset`, `shopt`, `(( … ))` and `x+=1` do fail on dash. They are left out because
+shellcheck reports each one and scripts meant for `sh` rarely use them.
+
+A `let` or `source` call written directly also passes when the file defines a function of that name
+anywhere, even if that function cannot run at the call. The check reads the name only, and dash
+still fails on such a call; see [`no-let`](./rules/compat/no-let.md) and
+[`no-source`](./rules/compat/no-source.md).
 
 Some other Bash-only constructs are parse errors under `dialect: "posix"`, so they are reported one
 at a time: `function f {}`, `${v//a/b}`, `${v:1:1}`, `${!v}`, `<<<`, `<(…)`, `&>`, `|&`, `select`,

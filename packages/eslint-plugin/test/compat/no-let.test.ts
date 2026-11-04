@@ -49,6 +49,16 @@ describe('sh/compat/no-let', () => {
         code: 'g() { let n=1; }\nlet() { :; }\ng\n',
         languageOptions: POSIX,
       },
+      {
+        name: 'the exemption ignores execution order: this call fails on dash and stays silent',
+        code: 'let n=1\nlet() { :; }\n',
+        languageOptions: POSIX,
+      },
+      {
+        name: 'a wrapper that only asks about the name runs nothing, with or without the function',
+        code: 'let() { :; }\ncommand -v let\n',
+        languageOptions: POSIX,
+      },
       { name: 'an argument, not a command', code: 'echo let\n', languageOptions: POSIX },
       {
         name: 'a branch only bash enters',
@@ -122,6 +132,30 @@ describe('sh/compat/no-let', () => {
         code: 'command let n=1\n',
         languageOptions: POSIX,
         errors: [reported(1, 9)],
+      },
+      {
+        name: '(a) command skips a let function in the file, so dash still fails',
+        code: 'let() { :; }\ncommand let n=1\n',
+        languageOptions: POSIX,
+        errors: [reported(2, 9)],
+      },
+      {
+        name: '(a) builtin skips a let function in the file, and dash has no builtin',
+        code: 'let() { :; }\nbuiltin let n=1\n',
+        languageOptions: POSIX,
+        errors: [reported(2, 9)],
+      },
+      {
+        name: '(a) env skips a let function in the file, so dash still fails',
+        code: 'let() { :; }\nenv let n=1\n',
+        languageOptions: POSIX,
+        errors: [reported(2, 5)],
+      },
+      {
+        name: '(a) a direct call and a wrapped call in one file report only the wrapped one',
+        code: 'let() { :; }\nlet n=1\ncommand let n=2\n',
+        languageOptions: POSIX,
+        errors: [reported(3, 9)],
       },
       {
         name: '(a) multibyte text before the word keeps the column in UTF-16 units',

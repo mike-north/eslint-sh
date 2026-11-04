@@ -1,6 +1,6 @@
 # What `posix-portable` reports, and what stays with shellcheck
 
-Status: decided for the reported constructs; `local` and `echo -e` carry an open question (below). · 2026-11-04 · issue #210
+Status: decided · 2026-11-04 · issue #210
 
 `posix-portable` was described as "for scripts that must run under any POSIX `sh`", yet a `#!/bin/sh` script full of `[[`, `let`, `local`, `source` and `echo -e` linted clean. This note decides which of those constructs the plugin reports and which stay with shellcheck, using what real shells do with them.
 
@@ -39,19 +39,23 @@ POSIX [section 2.4, Reserved Words](https://pubs.opengroup.org/onlinepubs/979991
 
 ### `let`: reported, `compat/no-let`
 
-POSIX [section 2.9.1.4, Command Search and Execution](https://pubs.opengroup.org/onlinepubs/9799919799/utilities/V3_chap02.html#tag_19_09_01_04), step 1(b), lists `let` among the command names whose results are unspecified. dash has no such command. The portable spelling is arithmetic expansion. A file defining its own `let` function is exempt, since dash runs it and nothing fails.
+POSIX [section 2.9.1.4, Command Search and Execution](https://pubs.opengroup.org/onlinepubs/9799919799/utilities/V3_chap02.html#tag_19_09_01_04), step 1(b), lists `let` among the command names whose results are unspecified. dash has no such command. The portable spelling is arithmetic expansion.
 
 ### `source`: reported, `compat/no-source`
 
-Section 2.9.1.4 lists `source` too, and dash has no such command. The portable spelling is the `.` special built-in, offered as a suggestion only where the rewrite reads the same file with the same effect (see the rule's page). A file defining its own `source` function is exempt on the same reasoning as `let`, though `bash --posix` refuses that definition.
+Section 2.9.1.4 lists `source` too, and dash has no such command. The portable spelling is the `.` special built-in, offered as a suggestion only where the rewrite reads the same file with the same effect (see the rule's page). One difference remains: POSIX has a non-interactive shell abort when [`.`](https://pubs.opengroup.org/onlinepubs/9799919799/utilities/V3_chap02.html#dot) finds no readable file, so `. ./missing || echo fallback` ends the script with status 2 on dash, where Bash's `source` runs the fallback. The rule's page and the suggestion's text both say so.
 
-### `local`: left to shellcheck (SC3043), open question
+### A function with the same name: exempt by name only
 
-Section 2.9.1.4 lists `local` as unspecified, so it is not POSIX. But it does not fail on dash or BusyBox ash, the two shells this issue checks against, or under `bash --posix`, so the second test above is not met and a finding could not honestly claim the script breaks there. It does fail on ksh93, which has no `local`, and a script relying on it there gets an unset variable. The trade-off is real on both sides, and the corpus shows `local` in `#!/bin/sh` scripts people depend on (`rustup-init.sh` is one), so reporting it at `error` is a product decision and this note does not take it. The preset's description names it as not reported.
+A file defining a `let` or `source` function is exempt for calls that name it directly, since dash can run that function; `bash --posix` refuses a `source` definition. The check reads the name across the whole file, with no flow analysis, so it does not prove the function exists at the call. A call before the definition, a definition in a branch not taken, in a subshell or in a function never called, and a later `unset -f` all stay silent, and dash still fails with status 127. A call through a wrapper is reported, because `command`, `env` and `exec` do not run functions and dash has no `builtin`.
 
-### `echo -e`: left to shellcheck (SC3037), open question
+### `local`: left to shellcheck (SC3043)
 
-This one is a different kind of problem. The grammar defines the command, and every shell tested exits 0. Only the output differs: dash prints `-e x`, the others print `x`. POSIX [`echo`](https://pubs.opengroup.org/onlinepubs/9799919799/utilities/echo.html) makes a first operand of `-` followed by characters from `{e, E, n}` implementation-defined, and on XSI-conformant systems it is written as text, which is what dash does. So `echo -e x` is not "a construct that fails": dash is conforming, and a script could mean it literally. Whether wrong output is in scope for a gate that otherwise means "this shell lacks the feature" is a product decision, so the preset's description names it as not reported.
+Section 2.9.1.4 lists `local` as unspecified, so it is not POSIX. But it does not fail on dash or BusyBox ash, the two shells this issue checks against, or under `bash --posix`, so the second test above is not met and a finding could not honestly claim the script breaks there. It does fail on ksh93, which has no `local`, and a script relying on it there gets an unset variable. It stays out because it does not fail on dash, and the corpus shows it in `#!/bin/sh` scripts people depend on (`rustup-init.sh` is one; 53 of the 2,081 corpus files with an `sh` or `dash` shebang have a line starting with `local`). The preset's description names it as not reported.
+
+### `echo -e`: left to shellcheck (SC3037)
+
+This one is a different kind of problem. The grammar defines the command, and every shell tested exits 0. Only the output differs: dash prints `-e x`, the others print `x`. POSIX [`echo`](https://pubs.opengroup.org/onlinepubs/9799919799/utilities/echo.html) makes a first operand of `-` followed by characters from `{e, E, n}` implementation-defined, and on XSI-conformant systems it is written as text, which is what dash does. So `echo -e x` is not "a construct that fails": dash is conforming, and a script could mean it literally. It stays out because it does not fail on dash, and a gate here means "this shell lacks the feature", not "the output differs". The preset's description names it as not reported.
 
 ## A branch for one shell
 
@@ -59,7 +63,7 @@ This one is a different kind of problem. The grammar defines the command, and ev
 
 ## Other constructs that lint clean
 
-Probing beyond the reproduction found more constructs that pass under `posix-portable`. They are out of scope under the fourth test, not because they are fine, and each is named in `docs/compat.md`. The first group fails on both dash and BusyBox ash, which makes them stronger candidates than `[[`, `let` and `source`, and is the obvious place to extend the pack if the project wants to.
+Probing beyond the reproduction found more constructs that pass under `posix-portable`. They are out of scope under the fourth test, not because they are fine, and each is named in `docs/compat.md`. The first group (`declare`, `typeset`, `shopt`, `(( ))` and `+=`) fails on both dash and BusyBox ash, and still stays out, for two reasons. shellcheck reports each one under `#!/bin/sh`, with the codes below. And the corpus has almost none of them where this preset applies: of the 2,081 corpus files with an `sh` or `dash` shebang, a line starting with the construct appears in 1 file for `declare`, 1 for `typeset`, 2 for `shopt`, 1 for `(( ))` and none for `+=`. That is a text search, so it is a rough count, and it includes lines in a branch for one shell.
 
 | Construct | dash | BusyBox ash | `bash --posix` | shellcheck |
 |---|---|---|---|---|
@@ -81,4 +85,4 @@ The preset no longer promises "any POSIX `sh`". Its introducing sentence in the 
 
 ## How the decision is held in place
 
-`packages/eslint-plugin/test/compat/posix-gates-real-shell.test.ts` runs the reported constructs, their alternatives, a branch for one shell, and `local` and `echo -e` under dash, and fails in CI if dash is missing. The BusyBox ash and ksh93 columns above were run by hand: CI has neither shell.
+`packages/eslint-plugin/test/compat/posix-gates-real-shell.test.ts` runs the reported constructs, their alternatives, a branch for one shell, the same-name function cases, `.` on a missing file, and `local` and `echo -e` under dash, and fails in CI if dash is missing. The BusyBox ash and ksh93 columns above were run by hand: CI has neither shell.

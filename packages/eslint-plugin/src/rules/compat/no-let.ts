@@ -9,8 +9,14 @@
  *
  * What is read: a command whose effective name is `let`, because the POSIX
  * parser has no `let` clause, outside a branch for one shell (see
- * `./posix-absent-command.ts`). A file that defines its own `let` function is
- * exempt, since dash then runs that function and nothing fails.
+ * `./posix-absent-command.ts`).
+ *
+ * A function named `let` anywhere in the file exempts a call that names it
+ * directly, since dash can then run that function. This is a name check across
+ * the file and does not prove the function exists at the call: execution order,
+ * a definition in a branch or subshell, and `unset -f` are not read, so some
+ * exempt calls still fail on dash. A call through a wrapper is never exempt,
+ * because wrappers such as `command`, `env` and `exec` do not run functions.
  *
  * No suggestion: `let` sets its exit status from the value of its last
  * expression, which `n=$((1 + 2))` does not, so the rewrite can change what
@@ -49,11 +55,13 @@ export const noLet = createCompatRule<NoLetMessageId>({
   },
   create(context, gate) {
     const { sourceCode } = context;
-    if (definedFunctionNames(sourceCode).has(LET)) return {};
+    const fileDefinesLet = definedFunctionNames(sourceCode).has(LET);
     return {
       CallExpr(node) {
         const word = reachableCommandWord(sourceCode, node, LET);
         if (word === undefined) return;
+        // Only a name written directly can run a function: a wrapper skips it.
+        if (fileDefinesLet && sourceCode.getCommandName(node) === LET) return;
         context.report({ node: word, messageId: 'let', data: { target: gate.target } });
       },
     };

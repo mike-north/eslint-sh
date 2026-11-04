@@ -50,6 +50,16 @@ describe('sh/compat/no-source', () => {
         code: 'source() { . "$@"; }\nsource ./lib.sh\n',
         languageOptions: POSIX,
       },
+      {
+        name: 'the exemption ignores execution order: this call fails on dash and stays silent',
+        code: 'source ./lib.sh\nsource() { . "$@"; }\n',
+        languageOptions: POSIX,
+      },
+      {
+        name: 'a wrapper that only asks about the name runs nothing, with or without the function',
+        code: 'source() { . "$@"; }\ncommand -v source\n',
+        languageOptions: POSIX,
+      },
       { name: 'an argument, not a command', code: 'echo source\n', languageOptions: POSIX },
       {
         name: 'a branch only bash enters, as in oh-my-bash uninstall.sh',
@@ -129,6 +139,24 @@ describe('sh/compat/no-source', () => {
         code: 'command source ./lib.sh\n',
         languageOptions: POSIX,
         errors: [reported(1, 9)],
+      },
+      {
+        name: '(a) command skips a source function in the file, so dash still fails',
+        code: 'source() { . "$@"; }\ncommand source ./lib.sh\n',
+        languageOptions: POSIX,
+        errors: [reported(2, 9)],
+      },
+      {
+        name: '(a) builtin skips a source function in the file, and dash has no builtin',
+        code: 'source() { . "$@"; }\nbuiltin source ./lib.sh\n',
+        languageOptions: POSIX,
+        errors: [reported(2, 9)],
+      },
+      {
+        name: '(a) a direct call and a wrapped call in one file report only the wrapped one',
+        code: 'source() { . "$@"; }\nsource ./a.sh\ncommand source ./b.sh\n',
+        languageOptions: POSIX,
+        errors: [reported(3, 9)],
       },
       {
         name: '(a) inside a function body',

@@ -142,6 +142,91 @@ describe.skipIf(SKIP_DASH)('what the exemptions rest on', () => {
     expect(result.stdout).toBe('shim\n');
   });
 
+  it.each([
+    ['command let', 'let() { echo shim; }\ncommand let n=1', 'sh/compat/no-let', 'let: not found'],
+    [
+      'command source',
+      'source() { echo shim; }\ncommand source ./lib.sh',
+      'sh/compat/no-source',
+      'source: not found',
+    ],
+    [
+      'builtin let',
+      'let() { echo shim; }\nbuiltin let n=1',
+      'sh/compat/no-let',
+      'builtin: not found',
+    ],
+    [
+      'builtin source',
+      'source() { echo shim; }\nbuiltin source ./lib.sh',
+      'sh/compat/no-source',
+      'builtin: not found',
+    ],
+  ] as const)(
+    '%s never runs the function in the file, so it is reported',
+    (_name, body, ruleId, stderr) => {
+      const script = strict(body);
+      expect(posixPortableFindings(script)).toEqual([ruleId]);
+      const result = run(DASH, script);
+      expect(result.status).toBe(127);
+      expect(result.stdout).toBe('');
+      expect(result.stderr).toContain(stderr);
+    },
+  );
+
+  it.each([
+    ['a call before the definition', 'let n=1\nlet() { :; }', 'let: not found'],
+    [
+      'a definition in a branch not taken',
+      'if false; then let() { :; }; fi\nlet n=1',
+      'let: not found',
+    ],
+    ['a definition in a subshell', '(let() { :; })\nlet n=1', 'let: not found'],
+    ['a definition in a function never called', 'f() { let() { :; }; }\nlet n=1', 'let: not found'],
+    ['a later unset -f', 'let() { :; }\nunset -f let\nlet n=1', 'let: not found'],
+    [
+      'a source call before the definition',
+      'source ./lib.sh\nsource() { :; }',
+      'source: not found',
+    ],
+    [
+      'a later unset -f of source',
+      'source() { :; }\nunset -f source\nsource ./lib.sh',
+      'source: not found',
+    ],
+  ] as const)(
+    'the name check does not prove the function exists: %s stays silent and fails',
+    (_name, body, stderr) => {
+      const script = strict(body);
+      expect(posixPortableFindings(script)).toEqual([]);
+      const result = run(DASH, script);
+      expect(result.status).toBe(127);
+      expect(result.stderr).toContain(stderr);
+    },
+  );
+
+  it('dot on a missing file ends the script with status 2, so a fallback never runs', () => {
+    const result = run(DASH, '. ./missing || echo fallback\necho after');
+    expect(result.status).toBe(2);
+    expect(result.stdout).toBe('');
+    expect(result.stderr).toContain('cannot open ./missing');
+  });
+
+  it('source on dash is not found, so the same fallback does run', () => {
+    const result = run(DASH, 'source ./missing || echo fallback\necho after');
+    expect(result.status).toBe(0);
+    expect(result.stdout).toBe('fallback\nafter\n');
+  });
+
+  it('testing the file first keeps a fallback with dot', () => {
+    const result = run(
+      DASH,
+      'if [ -r ./missing ]; then . ./missing; else echo fallback; fi\necho after',
+    );
+    expect(result.status).toBe(0);
+    expect(result.stdout).toBe('fallback\nafter\n');
+  });
+
   it('command -v let only asks: it runs no let and prints no error', () => {
     const script = strict('command -v let || echo absent');
     expect(posixPortableFindings(script)).toEqual([]);
@@ -237,5 +322,17 @@ describe.skipIf(SKIP_BASH)('bash --posix is not a portability check', () => {
     const result = run(BASH_POSIX, script);
     expect(result.status).toBe(0);
     expect(result.stdout).toBe(stdout);
+  });
+
+  it('dot on a missing file ends the script under POSIX mode, with status 1', () => {
+    const result = run(BASH_POSIX, '. ./missing || echo fallback\necho after');
+    expect(result.status).toBe(1);
+    expect(result.stdout).toBe('');
+  });
+
+  it('source on a missing file runs the fallback outside POSIX mode', () => {
+    const result = run(['bash'], 'source ./missing || echo fallback\necho after');
+    expect(result.status).toBe(0);
+    expect(result.stdout).toBe('fallback\nafter\n');
   });
 });

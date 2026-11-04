@@ -12,7 +12,16 @@ POSIX lists `source` among the command names whose results are unspecified ([She
 
 `bash --posix` and BusyBox ash both accept `source`, so a script can pass on them and still fail on dash.
 
-Under `dialect: "posix"` the parser reads `source` as an ordinary command, and the rule reports a command whose effective name is `source`, after following wrappers such as `command`. It reports the `source` word. `command -v source` only asks about the word and is not reported, and neither is a file that defines its own `source` function, since dash then runs that function. `bash --posix` refuses to define a function with that name, which this rule does not judge. A use only a shell with a version variable can reach is not reported either, such as the body of `if [ -n "${BASH_VERSION-}" ]`, because dash never runs it; [version compatibility](../../compat.md#a-branch-for-one-shell) lists the shapes recognized.
+Under `dialect: "posix"` the parser reads `source` as an ordinary command, and the rule reports a command whose effective name is `source`, after following wrappers such as `command`. It reports the `source` word. `command -v source` only asks about the word and is not reported. A use only a shell with a version variable can reach is not reported either, such as the body of `if [ -n "${BASH_VERSION-}" ]`, because dash never runs it; [version compatibility](../../compat.md#a-branch-for-one-shell) lists the shapes recognized.
+
+A function named `source` anywhere in the file exempts a call that names it directly, since dash can then run that function. `bash --posix` refuses to define a function with that name, which this rule does not judge. This is only a name check across the whole file: it ignores execution order and does not prove the function exists at the call. Each of these stays silent, and the `source` call still fails on dash with `source: not found` and status 127:
+
+- A call that runs before the definition.
+- A definition in a branch that is not taken.
+- A definition in a subshell, or in a function that is never called.
+- A definition removed by a later `unset -f source`.
+
+A call through a wrapper gets no exemption and is reported. `command source ./lib.sh` skips the function and fails with status 127, as does `env source ./lib.sh`, and dash has no `builtin` at all.
 
 The portable alternative is the `.` special built-in. The rule offers it as a suggestion only where the two read the same file with the same effect, which needs all of these:
 
@@ -29,6 +38,12 @@ source ./lib.sh
 ```
 
 Other forms get the report without a suggestion.
+
+Those conditions do not cover a file that cannot be read, where the rewrite behaves differently. POSIX says a non-interactive shell aborts when [`.`](https://pubs.opengroup.org/onlinepubs/9799919799/utilities/V3_chap02.html#dot) finds no readable file. `. ./missing || echo fallback` ends the script with status 2 on dash and BusyBox ash and status 1 under `bash --posix`, and the fallback never runs. Bash outside POSIX mode returns status 1 from `source` and runs the fallback, and on dash `source ./missing || echo fallback` also runs it, because `source` is not found. To keep a fallback, test first:
+
+```sh
+if [ -r ./lib.sh ]; then . ./lib.sh; else echo fallback; fi
+```
 
 This is a POSIX-only gate. Every Bash has `source`, so whether the rule reports depends only on `dialect`, as described in [version compatibility](../../compat.md):
 

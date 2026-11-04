@@ -9,13 +9,20 @@
  * BusyBox ash accept it, so only some POSIX shells show the problem.
  *
  * What is read: a command whose effective name is `source`, outside a branch
- * for one shell (see `./posix-absent-command.ts`). A file that defines
- * its own `source` function is exempt, since dash then runs that function and
- * nothing fails; `bash --posix` refuses that definition, which this rule does
- * not judge.
+ * for one shell (see `./posix-absent-command.ts`).
+ *
+ * A function named `source` anywhere in the file exempts a call that names it
+ * directly, since dash can then run that function; `bash --posix` refuses that
+ * definition, which this rule does not judge. This is a name check across the
+ * file and does not prove the function exists at the call: execution order, a
+ * definition in a branch or subshell, and `unset -f` are not read, so some exempt
+ * calls still fail on dash. A call through a wrapper is never exempt, because
+ * wrappers such as `command`, `env` and `exec` do not run functions.
  *
  * The suggestion replaces the word with `.` only where the two read the same
- * file with the same effect:
+ * file with the same effect, apart from a file that cannot be read: `.` then
+ * ends the script on a POSIX shell, so a `|| fallback` never runs, and the
+ * suggestion's text says so. The conditions are:
  *
  * - The command is written directly, with no wrapper.
  * - It has no leading `VAR=value`. Such an assignment persists after `.` on a
@@ -80,16 +87,18 @@ export const noSource = createCompatRule<NoSourceMessageId>({
     messages: {
       source:
         '`source` is not part of {{target}}. dash fails with `source: not found` and the file is never read. Use the `.` special built-in with a path that contains a slash, for example `. ./lib.sh`.',
-      useDot: 'Replace `source` with `.`.',
+      useDot: 'Replace `source` with `.`, which ends the script if the file is missing.',
     },
   },
   create(context, gate) {
     const { sourceCode } = context;
-    if (definedFunctionNames(sourceCode).has(SOURCE)) return {};
+    const fileDefinesSource = definedFunctionNames(sourceCode).has(SOURCE);
     return {
       CallExpr(node) {
         const word = reachableCommandWord(sourceCode, node, SOURCE);
         if (word === undefined) return;
+        // Only a name written directly can run a function: a wrapper skips it.
+        if (fileDefinesSource && sourceCode.getCommandName(node) === SOURCE) return;
         context.report({
           node: word,
           messageId: 'source',
