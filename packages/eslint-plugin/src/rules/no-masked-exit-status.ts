@@ -55,7 +55,8 @@
  *   same declaration, which the split assigns earlier or later than before.
  *   Any mention of such a name in the value counts, because a command can
  *   read a variable by name (`[ -v x ]`, `declare -p x`, `printenv x`), and
- *   under `-i` the builtin evaluates values as arithmetic;
+ *   under `-i` the builtin evaluates values as arithmetic, and `export` runs
+ *   after the assignments, so both reach the values without a substitution;
  * - a scoped declaration of a variable the shell or its commands consult
  *   (`local PATH=$(cmd)`): the declaration empties it before the command runs;
  * - code the rule cannot read may read such a name: the value runs `eval`,
@@ -69,7 +70,9 @@
  * - a flag changes the meaning of the split or is not valid with an
  *   assignment: `-g` (the split writes the local, not the global), `-x` on
  *   `local`, `declare` or `typeset` (declaring first exports the name to the
- *   substitution), `-f`, `-F`, `-p`, `export -x`, or any flag not static;
+ *   substitution), `-n` on those builtins (the assignment writes through a
+ *   nameref that already exists), `-f`, `-F`, `-p`, `export -x`, or any flag
+ *   not static;
  * - `local` outside a function, which is an error;
  * - the declaration is not a standalone statement: an operand of `&&` / `||`
  *   or a pipeline, a condition, negated, backgrounded, redirected, or the
@@ -127,20 +130,27 @@ const SCOPED_BUILTINS: ReadonlySet<string> = new Set(['local', 'declare', 'types
  * other name can be read by a command too, but that is not visible here.
  */
 const CONSULTED_VARIABLES: ReadonlySet<string> = new Set([
+  'BASH_ENV',
   'CDPATH',
   'ENV',
+  'GLOBIGNORE',
   'HOME',
   'IFS',
   'LANG',
+  'LANGUAGE',
   'LC_ALL',
   'LC_COLLATE',
   'LC_CTYPE',
   'LC_MESSAGES',
+  'LC_NUMERIC',
+  'LC_TIME',
   'LD_LIBRARY_PATH',
   'OLDPWD',
   'PATH',
+  'POSIXLY_CORRECT',
   'PWD',
   'SHELL',
+  'TERM',
   'TMPDIR',
   'TZ',
   'USER',
@@ -473,15 +483,16 @@ function declarationOfWords(
  * The option letters each builtin accepts together with a `name=value`
  * operand, restricted to ones that mean the same in the split form. Anything
  * else (`-g`, which retargets the assignment to the global scope; `-x`, which
- * would export the name to the substitution when declared first; `-f`, `-F`
- * and `-p`, which do not take assignments; an option the builtin does not
- * have, such as `export -x`) withholds the suggestion, so it never turns an
+ * would export the name to the substitution when declared first; `-n`, whose
+ * later assignment writes through a nameref that already exists instead of
+ * rebinding it; `-f`, `-F` and `-p`, which do not take assignments; an option
+ * the builtin does not have, such as `export -x`) withholds the suggestion, so it never turns an
  * error into an assignment or moves a write to another scope.
  */
 const VALID_FLAG_LETTERS: Readonly<Record<string, string>> = {
-  local: 'aAilnrtu',
-  declare: 'aAilnrtu',
-  typeset: 'aAilnrtu',
+  local: 'aAilrtu',
+  declare: 'aAilrtu',
+  typeset: 'aAilrtu',
   export: 'n',
   readonly: '',
 };
@@ -550,10 +561,11 @@ function splitText(
     if (others.some((name) => mentionsIdentifier(valueText(operand), name))) return null;
   }
 
-  // Under `-i` the builtin evaluates each value as arithmetic, where a bare
-  // identifier reads a variable, so any mention of an affected name may read it.
-  // This covers operands without a substitution too.
-  if (flags.some(isIntegerFlag)) {
+  // Operands without a substitution count in two cases. Under `-i` the builtin
+  // evaluates each value as arithmetic, where a bare identifier reads a
+  // variable. And `export` runs after the assignments, so its other values
+  // would read the new value (`export A=$(c) B=$A`).
+  if (variant === 'export' || flags.some(isIntegerFlag)) {
     for (const operand of operands) {
       const text = valueText(operand);
       if (namesAffectingValueOf(operand).some((name) => mentionsIdentifier(text, name))) {

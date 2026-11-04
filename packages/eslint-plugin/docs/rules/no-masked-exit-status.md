@@ -4,7 +4,7 @@ Disallow `local`, `declare`, `typeset`, `export` and `readonly` with a value tak
 
 | Configs          | Fixable                                   | Languages |
 | ---------------- | ----------------------------------------- | --------- |
-| `agent-authored` | suggestions (declare first, assign after) | `sh/sh`   |
+| `agent-authored` | suggestions (split into two statements) | `sh/sh`   |
 
 ## Rule details
 
@@ -88,12 +88,16 @@ The suggestion is withheld where the split would not mean the same thing, and th
   variable by name: `local x=$([ -v x ] && echo set)`, `local x=$(declare -p x)` and
   `export A=1 B=$(printenv A)` are withheld. So can an unrelated word, as in
   `local name=$(git config user.name)`. Under `-i` the builtin evaluates each value as arithmetic,
-  so this reaches the values without a substitution too: `local -i a=$(cmd) b=a+1` is withheld.
+  so this reaches the values without a substitution too: `local -i a=$(cmd) b=a+1` is withheld. So
+  does `export`, which runs after the assignments: `export A=$(cmd) B=$A` is withheld. **Limit:** a
+  command that dumps every variable names none of them, so `local n=$(declare -p | wc -l)` and
+  `local n=$(set | wc -l)` keep their suggestion and see one more variable after the split.
 - A scoped declaration of a variable the shell or its commands consult, such as `PATH`, `IFS`, `HOME`,
-  `LANG`, `PWD` or `TMPDIR`. `local PATH; PATH=$(cmd)` empties `PATH` first, so `cmd` is not found.
+  `LANG`, `TERM`, `PWD` or `TMPDIR`. `local PATH; PATH=$(cmd)` empties `PATH` first, so `cmd` is not found.
   **Limit:** any other exported variable can be read by a command too, and that is not visible in the
   script: after `export X=1`, a command in `local X=$(cmd)` that reads `X` sees a different environment
-  once the line is split.
+  once the line is split. The same goes for `export A=$(c1) B=$(./tool)` when `A` is already exported:
+  `./tool` sees the new `A` after the split, and the old one before it.
 - The value runs code the rule cannot read, and that code could read a name the split declares
   earlier. That means the substitution runs `eval`, `source` or `.`, a command whose name is not
   static (`$($cmd)`), or a function defined in the same file:
@@ -107,10 +111,12 @@ The suggestion is withheld where the split would not mean the same thing, and th
   whole command and would delete them.
 - A flag changes what the split means or is not valid with an assignment. `declare -g x=$(cmd)`
   writes the global, while the split writes the nearest local, so any `-g` is withheld (`-gx` too).
-  `local -x x=$(cmd)` would export the name to the command before it runs, so `-x` is withheld.
+  `local -x x=$(cmd)` would export the name to the command before it runs, so `-x` is withheld. After
+  `declare -n r`, the assignment in the split writes through `r` where the original rebinds it, so
+  `-n` is withheld on `local`, `declare` and `typeset`.
   `-f`, `-F`, `-p` and flags the builtin does not have (`export -x`) are withheld as well, so the
   suggestion never turns an error into an assignment. `local` outside a function is an error and
-  is also withheld. The flags kept are `-a -A -i -l -n -r -t -u` (`-n` for `export`).
+  is also withheld. The flags kept are `-a -A -i -l -r -t -u` (`-n` for `export`).
 - The declaration is not a standalone statement: part of an `&&`/`||` list or a pipeline (including
   `[[ … ]] && local x=$(cmd)`), an `if` or `while` condition, negated, in the background, or
   redirected.

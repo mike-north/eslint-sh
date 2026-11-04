@@ -468,6 +468,36 @@ describe('sh/no-masked-exit-status', () => {
         ],
       },
       {
+        name: 'export: a sibling value reads a substituted operand: suggestion withheld',
+        code: 'export A=$(c) B=$A\n',
+        errors: [withoutSuggestion(masked('export', 'A', 1, 8, 14))],
+      },
+      {
+        name: 'export: a substituted operand after the sibling that reads it: suggestion withheld',
+        code: 'export B=${A}x A=$(c)\n',
+        errors: [withoutSuggestion(masked('export', 'A', 1, 16, 22))],
+      },
+      {
+        name: 'export -n: a sibling value reads a substituted operand: suggestion withheld',
+        code: 'export -n A=$(c) B=$((A + 1))\n',
+        errors: [withoutSuggestion(masked('export', 'A', 1, 11, 17))],
+      },
+      {
+        name: 'declare -n would write through an existing nameref: suggestion withheld',
+        code: 'declare -n r=$(cmd)\n',
+        errors: [withoutSuggestion(masked('declare', 'r', 1, 12, 20))],
+      },
+      {
+        name: 'local -rn: suggestion withheld',
+        code: 'f() {\n  local -rn r=$(cmd)\n}\n',
+        errors: [withoutSuggestion(masked('local', 'r', 2, 13, 21))],
+      },
+      {
+        name: 'local TERM is consulted by commands: suggestion withheld',
+        code: 'f() {\n  local TERM=$(cmd)\n}\n',
+        errors: [withoutSuggestion(masked('local', 'TERM', 2, 9, 20))],
+      },
+      {
         name: 'subscripted operand: no suggestion',
         code: 'f() {\n  local w[1]=$(cmd)\n}\n',
         errors: [withoutSuggestion(masked('local', 'w', 2, 9, 20))],
