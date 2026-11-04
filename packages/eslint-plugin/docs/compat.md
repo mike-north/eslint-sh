@@ -7,8 +7,7 @@ are for scripts that must run on an older Bash, such as the Bash 3.2 that macOS 
 `compat/*` is reserved for version gates: rules that read the gate table below and your
 `shellVersion`/`dialect`. A rule that checks the file against your config without reading the
 target, such as [`sh/shebang-matches-dialect`](./rules/shebang-matches-dialect.md), lives outside
-the namespace. That rule was `sh/compat/shebang-matches-dialect` before it was renamed; configs and
-`eslint-disable` comments that name the old id now fail with "Could not find".
+the namespace.
 
 The parser does not do this for you. It accepts everything its grammar knows, whatever target
 you configure: Bash mode parses `declare -A` and `mapfile` even with `shellVersion: "3.2"`, and
