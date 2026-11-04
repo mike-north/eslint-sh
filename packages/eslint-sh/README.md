@@ -173,6 +173,8 @@ on:
   push:
     branches: [main]
   pull_request:
+permissions:
+  contents: read
 jobs:
   lint-shell:
     runs-on: ubuntu-latest
@@ -193,7 +195,12 @@ jobs:
 
 It assumes `eslint` and `eslint-sh` are in your `devDependencies` with a committed
 `package-lock.json`; use your package manager's frozen install (`pnpm install --frozen-lockfile`)
-otherwise. `ubuntu-latest` runners ship with shellcheck. The step is separate because shellcheck
+otherwise. `permissions: contents: read` keeps the job's `GITHUB_TOKEN` read-only:
+linting needs nothing more. The `uses:` lines name each action's major version for readability;
+to guard against a moved tag, pin each one to a full commit SHA with the version as a trailing
+comment (`actions/checkout@<40-character SHA> # v4.4.0`), as
+[this repository's workflows](https://github.com/mike-north/eslint-sh/tree/main/.github/workflows)
+do, and let Dependabot's `github-actions` updates bump them. `ubuntu-latest` runners ship with shellcheck. The step is separate because shellcheck
 is a different tool with its own exit code; see
 [running eslint-sh beside shellcheck](https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-plugin/docs/shellcheck.md).
 

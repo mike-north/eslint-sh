@@ -2,25 +2,36 @@ name: Release
 on:
   push:
     branches: [main]
-permissions:
-  contents: write
-  pull-requests: write
-  id-token: write
+# No permissions by default; the release job below grants only what it needs.
+permissions: {}
 jobs:
   release:
     runs-on: ubuntu-latest
     environment: npm-publish
+    # The build stays in this job because changesets/action runs `pnpm release` (build, then
+    # `changeset publish`) inside its own step, so it cannot hand publishing to another job.
+    permissions:
+      # Push the changeset-release/main branch and release tags, and create GitHub releases.
+      contents: write
+      # Open or update the Version Packages pull request.
+      pull-requests: write
+      # npm trusted publishing (OIDC) and provenance for `changeset publish`.
+      id-token: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v7
+      # changesets/action authenticates its own pushes: it writes GITHUB_TOKEN to ~/.netrc, so
+      # the checkout does not need to leave the token in .git/config for the rest of the job.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      # No dependency cache: the publishing job installs from the lockfile every time.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           # Keep publishing on the validated producer runtime; compatibility CI keeps its baseline.
           node-version: '24.14.0'
-          cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
-      - uses: changesets/action@v1
+      - uses: changesets/action@a45c4d594aa4e2c509dc14a9f2b3b67ba3780d0d # v1.9.0
         with:
           publish: pnpm release
         env:
