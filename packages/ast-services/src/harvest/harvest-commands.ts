@@ -9,10 +9,11 @@
  * decided here.
  *
  * This is the only harvest implementation in the repository. The plugin's
- * declaration-convention rules consume it through `harvestFileCommands` over
- * the same parse they lint, so CI inventories and lint findings cannot drift.
+ * declaration-convention rules consume it through `_harvestEnumeratedCommands`
+ * over the same parse they lint, so CI inventories and lint findings cannot
+ * drift.
  */
-import { LangBash, parseSync, walk } from 'sh-ast';
+import { LangBash, LangBats, LangMirBSDKorn, LangPOSIX, LangZsh, parseSync, walk } from 'sh-ast';
 import type { CallExpr, File, ParseOptions, Word } from 'sh-ast';
 import { enumerateCommands, resolveArgv0 } from 'sh-ast/analyze';
 import type {
@@ -25,6 +26,17 @@ import { builtinsForVariant } from './builtins/index.js';
 import { defaultHarvestWrappers } from './wrappers.js';
 
 /**
+ * The `sh-ast` dialect constants a harvest supports: one definite dialect per
+ * file, since builtins differ between them. `LangAuto` is not one: it names no
+ * dialect until a file is parsed, and a parsed `File` does not record which
+ * one it got.
+ *
+ * @public
+ */
+export type HarvestVariant =
+  typeof LangBash | typeof LangPOSIX | typeof LangMirBSDKorn | typeof LangBats | typeof LangZsh;
+
+/**
  * Options for {@link harvestFileCommands}: the dialect of the parsed file and
  * the wrapper table to follow.
  *
@@ -34,9 +46,11 @@ export interface HarvestFileOptions {
   /**
    * The `sh-ast` dialect constant (`LangBash`, `LangPOSIX`, `LangMirBSDKorn`,
    * `LangBats` or `LangZsh`), which selects the builtins that are not
-   * reported and the default wrapper table. `LangBash` when omitted.
+   * reported and the default wrapper table. `LangBash` when omitted. Any
+   * other value, `LangAuto` included, throws `RangeError` from every harvest
+   * function before any parsing or analysis.
    */
-  readonly Variant?: ParseOptions['Variant'];
+  readonly Variant?: HarvestVariant;
   /**
    * The transparent-wrapper table to follow, in `sh-ast/analyze`'s
    * `WrapperSpec` shape. It **replaces** the default,
@@ -193,7 +207,8 @@ function wordAt(site: CommandSite, index: number): Word | CallExpr {
  *
  * @param file - A `File` from `sh-ast`'s `parseSync` (or `parseWithPositionsSync`).
  * @param options - The file's dialect and the wrapper table.
- * @throws RangeError when `options.Variant` is not a dialect `sh-ast` parses.
+ * @throws RangeError when `options.Variant` is not a {@link HarvestVariant},
+ * before any analysis.
  * @throws `ShAnalyzeMaxDepthError` (from `sh-ast`) when the file's nesting
  * exceeds analysis's recursion guard: a partial harvest would miss real
  * commands.
@@ -203,13 +218,39 @@ function wordAt(site: CommandSite, index: number): Word | CallExpr {
  * @public
  */
 export function harvestFileCommands(file: File, options: HarvestFileOptions = {}): CommandUsage[] {
+  builtinsForVariant(options.Variant ?? LangBash);
+  return _harvestEnumeratedCommands(file, enumerateCommands(file), options);
+}
+
+/**
+ * {@link harvestFileCommands} over command sites the caller has already
+ * enumerated, so a caller that needs the sites anyway pays for one
+ * `enumerateCommands` pass instead of two. The ESLint plugin is that caller:
+ * it builds one site index per linted file and shares it between every rule
+ * and the harvest.
+ *
+ * Nothing is cached here. `sites` must be `enumerateCommands(file)` for the
+ * current state of `file`; the result describes those sites, so sites from
+ * before an edit describe the tree before the edit. The public functions
+ * always enumerate afresh, which is why they cannot return stale results.
+ *
+ * @param file - The parsed file, walked for the functions it defines.
+ * @param sites - `enumerateCommands(file)`, in its order.
+ * @param options - As for {@link harvestFileCommands}.
+ * @internal
+ */
+export function _harvestEnumeratedCommands(
+  file: File,
+  sites: readonly CommandSite[],
+  options: HarvestFileOptions = {},
+): CommandUsage[] {
   const variant = options.Variant ?? LangBash;
   const builtins = builtinsForVariant(variant);
   const transparentWrappers = options.transparentWrappers ?? defaultHarvestWrappers(variant);
   const functions = definedFunctionNames(file);
   const usages: CommandUsage[] = [];
 
-  for (const site of enumerateCommands(file)) {
+  for (const site of sites) {
     const { chain, chainIndices } = resolveArgv0(site, { transparentWrappers });
     const argv0Chain: string[] = [];
     for (const [position, word] of chain.entries()) {
@@ -250,11 +291,12 @@ export function harvestFileCommands(file: File, options: HarvestFileOptions = {}
  * @param text - Shell source.
  * @param options - The dialect (`Variant`, bash when omitted), the wrapper
  * table, and the `Filename` for syntax-error messages.
+ * @throws RangeError when `options.Variant` is not a {@link HarvestVariant},
+ * before `text` is parsed, exactly as {@link harvestFileCommands} does.
  * @throws `ParseError` or `LangError` (from `sh-ast`) when `text` is not valid
  * in the selected dialect: a harvest of a file that does not parse would be
- * guesswork. Other `sh-ast` failures (`InputError` for an unsupported
- * `Variant`) and the errors {@link harvestFileCommands} documents are thrown
- * as they are.
+ * guesswork. Other `sh-ast` failures and the errors
+ * {@link harvestFileCommands} documents are thrown as they are.
  *
  * @public
  */
@@ -263,6 +305,8 @@ export function harvestCommands(
   options: HarvestCommandsOptions = {},
 ): CommandUsage[] {
   const { Filename, ...harvestOptions } = options;
+  // Rejects an unsupported Variant before the parser can, so both entry points fail alike.
+  builtinsForVariant(options.Variant ?? LangBash);
   const file = parseSync(text, {
     ...(options.Variant === undefined ? {} : { Variant: options.Variant }),
     ...(Filename === undefined ? {} : { Filename }),

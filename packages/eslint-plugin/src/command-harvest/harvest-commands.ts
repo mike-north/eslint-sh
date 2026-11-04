@@ -7,15 +7,19 @@
  * the shell's builtins and minus functions the file defines itself, following
  * transparent wrappers so that `sudo curl …` uses both `sudo` and `curl`.
  *
- * The harvest itself is `@eslint-sh/ast-services`' `harvestFileCommands`, the
- * one implementation CI inventories also use. This module runs it over the
- * very parse ESLint is linting and only re-expresses its answer: it drops
+ * The harvest itself is `@eslint-sh/ast-services`' harvest, the one
+ * implementation CI inventories also use. This module runs it over the very
+ * parse ESLint is linting, on the file's shared command-site index (so the
+ * file is enumerated once, not once per rule), and only re-expresses its
+ * answer: it drops
  * dynamic usages (they name no knowable command; `no-dynamic-invocation`
  * reports them), keeps each name's first use, and maps the parser records it
  * returns to the lint view's nodes and command sites.
  */
-import { harvestFileCommands } from '@eslint-sh/ast-services';
+import { _harvestEnumeratedCommands } from '@eslint-sh/ast-services';
+import type { CommandSite } from 'sh-ast/analyze';
 import type { WrapperSpec } from 'sh-ast/analyze';
+import { commandSiteIndexFor } from '../language/command-resolution.js';
 import type { ShellCommandSite } from '../language/command-resolution.js';
 import { variantForDialect } from '../language/shell-language.js';
 import type { ShellSourceCode } from '../language/shell-source-code.js';
@@ -86,13 +90,18 @@ export function harvestCommands(
   if (syntax?.Type !== 'File') {
     throw new TypeError('expected a parsed shell File from this language adapter');
   }
-  const usages = harvestFileCommands(syntax, {
+  const index = commandSiteIndexFor(file);
+  const usages = _harvestEnumeratedCommands(syntax, index.sites, {
     Variant: variantForDialect(sourceCode.dialect),
     ...(options.transparentWrappers === undefined
       ? {}
       : { transparentWrappers: options.transparentWrappers }),
   });
-  const sitesByNode = new Map(sourceCode.getCommandSites().map((site) => [site.node, site]));
+  // `getCommandSites` lists the index's sites in view terms, in the same order.
+  const views = sourceCode.getCommandSites();
+  const viewSites = new Map<CommandSite, ShellCommandSite>(
+    index.sites.map((site, position): [CommandSite, ShellCommandSite] => [site, views[position]]),
+  );
   /** Maps a parser record the harvest returned to its node in this file's lint view. */
   const viewOf = (node: Parameters<typeof viewForSyntax>[1]): ShellNode => {
     const view = viewForSyntax(file, node);
@@ -103,7 +112,7 @@ export function harvestCommands(
   const harvested = new Map<string, HarvestedCommand>();
   for (const usage of usages) {
     if (usage.dynamic || harvested.has(usage.name)) continue;
-    const site = sitesByNode.get(viewOf(usage.site.node));
+    const site = viewSites.get(usage.site);
     if (site === undefined) throw new Error('harvested command has no site in this file');
     harvested.set(usage.name, { name: usage.name, node: viewOf(usage.node), site });
   }

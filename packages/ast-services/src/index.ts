@@ -10,12 +10,14 @@ export {
 } from './edit-errors.js';
 export {
   harvestCommands,
+  _harvestEnumeratedCommands,
   harvestFileCommands,
   type CommandUsage,
   type CommandUsageBase,
   type DynamicCommandUsage,
   type HarvestCommandsOptions,
   type HarvestFileOptions,
+  type HarvestVariant,
   type StaticCommandUsage,
 } from './harvest/harvest-commands.js';
 export { defaultHarvestWrappers } from './harvest/wrappers.js';

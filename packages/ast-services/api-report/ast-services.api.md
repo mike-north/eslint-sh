@@ -8,7 +8,12 @@ import type { Argv0UnresolvedReason } from 'sh-ast/analyze';
 import type { CallExpr } from 'sh-ast';
 import type { CommandSite } from 'sh-ast/analyze';
 import { File as File_2 } from 'sh-ast';
+import { LangBash } from 'sh-ast';
+import { LangBats } from 'sh-ast';
 import type { LangError } from 'sh-ast';
+import { LangMirBSDKorn } from 'sh-ast';
+import { LangPOSIX } from 'sh-ast';
+import { LangZsh } from 'sh-ast';
 import { Node } from 'sh-ast';
 import type { ParseError } from 'sh-ast';
 import { ParseOptions } from 'sh-ast';
@@ -32,7 +37,7 @@ export interface CommandUsageBase {
 export function createEditor(text: string, options?: ParseOptions): Editor;
 
 // @public
-export function defaultHarvestWrappers(variant?: number | bigint): WrapperSpec[];
+export function defaultHarvestWrappers(variant?: HarvestVariant): WrapperSpec[];
 
 // @public
 export interface DynamicCommandUsage extends CommandUsageBase {
@@ -90,14 +95,20 @@ export interface HarvestCommandsOptions extends HarvestFileOptions {
     readonly Filename?: ParseOptions['Filename'];
 }
 
+// @internal
+export function _harvestEnumeratedCommands(file: File_2, sites: readonly CommandSite[], options?: HarvestFileOptions): CommandUsage[];
+
 // @public
 export function harvestFileCommands(file: File_2, options?: HarvestFileOptions): CommandUsage[];
 
 // @public
 export interface HarvestFileOptions {
     readonly transparentWrappers?: readonly WrapperSpec[];
-    readonly Variant?: ParseOptions['Variant'];
+    readonly Variant?: HarvestVariant;
 }
+
+// @public
+export type HarvestVariant = typeof LangBash | typeof LangPOSIX | typeof LangMirBSDKorn | typeof LangBats | typeof LangZsh;
 
 // @public
 export class InvalidNodeError extends Error {

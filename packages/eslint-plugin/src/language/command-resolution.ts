@@ -126,6 +126,34 @@ export function buildCommandSiteIndex(file: ShellFile): CommandSiteIndex {
   return { sites, byNode: new Map(sites.map((site) => [site.node, site])) };
 }
 
+/** The one site index per projected file, so every consumer shares one enumeration. */
+const commandSiteIndexes = new WeakMap<ShellFile, CommandSiteIndex>();
+
+/**
+ * Returns `file`'s {@link CommandSiteIndex}, building it with
+ * {@link buildCommandSiteIndex} on first use and reusing it afterwards.
+ * `ShellSourceCode`'s command helpers and the command harvest both read it,
+ * so a lint run calls `enumerateCommands` once per file however many rules ask.
+ *
+ * It is keyed by the lint view's `File` object, which is projected once per
+ * parse and never re-projected, and the index describes the parser's syntax
+ * as it was when first asked. That is the same lifetime the index had as a
+ * `ShellSourceCode` field: one parse, one index. A new parse yields a new view
+ * `File` and so a new index; nothing keyed by an older view can be returned
+ * for it.
+ *
+ * @throws As {@link buildCommandSiteIndex}; a failed build is not cached.
+ * @internal
+ */
+export function commandSiteIndexFor(file: ShellFile): CommandSiteIndex {
+  let index = commandSiteIndexes.get(file);
+  if (index === undefined) {
+    index = buildCommandSiteIndex(file);
+    commandSiteIndexes.set(file, index);
+  }
+  return index;
+}
+
 /**
  * Freezes the data a rule can reach through `site`: the site, its `context`
  * array and each frame, its `argv` array and each resolution (`argv0` is

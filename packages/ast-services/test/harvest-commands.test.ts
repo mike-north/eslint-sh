@@ -15,7 +15,7 @@
  * @see https://bats-core.readthedocs.io/en/stable/writing-tests.html#run-test-other-commands
  */
 import {
-  InputError,
+  LangAuto,
   LangBash,
   LangBats,
   LangPOSIX,
@@ -33,7 +33,14 @@ import {
   harvestFileCommands,
   type CommandUsage,
   type HarvestCommandsOptions,
+  type HarvestVariant,
 } from '../src/index.js';
+
+/**
+ * `LangAuto` smuggled past the `HarvestVariant` type, as a JavaScript caller could pass it. The
+ * type itself rejecting `LangAuto` is checked by the packed TypeScript consumers.
+ */
+const AUTO = LangAuto as unknown as HarvestVariant;
 
 /** The schema fields of a usage, without the syntax records, for whole-object comparison. */
 function fieldsOf(usage: CommandUsage): Record<string, unknown> {
@@ -323,7 +330,7 @@ describe('defaultHarvestWrappers', () => {
   });
 
   it('rejects LangAuto (32), which names no single dialect', () => {
-    expect(() => defaultHarvestWrappers(32)).toThrow(RangeError);
+    expect(() => defaultHarvestWrappers(AUTO)).toThrow(RangeError);
   });
 });
 
@@ -345,7 +352,7 @@ describe('harvestFileCommands', () => {
 
   it('defaults to bash builtins and rejects an unsupported Variant', () => {
     expect(harvestFileCommands(parseSync('mapfile x\n'))).toEqual([]);
-    expect(() => harvestFileCommands(parseSync('jq\n'), { Variant: 32 })).toThrow(RangeError);
+    expect(() => harvestFileCommands(parseSync('jq\n'), { Variant: AUTO })).toThrow(RangeError);
   });
 });
 
@@ -355,8 +362,12 @@ describe('harvestCommands: invalid input', () => {
     expect(() => harvestCommands('echo "open\n', { Filename: 'a.sh' })).toThrow(/^a\.sh:1:6: /u);
   });
 
-  it('throws sh-ast’s InputError for LangAuto, which the parser rejects', () => {
-    expect(() => harvestCommands('jq\n', { Variant: 32 })).toThrow(InputError);
+  it('throws RangeError for LangAuto before parsing, exactly as harvestFileCommands does', () => {
+    // The text would not even parse; the Variant is rejected first.
+    expect(() => harvestCommands('echo "open\n', { Variant: AUTO })).toThrow(RangeError);
+    expect(() => harvestCommands('echo "open\n', { Variant: AUTO })).toThrow(
+      'unsupported sh-ast Variant for a command harvest: 32',
+    );
   });
 
   it('parses with the selected Variant', () => {

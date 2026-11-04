@@ -33,7 +33,7 @@ import type {
 } from 'sh-ast/analyze';
 import { resolveArgv0 } from 'sh-ast/analyze';
 import type { ShellDialect, ShellLanguageOptions } from './shell-language-options.js';
-import { buildCommandSiteIndex, rawCallExprFor, viewCommandSites } from './command-resolution.js';
+import { commandSiteIndexFor, rawCallExprFor, viewCommandSites } from './command-resolution.js';
 import type { CommandSiteIndex, ShellCommandSite } from './command-resolution.js';
 import { resolveWord } from './word-resolution.js';
 
@@ -432,16 +432,8 @@ export class ShellSourceCode extends TextSourceCodeBase<{
   readonly #shellVersion: string | undefined;
 
   /**
-   * Every command site in this file, from one `enumerateCommands` call over
-   * the original syntax, built the first time a command helper needs it and
-   * reused for the rest of the lint run. Files whose rules never ask a
-   * command question never pay for (or fail on) enumeration.
-   */
-  #commandSites: CommandSiteIndex | undefined;
-
-  /**
    * {@link ShellSourceCode.getCommandSites}'s answer: the index's sites in
-   * view terms, built once from `#commandSites` so every caller shares one
+   * view terms, built once from the file's site index so every caller shares one
    * frozen array.
    */
   #commandSiteViews: readonly ShellCommandSite[] | undefined;
@@ -851,10 +843,12 @@ export class ShellSourceCode extends TextSourceCodeBase<{
     return coordinates.fromByteOffset(exactByteOffset(pos));
   }
 
-  /** This file's command-site index, built by one `enumerateCommands` call on first use. */
+  /**
+   * This file's command-site index, built by one `enumerateCommands` call on
+   * first use and shared with the command harvest (see `commandSiteIndexFor`).
+   */
   #getCommandSiteIndex(): CommandSiteIndex {
-    this.#commandSites ??= buildCommandSiteIndex(this.ast);
-    return this.#commandSites;
+    return commandSiteIndexFor(this.ast);
   }
 
   /**

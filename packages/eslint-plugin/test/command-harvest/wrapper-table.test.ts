@@ -36,13 +36,16 @@ describe('harvestWrapperTable', () => {
   });
 
   it('adds bats run between the defaults and the configured names for bats files', () => {
-    const table = harvestWrapperTable('bats', ['with-retry']);
-    expect(table.slice(0, DEFAULT_TRANSPARENT_WRAPPERS.length)).toEqual([
+    // bats' `run` options, from the bats-core manual: `-N` (expected status), `!` (expected
+    // failure), `--keep-empty-lines` and `--separate-stderr`, all before the command.
+    expect(harvestWrapperTable('bats', ['with-retry'])).toEqual([
       ...DEFAULT_TRANSPARENT_WRAPPERS,
-    ]);
-    expect(table.slice(DEFAULT_TRANSPARENT_WRAPPERS.length).map(({ names }) => names)).toEqual([
-      ['run'],
-      ['with-retry'],
+      {
+        names: ['run'],
+        noArgFlags: ['!', '--keep-empty-lines', '--separate-stderr'],
+        noArgFlagPattern: /^-\d+$/u,
+      },
+      { names: ['with-retry'] },
     ]);
   });
 

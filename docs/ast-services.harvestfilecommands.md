@@ -78,7 +78,7 @@ _(Optional)_ The file's dialect and the wrapper table.
 
 ## Exceptions
 
-RangeError when `options.Variant` is not a dialect `sh-ast` parses.
+RangeError when `options.Variant` is not a [HarvestVariant](./ast-services.harvestvariant.md)<!-- -->, before any analysis.
 
 `ShAnalyzeMaxDepthError` (from `sh-ast`<!-- -->) when the file's nesting exceeds analysis's recursion guard: a partial harvest would miss real commands.
 

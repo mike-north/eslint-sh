@@ -70,7 +70,9 @@ _(Optional)_ The dialect (`Variant`<!-- -->, bash when omitted), the wrapper tab
 
 ## Exceptions
 
-`ParseError` or `LangError` (from `sh-ast`<!-- -->) when `text` is not valid in the selected dialect: a harvest of a file that does not parse would be guesswork. Other `sh-ast` failures (`InputError` for an unsupported `Variant`<!-- -->) and the errors [harvestFileCommands()](./ast-services.harvestfilecommands.md) documents are thrown as they are.
+RangeError when `options.Variant` is not a [HarvestVariant](./ast-services.harvestvariant.md)<!-- -->, before `text` is parsed, exactly as [harvestFileCommands()](./ast-services.harvestfilecommands.md) does.
+
+`ParseError` or `LangError` (from `sh-ast`<!-- -->) when `text` is not valid in the selected dialect: a harvest of a file that does not parse would be guesswork. Other `sh-ast` failures and the errors [harvestFileCommands()](./ast-services.harvestfilecommands.md) documents are thrown as they are.
 
 ## Example
 

@@ -73,6 +73,8 @@ export const options: FormatOptions = { Indent: 2, Variant: 2, Filename: 'a.sh' 
 export const text: string = format('echo hi', options);
 export const line: number = new Error() instanceof FormatSyntaxError ? 1 : 0;
 export const names: (string | null)[] = harvestCommands('jq .', { Variant: 2 }).map((u) => u.name);
+// @ts-expect-error LangAuto (32) is not a HarvestVariant: a harvest needs one definite dialect.
+harvestCommands('jq .', { Variant: 32 });
 export function chain(usage: CommandUsage): readonly string[] {
   return usage.dynamic ? usage.argv0Chain : [...usage.argv0Chain, usage.name];
 }

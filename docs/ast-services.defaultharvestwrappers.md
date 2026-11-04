@@ -11,7 +11,7 @@ It is exported so a caller can extend the default instead of replacing it: `tran
 **Signature:**
 
 ```typescript
-export declare function defaultHarvestWrappers(variant?: number | bigint): WrapperSpec[];
+export declare function defaultHarvestWrappers(variant?: HarvestVariant): WrapperSpec[];
 ```
 
 ## Parameters
@@ -39,7 +39,7 @@ variant
 
 </td><td>
 
-number \| bigint
+[HarvestVariant](./ast-services.harvestvariant.md)
 
 
 </td><td>
@@ -58,5 +58,5 @@ A new array on every call.
 
 ## Exceptions
 
-RangeError when `variant` is not a dialect `sh-ast` parses.
+RangeError when `variant` is not a [HarvestVariant](./ast-services.harvestvariant.md) (a JavaScript caller can pass any value).
 

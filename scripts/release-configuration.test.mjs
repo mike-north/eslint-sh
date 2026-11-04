@@ -145,3 +145,48 @@ test('no examples/* package appears in the release plan with a version bump', as
     assert.ok(!bumped.includes(name), `${name} must not be released: planned bumps are ${bumped}`);
   }
 });
+
+/**
+ * Every workspace package manifest, from the `packages` globs in `pnpm-workspace.yaml`. Each glob
+ * there is one directory level (`packages/*`, `examples/*`), so a directory listing resolves it.
+ */
+function workspaceManifests() {
+  return ['packages', 'examples'].flatMap((parent) =>
+    readdirSync(new URL(`../${parent}/`, import.meta.url), { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => JSON.parse(read(`${parent}/${entry.name}/package.json`))),
+  );
+}
+
+/**
+ * Each runtime dependency a published package has on a private workspace package, as
+ * `dependent -> dependency`. Changesets never publishes a private package, so a published
+ * package that needs one at runtime would release a tarball that cannot be installed.
+ * `devDependencies` are not installed for consumers, and private dependents are never released,
+ * so neither counts. There are no exceptions: the fix is to publish the dependency first.
+ */
+function publishedDependenciesOnPrivatePackages(manifests) {
+  const privateNames = new Set(manifests.filter((m) => m.private === true).map((m) => m.name));
+  return manifests
+    .filter((m) => m.private !== true)
+    .flatMap((m) =>
+      Object.keys(m.dependencies ?? {})
+        .filter((name) => privateNames.has(name))
+        .map((name) => `${m.name} -> ${name}`),
+    );
+}
+
+test('the private-dependency guard flags only runtime dependencies of published packages', () => {
+  const fixtures = [
+    { name: 'published', dependencies: { hidden: 'workspace:*', open: 'workspace:*' } },
+    { name: 'dev-only', devDependencies: { hidden: 'workspace:*' } },
+    { name: 'demo', private: true, dependencies: { hidden: 'workspace:*' } },
+    { name: 'hidden', private: true },
+    { name: 'open' },
+  ];
+  assert.deepEqual(publishedDependenciesOnPrivatePackages(fixtures), ['published -> hidden']);
+});
+
+test('no published package depends at runtime on a private workspace package', () => {
+  assert.deepEqual(publishedDependenciesOnPrivatePackages(workspaceManifests()), []);
+});

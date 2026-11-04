@@ -68,12 +68,12 @@ _(Optional)_ The transparent-wrapper table to follow, in `sh-ast/analyze`<!-- --
 
 </td><td>
 
-ParseOptions\['Variant'\]
+[HarvestVariant](./ast-services.harvestvariant.md)
 
 
 </td><td>
 
-_(Optional)_ The `sh-ast` dialect constant (`LangBash`<!-- -->, `LangPOSIX`<!-- -->, `LangMirBSDKorn`<!-- -->, `LangBats` or `LangZsh`<!-- -->), which selects the builtins that are not reported and the default wrapper table. `LangBash` when omitted.
+_(Optional)_ The `sh-ast` dialect constant (`LangBash`<!-- -->, `LangPOSIX`<!-- -->, `LangMirBSDKorn`<!-- -->, `LangBats` or `LangZsh`<!-- -->), which selects the builtins that are not reported and the default wrapper table. `LangBash` when omitted. Any other value, `LangAuto` included, throws `RangeError` from every harvest function before any parsing or analysis.
 
 
 </td></tr>

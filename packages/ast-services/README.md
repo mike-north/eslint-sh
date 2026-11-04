@@ -274,11 +274,11 @@ package depends on rather than this package's schema.
 
 ### Options
 
-| Option                | Type               | Default                           | Effect                                                                                                                                    |
-| --------------------- | ------------------ | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `Variant`             | `number \| bigint` | `LangBash`                        | Dialect to parse with, and whose builtins and default wrappers apply: `LangBash`, `LangPOSIX`, `LangMirBSDKorn`, `LangBats` or `LangZsh`. |
-| `transparentWrappers` | `WrapperSpec[]`    | `defaultHarvestWrappers(Variant)` | The wrapper table, in `sh-ast/analyze`'s `WrapperSpec` shape. It **replaces** the default.                                                |
-| `Filename`            | `string`           | none                              | Name used in syntax-error messages.                                                                                                       |
+| Option                | Type             | Default                           | Effect                                                                                                                                                                             |
+| --------------------- | ---------------- | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Variant`             | `HarvestVariant` | `LangBash`                        | Dialect to parse with, and whose builtins and default wrappers apply: `LangBash`, `LangPOSIX`, `LangMirBSDKorn`, `LangBats` or `LangZsh`. `LangAuto` is not accepted (see Errors). |
+| `transparentWrappers` | `WrapperSpec[]`  | `defaultHarvestWrappers(Variant)` | The wrapper table, in `sh-ast/analyze`'s `WrapperSpec` shape. It **replaces** the default.                                                                                         |
+| `Filename`            | `string`         | none                              | Name used in syntax-error messages.                                                                                                                                                |
 
 To extend the default wrapper table rather than replace it, spread `defaultHarvestWrappers`:
 
@@ -303,9 +303,14 @@ returns the parser's own `Word` records from that tree.
 
 ### Errors
 
+A `Variant` outside the five dialects, `LangAuto` included, throws `RangeError` from
+`harvestCommands`, `harvestFileCommands` and `defaultHarvestWrappers` alike, before anything is
+parsed or analyzed. A harvest needs one definite dialect, because builtins differ between dialects,
+and `LangAuto` names none. The `HarvestVariant` type already rejects it in TypeScript; the check
+is for JavaScript callers.
+
 Text that does not parse in the selected `Variant` throws `sh-ast`'s `ParseError` or `LangError`
-as it is; the harvest never runs on a partial or repaired file. `sh-ast` throws `InputError` for an
-unsupported `Variant` such as `LangAuto` (`harvestFileCommands` throws `RangeError`),
+as it is; the harvest never runs on a partial or repaired file. `sh-ast` also throws
 `ShAnalyzeMaxDepthError` for nesting deeper than analysis supports, and
 `ShAnalyzeInvalidWrapperSpecError` for a malformed `transparentWrappers` entry.
 

@@ -196,11 +196,15 @@ interface CommandUsageBase {
   viaWrapper?: string; // the wrapper word directly in front; absent for an invocation's first word
   argv0Chain: string[]; // static chain words, outermost first, through this usage
 }
-// Variant selects parse dialect, builtins and default wrappers; transparentWrappers replaces
+// Variant (HarvestVariant: LangBash | LangPOSIX | LangMirBSDKorn | LangBats | LangZsh; anything
+// else, LangAuto included, throws RangeError from every entry point before parsing) selects parse
+// dialect, builtins and default wrappers; transparentWrappers replaces
 // defaultHarvestWrappers(Variant) (sh-ast's defaults, plus bats `run` under LangBats).
+// The plugin passes its once-per-file enumerateCommands sites to the @internal
+// _harvestEnumeratedCommands(file, sites, options), so a lint run enumerates each file once.
 export function harvestCommands(
   text: string,
-  options?: { Variant?; Filename?; transparentWrappers?: WrapperSpec[] },
+  options?: { Variant?: HarvestVariant; Filename?; transparentWrappers?: WrapperSpec[] },
 ): CommandUsage[];
 export function harvestFileCommands(file: File, options?: { Variant?; transparentWrappers? }): CommandUsage[];
 export function defaultHarvestWrappers(variant?: number | bigint): WrapperSpec[];

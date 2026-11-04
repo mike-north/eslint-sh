@@ -290,5 +290,16 @@ Only the parse options that cannot change what is printed are exposed. `RecoverE
 
 
 </td></tr>
+<tr><td>
+
+[HarvestVariant](./ast-services.harvestvariant.md)
+
+
+</td><td>
+
+The `sh-ast` dialect constants a harvest supports: one definite dialect per file, since builtins differ between them. `LangAuto` is not one: it names no dialect until a file is parsed, and a parsed `File` does not record which one it got.
+
+
+</td></tr>
 </tbody></table>
 

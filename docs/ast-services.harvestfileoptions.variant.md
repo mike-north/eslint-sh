@@ -4,10 +4,10 @@
 
 ## HarvestFileOptions.Variant property
 
-The `sh-ast` dialect constant (`LangBash`<!-- -->, `LangPOSIX`<!-- -->, `LangMirBSDKorn`<!-- -->, `LangBats` or `LangZsh`<!-- -->), which selects the builtins that are not reported and the default wrapper table. `LangBash` when omitted.
+The `sh-ast` dialect constant (`LangBash`<!-- -->, `LangPOSIX`<!-- -->, `LangMirBSDKorn`<!-- -->, `LangBats` or `LangZsh`<!-- -->), which selects the builtins that are not reported and the default wrapper table. `LangBash` when omitted. Any other value, `LangAuto` included, throws `RangeError` from every harvest function before any parsing or analysis.
 
 **Signature:**
 
 ```typescript
-readonly Variant?: ParseOptions['Variant'];
+readonly Variant?: HarvestVariant;
 ```

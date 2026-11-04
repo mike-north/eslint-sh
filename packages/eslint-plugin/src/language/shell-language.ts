@@ -1,4 +1,5 @@
 /** Adapts upstream parsing and diagnostics to ESLint's synchronous Language contract. */
+import type { HarvestVariant } from '@eslint-sh/ast-services';
 import {
   LangBash,
   LangBats,
@@ -25,7 +26,7 @@ import {
 } from './shell-language-options.js';
 
 /** Configuration labels map to exact upstream constants; no shell-version policy is added to parsing. */
-const DIALECT_VARIANTS: Readonly<Record<ShellDialect, number>> = {
+const DIALECT_VARIANTS: Readonly<Record<ShellDialect, HarvestVariant>> = {
   bash: LangBash,
   posix: LangPOSIX,
   mksh: LangMirBSDKorn,
@@ -39,7 +40,7 @@ const DIALECT_VARIANTS: Readonly<Record<ShellDialect, number>> = {
  * dialect it was parsed with.
  * @internal
  */
-export function variantForDialect(dialect: ShellDialect): number {
+export function variantForDialect(dialect: ShellDialect): HarvestVariant {
   return DIALECT_VARIANTS[dialect];
 }
 

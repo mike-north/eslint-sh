@@ -8,6 +8,7 @@ import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
 import type { WrapperSpec } from 'sh-ast/analyze';
 import { BATS_RUN_WRAPPER } from './builtins/bats.js';
 import { builtinsForVariant } from './builtins/index.js';
+import type { HarvestVariant } from './harvest-commands.js';
 
 /**
  * Returns the wrapper table `harvestCommands` uses for `variant` when
@@ -20,14 +21,15 @@ import { builtinsForVariant } from './builtins/index.js';
  *
  * @param variant - The `sh-ast` dialect constant; `LangBash` when omitted.
  * @returns A new array on every call.
- * @throws RangeError when `variant` is not a dialect `sh-ast` parses.
+ * @throws RangeError when `variant` is not a {@link HarvestVariant} (a JavaScript
+ * caller can pass any value).
  *
  * @public
  */
-export function defaultHarvestWrappers(variant: number | bigint = LangBash): WrapperSpec[] {
+export function defaultHarvestWrappers(variant: HarvestVariant = LangBash): WrapperSpec[] {
   // Rejects an unsupported variant exactly as the harvest itself does.
   builtinsForVariant(variant);
-  return Number(variant) === LangBats
+  return variant === LangBats
     ? [...DEFAULT_TRANSPARENT_WRAPPERS, BATS_RUN_WRAPPER]
     : [...DEFAULT_TRANSPARENT_WRAPPERS];
 }
