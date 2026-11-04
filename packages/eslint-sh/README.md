@@ -433,7 +433,7 @@ from what the plugin actually does.
   ```
 
 - **Setting `shellVersion` doesn't change anything.** `shellVersion` has no effect on parsing,
-  and only the version-gated `compat/*` rules read it (`sh/compat/no-associative-arrays`, `sh/compat/no-case-modification`, `sh/compat/no-coproc`, `sh/compat/no-declare-g`, `sh/compat/no-lastpipe-semantics`, `sh/compat/no-mapfile` and `sh/compat/no-negative-array-index`). The `bash-3.2` and `posix-portable` presets enable them; to pick rules yourself,
+  and only the version-gated `compat/*` rules read it (`sh/compat/no-append-all-redirect`, `sh/compat/no-associative-arrays`, `sh/compat/no-case-attributes`, `sh/compat/no-case-fallthrough`, `sh/compat/no-case-modification`, `sh/compat/no-coproc`, `sh/compat/no-declare-g`, `sh/compat/no-epoch-variables`, `sh/compat/no-fd-variable`, `sh/compat/no-globstar`, `sh/compat/no-lastpipe-semantics`, `sh/compat/no-mapfile`, `sh/compat/no-nameref`, `sh/compat/no-negative-array-index`, `sh/compat/no-nounset-empty-array`, `sh/compat/no-parameter-transformation`, `sh/compat/no-pipe-all`, `sh/compat/no-printf-time-format`, `sh/compat/no-test-v`, `sh/compat/no-unicode-escape` and `sh/compat/no-wait-n`). The `bash-3.2` and `posix-portable` presets enable them; to pick rules yourself,
   enable the ones you want, for example `'sh/compat/no-mapfile': 'error'`. See
   [version compatibility](https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-plugin/docs/compat.md).
 - **`# eslint-disable-next-line ...` comments don't seem to do anything.** First check that the

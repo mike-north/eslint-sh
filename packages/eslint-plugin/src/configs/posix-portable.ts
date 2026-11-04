@@ -37,13 +37,27 @@ import type { ConfigObject, Plugin, RulesConfig } from '@eslint/core';
 const posixPortableRules: Readonly<RulesConfig> = {
   'sh/require-strict-mode': ['error', { mode: 'set -eu' }],
   'sh/compat/shebang-matches-dialect': 'error',
+  'sh/compat/no-append-all-redirect': 'error',
   'sh/compat/no-associative-arrays': 'error',
+  'sh/compat/no-case-attributes': 'error',
+  'sh/compat/no-case-fallthrough': 'error',
   'sh/compat/no-case-modification': 'error',
   'sh/compat/no-coproc': 'error',
   'sh/compat/no-declare-g': 'error',
+  'sh/compat/no-epoch-variables': 'error',
+  'sh/compat/no-fd-variable': 'error',
+  'sh/compat/no-globstar': 'error',
   'sh/compat/no-lastpipe-semantics': 'error',
   'sh/compat/no-mapfile': 'error',
+  'sh/compat/no-nameref': 'error',
   'sh/compat/no-negative-array-index': 'error',
+  'sh/compat/no-nounset-empty-array': 'error',
+  'sh/compat/no-parameter-transformation': 'error',
+  'sh/compat/no-pipe-all': 'error',
+  'sh/compat/no-printf-time-format': 'error',
+  'sh/compat/no-test-v': 'error',
+  'sh/compat/no-unicode-escape': 'error',
+  'sh/compat/no-wait-n': 'error',
 };
 
 /**

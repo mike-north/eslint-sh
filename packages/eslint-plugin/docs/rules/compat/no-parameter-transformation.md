@@ -1,0 +1,91 @@
+# `sh/compat/no-parameter-transformation`
+
+Disallow the parameter transformations `${v@op}` in scripts whose target shell lacks the
+operator: `@Q`, `@E`, `@P`, `@A` and `@a` need Bash 4.4, `@U`, `@u`, `@L` and `@K` need Bash 5.1,
+and `@k` needs Bash 5.2. POSIX sh has none of them.
+
+| Configs | Fixable | Languages |
+| ------- | ------- | --------- |
+| `bash-3.2`, `posix-portable` | not fixable | `sh/sh`   |
+
+## Rule details
+
+Bash 4.4 added the first transformations (Bash NEWS for 4.4), Bash 5.1 the case operators and `@K`, and Bash 5.2 `@k`. A release that lacks the operator fails with `${v@Q}: bad substitution` at the moment the word is expanded. The boundary of each operator was checked against real shells; see [Evidence](../../compat.md#evidence).
+
+The rule reads every parameter expansion whose operator is `@` followed by one of the ten letters. It reports when the file's target lacks that letter's release; the report is on the whole expansion. A target of Bash 5.0, for example, gets reports for `@U` but not for `@Q`. An `@` inside another expansion's word (`${v:-@Q}`) and text in single quotes are not expansions and are not reported.
+
+The message names a portable alternative where one exists for the target:
+
+- `@Q`: `printf '%q' "$v"`. It quotes differently (`a\ b` instead of `'a b'`), but `eval` reads it back as the same value. Not offered for a POSIX target, whose `printf` has no `%q`.
+- `@E`: `printf '%b' "$v"`.
+- `@A`: `declare -p v`, whose output re-creates the variable. Not offered for a POSIX target.
+- `@U`, `@u`, `@L`: the Bash 4.0 case expansions `"${v^^}"`, `"${v^}"`, `"${v,,}"` for a target from 4.0 to 5.0, or a `tr` conversion for an older Bash.
+- `@P`, `@a`, `@K`, `@k`: no equivalent expansion; the message says so.
+
+Under `dialect: "posix"` the parser itself rejects `${v@op}`, so a POSIX file that uses it fails to parse and this rule does not run on it.
+
+This is a version-compat rule. Whether it reports depends only on `languageOptions`, as
+described in [version compatibility](../../compat.md):
+
+- `shellVersion` unset: never reports. An unset version means the newest Bash.
+- `dialect: "bash"` (the default) or `"bats"`: reports an operator when `shellVersion` is older than its release.
+- `dialect: "mksh"` or `"zsh"`: never reports.
+
+## Options
+
+This rule has no options. Set the target through `languageOptions`:
+
+```js
+// eslint.config.js
+{
+  languageOptions: { dialect: 'bash', shellVersion: '3.2' },
+  rules: {
+    'sh/compat/no-parameter-transformation': 'error',
+  },
+}
+```
+
+## Examples
+
+### Incorrect
+
+With `shellVersion: "3.2"`:
+
+<!-- example: {"dialect": "bash", "shellVersion": "3.2", "findings": 3} -->
+```sh
+log "running ${cmd@Q}"
+upper=${name@U}
+printf '%s\n' "${args[@]@K}"
+```
+
+With `shellVersion: "5.0"`, only the case operator reports:
+
+<!-- example: {"dialect": "bash", "shellVersion": "5.0", "findings": 1} -->
+```sh
+log "running ${cmd@Q}"
+upper=${name@U}
+```
+
+### Correct
+
+With `shellVersion: "3.2"`:
+
+<!-- example: {"dialect": "bash", "shellVersion": "3.2"} -->
+```sh
+log "running $(printf '%q' "$cmd")"
+upper=$(printf '%s' "$name" | tr '[:lower:]' '[:upper:]')
+```
+
+With `shellVersion: "5.2"` or newer, or with no `shellVersion`, every transformation is fine.
+
+## When not to use it
+
+Turn the rule off when your scripts never run on a Bash older than the operators they use, or
+leave `shellVersion` unset, which makes the rule report nothing.
+
+## Relationship to shellcheck
+
+eslint-sh is a convention and contract linter: a policy layer, where shellcheck is the gotcha
+layer. Run shellcheck beside it.
+
+shellcheck reports these expansions only for a script it treats as POSIX `sh` (its SC3xxx portability checks). It does not know which Bash release a script must run on, so it cannot report `${v@U}` for a Bash 5.0 target. This rule exists for that target.
