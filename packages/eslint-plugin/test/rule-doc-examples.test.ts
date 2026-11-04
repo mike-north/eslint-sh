@@ -168,6 +168,7 @@ describe('example extraction', () => {
     '',
     '### Correct',
     '',
+    '<!-- example-ignore: {"reason": "not shell"} -->',
     '```js',
     'not shell',
     '```',
@@ -189,7 +190,7 @@ describe('example extraction', () => {
     ).toEqual([
       ['Incorrect', 1, 'a\nb\n', 15],
       ['Incorrect', 2, 'c\n', 20],
-      ['Correct', 1, 'd\n', 30],
+      ['Correct', 1, 'd\n', 31],
     ]);
   });
 
@@ -212,6 +213,43 @@ describe('example extraction', () => {
       /key "findings" is not allowed under Correct/,
     );
     expect(() => extractExamples('p.md', wrap('Correct', '[1]'))).toThrow(/must be a JSON object/);
+  });
+
+  it('rejects a non-sh fence under Incorrect or Correct, however it is labelled', () => {
+    for (const heading of ['Incorrect', 'Correct']) {
+      for (const open of ['```bash', '```shell', '```text', '```', '```sh title=x', '~~~sh']) {
+        const close = open.startsWith('~') ? '~~~' : '```';
+        expect(
+          () => extractExamples('p.md', `### ${heading}\n\n${open}\nx\n${close}\n`),
+          `${heading} ${open}`,
+        ).toThrow(/is not "sh"/);
+      }
+    }
+  });
+
+  it('allows a non-sh fence only with an example-ignore annotation that gives a reason', () => {
+    const wrap = (annotation: string): string =>
+      `### Correct\n\n${annotation}\n\n\`\`\`text\nx\n\`\`\`\n\n\`\`\`sh\ny\n\`\`\`\n`;
+    expect(
+      extractExamples('p.md', wrap('<!-- example-ignore: {"reason": "program output"} -->')).map(
+        (e) => e.code,
+      ),
+    ).toEqual(['y\n']);
+    for (const bad of [
+      '<!-- example-ignore: {"reason": ""} -->',
+      '<!-- example-ignore: {} -->',
+      '<!-- example-ignore: {"reason": "r", "extra": 1} -->',
+      '<!-- example-ignore: nope -->',
+    ]) {
+      expect(() => extractExamples('p.md', wrap(bad)), bad).toThrow(/example-ignore/);
+    }
+  });
+
+  it('still skips non-sh fences outside the example headings', () => {
+    expect(
+      extractExamples('p.md', '## Options\n\n```text\nx\n```\n\n### Correct\n\n```sh\ny\n```\n')
+        .length,
+    ).toBe(1);
   });
 
   it('rejects an unterminated fence', () => {

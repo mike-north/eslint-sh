@@ -29,6 +29,10 @@ import { join } from 'node:path';
  * - `suggestionOutputs`: (Incorrect only) the exact source after applying each suggestion of the
  *   first finding, in the order the rule offers them.
  *
+ * A fence under those headings in any other language (`bash`, `text`, no tag, `~~~`) is an error, so
+ * it cannot quietly drop out of the checks. One that is truly not an example says so with
+ * `<!-- example-ignore: {"reason": "why this is not runnable"} -->` above it.
+ *
  * An unknown key, malformed JSON, or a key that does not apply to the heading is an error, so a
  * typo in a page cannot silently weaken its test.
  *
@@ -141,10 +145,46 @@ function parseAnnotation(
   return parsed;
 }
 
+const IGNORE = /^<!--\s*example-ignore:\s*(.*?)\s*-->$/u;
+
+/**
+ * Whether the fence opening at `fenceLine` carries an `example-ignore` annotation, which exempts a
+ * non-`sh` fence under an example heading from execution. The payload must be `{"reason": "..."}`
+ * with a non-empty reason and nothing else; anything malformed throws so the escape hatch cannot
+ * be used without saying why.
+ */
+function hasIgnoreAnnotation(lines: readonly string[], fenceLine: number, where: string): boolean {
+  let above = fenceLine - 1;
+  while (above >= 0 && lines[above].trim() === '') {
+    above -= 1;
+  }
+  const match = above >= 0 ? IGNORE.exec(lines[above].trim()) : null;
+  if (!match) {
+    return false;
+  }
+  let payload: unknown;
+  try {
+    payload = JSON.parse(match[1]);
+  } catch {
+    throw new Error(`${where}: example-ignore annotation is not valid JSON: ${match[1]}`);
+  }
+  const reason = (payload as { reason?: unknown } | null)?.reason;
+  if (
+    typeof payload !== 'object' ||
+    Object.keys(payload).join() !== 'reason' ||
+    typeof reason !== 'string' ||
+    reason.trim() === ''
+  ) {
+    throw new Error(`${where}: example-ignore must be exactly {"reason": "<why>"} with a reason`);
+  }
+  return true;
+}
+
 /**
  * Every `sh` fence under a page's `### Incorrect` and `### Correct` headings, in document order.
- * A fence belongs to the nearest preceding heading of level 2 or 3; fences in other languages
- * (config snippets) are not examples and are skipped.
+ * A fence belongs to the nearest preceding heading of level 2 or 3. Fences elsewhere on the page
+ * (config snippets) are not examples. A fence under those headings that is not exactly `sh` throws
+ * unless an `example-ignore` annotation with a reason sits above it.
  *
  * @internal
  */
@@ -153,12 +193,15 @@ export function extractExamples(page: string, markdown: string): DocExample[] {
   const examples: DocExample[] = [];
   const counts: Record<ExampleHeading, number> = { Incorrect: 0, Correct: 0 };
   let heading: ExampleHeading | null = null;
-  let inOtherFence = false;
+  /** The marker that closes the non-example fence being skipped, or null outside one. */
+  let skipUntil: string | null = null;
 
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i];
-    if (inOtherFence) {
-      inOtherFence = !line.startsWith('```');
+    if (skipUntil !== null) {
+      if (line.startsWith(skipUntil)) {
+        skipUntil = null;
+      }
       continue;
     }
     const headingMatch = /^(#{2,3}) (.*)$/u.exec(line);
@@ -168,11 +211,24 @@ export function extractExamples(page: string, markdown: string): DocExample[] {
         headingMatch[1] === '###' && (text === 'Incorrect' || text === 'Correct') ? text : null;
       continue;
     }
-    if (!line.startsWith('```')) {
+    const marker = /^(```|~~~)/u.exec(line)?.[1];
+    if (marker === undefined) {
       continue;
     }
-    if (line.trim() !== '```sh' || heading === null) {
-      inOtherFence = true;
+    if (line.trim() !== '```sh') {
+      // Outside the example headings a non-sh fence is just a config snippet. Under them it would
+      // silently leave the checks, so it must say why it is not an example.
+      if (heading !== null && !hasIgnoreAnnotation(lines, i, `${page}:${String(i + 1)}`)) {
+        throw new Error(
+          `${page}:${String(i + 1)}: fence "${line.trim()}" under ### ${heading} is not "sh", so it would not be run; ` +
+            'use an sh fence, or put an example-ignore annotation with a reason above it',
+        );
+      }
+      skipUntil = marker;
+      continue;
+    }
+    if (heading === null) {
+      skipUntil = marker;
       continue;
     }
     const close = lines.indexOf('```', i + 1);
