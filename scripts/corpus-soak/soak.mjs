@@ -513,7 +513,13 @@ function sample(findings, perRule, corpusDir) {
 
 /** Main thread: fetch, select, fan the files out to workers, merge and report. */
 async function main() {
+  // `pnpm soak:corpus -- --jobs 4` passes the `--` through to node, and
+  // parseArgs would read it as the end of options; a leading one is dropped so
+  // that form and `pnpm soak:corpus --jobs 4` mean the same.
+  const argv = process.argv.slice(2);
+  if (argv[0] === '--') argv.shift();
   const { values: args } = parseArgs({
+    args: argv,
     options: {
       corpus: { type: 'string', default: join(tmpdir(), 'eslint-sh-corpus') },
       out: { type: 'string', default: join(tmpdir(), 'eslint-sh-soak-out') },
@@ -572,11 +578,15 @@ async function main() {
       const worker = new Worker(fileURLToPath(import.meta.url), {
         workerData: { corpusDir, files: batch.files },
       });
+      // Whether this batch's final `done` message arrived; a worker that exits
+      // after sending it finished normally.
+      let reported = false;
       worker.on('message', (message) => {
         if (message.done === undefined) {
           if (++done % 250 === 0) process.stderr.write(`${done}/${files.length} files\n`);
           return;
         }
+        reported = true;
         mergeInto(results, message.done);
         if (message.aborted) {
           const { file, message: error } = message.aborted;
@@ -595,9 +605,9 @@ async function main() {
       worker.on('error', reject);
       // A worker that ends without reporting lost its whole batch; say so
       // rather than wait forever.
-      worker.on('exit', (code) =>
-        reject(new Error(`worker exited (code ${code}) before finishing its batch`)),
-      );
+      worker.on('exit', (code) => {
+        if (!reported) reject(new Error(`worker exited (code ${code}) before finishing its batch`));
+      });
     });
   await Promise.all(
     Array.from({ length: jobs }, async () => {

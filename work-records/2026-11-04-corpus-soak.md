@@ -81,7 +81,7 @@ and says nothing about false positives.
 | ------------------------------------------------- | ----------------------------------------------------- |
 | Files                                             | 6,447 from 21 projects                                |
 | Crashes (rule or language throws)                 | 0                                                     |
-| Parser runtime aborts                             | 0 in this run; seen in 2 of 4 earlier runs, see below |
+| Parser runtime aborts                             | 0 in this run; seen in 2 of 3 earlier runs, see below |
 | In-scope parse failures                           | 370 file-runs over 125 files (1.9% of files)          |
 | Autofixes applied alone and reparsed              | 20,708, 0 broke parsing                               |
 | Suggestions applied alone and reparsed            | 65,376, 0 broke parsing                               |
@@ -153,8 +153,10 @@ was judged true (TP) or false (FP) against the rule's docs page and
 `design/RULES.md`, never against taste. A finding the docs say to report is
 TP even when the script's author meant it. Every verdict, with a
 one-sentence reason, is in `2026-11-04-corpus-soak-classification.json`.
-The sample comes from the run before the `quote-expansions` fix below, which
-removed the one FP's pattern.
+The "In-scope findings" column is from the final run. The sample was drawn
+from the run before the `quote-expansions` fix below. That fix removed the
+one FP's pattern, and with it 14 in-scope `quote-expansions` findings. Every
+other rule's count is the same in both runs.
 
 | Rule                                | In-scope findings | Sampled | TP  | FP  | Unclear | FP rate (sample) |
 | ----------------------------------- | ----------------- | ------- | --- | --- | ------- | ---------------- |
@@ -171,7 +173,7 @@ removed the one FP's pattern.
 | `sh/no-unchecked-cd`                | 2070              | 30      | 30  | 0   | 0       | 0.0%             |
 | `sh/no-undeclared-commands`         | 33217             | 30      | 30  | 0   | 0       | 0.0%             |
 | `sh/prefer-local`                   | 2693              | 30      | 30  | 0   | 0       | 0.0%             |
-| `sh/quote-expansions`               | 30624             | 30      | 29  | 1   | 0       | 3.3%             |
+| `sh/quote-expansions`               | 30610             | 30      | 29  | 1   | 0       | 3.3%             |
 | `sh/require-network-wrapper`        | 685               | 30      | 30  | 0   | 0       | 0.0%             |
 | `sh/require-shebang`                | 1063              | 30      | 30  | 0   | 0       | 0.0%             |
 | `sh/require-strict-mode`            | 6019              | 30      | 30  | 0   | 0       | 0.0%             |
@@ -261,6 +263,11 @@ Each fix has a regression fixture.
      reproduce it, so there is no minimal reproduction yet.
    - The soak now runs files in batches and records an abort as a crash, so
      it cannot hide as parse failures again.
+   - A later independent run of the same long-lived-worker command used the
+     WebAssembly build from sh-ast PR 64 (Go 1.26.10). It gave 0 aborts, against
+     1 abort on sh-ast 0.7.0. That is consistent with the Go runtime defect
+     tracked as golang/go#80472, but it is one run per arm and does not prove
+     the cause.
 2. **Valid bash the parser rejects** (bash variant, `parseSync`). Each case
    runs in bash 5:
    - `x=$((echo a || echo b) | cat)` → `not a valid arithmetic operator: a`.
