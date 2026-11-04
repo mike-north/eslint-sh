@@ -24,6 +24,7 @@
  * - Matching is a name pattern, not secret detection.
  */
 import { createRule } from './create-rule.js';
+import { compileUserPattern } from './user-pattern.js';
 import type { ShellNode } from '../language/syntax-view.js';
 
 /**
@@ -97,7 +98,9 @@ export const noSecretEnvReads = createRule<[NoSecretEnvReadsOptions?], 'secretEn
   },
   create(context) {
     const options = context.options[0];
-    const patterns = (options?.patterns ?? DEFAULT_PATTERNS).map((source) => new RegExp(source));
+    const patterns = (options?.patterns ?? DEFAULT_PATTERNS).map((source, index) =>
+      compileUserPattern('sh/no-secret-env-reads', `patterns[${String(index)}]`, source, ''),
+    );
     const allowedSinks = new Set(options?.allowedSinks ?? []);
     const { sourceCode } = context;
 

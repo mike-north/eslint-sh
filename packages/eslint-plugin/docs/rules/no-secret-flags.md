@@ -78,6 +78,28 @@ positive with a disable comment that says why, or narrow the `patterns` option f
 }
 ```
 
+### Patterns run against script-controlled text
+
+`patterns` is tested against every flag name the linted script writes, and the script's author
+chooses that text. When you lint scripts you do not control, a pattern with nested or overlapping
+quantifiers can make the regular expression engine backtrack for a time that grows exponentially
+with the name's length. Write anchored patterns with one level of repetition over a character class.
+
+The rule rejects a pattern that repeats a group which itself repeats (`*`, `+`, `{n,}` or `{n,m}`
+with `m > 1` applied to such a group). It reports a configuration error naming the option when
+ESLint loads the rule, so the lint run stops before any file is checked with it. The check is
+conservative and does not catch every slow pattern: an alternation whose branches overlap under a
+repetition, such as `^(A|AA)*$`, passes it, so avoid that form too.
+
+```js
+// Rejected: `([A-Z]+_?)*` repeats a group that already repeats, so a long
+// name that does not match can take seconds.
+{ patterns: ['^--([A-Z]+_?)*_KEY$'] }
+
+// Safe rewrite: one repetition over a character class.
+{ patterns: ['^--[A-Z0-9_]*_KEY$'] }
+```
+
 ## Examples
 
 ### Incorrect
