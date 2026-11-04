@@ -84,7 +84,7 @@ export const noNounsetEmptyArray = createCompatRule<NoNounsetEmptyArrayMessageId
     },
     messages: {
       emptyArray:
-        '`${{{name}}[{{subscript}}]}` of an empty array under `set -u` needs {{required}}, but this file targets {{target}}, where it aborts with "unbound variable". Guard it, for example `{{example}}`.',
+        'If this array is empty, `${{{name}}[{{subscript}}]}` under `set -u` needs {{required}}, but this file targets {{target}}, where it aborts with "unbound variable". Guard it, for example `{{example}}`.',
       guardExpansion: 'Replace with `{{replacement}}`.',
     },
   },

@@ -13,6 +13,8 @@ Bash 3.2 that macOS ships as `/bin/bash`, and POSIX sh.
 
 The rule reads `wait` commands (also through `builtin` or `command`). It reports an option word, up to the first operand or `--`, that is a cluster containing `n` (`-n`, `-fn`); the report is on that word. The value after `-p` (Bash 5.1's `wait -p var`) is that option's operand, not an option. `-n` of another command (`echo -n`) and an `-n` after an operand are not read.
 
+A script that defines its own `wait` function still reports: the rule reads the name `wait` and does not follow shell function definitions.
+
 The portable alternative is to wait for one job at a time by its PID: keep each job's `$!`, and run `wait "$pid"`, which returns that job's exit status. This waits for the oldest job rather than the first to finish, so a pool that uses it can sit idle behind one slow job, but it never runs more jobs than its limit.
 
 This is a version-compat rule. Whether it reports depends only on `languageOptions`, as

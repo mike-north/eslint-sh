@@ -126,6 +126,29 @@ describe('sh/compat/no-nounset-empty-array', () => {
         errors: [reported('a', '@', 2, 3, 10), reported('b', '@', 2, 13, 20)],
       },
       {
+        // The rule cannot know the array is empty, so the message must not say it is.
+        name: '(a) the message is conditional on the array being empty',
+        code: 'set -u\ng "${a[@]}"\n',
+        languageOptions: BASH_3_2,
+        errors: [
+          {
+            message:
+              'If this array is empty, `${a[@]}` under `set -u` needs bash 4.4 or newer, but this file targets bash 3.2, where it aborts with "unbound variable". Guard it, for example `${a[@]+"${a[@]}"}`.',
+            line: 2,
+            column: 4,
+            endLine: 2,
+            endColumn: 11,
+            suggestions: [
+              {
+                messageId: 'guardExpansion',
+                data: { replacement: guard('a', '@') },
+                output: 'set -u\ng ${a[@]+"${a[@]}"}\n',
+              },
+            ],
+          },
+        ],
+      },
+      {
         name: '(a) a shebang that passes -u',
         code: '#!/bin/bash -eu\nf "${args[@]}"\n',
         languageOptions: BASH_3_2,
