@@ -14,12 +14,13 @@
  * @see design/RULES.md — "Every rule declares `meta.languages: ["sh/sh"]`, ships
  *   `RuleTester` fixtures, a docs page"
  */
-import { readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { ruleDocsUrl } from '../src/rules/create-rule.js';
 import { rules } from '../src/rules/index.js';
+import { docsPagePaths } from './rule-doc-examples.js';
 
 const docsRulesDir = join(dirname(fileURLToPath(import.meta.url)), '..', 'docs', 'rules');
 
@@ -53,18 +54,6 @@ function findDocsPageMismatches(
     missingPages: ruleNames.filter((name) => !pages.has(`${name}.md`)).sort(),
     orphanPages: [...pages].filter((page) => !names.has(page.slice(0, -'.md'.length))).sort(),
   };
-}
-
-/**
- * Every file under `dir`, as paths relative to it with `/` separators. A rule
- * named `group/name` is documented at `group/name.md`, so pages nest.
- */
-function docsPagePaths(dir: string, prefix = ''): string[] {
-  return readdirSync(join(dir, prefix), { withFileTypes: true }).flatMap((entry) =>
-    entry.isDirectory()
-      ? docsPagePaths(dir, `${prefix}${entry.name}/`)
-      : [`${prefix}${entry.name}`],
-  );
 }
 
 describe('docs-page gate logic (criterion 5)', () => {

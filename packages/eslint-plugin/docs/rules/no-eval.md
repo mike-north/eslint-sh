@@ -60,6 +60,7 @@ This rule has no options.
 
 ### Incorrect
 
+<!-- example: {"findings": 10, "messageIds": ["noEval", "noEval", "noEval", "noEval", "noEval", "dynamicSource", "dynamicSource", "dynamicSource", "dynamicSource", "dynamicSource"]} -->
 ```sh
 eval "echo hi"            # eval, even of a literal string
 eval "$cmd"               # eval of a value assembled at run time

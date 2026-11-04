@@ -7,5 +7,5 @@
   "access": "public",
   "baseBranch": "main",
   "updateInternalDependencies": "patch",
-  "ignore": ["example-shell-rule-pack"]
+  "ignore": ["example-shell-rule-pack", "example-container-entrypoint-pack"]
 }

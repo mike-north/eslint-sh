@@ -58,7 +58,17 @@ The message says the expansion undergoes field splitting and pathname expansion.
 uses the characters in `IFS`, which are space, tab, and newline unless the script changes them.
 
 Each report offers one suggestion: wrap the reported expansion, and only that part of the word, in
-double quotes. `cp x$a"y" dest` becomes `cp x"$a""y" dest`. The rule never autofixes, because a
+double quotes:
+
+<!-- transform: {"kind": "suggestion"} -->
+
+```sh
+cp x$a"y" dest
+# becomes
+cp x"$a""y" dest
+```
+
+The rule never autofixes, because a
 script can rely on splitting, for example `$CFLAGS` holding several compiler flags, and only its
 author knows. A backquoted substitution whose text contains `"` or `\` is reported without a
 suggestion: inside double quotes, `\` inside backquotes means something different, and POSIX
@@ -81,6 +91,7 @@ This rule has no options.
 
 ### Incorrect
 
+<!-- example: {"findings": 9} -->
 ```sh
 rm $file                  # an argument: splits on spaces and globs
 echo $(date)              # a command substitution argument

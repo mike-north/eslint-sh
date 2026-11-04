@@ -43,6 +43,7 @@ This rule has no options. Set the target through `languageOptions`:
 
 With `shellVersion: "3.2"`:
 
+<!-- example: {"dialect": "bash", "shellVersion": "3.2", "findings": 2} -->
 ```sh
 coproc worker { cat; }
 coproc sort
@@ -52,6 +53,7 @@ coproc sort
 
 With `shellVersion: "3.2"`:
 
+<!-- example: {"dialect": "bash", "shellVersion": "3.2"} -->
 ```sh
 fifo=$(mktemp -u) && mkfifo "$fifo"
 cat < "$fifo" &
