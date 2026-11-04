@@ -26,6 +26,7 @@
  *
  * The suggestion wraps the offending statement in `if [ -t 0 ]; then … fi`.
  */
+import { DashHdoc, Hdoc } from 'sh-ast/analyze';
 import type { ShellNode, ShellNodeOf } from '../language/syntax-view.js';
 import type { ShellSourceCode } from '../language/shell-source-code.js';
 import { createRule } from './create-rule.js';
@@ -163,6 +164,33 @@ function isControlFlowOperand(stmt: ShellNodeOf<'Stmt'>, sourceCode: ShellSource
   return false;
 }
 
+/** Redirection operators that open a here-document (`<<`, `<<-`), whose body follows the line. */
+const HEREDOC_OPERATORS: ReadonlySet<unknown> = new Set([Hdoc, DashHdoc]);
+
+/**
+ * The text that replaces `stmtText` (a statement starting at `start`) with
+ * the statement inside `if [ -t 0 ]; then … fi`.
+ *
+ * A statement that starts its own line and spans several is wrapped on lines
+ * of its own. Anywhere else no line break goes before the statement: an
+ * earlier command on the same line may have opened a here-document, whose
+ * body begins at the next line break, so one inserted there would make the
+ * rest of the wrapper part of that body. A line break goes before `fi` only
+ * when the statement ends with a here-document of its own, whose terminator
+ * must stay alone on its line.
+ */
+function wrapInGuard(
+  text: string,
+  start: number,
+  stmtText: string,
+  endsInHeredoc: boolean,
+): string {
+  const eol = lineBreakOf(text);
+  const startsLine = /^[ \t]*$/u.test(text.slice(text.lastIndexOf('\n', start - 1) + 1, start));
+  if (startsLine && stmtText.includes('\n')) return `if [ -t 0 ]; then${eol}${stmtText}${eol}fi`;
+  return `if [ -t 0 ]; then ${stmtText}${endsInHeredoc ? eol : '; '}fi`;
+}
+
 /** Built-in rule `sh/require-tty-guard`. @internal */
 export const requireTtyGuard = createRule<[RequireTtyGuardOptions?], RequireTtyGuardMessageId>({
   name: RULE_NAME,
@@ -274,13 +302,12 @@ export const requireTtyGuard = createRule<[RequireTtyGuardOptions?], RequireTtyG
                         ...(stmt.cmd === undefined ? [] : [stmt.cmd.range[1]]),
                         ...stmt.redirs.map((redir) => redir.range[1]),
                       );
-                      const text = sourceCode.text.slice(stmt.range[0], end);
-                      // A multi-line statement may end in a here-document
-                      // terminator, which must stay alone on its line.
-                      const eol = lineBreakOf(sourceCode.text);
-                      const body = text.includes('\n')
-                        ? `if [ -t 0 ]; then${eol}${text}${eol}fi`
-                        : `if [ -t 0 ]; then ${text}; fi`;
+                      const body = wrapInGuard(
+                        sourceCode.text,
+                        stmt.range[0],
+                        sourceCode.text.slice(stmt.range[0], end),
+                        stmt.redirs.some((redir) => HEREDOC_OPERATORS.has(redir.op)),
+                      );
                       return fixer.replaceTextRange([stmt.range[0], end], body);
                     },
                   },
