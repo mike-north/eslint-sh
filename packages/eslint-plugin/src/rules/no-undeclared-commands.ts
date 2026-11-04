@@ -31,7 +31,10 @@
 import { harvestCommands } from '../command-harvest/harvest-commands.js';
 import { harvestWrapperTable } from '../command-harvest/wrapper-table.js';
 import { createRule } from './create-rule.js';
-import { readDeclaredCommands } from '../declaration-conventions/read-declared-commands.js';
+import {
+  readDeclaredCommands,
+  toLintedFile,
+} from '../declaration-conventions/read-declared-commands.js';
 import { resolveDeclarationConvention } from './resolve-declaration-convention.js';
 import type {
   DeclarationConvention,
@@ -62,7 +65,7 @@ function howToDeclare(
   if (hint === null) return GENERIC_HINT;
   if (typeof hint !== 'string' || hint.trim() === '' || /[\r\n\u2028\u2029]/u.test(hint)) {
     throw new Error(
-      `Invalid declaration convention: \`declarationHint\` must return null or a non-empty single-line string, but returned ${typeof hint === 'string' ? JSON.stringify(hint) : typeof hint} for ${JSON.stringify(command)}.`,
+      `Invalid settings.sh.declarationConvention: \`declarationHint\` must return null or a non-empty single-line string, but returned ${typeof hint === 'string' ? JSON.stringify(hint) : typeof hint} for ${JSON.stringify(command)}.`,
     );
   }
   return hint;
@@ -140,7 +143,7 @@ export const noUndeclaredCommands = createRule<[NoUndeclaredCommandsOptions?], '
               messageId: 'undeclaredCommand',
               data: {
                 command: name,
-                howToDeclare: howToDeclare(convention, name, sourceCode, context),
+                howToDeclare: howToDeclare(convention, name, sourceCode, toLintedFile(context)),
               },
             });
           }

@@ -286,11 +286,30 @@ describe('sh/no-undeclared-commands', () => {
       ]);
     });
 
+    it('declarationHint receives the frozen file view, never the rule context', () => {
+      const received: unknown[] = [];
+      const convention = {
+        declaredCommands: () => [],
+        declarationHint: (_command: string, _sourceCode: unknown, file: unknown) => {
+          received.push(file);
+          return null;
+        },
+      };
+      lint('curl x\n', convention);
+      expect(received).toHaveLength(1);
+      expect(Object.keys(received[0] as object).sort()).toEqual([
+        'cwd',
+        'filename',
+        'physicalFilename',
+      ]);
+      expect(Object.isFrozen(received[0])).toBe(true);
+    });
+
     it('a hint that is not null or a single-line string stops linting with a named error', () => {
       for (const bad of ['', 'two\nlines', 42]) {
         const broken = { declaredCommands: () => [], declarationHint: () => bad };
         expect(() => lint('curl x\n', broken)).toThrow(
-          /Invalid declaration convention: `declarationHint` must return null or a non-empty single-line string/u,
+          /Invalid settings\.sh\.declarationConvention: `declarationHint` must return null or a non-empty single-line string/u,
         );
       }
     });
