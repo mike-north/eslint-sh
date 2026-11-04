@@ -31,6 +31,7 @@ import { harvestWrapperTable } from '../command-harvest/wrapper-table.js';
 import { createRule } from './create-rule.js';
 import { readDeclaredCommands } from '../declaration-conventions/read-declared-commands.js';
 import { resolveDeclarationConvention } from './resolve-declaration-convention.js';
+import { networkWrapperSpec } from './resolve-network-wrapper.js';
 
 /** The registry name of this rule (`sh/no-undeclared-commands` in a user's config). */
 const RULE_NAME = 'no-undeclared-commands';
@@ -91,6 +92,7 @@ export const noUndeclaredCommands = createRule<[NoUndeclaredCommandsOptions?], '
       const transparentWrappers = harvestWrapperTable(
         sourceCode.dialect,
         context.options[0]?.transparentWrappers ?? [],
+        networkWrapperSpec(context.settings),
       );
 
       return {

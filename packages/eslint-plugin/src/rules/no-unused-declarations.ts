@@ -81,6 +81,7 @@ import type {
 } from '../declaration-conventions/declaration-convention.js';
 import { readDeclaredCommands } from '../declaration-conventions/read-declared-commands.js';
 import { resolveDeclarationConvention } from './resolve-declaration-convention.js';
+import { networkWrapperSpec } from './resolve-network-wrapper.js';
 import { SHELL_WRAPPER } from './transparent-wrappers.js';
 
 /** The registry name of this rule (`sh/no-unused-declarations` in a user's config). */
@@ -317,6 +318,7 @@ export const noUnusedDeclarations = createRule<
     const transparentWrappers = harvestWrapperTable(
       sourceCode.dialect,
       context.options[0]?.transparentWrappers ?? [],
+      networkWrapperSpec(context.settings),
     );
     // The completeness check follows the harvest's table plus shells
     // invoked as commands, so `bash -c '…'` and `sh -c '…'` resolve to an

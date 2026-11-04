@@ -59,7 +59,9 @@ it in its first use. A command run by path (`./build.sh`) is reported by that pa
   it runs, so with `['with-retry']`, `with-retry curl x` uses both `with-retry` and `curl`. A
   listed wrapper takes no flags: in `with-retry -n 3 curl`, the rule stops at `-n` and does not
   count `curl`. If the wrapper is a function defined in the same file, only the wrapped command
-  needs declaring.
+  needs declaring. Your network wrapper doesn't need listing here when it is set in
+  `settings.sh.networkWrapper`: this rule looks through it, with the options its spec declares
+  (see [`sh/require-network-wrapper`](./require-network-wrapper.md#declaring-the-wrapper-once-settingsshnetworkwrapper)).
 
 The convention is not a rule option. Bind it in `settings`, because ESLint copies rule options
 with `structuredClone`, which cannot copy a convention's methods.
