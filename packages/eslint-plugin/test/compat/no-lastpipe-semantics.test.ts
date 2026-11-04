@@ -5,9 +5,10 @@
  * the suggested alternative (process substitution) is clean. Expected values
  * are written by hand: the report is the `lastpipe` operand.
  */
-import { describe } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { noLastpipeSemantics } from '../../src/rules/compat/no-lastpipe-semantics.js';
 import { runShellRuleTests } from '../rule-tester.js';
+import { verifyShell } from '../helpers.js';
 
 const BASH_3_2 = { dialect: 'bash', shellVersion: '3.2' } as const;
 
@@ -85,10 +86,19 @@ describe('sh/compat/no-lastpipe-semantics', () => {
         errors: [reported('bash 3.2', 1, 18, 26)],
       },
       {
-        name: '(a) posix, any version',
+        name: '(a) posix, any version, with POSIX-only advice',
         code: 'shopt -s lastpipe\n',
         languageOptions: { dialect: 'posix', shellVersion: '5.2' },
-        errors: [reported('POSIX sh', 1, 10, 18)],
+        errors: [
+          {
+            messageId: 'lastpipePosix',
+            data: { required: 'bash 4.2 or newer', target: 'POSIX sh' },
+            line: 1,
+            column: 10,
+            endLine: 1,
+            endColumn: 18,
+          },
+        ],
       },
       {
         name: '(a) multibyte text before the command keeps the column in UTF-16 units',
@@ -97,5 +107,25 @@ describe('sh/compat/no-lastpipe-semantics', () => {
         errors: [reported('bash 3.2', 1, 27, 35)],
       },
     ],
+  });
+});
+
+describe('sh/compat/no-lastpipe-semantics message text', () => {
+  const message = (languageOptions: Record<string, string>) =>
+    verifyShell('shopt -s lastpipe\n', {
+      languageOptions,
+      rules: { 'sh/compat/no-lastpipe-semantics': 'error' },
+    }).map(({ message: text }) => text);
+
+  it('suggests process substitution for a Bash target', () => {
+    expect(message({ dialect: 'bash', shellVersion: '3.2' })).toEqual([
+      '`shopt -s lastpipe` needs bash 4.2 or newer, but this file targets bash 3.2. Keep the loop in the current shell by feeding it with process substitution instead, for example `while read -r line; do …; done < <(cmd)`.',
+    ]);
+  });
+
+  it('suggests a temporary file or here-document, not process substitution, for POSIX sh', () => {
+    expect(message({ dialect: 'posix' })).toEqual([
+      '`shopt -s lastpipe` needs bash 4.2 or newer, but this file targets POSIX sh. Process substitution is not POSIX either; keep the loop in the current shell by writing the output to a temporary file and reading that, for example `cmd > "$tmp"` then `while read -r line; do …; done < "$tmp"`, or by feeding the loop a here-document.',
+    ]);
   });
 });

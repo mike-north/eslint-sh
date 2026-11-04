@@ -9,7 +9,8 @@
  * `total` set in the current shell silently loses the assignment. The message
  * suggests the portable alternative: feed the loop with process substitution
  * (`done < <(cmd)`), which keeps the loop in the current shell on every Bash
- * that has it.
+ * that has it. A POSIX target has no process substitution, so its message
+ * suggests a temporary file or here-document instead.
  *
  * What is read: a `shopt` command (after transparent wrappers such as
  * `builtin`) whose option words, up to the first operand, include `-s`
@@ -29,7 +30,7 @@ import { createCompatRule } from './create-compat-rule.js';
  *
  * @internal
  */
-export type NoLastpipeSemanticsMessageId = 'lastpipe';
+export type NoLastpipeSemanticsMessageId = 'lastpipe' | 'lastpipePosix';
 
 /**
  * The wrappers followed to find the `shopt` command: `sh-ast/analyze`'s
@@ -59,10 +60,15 @@ export const noLastpipeSemantics = createCompatRule<NoLastpipeSemanticsMessageId
     messages: {
       lastpipe:
         '`shopt -s lastpipe` needs {{required}}, but this file targets {{target}}. Keep the loop in the current shell by feeding it with process substitution instead, for example `while read -r line; do …; done < <(cmd)`.',
+      lastpipePosix:
+        '`shopt -s lastpipe` needs {{required}}, but this file targets {{target}}. Process substitution is not POSIX either; keep the loop in the current shell by writing the output to a temporary file and reading that, for example `cmd > "$tmp"` then `while read -r line; do …; done < "$tmp"`, or by feeding the loop a here-document.',
     },
   },
   create(context, gate) {
     const { sourceCode } = context;
+    // Process substitution is a Bash feature, so a POSIX target gets advice
+    // that uses only POSIX constructs.
+    const messageId = sourceCode.dialect === 'posix' ? 'lastpipePosix' : 'lastpipe';
     return {
       CallExpr(node) {
         const invoked = sourceCode.resolveInvokedCommand(node, {
@@ -92,7 +98,7 @@ export const noLastpipeSemantics = createCompatRule<NoLastpipeSemanticsMessageId
 
         for (const word of words.slice(index)) {
           if (sourceCode.resolveWordText(word) === LASTPIPE) {
-            context.report({ node: word, messageId: 'lastpipe', data: { ...gate } });
+            context.report({ node: word, messageId, data: { ...gate } });
           }
         }
       },
