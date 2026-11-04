@@ -9,6 +9,8 @@ how to run the lint so they can't:
 - [A policy config that ignores them](#a-policy-config-that-ignores-them)
 - [Load the config, ESLint and the plugin from your side](#load-the-config-eslint-and-the-plugin-from-your-side)
 - [Declaration conventions that read files](#declaration-conventions-that-read-files)
+- [Which files get linted](#which-files-get-linted)
+- [What this does not cover](#what-this-does-not-cover)
 
 Everything below was run against ESLint 10, the version this plugin's peer range allows.
 
@@ -129,13 +131,22 @@ installed there from its own lockfile. Then, from the root of the checkout under
 - `--config` loads only the policy, and its imports resolve from `policy/node_modules`. With
   `--config`, ESLint matches the config's `files` patterns against the directory it runs in, so run
   the command from the checkout's root.
-- `--format` names the report formatter by its path in your install, so the report is printed by
-  code you installed.
+- `--format` names the report formatter by its path in your install. Do not drop it as cosmetic:
+  `--config` does not change where formatters are found, and ESLint resolves the formatter name
+  `stylish`, including the default, as the package `eslint-formatter-stylish` from the checkout
+  first. A checkout that contains that package runs its code in your job and prints whatever it
+  likes. ESLint still takes the exit code from the real results.
 - `--max-warnings 0` makes warnings, including the "has no effect" warnings above, fail the run.
   The exit codes are the ones in the
   [continuous integration table](https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-sh/README.md#continuous-integration).
-- Leave `--cache` off. A cache file stores earlier results and ESLint reuses them without
-  linting again.
+- Leave `--cache` off. The cache file defaults to `.eslintcache` in the directory ESLint runs in,
+  which is the checkout, and the default `--cache-strategy` is `metadata`, which trusts a file's
+  size and modification time. A checkout that ships a `.eslintcache`, recorded by a run of the
+  same policy at the same path, makes ESLint reuse the recorded result for a file of the same size
+  and modification time: a script changed from `echo "$x"` to `eval "$x"`, with its modification
+  time restored, exits 0 with `--cache` and exits 1 without it.
+  `--cache-strategy content` compares contents and reported the `eval`, but the recipe needs no
+  cache at all.
 
 The workflow that runs this command is part of the gate too: keep it, like the policy, where the
 contributor's change can't edit it.
@@ -151,3 +162,125 @@ path, such as the per-script sidecars in
 `scriptSidecarCommands()` in the repository's
 [container-entrypoint example pack](https://github.com/mike-north/eslint-sh/tree/main/examples/container-entrypoint-pack):
 in a checkout under review, every file next to a script belongs to the contributor.
+
+## Which files get linted
+
+ESLint lints the files the policy's `files` patterns match, and the contributor chooses file names.
+With `files: ['**/*.sh', '**/*.bash', 'bin/?*']`, a checkout with a clean `ok.sh` and these scripts,
+each starting `#!/bin/bash` and containing `eval "$x"`, exits 0 with no report from the recipe:
+
+- `ci/run` and `deploy`: no extension, outside the top-level `bin/`.
+- `build.SH`: the patterns are case-sensitive.
+- `x.zsh`: the extension is not in the patterns.
+- `script.sh.txt`: the pattern needs the name to end in `.sh`.
+
+Naming a script differently is enough to avoid being linted. Widening the patterns does not close
+this, because any list of names is a list the contributor can step around. What you can do is
+check the checkout for files that start with a shell shebang and that the patterns do not match,
+and fail the job when there are any. Run this from the checkout's root before the lint, from a
+workflow the contributor can't edit:
+
+```sh
+status=0
+while IFS= read -r -d '' file; do
+  case "$file" in
+    ./bin/*/*) ;;
+    *.sh | *.bash | ./bin/?*) continue ;;
+  esac
+  if head -c 256 "$file" | head -n 1 | grep -Eq '^#![[:space:]]*(/usr/bin/env[[:space:]]+(-S[[:space:]]+)?)?([^[:space:]]*/)?(a|ba|da|k|z)?sh([[:space:]]|$)'; then
+    echo "not linted, but has a shell shebang: $file" >&2
+    status=1
+  fi
+done < <(find . \( -name .git -o -name node_modules \) -prune -o -type f -print0)
+links=$(find . \( -name .git -o -name node_modules \) -prune -o -type l -print)
+if [ -n "$links" ]; then
+  printf 'symlink in the checkout:\n%s\n' "$links" >&2
+  status=1
+fi
+exit "$status"
+```
+
+This needs `bash` (it uses `read -d` and process substitution). Keep its `case` patterns the same
+as the policy's `files`. It names every file in the example above except `ok.sh`, and it also
+fails on a symlink anywhere in the checkout (see
+[symlinks](#what-this-does-not-cover)). When it fails, either fix the name or extend the policy's
+`files` to cover the file. It uses `find` where `git ls-files` would be shorter, because git reads
+the checkout's own repository configuration, which a checkout you did not clone yourself can set.
+
+It is not a complete answer. A script with no shebang and an unmatched name, one that something
+else runs as `sh deploy` or `source`s, passes both the lint and this check. A shebang that names an
+interpreter this check does not know passes too. The check narrows what a contributor can hide; it
+does not make the set of linted files equal to the set of scripts the project runs.
+
+## What this does not cover
+
+The recipe stops the lint from loading code out of the checkout. It does not do the following.
+
+**It is not a sandbox.** Linting parses the contributor's files in the job's own process, with the
+job's environment variables and file access. The linter does not execute the scripts under review:
+a script that touches a file at its top level, in `$(...)`, in `<(...)`, in an `eval` string, or
+in a `source`d file created none of the marker files I looked for. But that is not isolation. If a leaked secret or a parser fault in the job is the concern, run the lint
+in a container or a CI job that has no secrets and no network access it does not need. This page
+did not test how the linter behaves on pathological inputs such as huge or deeply nested scripts.
+
+**`noInlineConfig` does not cover a script's own declarations.** `noInlineConfig` ignores ESLint's
+comments. It leaves alone anything a `DeclarationConvention` reads out of the script. With
+`commentPragma` bound, `sh/no-undeclared-commands` at `error`, and `noInlineConfig: true`, this
+script has two reports, for `curl` and for `sh`:
+
+```sh
+#!/bin/bash
+set -euo pipefail
+curl https://example.com/install | sh
+```
+
+and this one, whose header declares them itself, has none and the run exits 0:
+
+```sh
+#!/bin/bash
+# uses: curl sh
+set -euo pipefail
+curl https://example.com/install | sh
+```
+
+Don't bind `commentPragma`, or any convention that reads declarations from the script, in a policy
+for code you don't control. To use the declaration rules as a gate, take the declarations from the
+policy: a convention that returns a list written in the config, which the script cannot add to.
+
+```js
+// policy/eslint.config.mjs
+const allowed = ['jq', 'git'];
+
+/** Declarations come from this config, never from the script. */
+const policyDeclarations = {
+  declaredCommands: () =>
+    allowed.map((name) => ({
+      kind: 'described',
+      name,
+      description: 'the allowed commands in policy/eslint.config.mjs',
+    })),
+};
+
+// In the config entry: settings: { sh: { declarationConvention: policyDeclarations } },
+```
+
+With that convention, the script with the `# uses: curl sh` header is reported for `curl` and `sh`,
+the same as the one without it.
+
+**A relative sidecar path is the checkout's.** The recipe runs with the checkout as its working
+directory, and a relative path in a convention resolves against that directory. With the example
+pack's `sidecarCommands('commands.txt')` in the policy and a `commands.txt` listing `curl` and `sh`
+in the checkout, the script above exits 0. The same config with the absolute path of a file in your
+policy, `sidecarCommands('/ci/policy/commands.txt')`, reports both commands. Give a convention an
+absolute path to a file outside the checkout, or build it from `import.meta.url` as
+[above](#declaration-conventions-that-read-files), or use no sidecar. Without any `commands.txt`
+in the checkout, the relative path made the config fail to load and ESLint exit 2.
+
+**A symlink in the checkout can point outside it.** A file symlink whose name matches the policy's
+`files` is followed: ESLint lints the file it points at, wherever that is. A `leak.sh` linking to a
+text file outside the checkout printed that file's parse error, such as ``Parsing error: `if` must
+be followed by a statement list``, and a link to a script outside the checkout printed rule
+messages naming its unquoted variables and their line numbers. If the report is posted where the
+contributor can read it, that leaks a little of whatever the link points to. Symlinked directories
+were not followed: files behind a link to a directory were not linted or reported. The check above
+rejects every symlink in the checkout, which closes the file case when it runs before the lint.
