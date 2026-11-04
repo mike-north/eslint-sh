@@ -11,8 +11,9 @@
  *   - "fails if it imports internals or uses a deep path" → `the pack's own sources` (the real
  *     check) and `forbiddenSpecifiers` (proves each kind of violation is detected).
  */
-import { readdirSync, readFileSync } from 'node:fs';
-import { dirname, join, relative } from 'node:path';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
@@ -30,15 +31,48 @@ const PUBLIC_SPECIFIERS: ReadonlySet<string> = new Set([
   '@eslint/core',
 ]);
 
-/** A specifier that is a sibling module of the pack itself (`./rule-types.js`). */
-function isSiblingModule(specifier: string): boolean {
-  return /^\.\/[\w-]+\.js$/u.test(specifier);
+/**
+ * Whether a relative `specifier`, written in a file inside `fromDir`, resolves to another module
+ * under `root`. A path that climbs out of `root` (into workspace sources, say) is not one.
+ */
+function isModuleWithinRoot(specifier: string, fromDir: string, root: string): boolean {
+  if (!specifier.startsWith('./') && !specifier.startsWith('../')) return false;
+  const target = resolve(fromDir, specifier);
+  return target.startsWith(`${root}${sep}`) && target.endsWith('.js');
 }
 
-/** Returns the specifiers in `specifiers` that are neither public entry points nor siblings. */
-function forbiddenSpecifiers(specifiers: readonly string[]): string[] {
+/**
+ * Returns the specifiers that are neither public entry points nor modules of the pack itself
+ * (those under `root`, as seen from `fromDir`).
+ */
+function forbiddenSpecifiers(
+  specifiers: readonly string[],
+  fromDir: string = srcDir,
+  root: string = srcDir,
+): string[] {
   return specifiers.filter(
-    (specifier) => !PUBLIC_SPECIFIERS.has(specifier) && !isSiblingModule(specifier),
+    (specifier) =>
+      !PUBLIC_SPECIFIERS.has(specifier) && !isModuleWithinRoot(specifier, fromDir, root),
+  );
+}
+
+/** Every `.ts` file under `dir`, at any depth, as absolute paths. */
+function sourceFiles(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) return sourceFiles(path);
+    return entry.name.endsWith('.ts') ? [path] : [];
+  });
+}
+
+/** Each forbidden import under `root` as `<file relative to root>: <specifier>`. */
+function violationsUnder(root: string): string[] {
+  return sourceFiles(root).flatMap((path) =>
+    forbiddenSpecifiers(
+      moduleSpecifiers(path, readFileSync(path, 'utf8')),
+      dirname(path),
+      root,
+    ).map((specifier) => `${relative(root, path)}: ${specifier}`),
   );
 }
 
@@ -70,17 +104,40 @@ function moduleSpecifiers(fileName: string, text: string): string[] {
 }
 
 describe("the pack's own sources", () => {
-  const files = readdirSync(srcDir).filter((name) => name.endsWith('.ts'));
+  const files = sourceFiles(srcDir).map((path) => relative(srcDir, path));
 
   it('are found', () => {
     expect(files.length).toBeGreaterThan(0);
   });
 
-  it.each(files)('%s imports only public entry points and sibling modules', (name) => {
-    const path = join(srcDir, name);
-    const specifiers = moduleSpecifiers(relative(srcDir, path), readFileSync(path, 'utf8'));
+  it('import only public entry points and modules of the pack', () => {
+    expect(violationsUnder(srcDir)).toEqual([]);
+  });
+});
 
-    expect(forbiddenSpecifiers(specifiers)).toEqual([]);
+describe('violationsUnder', () => {
+  it('catches a forbidden import in a nested file, and accepts nested in-pack imports', () => {
+    const root = mkdtempSync(join(tmpdir(), 'example-pack-src-'));
+    try {
+      mkdirSync(join(root, 'rules', 'deep'), { recursive: true });
+      writeFileSync(join(root, 'top.ts'), "import type { X } from '@eslint-sh/eslint-plugin';\n");
+      writeFileSync(
+        join(root, 'rules', 'ok.ts'),
+        "import { top } from '../top.js';\nimport { deep } from './deep/deep.js';\n",
+      );
+      writeFileSync(
+        join(root, 'rules', 'deep', 'bad.ts'),
+        "import { r } from '@eslint-sh/eslint-plugin/dist/rules/create-rule.js';\n" +
+          "import { w } from '../../../outside.js';\n",
+      );
+
+      expect(violationsUnder(root)).toEqual([
+        `${join('rules', 'deep', 'bad.ts')}: @eslint-sh/eslint-plugin/dist/rules/create-rule.js`,
+        `${join('rules', 'deep', 'bad.ts')}: ../../../outside.js`,
+      ]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });
 
@@ -89,7 +146,7 @@ describe('forbiddenSpecifiers', () => {
     ['a deep path into the package', '@eslint-sh/eslint-plugin/dist/rules/create-rule.js'],
     ['an undeclared subpath', '@eslint-sh/eslint-plugin/syntax/internal'],
     ['a relative path into workspace sources', '../../../packages/eslint-plugin/src/index.js'],
-    ['a parent-directory sibling', '../src/rule-types.js'],
+    ['a path climbing out of the pack', '../rule-types.js'],
     ['sh-ast imported directly', 'sh-ast'],
     ['the umbrella package internals', 'eslint-sh/dist/index.js'],
   ])('rejects %s', (_label, specifier) => {
