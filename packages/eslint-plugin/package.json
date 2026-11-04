@@ -37,22 +37,10 @@
   "main": "./dist/index.js",
   "nx": {
     "targets": {
-      "build": {
-        "outputs": [
-          "{projectRoot}/dist/**/*.js",
-          "{projectRoot}/dist/**/*.d.ts",
-          "!{projectRoot}/dist/eslint-plugin.d.ts",
-          "!{projectRoot}/dist/eslint-plugin-syntax.d.ts",
-          "!{projectRoot}/dist/eslint-plugin-syntax-analyze.d.ts"
-        ]
-      },
       "check:api-report": {
         "outputs": [
           "{projectRoot}/api-report",
-          "{projectRoot}/temp",
-          "{projectRoot}/dist/eslint-plugin.d.ts",
-          "{projectRoot}/dist/eslint-plugin-syntax.d.ts",
-          "{projectRoot}/dist/eslint-plugin-syntax-analyze.d.ts"
+          "{projectRoot}/temp"
         ]
       },
       "uplevel-api-reports": {
@@ -79,7 +67,7 @@
     "access": "public"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && node ../../scripts/rollup-declarations.mjs api-extractor.json syntax/api-extractor.json syntax/analyze/api-extractor.json",
     "check": "concurrently -n lint,types,api-report \"pnpm run check:lint-ts\" \"pnpm run check:typecheck\" \"pnpm run check:api-report\"",
     "check:api-report": "api-extractor run && api-extractor run --config syntax/api-extractor.json && api-extractor run --config syntax/analyze/api-extractor.json",
     "check:lint-ts": "eslint .",
