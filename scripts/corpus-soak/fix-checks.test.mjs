@@ -224,10 +224,10 @@ test('real rules: overlapping and adjacent fixes keep every character and add no
       groups: [[0, 30]],
     },
     {
-      name: 'two local declarations insert at one offset inside a function',
+      name: 'two reports in one function carry the same local declaration at one offset',
       rules: { 'sh/prefer-local': 'error' },
       code: 'f() {\n  a=1\n  b="日本"\n}\n',
-      output: 'f() {\n  local b\n  local a\n  a=1\n  b="日本"\n}\n',
+      output: 'f() {\n  local a b\n  a=1\n  b="日本"\n}\n',
       groups: [[8, 8]],
     },
     {
