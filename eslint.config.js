@@ -36,6 +36,38 @@ export default defineConfig(
     },
   },
   {
+    // The example pack proves the plugin's extension points through public API alone, so its
+    // sources may not reach into the plugin's internals. `examples/third-party-pack/test/
+    // public-api-only.test.ts` enforces the same boundary as an allowlist.
+    files: ['examples/*/src/**/*.ts'],
+    rules: {
+      // An example pack is private and has no API report, so release tags carry no meaning here.
+      '@api-extractor-tools/missing-release-tag': 'off',
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: [
+                '**/packages/**',
+                '../*',
+                '@eslint-sh/eslint-plugin/*',
+                '!@eslint-sh/eslint-plugin/syntax',
+                '!@eslint-sh/eslint-plugin/syntax/analyze',
+                'eslint-sh',
+                'eslint-sh/*',
+                'sh-ast',
+                'sh-ast/*',
+              ],
+              message:
+                'Example packs import only the documented entry points of @eslint-sh/eslint-plugin.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     rules: {
       'no-plusplus': 'off',
     },
