@@ -31,6 +31,40 @@ function which(command) {
   return path;
 }
 
+/** The oldest Bash the generated programs are known to run under; 3.2 misreads them. */
+const MINIMUM_BASH_MAJOR = 5;
+
+/**
+ * Why the real-shell properties cannot run here, or `null` when they can: the
+ * first `bash` on `PATH` is too old (as on a stock Mac) or `bash` or `dash` is
+ * missing. On CI this throws instead, so that CI never skips them unnoticed.
+ */
+export function shellsUnavailable() {
+  const problems = [];
+  try {
+    const version = spawnSync(which('bash'), ['-c', 'echo "${BASH_VERSINFO[0]}"'], {
+      encoding: 'utf8',
+    });
+    const major = Number(version.stdout.trim());
+    if (major < MINIMUM_BASH_MAJOR) {
+      problems.push(
+        `the first bash on PATH is version ${major}, and the programs need ${MINIMUM_BASH_MAJOR} or later (on macOS: brew install bash)`,
+      );
+    }
+  } catch {
+    problems.push('bash is not installed');
+  }
+  try {
+    which('dash');
+  } catch {
+    problems.push('dash is not installed');
+  }
+  if (problems.length === 0) return null;
+  const reason = problems.join('; ');
+  if (process.env.CI) throw new Error(`CI must run the real-shell properties: ${reason}`);
+  return reason;
+}
+
 /** The shells a program of each dialect runs under, as `[label, argv prefix]`. */
 export const SHELLS = {
   bash: [['bash', ['bash']]],

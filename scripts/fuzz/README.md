@@ -151,8 +151,10 @@ dependency ships its fix.
 ## CI
 
 `pnpm test:fuzz` runs the generator and property tests, plus a fixed run of 150 seeds with
-real shells. It needs `bash` and `dash`, which the Ubuntu CI runners include. The seed range
-is fixed, so CI is deterministic. A bigger run is a manual step:
+real shells. It needs Bash 5 or later and `dash`, which the Ubuntu CI runners include. On a
+machine without them, such as a stock Mac whose first `bash` on `PATH` is 3.2, the tests that run
+real shells are skipped and say why, and `pnpm fuzz` exits 2 unless you pass `--no-shells`. CI fails
+instead of skipping. The seed range is fixed, so CI is deterministic. A bigger run is a manual step:
 
 ```bash
 pnpm fuzz -- --seed 1 --count 300000 --out fuzz-results.json

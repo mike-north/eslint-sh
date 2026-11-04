@@ -14,6 +14,7 @@ import {
   lineEndingProblem,
   lineStarts,
 } from './properties.mjs';
+import { shellsUnavailable } from './sandbox.mjs';
 import { knownIssueOf } from './known-issues.mjs';
 
 describe('boundaryProblem', () => {
@@ -103,7 +104,7 @@ describe('editsThatBreakParsing', () => {
   });
 });
 
-describe('createChecker end to end', () => {
+describe('createChecker end to end', { skip: shellsUnavailable() ?? false }, () => {
   let checker;
   before(async () => {
     checker = await createChecker({ runShells: true });

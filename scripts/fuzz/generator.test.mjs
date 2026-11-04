@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { after, describe, it } from 'node:test';
 import { STDIN_TEXT, generateProgram, runnableText } from './generator.mjs';
 import { Rng } from './rng.mjs';
-import { SHELLS, createSandbox } from './sandbox.mjs';
+import { SHELLS, createSandbox, shellsUnavailable } from './sandbox.mjs';
 
 /** The programs for seeds `from .. to-1`. */
 function programs(from, to) {
@@ -113,34 +113,38 @@ describe('generateProgram', () => {
   });
 });
 
-describe('generated programs are well-behaved in real shells', () => {
-  // The invariants the `behaviour` property relies on: each program exits with
-  // its expected status, writes nothing to stderr, and does exactly the same with
-  // strict mode turned on before its first line.
-  const sandbox = createSandbox();
-  for (const p of programs(1, 80)) {
-    it(`seed ${p.seed} (${p.dialect}, ${p.lineEnding})`, () => {
-      const text = runnableText(p.text);
-      const strict = `${p.dialect === 'bash' ? 'set -euo pipefail' : 'set -eu'}\n${text}`;
-      for (const [label, argv] of SHELLS[p.dialect]) {
-        const plain = sandbox.run(argv, text);
-        assert.equal(plain.timedOut, false, `${label}: timed out`);
-        assert.equal(plain.stderr, '', `${label}: stderr`);
-        assert.equal(plain.status, p.expectedStatus, `${label}: status`);
-        const strictRun = sandbox.run(argv, strict);
-        assert.equal(strictRun.status, plain.status, `${label}: status under strict mode`);
-        assert.equal(strictRun.stdout, plain.stdout, `${label}: stdout under strict mode`);
-        assert.equal(strictRun.stderr, '', `${label}: stderr under strict mode`);
-      }
+describe(
+  'generated programs are well-behaved in real shells',
+  { skip: shellsUnavailable() ?? false },
+  () => {
+    // The invariants the `behaviour` property relies on: each program exits with
+    // its expected status, writes nothing to stderr, and does exactly the same with
+    // strict mode turned on before its first line.
+    const sandbox = createSandbox();
+    for (const p of programs(1, 80)) {
+      it(`seed ${p.seed} (${p.dialect}, ${p.lineEnding})`, () => {
+        const text = runnableText(p.text);
+        const strict = `${p.dialect === 'bash' ? 'set -euo pipefail' : 'set -eu'}\n${text}`;
+        for (const [label, argv] of SHELLS[p.dialect]) {
+          const plain = sandbox.run(argv, text);
+          assert.equal(plain.timedOut, false, `${label}: timed out`);
+          assert.equal(plain.stderr, '', `${label}: stderr`);
+          assert.equal(plain.status, p.expectedStatus, `${label}: status`);
+          const strictRun = sandbox.run(argv, strict);
+          assert.equal(strictRun.status, plain.status, `${label}: status under strict mode`);
+          assert.equal(strictRun.stdout, plain.stdout, `${label}: stdout under strict mode`);
+          assert.equal(strictRun.stderr, '', `${label}: stderr under strict mode`);
+        }
+      });
+    }
+    it('feeds every program the same standard input', () => {
+      const result = sandbox.run(['bash'], 'cat\n');
+      assert.equal(result.stdout, STDIN_TEXT);
     });
-  }
-  it('feeds every program the same standard input', () => {
-    const result = sandbox.run(['bash'], 'cat\n');
-    assert.equal(result.stdout, STDIN_TEXT);
-  });
-  it('confines PATH to cat', () => {
-    const result = sandbox.run(['bash'], 'command -v ls || printf "%s\\n" none\n');
-    assert.equal(result.stdout, 'none\n');
-  });
-  after(() => sandbox.dispose());
-});
+    it('confines PATH to cat', () => {
+      const result = sandbox.run(['bash'], 'command -v ls || printf "%s\\n" none\n');
+      assert.equal(result.stdout, 'none\n');
+    });
+    after(() => sandbox.dispose());
+  },
+);

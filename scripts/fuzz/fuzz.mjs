@@ -35,6 +35,7 @@ import { Worker, isMainThread, parentPort, workerData } from 'node:worker_thread
 import { generateProgram } from './generator.mjs';
 import { knownIssueOf } from './known-issues.mjs';
 import { RuntimeFailure, createChecker } from './properties.mjs';
+import { shellsUnavailable } from './sandbox.mjs';
 
 /** Seeds each worker message covers; small enough for steady progress output. */
 const CHUNK = 25;
@@ -211,6 +212,13 @@ async function main() {
     },
   });
   const runShells = !args['no-shells'];
+  if (runShells) {
+    const unavailable = shellsUnavailable();
+    if (unavailable !== null) {
+      console.error(`${unavailable}. Fix that, or pass --no-shells to leave real shells out.`);
+      process.exit(2);
+    }
+  }
 
   if (command === 'summarize') {
     // Re-reads `--out` files, possibly from several runs, and summarizes them
