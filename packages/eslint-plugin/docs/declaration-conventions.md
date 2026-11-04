@@ -186,7 +186,7 @@ consumes a convention reads it from there.
 Suppose your project declares each dependency on its own `# @dep <name>` line. This complete
 convention reads those lines and can delete one. It is the shipped file
 [`examples/dep-line-convention.mjs`](./examples/dep-line-convention.mjs), and
-`test/declaration-conventions-doc.test.ts` runs it in CI through a real ESLint `Linter`, so this
+this package's test suite runs it in CI through a real ESLint `Linter`, so this
 page can't drift from working code.
 
 ```mjs
@@ -245,7 +245,7 @@ Some projects keep a script's dependencies next to it rather than in it: `deploy
 to find the sidecar of the script being linted, and returns `kind: 'file'` declarations that name
 the sidecar and the line. This is the shipped file
 [`examples/sidecar-convention.mjs`](./examples/sidecar-convention.mjs), and
-`test/sidecar-conventions.test.ts` runs it in CI on real files.
+this package's test suite runs it in CI on real files.
 
 ```mjs
 /**
@@ -324,7 +324,7 @@ onward, and ESLint reports it as unused. (In a script with no shebang, a `# esli
   reports each file has in `eslint-suppressions.json`. Later runs hide them while a file has no
   more than that many, and show them all once it has more.
 
-All three are tested in `test/declaration-sources.test.ts`.
+This package's test suite covers all three.
 
 ### Sidecars and `eslint --cache`
 
@@ -378,7 +378,7 @@ export function sidecarSnapshot(root) {
 Bind it with `declarationConvention: sidecarSnapshot(import.meta.dirname)` in `eslint.config.js`.
 The trade-off: the snapshot is taken when the config loads, so a long-running integration, such as
 an editor's ESLint server, keeps using it until it reloads the config. Both behaviors, the stale
-cache and the snapshot that invalidates it, are tested in `test/sidecar-conventions.test.ts`.
+cache and the snapshot that invalidates it, are tested in this package's test suite.
 
 ## Reading the convention in your own rule
 
@@ -403,7 +403,7 @@ bound convention. A rule of your own reads it through the same two functions fro
 This rule reports a declaration that is out of alphabetical order, under whichever convention the
 project binds. It is the shipped file
 [`examples/sorted-declarations-rule.mjs`](./examples/sorted-declarations-rule.mjs), and
-`test/declaration-conventions-doc.test.ts` runs it in CI with both `commentPragma` and the
+this package's test suite runs it in CI with both `commentPragma` and the
 `# @dep` convention above.
 
 ```mjs

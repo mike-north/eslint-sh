@@ -1,7 +1,7 @@
 /**
  * The "report on an operator" custom rule from the custom-rule tutorial
  * (`../custom-rule-tutorial.md`, step 6). Plain, directly-runnable
- * JavaScript; `test/custom-rule-tutorial.test.ts` imports this exact file and
+ * JavaScript; this package's test suite imports this exact file and
  * asserts the tutorial's code fence matches it byte-for-byte.
  *
  * It reports `A && B || C`, which reads like if-then-else but is not: `C`
