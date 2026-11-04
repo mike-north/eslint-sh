@@ -20,8 +20,8 @@
  * resolution tests therefore read `tsc --explainFiles` and require each entry point to land on its
  * `eslint-plugin*.d.ts` rollup.
  *
- * `--ignore-scripts` skips `prepack`; the rollups are produced beforehand by `check:api-report`,
- * which the Nx `test` target depends on.
+ * `--ignore-scripts` skips `prepack`; the rollups are produced beforehand by `build`, which the
+ * Nx `test` target depends on.
  *
  * @see https://www.typescriptlang.org/tsconfig/#moduleResolution — `nodenext` honours `exports`
  * @see https://nodejs.org/api/packages.html#subpath-exports — how the subpaths resolve
