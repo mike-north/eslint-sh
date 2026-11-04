@@ -187,3 +187,17 @@ describe('knownIssueOf', () => {
     assert.equal(knownIssueOf(failure, { text: '{\np #\\\n}\n' }), undefined);
   });
 });
+
+describe('knownIssueOf, non-ASCII here-document delimiters', () => {
+  const parseFailure = {
+    signature: 'parse|(language)|original',
+    detail: '9:1 reached EOF without closing quote',
+  };
+
+  it('matches any parse failure of a program that opens such a here-document', () => {
+    for (const text of ['cat <<ЕОФ\nЕОФ\n', "cat <<-'é'\né\n", 'cat << "日本"\n日本\n']) {
+      assert.equal(knownIssueOf(parseFailure, { text })?.id, 'sh-ast-heredoc-non-ascii-delimiter');
+    }
+    assert.equal(knownIssueOf(parseFailure, { text: 'cat <<EOF\nEOF\n' }), undefined);
+  });
+});

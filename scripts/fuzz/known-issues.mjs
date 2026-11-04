@@ -10,6 +10,9 @@
  * with the same signature still fails. Remove an entry when the dependency
  * ships its fix; the run will then show whether eslint-sh needs changes too.
  */
+/** A here-document operator whose delimiter, quoted or not, starts with a non-ASCII character. */
+const NON_ASCII_HEREDOC_DELIMITER = /<<-?[ \t]*['"\\]?[^\x00-\x7f]/u;
+
 /** A comment (a `#` at a word start) whose line ends in a backslash. */
 const COMMENT_ENDING_IN_BACKSLASH = /(?:^|[ \t;])#[^\n]*\\\r?$/mu;
 
@@ -18,9 +21,12 @@ const KNOWN_ISSUES = [
     id: 'sh-ast-heredoc-non-ascii-delimiter',
     summary:
       'sh-ast cannot close a here-document whose delimiter starts with a non-ASCII character: `cat <<é\\né\\n` fails with "unclosed here-document `é`" (bash and dash accept it).',
-    matches: (failure) =>
+    // The open document swallows the rest of the file, so the error can be
+    // any that follows (an unclosed quote, a missing `fi`): match on the text.
+    matches: (failure, program) =>
       failure.signature === 'parse|(language)|original' &&
-      /unclosed here-document `[^\x00-\x7f]/u.test(failure.detail),
+      (/unclosed here-document `[^\x00-\x7f]/u.test(failure.detail) ||
+        (program !== undefined && NON_ASCII_HEREDOC_DELIMITER.test(program.text))),
   },
   {
     id: 'sh-ast-function-keyword-subshell-body',
