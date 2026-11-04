@@ -18,6 +18,7 @@ import { createRule } from './create-rule.js';
 import { WRAPPER_RULE_MESSAGES, buildWrapperRule } from './create-wrapper-rule.js';
 import type {
   WrapperRuleConfig,
+  WrapperRuleLocalInvocation,
   WrapperRuleMessageId,
   WrapperRuleSubcommands,
 } from './create-wrapper-rule.js';
@@ -103,6 +104,92 @@ const NETWORK_SUBCOMMANDS: Readonly<Record<string, WrapperRuleSubcommands>> = {
 };
 
 /**
+ * The invocations of the default network commands that touch no network:
+ * their version and help output, and `git clone` from a local path. These
+ * are the rule's own binding of the factory's `localInvocations`; the factory
+ * names no command.
+ *
+ * `curl --help all` is curl's full help listing, and `-V` and `-h` are the
+ * short forms of `--version` and `--help`. The argument lists match exactly,
+ * so `curl --version https://example.com`, which still makes the request, is
+ * reported. A clone source is local when it is a path (`./x`, `../x`, `/x`) or
+ * a `file://` URL; a dynamic source or a remote URL is not, and only the
+ * source decides, so a dynamic destination does not matter. The `git clone`
+ * option lists follow git-clone(1), minus the options that can reach a
+ * remote whatever the source is: `--recurse-submodules`, `--recursive` and
+ * `--remote-submodules` (a local repository's `.gitmodules` may point at a
+ * remote URL) and `--bundle-uri` (which fetches the bundle from its URL). Such
+ * a clone is not provably local and is reported. `--no-recurse-submodules`
+ * only turns recursion off, so it is skipped.
+ *
+ * @see https://git-scm.com/docs/git-clone
+ */
+const NETWORK_LOCAL_INVOCATIONS: Readonly<Record<string, WrapperRuleLocalInvocation>> = {
+  curl: {
+    argLists: [['--version'], ['-V'], ['--help'], ['-h'], ['--help', 'all'], ['-h', 'all']],
+  },
+  wget: { argLists: [['--version'], ['-V'], ['--help'], ['-h']] },
+  'git clone': {
+    localOperand: {
+      localPrefixes: ['./', '../', '/', 'file://'],
+      noArgFlags: [
+        '-l',
+        '--local',
+        '--no-hardlinks',
+        '-s',
+        '--shared',
+        '--dissociate',
+        '-q',
+        '--quiet',
+        '-v',
+        '--verbose',
+        '--progress',
+        '-n',
+        '--no-checkout',
+        '--bare',
+        '--mirror',
+        '--single-branch',
+        '--no-single-branch',
+        '--no-tags',
+        '--shallow-submodules',
+        '--no-shallow-submodules',
+        '--sparse',
+        '--reject-shallow',
+        '--no-reject-shallow',
+        '--no-recurse-submodules',
+        '--also-filter-submodules',
+        '-4',
+        '--ipv4',
+        '-6',
+        '--ipv6',
+      ],
+      argFlags: [
+        '-o',
+        '--origin',
+        '-b',
+        '--branch',
+        '-u',
+        '--upload-pack',
+        '--reference',
+        '--reference-if-able',
+        '--separate-git-dir',
+        '--depth',
+        '--shallow-since',
+        '--shallow-exclude',
+        '-c',
+        '--config',
+        '--template',
+        '--filter',
+        '-j',
+        '--jobs',
+        '--server-option',
+        '--ref-format',
+      ],
+    },
+  },
+};
+
+/**
  * The options of `sh/require-network-wrapper`.
  *
  * @internal
@@ -163,6 +250,7 @@ function wrapperRuleConfig(
     ],
     wrapper,
     subcommands: NETWORK_SUBCOMMANDS,
+    localInvocations: NETWORK_LOCAL_INVOCATIONS,
   };
 }
 

@@ -12,7 +12,7 @@ The reference [DeclarationConvention](./eslint-plugin.declarationconvention.md)<
 # uses: git
 set -euo pipefail
 ```
-declares `jq`<!-- -->, `curl`<!-- -->, and `git`<!-- -->. The header is the run of blank and comment-only lines at the top of the file; a `# uses:` comment after the first command is not a declaration. Several pragma lines accumulate, names are whitespace-separated, and each declaration's `range` covers exactly that name. A word starting with `#` ends the list and begins a trailing remark: `# uses: jq # for json` declares only `jq`<!-- -->.
+declares `jq`<!-- -->, `curl`<!-- -->, and `git`<!-- -->. The header is the run of blank and comment-only lines at the top of the file; a `# uses:` comment after the first command is not a declaration. Several pragma lines accumulate, names are whitespace-separated, and each declaration is `kind: 'script'` with a `range` that covers exactly that name. A word starting with `#` ends the list and begins a trailing remark: `# uses: jq # for json` declares only `jq`<!-- -->.
 
 Its `removeDeclaration` hook deletes one name and the whitespace that separated it, or the whole pragma line (with its `\n` or `\r\n`<!-- -->) when that name was the line's last.
 

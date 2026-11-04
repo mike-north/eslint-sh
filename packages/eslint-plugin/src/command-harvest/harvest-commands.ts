@@ -74,8 +74,10 @@ export interface HarvestedCommand {
  * matter: a call that precedes the definition, or that is only reached
  * through it, still runs the function and not an external command. zsh's
  * `function a b { … }` defines every listed name.
+ *
+ * @internal
  */
-function definedFunctionNames(sourceCode: ShellSourceCode): ReadonlySet<string> {
+export function definedFunctionNames(sourceCode: ShellSourceCode): ReadonlySet<string> {
   const names = new Set<string>();
   walkShell(sourceCode.ast, (node) => {
     if (node.type !== 'FuncDecl') return;

@@ -3,8 +3,9 @@
  *
  * Reads two `results.json` files written by `soak.mjs` and reports what
  * differs between the runs: findings added and removed per config and rule,
- * and changes in parse failures, crashes, fix-safety failures and CRLF
- * mismatches. A parser upgrade can change findings on unchanged input, and
+ * and changes in parse failures, crashes, fix-safety failures, CRLF
+ * mismatches and (for runs made with `--fix-checks`) real-shell rejections,
+ * idempotence violations and conflicting-fix violations. A parser upgrade can change findings on unchanged input, and
  * this is the instrument that shows it (design/PARSER-UPGRADE-PLAYBOOK.md).
  *
  * Usage (through the soak entry point or directly):
@@ -61,7 +62,31 @@ const CATEGORIES = {
     label: 'CRLF mismatches',
     key: (r) => [r.run, r.ruleId, r.path, r.kind, r.line, r.column, r.message],
   },
+  // The three below are written only by a run with `--fix-checks`; see `fixChecksRan`.
+  shellFailures: {
+    label: 'real-shell rejections',
+    fixChecks: true,
+    key: (r) => [r.run, r.shell, r.ruleId, r.path, r.kind, r.line, r.column, firstLine(r.error)],
+  },
+  idempotenceFailures: {
+    label: 'idempotence violations',
+    fixChecks: true,
+    key: (r) => [r.run, r.path, r.kind, r.ruleId, r.rules, r.line, r.column],
+  },
+  conflictFailures: {
+    label: 'conflicting-fix violations',
+    fixChecks: true,
+    key: (r) => [r.run, r.path, r.kind, r.rules, r.range],
+  },
 };
+
+/**
+ * Whether a run asked the fix checks (`--fix-checks`): it records the shells
+ * it used. A run that did not, including one written before the checks
+ * existed, has no failure lists to compare, and an empty list there would
+ * claim a clean result nobody looked for.
+ */
+const fixChecksRan = (value) => isObject(value.shells);
 
 /** Thrown when a results value is not shaped like the soak's `results.json`. */
 class ResultsShapeError extends Error {}
@@ -88,8 +113,10 @@ export function validateResults(value, label) {
       fail(`"projects[${i}]" must have a string "name" and "commit"`);
     }
   });
-  for (const [category, { label: what }] of Object.entries(CATEGORIES)) {
+  const ran = fixChecksRan(value);
+  for (const [category, { label: what, fixChecks }] of Object.entries(CATEGORIES)) {
     const records = value[category];
+    if (fixChecks && !ran && records === undefined) continue;
     if (!Array.isArray(records)) fail(`"${category}" (${what}) must be an array`);
     records.forEach((r, i) => {
       if (!isObject(r)) fail(`"${category}[${i}]" must be an object`);
@@ -166,7 +193,7 @@ function multisetDiff(before, after) {
 /** The group a record is reported under: its config (`run`) and, for findings, its rule. */
 function groupOf(category, record) {
   const config = record.run ?? '(none)';
-  return category === 'findings' || category === 'fixFailures'
+  return category === 'findings' || category === 'fixFailures' || category === 'shellFailures'
     ? { config, rule: record.ruleId ?? '(none)' }
     : { config, rule: undefined };
 }
@@ -174,7 +201,7 @@ function groupOf(category, record) {
 /**
  * Compares two parsed `results.json` values.
  *
- * Returns `{ equal, corpus, groups }`. `corpus` lists differences in the
+ * Returns `{ equal, corpus, checks, groups }`. `corpus` lists differences in the
  * pinned projects or file counts (a comparison across different corpora is
  * not a parser comparison, so any such difference is reported). `groups` is
  * one entry per category, config and rule that differs, with its `added` and
@@ -198,8 +225,28 @@ export function compareResults(before, after) {
     }
   }
 
+  // The fix-check failure lists mean something only if both runs asked.
+  const beforeRan = fixChecksRan(before);
+  const afterRan = fixChecksRan(after);
+  const checks = [];
+  if (beforeRan !== afterRan) {
+    checks.push(
+      `fix checks (--fix-checks) ran only in the ${beforeRan ? 'first' : 'second'} run, so its real-shell, idempotence and conflict results are not compared`,
+    );
+  } else if (beforeRan) {
+    for (const name of ['bash', 'sh']) {
+      const b = before.shells[name];
+      const a = after.shells[name];
+      if (JSON.stringify(b) !== JSON.stringify(a)) {
+        const show = (x) => (x ? `${x.realPath} ${x.version} ${x.sha256 ?? ''}`.trim() : 'none');
+        checks.push(`${name} shell differs: ${show(b)} → ${show(a)}`);
+      }
+    }
+  }
+
   const groups = [];
   for (const category of Object.keys(CATEGORIES)) {
+    if (CATEGORIES[category].fixChecks && !(beforeRan && afterRan)) continue;
     const diff = multisetDiff(tally(before[category], category), tally(after[category], category));
     const buckets = new Map();
     const bucket = (record, side) => {
@@ -218,7 +265,12 @@ export function compareResults(before, after) {
       ),
     );
   }
-  return { equal: corpus.length === 0 && groups.length === 0, corpus, groups };
+  return {
+    equal: corpus.length === 0 && checks.length === 0 && groups.length === 0,
+    corpus,
+    checks,
+    groups,
+  };
 }
 
 /** One record as a line of the report: `path:line` plus what distinguishes it. */
@@ -231,6 +283,12 @@ function describe(category, record) {
       return `${record.path} ${firstLine(record.message)}`;
     case 'fixFailures':
       return `${where} ${record.kind}`;
+    case 'shellFailures':
+      return `${where} ${record.shell} rejects the ${record.kind}: ${firstLine(record.error)}`;
+    case 'idempotenceFailures':
+      return `${where} ${record.kind}${record.rules ? ` (${record.rules.join(', ')})` : ''}${record.ruleId ? ` ${record.ruleId}` : ''}`;
+    case 'conflictFailures':
+      return `${where} ${record.kind} (${record.rules.join(', ')}) at ${record.range.join('-')}`;
     default:
       return `${where} ${record.message ?? record.kind ?? ''}`.trimEnd();
   }
@@ -243,6 +301,11 @@ export function formatReport(comparison) {
   if (comparison.corpus.length > 0) {
     lines.push('corpus differs (the runs are not comparable as a parser comparison):');
     for (const c of comparison.corpus) lines.push(`  ${c}`);
+    lines.push('');
+  }
+  if (comparison.checks.length > 0) {
+    lines.push('fix checks differ:');
+    for (const c of comparison.checks) lines.push(`  ${c}`);
     lines.push('');
   }
   for (const group of comparison.groups) {

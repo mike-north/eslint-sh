@@ -14,6 +14,10 @@
  * - Only reads are inspected: every parameter expansion (`$NAME`, `${NAME…}`)
  *   whose name matches a pattern. Assignments to such names (`API_KEY=…`)
  *   are not expansions, so they are never reported.
+ * - An expansion that never yields the value is not a read of the secret: a
+ *   length (`${#NAME}`) expands to a number, and an alternate value
+ *   (`${NAME:+word}`, `${NAME+word}`) expands to `word` or to nothing. Any
+ *   read nested in `word` is its own expansion and is judged on its own.
  * - A read that appears only inside the value of an assignment prefix of a
  *   command that runs (`TOKEN=$GITHUB_TOKEN tool`) is the recommended
  *   pattern and is clean. A read nested deeper (a command substitution in
@@ -23,8 +27,9 @@
  *   transparent wrappers by `ShellSourceCode#resolveInvokedCommand`.
  * - Matching is a name pattern, not secret detection.
  */
+import { AlternateUnset, AlternateUnsetOrNull } from 'sh-ast/analyze';
 import { createRule } from './create-rule.js';
-import type { ShellNode } from '../language/syntax-view.js';
+import type { ShellNode, ShellNodeOf } from '../language/syntax-view.js';
 
 /**
  * The default variable-name patterns, as regex sources. A variable whose name
@@ -51,6 +56,18 @@ export interface NoSecretEnvReadsOptions {
    * command run by path matches by basename.
    */
   readonly allowedSinks?: readonly string[];
+}
+
+/** The operators of `${NAME+word}` and `${NAME:+word}`, which expand `word`, never the value. */
+const ALTERNATE_OPERATORS: ReadonlySet<unknown> = new Set([AlternateUnset, AlternateUnsetOrNull]);
+
+/**
+ * Whether the expansion `node` can produce the variable's value. A length
+ * (`${#NAME}`) produces a number and an alternate value (`${NAME:+word}`)
+ * produces `word`, so neither exposes the secret in argv, logs or traces.
+ */
+function expandsValue(node: ShellNodeOf<'ParamExp'>): boolean {
+  return !node.length && !ALTERNATE_OPERATORS.has(node.exp?.op);
 }
 
 /** The final path segment of `command`, so `/usr/bin/vault` matches `vault`. */
@@ -132,7 +149,7 @@ export const noSecretEnvReads = createRule<[NoSecretEnvReadsOptions?], 'secretEn
       ParamExp(node) {
         const name = node.param?.value;
         if (name === undefined || !isSecretName(name)) return;
-        if (isPermittedRead(node)) return;
+        if (!expandsValue(node) || isPermittedRead(node)) return;
         context.report({ node, messageId: 'secretEnvRead', data: { name } });
       },
     };

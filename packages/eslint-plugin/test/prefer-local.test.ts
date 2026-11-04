@@ -19,6 +19,9 @@ import { describe } from 'vitest';
 import { preferLocal } from '../src/rules/prefer-local.js';
 import { runShellRuleTests } from './rule-tester.js';
 
+/** Twelve names, more than ESLint's 10 fix passes, for one function. */
+const names12 = ['a', 'b', 'c', 'd', 'e', 'f1', 'g', 'h', 'i', 'j', 'k', 'l'];
+
 /** One `preferLocal` report at `line`:`column`. */
 function leak(name: string, fn: string, line: number, column: number) {
   return { messageId: 'preferLocal', data: { name, function: fn }, line, column };
@@ -126,7 +129,7 @@ describe('sh/prefer-local', () => {
         name: 'AC1: read skips options and their arguments',
         code: 'f() {\n  read -r -p "name: " first last\n}\n',
         errors: [leak('first', 'f', 2, 23), leak('last', 'f', 2, 29)],
-        output: 'f() {\n  local first\n  read -r -p "name: " first last\n}\n',
+        output: 'f() {\n  local first last\n  read -r -p "name: " first last\n}\n',
       },
       {
         name: 'AC1: read with a clustered option that takes the next word',
@@ -171,10 +174,46 @@ describe('sh/prefer-local', () => {
         output: 'f() {\n  local y\n  declare x\n  y=1\n}\n',
       },
       {
-        name: 'AC1: several names are each reported, first fixed per pass',
+        name: 'one declaration covers two names, each still reported',
         code: 'f() {\n  a=1\n  b=2\n}\n',
         errors: [leak('a', 'f', 2, 3), leak('b', 'f', 3, 3)],
-        output: 'f() {\n  local a\n  a=1\n  b=2\n}\n',
+        output: 'f() {\n  local a b\n  a=1\n  b=2\n}\n',
+      },
+      {
+        name: 'one declaration covers twelve names, in source order, in a single pass',
+        code: `f() {\n${names12.map((n) => `  ${n}=1\n`).join('')}}\n`,
+        errors: names12.map((n, i) => leak(n, 'f', i + 2, 3)),
+        output: `f() {\n  local ${names12.join(' ')}\n${names12.map((n) => `  ${n}=1\n`).join('')}}\n`,
+      },
+      {
+        name: 'multibyte text before the site and between the names',
+        code: '# 🎉\nf() {\n  echo "你好"\n  a=é\n  echo "名前 🎉"\n  b=1\n}\n',
+        errors: [leak('a', 'f', 4, 3), leak('b', 'f', 6, 3)],
+        output: '# 🎉\nf() {\n  local a b\n  echo "你好"\n  a=é\n  echo "名前 🎉"\n  b=1\n}\n',
+      },
+      {
+        name: 'CRLF: the one declaration keeps CRLF',
+        code: 'f() {\r\n  a=1\r\n  b=2\r\n}\r\n',
+        errors: [leak('a', 'f', 2, 3), leak('b', 'f', 3, 3)],
+        output: 'f() {\r\n  local a b\r\n  a=1\r\n  b=2\r\n}\r\n',
+      },
+      {
+        name: 'nested functions each get their own one declaration',
+        code: 'outer() {\n  a=1\n  inner() {\n    x=1\n    y=2\n  }\n  b=2\n}\n',
+        errors: [
+          leak('a', 'outer', 2, 3),
+          leak('x', 'inner', 4, 5),
+          leak('y', 'inner', 5, 5),
+          leak('b', 'outer', 7, 3),
+        ],
+        output:
+          'outer() {\n  local a b\n  a=1\n  inner() {\n    local x y\n    x=1\n    y=2\n  }\n  b=2\n}\n',
+      },
+      {
+        name: 'on one line the declaration is a statement ahead of the body, still one',
+        code: 'f() { a=1; b=2; }\n',
+        errors: [leak('a', 'f', 1, 7), leak('b', 'f', 1, 12)],
+        output: 'f() { local a b; a=1; b=2; }\n',
       },
       {
         name: 'AC1: nested functions are separate scopes',

@@ -153,6 +153,12 @@ describe('sh/max-script-complexity', () => {
         errors: [{ messageId: 'tooManyStatements', data: { max: '2' }, line: 1, column: 12 }],
       },
       {
+        name: '#195 criterion 5: statements inside $(…) are counted',
+        code: 'x=$(echo a; echo b)\n',
+        options: [{ maxStatements: 2 }],
+        errors: [{ messageId: 'tooManyStatements', data: { max: '2' }, line: 1, column: 13 }],
+      },
+      {
         name: 'criterion 2: 21 functions report once at the file level (line 1)',
         code: functions(21),
         errors: [

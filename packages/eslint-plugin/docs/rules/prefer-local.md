@@ -49,10 +49,8 @@ rest.
 `local` is not part of POSIX, so under `languageOptions: { dialect: 'posix' }` the rule reports
 nothing.
 
-**Autofix.** The fix inserts `local <name>` as the first statement of the function body and leaves
-the assignment untouched:
-
-<!-- transform: {"kind": "fix"} -->
+**Autofix.** The fix inserts one `local <name> <name> …` statement as the first statement of the
+function body, naming every name the function leaks, and leaves the assignments untouched:
 
 ```sh
 # before
@@ -74,15 +72,14 @@ keeps the assignment's exit status intact.
 
 The fix declares a variable that was global. If the function _reads_ the global before assigning it
 (`count=$((count + 1))`), declaring it `local` makes that read see an empty value instead, so
-review the function before accepting the fix. When several names are reported in one function, each
-report carries its own fix and they all insert at the same point, so ESLint applies only one of
-them per pass and `eslint --fix` converges over its repeated passes (up to 10). Each later pass
-inserts above the earlier one, so the `local` lines end up in reverse order of first assignment
-(`a` then `b` becomes `local b` / `local a`). This is not something a single pass can avoid: ESLint
-rejects overlapping fixes, and merging every name into one declaration would also declare names
-whose report a user suppressed with a directive. The result is correct, only its order differs. A
-single-pass tool such as `RuleTester` shows just the first fix. A function whose body is not a `{ … }` block
-(`f() if …; fi`) is reported without a fix.
+review the function before accepting the fix. Every report in a function carries the same fix, a
+single `local` declaring all of the function's reported names, so `eslint --fix` settles the
+function in one pass however many names it leaks (`a` then `b` becomes `local a b`). Fixes that
+insert at the same point conflict, and ESLint applies one per pass and stops after 10, which is why
+one fix per name would leave a function with more than 10 names unfixed. The declaration therefore
+also covers a name whose report a user suppressed with a directive, so review the function if you
+suppress a name in it. Each report, message and suggestion is still per name. A function whose body
+is not a `{ … }` block (`f() if …; fi`) is reported without a fix.
 
 ## Options
 
