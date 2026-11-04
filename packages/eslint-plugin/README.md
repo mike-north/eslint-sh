@@ -98,10 +98,11 @@ ShellLanguage }, rules, configs: { recommended, 'agent-authored', 'bash-3.2', 'p
   projecting the view does not run live bounds operations on every syntax subtree. `ShellNode` is
   the union of every node type, so narrowing on `node.type` gives that node's fields, typed, with
   no cast. See [Reading nodes](./docs/reading-nodes.md).
-- `ShellNodeOf` / `ShellNodeType` / `ShellNodeMap` — the types behind the union.
+- `ShellNodeOf` / `ShellNodeType` / `ShellNodeMap` / `ShellNodeField` — the types behind the union.
   `ShellNodeOf<'Stmt'>` is one node type by name, `ShellNodeType` is every name, and
   `ShellNodeMap` maps one to the other. They are computed from `sh-ast`'s generated typings, so
-  they follow the pinned mvdan/sh version.
+  they follow the pinned mvdan/sh version. `ShellNodeField<T>` is the type of one node field
+  (`ShellNodeField<ShellNodeOf<'Stmt'>['cmd']>`), for a helper that takes or returns field values.
 - `ShellCommandSite` / `CommandContext` / `ResolveArgv0Options` — one command in a file as `getCommandSites()` reports it:
   its `CallExpr` node (`node`), the `context` path of enclosing constructs from the file root
   (each frame a `CommandContext`, discriminated by `kind`: `and`, `or`, `pipeline`, `subshell`,
@@ -138,12 +139,14 @@ ShellLanguage }, rules, configs: { recommended, 'agent-authored', 'bash-3.2', 'p
   the convention in your own
   rule](./docs/declaration-conventions.md#reading-the-convention-in-your-own-rule).
 - `defineShellRule` / `ShellRule` / `ShellRuleSpec` / `ShellRuleMeta` / `ShellRuleContext` /
-  `ShellRuleVisitor` — the rule-authoring helper and its types. `defineShellRule({ meta, create })`
+  `ShellRuleVisitor` / `ShellListener` / `ShellTypedListeners` — the rule-authoring helper and its types. `defineShellRule({ meta, create })`
   returns an ordinary ESLint rule with `meta.languages: ['sh/sh']` set, so ESLint refuses to run it
   on another language; `context.sourceCode` is typed `ShellSourceCode`, a listener keyed by a node
   type (`CallExpr`, `Word:exit`) receives that node type, and any other selector's listener receives
   `ShellNode`. Writing `meta.languages` yourself is a type error. The built-in rules are made with
-  it too. See [Writing your own rules](#writing-your-own-rules).
+  it too. `ShellListener<Node>` is the type of one listener, so a helper that builds listeners for
+  several rules can name its return type; `ShellTypedListeners` is the node-type-keyed half of
+  `ShellRuleVisitor`. See [Writing your own rules](#writing-your-own-rules).
 - `resolveDeclarationConvention` / `DeclarationConventionBindingContext` — resolves the declaration
   convention bound for a rule (its `declarationConvention` option, else
   `settings.sh.declarationConvention`, else `null`) with the validation and error messages the
