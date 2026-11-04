@@ -226,15 +226,15 @@ test('real rules: overlapping and adjacent fixes keep every character and add no
   }
 });
 
-test('real rules: output a conflicting merge could produce is caught', async () => {
+test('the shebang and prologue edits: a cut-short or doubled --fix output is caught', () => {
   const code = 'echo 🎉 "你好"\n';
   const edits = [
     edit(0, 0, '#!/usr/bin/env bash\n', 'sh/require-shebang'),
     edit(0, 0, 'set -euo pipefail\n', 'sh/require-strict-mode'),
   ];
   const rules = ['sh/require-shebang', 'sh/require-strict-mode'];
-  // One fix dropped silently: its inserted text is gone, which is not "lost text of the
-  // file" (the file's own text is all there), so this is not what the check flags...
+  // A fix whose rule later stops reporting may leave its text out: the file's own text is
+  // all there, so that is not flagged...
   assert.deepEqual(conflictViolations(code, edits, '#!/usr/bin/env bash\necho 🎉 "你好"\n'), []);
   // ...but the file's own text cut short is lost, and a doubled insertion is duplicated.
   assert.deepEqual(
