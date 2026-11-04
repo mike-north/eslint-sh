@@ -39,15 +39,15 @@ export interface ShellPosition {
  * as they are. Upstream nil (`null`) and typed nils never reach a view, so
  * neither appears in the result.
  *
- * This is machinery of {@link ShellNodeMap}, not a public type: it is kept out
- * of the package's exports so its shape can change without a breaking change.
- * It is not exported from this package's entry point, and the declaration
- * rollup carries it as a private declaration that consumers cannot import.
+ * It is the type of every field of every {@link ShellNodeMap} entry, exported
+ * so a helper that takes or returns a node's field value can name it.
+ *
+ * @public
  */
-type ViewValue<Value> =
+export type ShellNodeField<Value> =
   Exclude<Value, null | { readonly Type: 'TypedNil' }> extends infer Present
     ? Present extends readonly (infer Element)[]
-      ? readonly ViewValue<Element>[]
+      ? readonly ShellNodeField<Element>[]
       : Present extends { readonly Type: infer Type extends ShellNodeType }
         ? ShellNodeMap[Type]
         : Present extends string | Uint8Array
@@ -109,7 +109,7 @@ export type ShellNodeMap = {
               ? never
               : Lowercase<Name>
             : Lowercase<Name>
-    ]: ViewValue<Record[Name]>;
+    ]: ShellNodeField<Record[Name]>;
   } & {
     // Optional fields: a single child that may be nil upstream (the view omits the key).
     readonly [
@@ -120,7 +120,7 @@ export type ShellNodeMap = {
           ? Lowercase<Name>
           : never
         : never
-    ]?: ViewValue<Record[Name]>;
+    ]?: ShellNodeField<Record[Name]>;
   };
 };
 
