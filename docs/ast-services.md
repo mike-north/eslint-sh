@@ -19,6 +19,32 @@ Description
 </th></tr></thead>
 <tbody><tr><td>
 
+[EditOverlapError](./ast-services.editoverlaperror.md)
+
+
+</td><td>
+
+Thrown by `apply()` when two accumulated edits claim the same text, so no output could honor both.
+
+It exists so a caller can tell "my edits conflict" from every other failure, and can see which edits conflict. An edit set that conflicts never yields output: silently choosing a winner would corrupt the file in a way no later check could attribute.
+
+
+</td></tr>
+<tr><td>
+
+[ForeignNodeError](./ast-services.foreignnodeerror.md)
+
+
+</td><td>
+
+Thrown by an editor's `replaceNode` and `insertBefore` when the node did not come from that editor's own parse.
+
+A node's position is only meaningful against the text it was parsed from. Applying a node from another parse (or a `structuredClone` of one, which keeps its stale offsets) would edit whatever happens to sit at those offsets in this text, so it is refused up front.
+
+
+</td></tr>
+<tr><td>
+
 [FormatSyntaxError](./ast-services.formatsyntaxerror.md)
 
 
@@ -49,6 +75,21 @@ Description
 </th></tr></thead>
 <tbody><tr><td>
 
+[createEditor(text, options)](./ast-services.createeditor.md)
+
+
+</td><td>
+
+Starts an editing session over `text`<!-- -->: parse once, queue edits against nodes, apply them as plain text patches. Nothing is reprinted, so everything outside the edited node ranges (comments, whitespace, `\r\n`<!-- -->, multibyte characters) comes back byte for byte.
+
+Ordering is defined so output never depends on accident: - Edits are placed by position in the original text, not by the order they were queued. - Edits that only touch (one ends where the next begins) are both applied. - Insertions at one position appear in the order `insertBefore` was called. - An insertion at the start of a replaced node comes before the replacement; an insertion  at its end comes after it. - Anything else that shares text, including two replacements of one node or an insertion  strictly inside a replaced node, makes `apply()` throw [EditOverlapError](./ast-services.editoverlaperror.md)<!-- -->.
+
+The result is not re-parsed; a caller who needs to know it is still valid shell can parse it.
+
+
+</td></tr>
+<tr><td>
+
 [format(text, options)](./ast-services.format.md)
 
 
@@ -57,6 +98,43 @@ Description
 Formats shell source into the canonical text of mvdan/sh's printer (the `shfmt` style).
 
 The text is parsed and printed through `sh-ast`<!-- -->, so the result is determined by the AST alone: layout, blank-line runs and `\r\n` line endings in the input do not survive, while comments and here-document bodies do. Formatting is idempotent.
+
+
+</td></tr>
+</tbody></table>
+
+## Interfaces
+
+<table><thead><tr><th>
+
+Interface
+
+
+</th><th>
+
+Description
+
+
+</th></tr></thead>
+<tbody><tr><td>
+
+[Editor](./ast-services.editor.md)
+
+
+</td><td>
+
+The editing session over one parse of one text, returned by `createEditor`<!-- -->.
+
+
+</td></tr>
+<tr><td>
+
+[TextEdit](./ast-services.textedit.md)
+
+
+</td><td>
+
+One text replacement: the half-open UTF-16 `range` of the original text that `text` takes the place of. An insertion is a replacement whose range is empty.
 
 
 </td></tr>
