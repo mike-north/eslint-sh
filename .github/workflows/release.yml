@@ -9,7 +9,9 @@ jobs:
     runs-on: ubuntu-latest
     environment: npm-publish
     # The build stays in this job because changesets/action runs `pnpm release` (build, then
-    # `changeset publish`) inside its own step, so it cannot hand publishing to another job.
+    # `changeset publish`) inside its own step. With one job, id-token also reaches install and
+    # build on runs that only update the Version Packages pull request. Separate version and
+    # publish jobs would narrow that; see #190.
     permissions:
       # Push the changeset-release/main branch and release tags, and create GitHub releases.
       contents: write
