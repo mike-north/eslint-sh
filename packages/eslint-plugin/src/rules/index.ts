@@ -24,10 +24,12 @@ import { noCaseFallthrough } from './compat/no-case-fallthrough.js';
 import { noCaseModification } from './compat/no-case-modification.js';
 import { noCoproc } from './compat/no-coproc.js';
 import { noDeclareG } from './compat/no-declare-g.js';
+import { noDoubleBracket } from './compat/no-double-bracket.js';
 import { noEpochVariables } from './compat/no-epoch-variables.js';
 import { noFdVariable } from './compat/no-fd-variable.js';
 import { noGlobstar } from './compat/no-globstar.js';
 import { noLastpipeSemantics } from './compat/no-lastpipe-semantics.js';
+import { noLet } from './compat/no-let.js';
 import { noMapfile } from './compat/no-mapfile.js';
 import { noNameref } from './compat/no-nameref.js';
 import { noNegativeArrayIndex } from './compat/no-negative-array-index.js';
@@ -35,6 +37,7 @@ import { noNounsetEmptyArray } from './compat/no-nounset-empty-array.js';
 import { noParameterTransformation } from './compat/no-parameter-transformation.js';
 import { noPipeAll } from './compat/no-pipe-all.js';
 import { noPrintfTimeFormat } from './compat/no-printf-time-format.js';
+import { noSource } from './compat/no-source.js';
 import { noTestV } from './compat/no-test-v.js';
 import { noUnicodeEscape } from './compat/no-unicode-escape.js';
 import { noWaitN } from './compat/no-wait-n.js';
@@ -68,10 +71,12 @@ export const rules: Record<string, RuleDefinition> = {
   'compat/no-case-modification': noCaseModification,
   'compat/no-coproc': noCoproc,
   'compat/no-declare-g': noDeclareG,
+  'compat/no-double-bracket': noDoubleBracket,
   'compat/no-epoch-variables': noEpochVariables,
   'compat/no-fd-variable': noFdVariable,
   'compat/no-globstar': noGlobstar,
   'compat/no-lastpipe-semantics': noLastpipeSemantics,
+  'compat/no-let': noLet,
   'compat/no-mapfile': noMapfile,
   'compat/no-nameref': noNameref,
   'compat/no-negative-array-index': noNegativeArrayIndex,
@@ -79,6 +84,7 @@ export const rules: Record<string, RuleDefinition> = {
   'compat/no-parameter-transformation': noParameterTransformation,
   'compat/no-pipe-all': noPipeAll,
   'compat/no-printf-time-format': noPrintfTimeFormat,
+  'compat/no-source': noSource,
   'compat/no-test-v': noTestV,
   'compat/no-unicode-escape': noUnicodeEscape,
   'compat/no-wait-n': noWaitN,

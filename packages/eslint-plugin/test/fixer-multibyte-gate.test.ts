@@ -105,6 +105,13 @@ const FIXTURES: readonly Fixture[] = [
     ],
   },
   {
+    rule: 'compat/no-source',
+    name: 'replaces source with a dot between multibyte commands',
+    code: 'echo 🎉; source "./日本.sh"; echo é\n',
+    languageOptions: { dialect: 'posix' },
+    suggestions: ['echo 🎉; . "./日本.sh"; echo é\n'],
+  },
+  {
     rule: 'compat/no-pipe-all',
     name: 'writes 2>&1 | in place of |& between emoji and CJK',
     code: 'echo "🎉 日本" |& grep "é"\n',

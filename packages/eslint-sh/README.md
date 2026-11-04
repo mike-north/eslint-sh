@@ -129,7 +129,9 @@ export default defineConfig([{ files: ['**/*.sh', 'bin/?*'], extends: [sh.config
 - **`sh.configs['bash-3.2']`** is for scripts that must run on the Bash 3.2 macOS ships as
   `/bin/bash`. It sets `languageOptions: { dialect: 'bash', shellVersion: '3.2' }` and enables every
   version-gated `compat/*` rule at `error`.
-- **`sh.configs['posix-portable']`** is for scripts that must run under any POSIX `sh`. It sets
+- **`sh.configs['posix-portable']`** reports Bash-only constructs that fail on dash, including
+  `[[`, `let` and `source`, but not `local`, `echo -e` or the others it leaves to shellcheck, so a
+  clean run does not prove a script runs under every POSIX `sh`. It sets
   `languageOptions: { dialect: 'posix' }` and enables the `compat/*` rules and
   `sh/shebang-matches-dialect` at `error`, and `sh/require-strict-mode` with `set -eu`.
   Compose them after `recommended`:
@@ -408,7 +410,9 @@ from what the plugin actually does.
   Set `languageOptions.dialect` to match the shell the script is actually written for. Note that
   dialect enforcement is partial by design: some bash-isms — notably `[[ ... ]]` and `let` — are
   not parse errors under `dialect: 'posix'`; they silently parse as ordinary commands instead, so
-  a clean `posix` run does not by itself prove a script is POSIX-compliant. See the
+  a clean `posix` run does not by itself prove a script is POSIX-compliant. The `posix-portable`
+  preset reports `[[`, `let` and `source`, and
+  [names what it does not report](https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-plugin/docs/compat.md#what-posix-portable-does-not-report). See the
   [per-dialect construct enforcement audit](https://github.com/mike-north/sh-ast/blob/main/packages/sh-ast/README.md#dialect-enforcement)
   in `sh-ast` for the full accept/reject matrix and rationale.
 
