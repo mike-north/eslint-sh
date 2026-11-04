@@ -129,20 +129,33 @@ function configSlug(packageName: string): string {
   return packageName.replace(/^\W+/, '').replace(/\W+/g, '-');
 }
 
-/** Runs the project's installed ESLint on one script with one config file; returns its messages. */
-function lintWith(project: string, configFile: string, script: string): LintMessage[] {
+/**
+ * Where one CommonJS case lives: its own directory under the project, holding a real
+ * `eslint.config.<ext>` and the script to lint, so ESLint's own config discovery finds the file
+ * exactly as it does for a user. The directory has no `package.json` of its own, so the project's
+ * (typeless, hence CommonJS) one governs how `eslint.config.js` is loaded.
+ */
+function caseDir(project: string, pkg: string, kind: string, ext: string): string {
+  return join(project, 'cases', configSlug(pkg), kind, ext);
+}
+
+/**
+ * Runs the project's installed ESLint on `script` from inside `dir`, with no `--config`, and
+ * returns its messages. Fails with the spawn error or exit signal when ESLint did not run to
+ * completion, and with its stderr when it printed no report.
+ */
+function lintIn(project: string, dir: string, script: string): LintMessage[] {
   const result = spawnSync(
     process.execPath,
-    [
-      join(project, 'node_modules', 'eslint', 'bin', 'eslint.js'),
-      '--config',
-      configFile,
-      '--format',
-      'json',
-      script,
-    ],
-    { cwd: project, encoding: 'utf8' },
+    [join(project, 'node_modules', 'eslint', 'bin', 'eslint.js'), '--format', 'json', script],
+    { cwd: dir, encoding: 'utf8' },
   );
+  if (result.error) {
+    throw new Error(`eslint could not be run: ${result.error.message}`);
+  }
+  if (result.status === null) {
+    throw new Error(`eslint was terminated by signal ${String(result.signal)}:\n${result.stderr}`);
+  }
   if (result.stdout === '') {
     throw new Error(`eslint produced no report (exit ${String(result.status)}):\n${result.stderr}`);
   }
@@ -288,19 +301,21 @@ describe('packaged install: CommonJS flat config (issue #209)', () => {
         workspaceReleaseAgeExclusions(),
       ].join('\n'),
     );
-    writeFileSync(join(cjsProject, 'no-strict.sh'), NO_STRICT_MODE_SCRIPT);
-    writeFileSync(join(cjsProject, 'undeclared.sh'), UNDECLARED_CURL_SCRIPT);
     for (const pkg of PACKAGES) {
-      const slug = configSlug(pkg);
       for (const ext of ['js', 'cjs']) {
-        writeFileSync(
-          join(cjsProject, `${slug}.recommended.config.${ext}`),
-          CJS_RECOMMENDED_CONFIG.replaceAll('PLUGIN_PACKAGE', pkg),
-        );
-        writeFileSync(
-          join(cjsProject, `${slug}.named.config.${ext}`),
-          CJS_NAMED_EXPORT_CONFIG.replaceAll('PLUGIN_PACKAGE', pkg),
-        );
+        const cases = [
+          ['recommended', CJS_RECOMMENDED_CONFIG, 'no-strict.sh', NO_STRICT_MODE_SCRIPT],
+          ['named', CJS_NAMED_EXPORT_CONFIG, 'undeclared.sh', UNDECLARED_CURL_SCRIPT],
+        ] as const;
+        for (const [kind, config, scriptName, script] of cases) {
+          const dir = caseDir(cjsProject, pkg, kind, ext);
+          mkdirSync(dir, { recursive: true });
+          writeFileSync(
+            join(dir, `eslint.config.${ext}`),
+            config.replaceAll('PLUGIN_PACKAGE', pkg),
+          );
+          writeFileSync(join(dir, scriptName), script);
+        }
       }
     }
 
@@ -317,20 +332,20 @@ describe('packaged install: CommonJS flat config (issue #209)', () => {
   });
 
   describe.each(PACKAGES)('%s', (pkg) => {
-    const slug = configSlug(pkg);
-
     it.each(['js', 'cjs'])(
-      'require(...).default.configs.recommended works in eslint.config.%s',
+      'require(...).default.configs.recommended works in a discovered eslint.config.%s',
       (ext) => {
-        const messages = lintWith(cjsProject, `${slug}.recommended.config.${ext}`, 'no-strict.sh');
+        const dir = caseDir(cjsProject, pkg, 'recommended', ext);
+        const messages = lintIn(cjsProject, dir, 'no-strict.sh');
         expect(messages.map((m) => m.ruleId)).toEqual(['sh/require-strict-mode']);
       },
     );
 
     it.each(['js', 'cjs'])(
-      'the named export commentPragma is a plain require() property in eslint.config.%s',
+      'the named export commentPragma is a plain require() property in a discovered eslint.config.%s',
       (ext) => {
-        const messages = lintWith(cjsProject, `${slug}.named.config.${ext}`, 'undeclared.sh');
+        const dir = caseDir(cjsProject, pkg, 'named', ext);
+        const messages = lintIn(cjsProject, dir, 'undeclared.sh');
         expect(messages.map((m) => m.ruleId)).toEqual(['sh/no-undeclared-commands']);
         expect(messages[0]?.message).toContain('curl');
       },
