@@ -74,5 +74,5 @@ The formatted source, ending in a newline.
 
 ## Exceptions
 
-[FormatSyntaxError](./ast-services.formatsyntaxerror.md) when `text` is not valid in the selected dialect. Other `sh-ast` failures (`PrintError` for incompatible printer options such as `Minify` with `SingleLine`<!-- -->, `InputError` for text that is not well-formed Unicode) are thrown as they are.
+[FormatSyntaxError](./ast-services.formatsyntaxerror.md) when `text` is not valid in the selected dialect.  Other `sh-ast` failures (`PrintError` for incompatible printer options such as  `Minify` with `SingleLine`<!-- -->, `InputError` for text that is not well-formed Unicode)  are thrown as they are.
 
