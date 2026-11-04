@@ -189,10 +189,12 @@ function backslashed(value) {
 
 /**
  * `left` followed by `right` in one word. An unquoted `$name` followed by
- * name characters would read as a longer name, so it is braced first.
+ * name characters would read as a longer name, so it is braced first. A
+ * non-ASCII character counts: Bash on macOS in a UTF-8 locale reads its lead
+ * byte as part of the name, so `$Xé` is an unset variable there and not on Linux.
  */
 function joinParts(left, right) {
-  if (/\$[A-Za-z_][A-Za-z0-9_]*$/u.test(left) && /^[A-Za-z0-9_]/u.test(right)) {
+  if (/\$[A-Za-z_][A-Za-z0-9_]*$/u.test(left) && /^(?:[A-Za-z0-9_]|[^\p{ASCII}])/u.test(right)) {
     return left.replace(/\$([A-Za-z_][A-Za-z0-9_]*)$/u, '$${$1}') + right;
   }
   return left + right;

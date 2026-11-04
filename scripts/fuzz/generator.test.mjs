@@ -66,6 +66,14 @@ describe('generateProgram', () => {
     assert.notEqual(generateProgram(1).text, generateProgram(2).text);
   });
 
+  // Bash on macOS in a UTF-8 locale reads a lead byte as part of the name, so
+  // these programs failed with "unbound variable" there and not on Linux.
+  it('braces a name followed by a non-ASCII character', () => {
+    for (const program of programs(1, 400)) {
+      assert.doesNotMatch(program.text, /(?<!\\)\$[A-Za-z_][A-Za-z0-9_]*[^\p{ASCII}]/u);
+    }
+  });
+
   it('produces every feature the grammar stresses within a few hundred seeds', () => {
     const sample = programs(1, 400);
     const some = (predicate) => sample.some(predicate);
