@@ -4,12 +4,14 @@
     "build": {
       "dependsOn": ["^build"],
       "cache": true,
-      "outputs": [
-        "{projectRoot}/dist/index.js",
-        "{projectRoot}/dist/index.js.map",
-        "{projectRoot}/dist/index.d.ts",
-        "{projectRoot}/dist/index.d.ts.map"
-      ]
+      "inputs": [
+        "default",
+        "^default",
+        "{workspaceRoot}/tsconfig.base.json",
+        "{workspaceRoot}/scripts/rollup-declarations.mjs",
+        { "dependentTasksOutputFiles": "**/*.d.{ts,cts}", "transitive": true }
+      ],
+      "outputs": ["{projectRoot}/dist", "{projectRoot}/tsconfig.tsbuildinfo"]
     },
     "check": {
       "dependsOn": ["build"],
