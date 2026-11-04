@@ -308,7 +308,6 @@ export const preferLocal = createRule<[PreferLocalOptions], 'preferLocal'>({
 
     return {
       FuncDecl(func) {
-        if (func.type !== 'FuncDecl') return;
         const { body } = func;
         if (body === undefined || body.cmd?.type === 'Subshell') return;
 

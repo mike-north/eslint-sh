@@ -21,7 +21,7 @@ import type { Rule } from 'eslint';
 import { parseWithPositionsSync } from 'sh-ast';
 import { describe, expect, it } from 'vitest';
 import shPlugin, { commentPragma } from '../src/index.js';
-import type { ShellNode } from '../src/index.js';
+import type { ShellNodeOf } from '../src/index.js';
 import type { ShellSourceCode } from '../src/language/shell-source-code.js';
 import { adaptSyntaxFile, walkShell } from '../src/language/syntax-view.js';
 import { verifyShell } from './helpers.js';
@@ -51,13 +51,15 @@ function viewNodes(code: string, type: string): unknown[][] {
  */
 function probeCalls(
   code: string,
-  probe: (sourceCode: ShellSourceCode, node: ShellNode) => unknown,
+  probe: (sourceCode: ShellSourceCode, node: ShellNodeOf<'CallExpr'>) => unknown,
 ): unknown[] {
   const answers: unknown[] = [];
   const rule: Rule.RuleModule = {
     create: (context) => ({
       CallExpr: (node: unknown) => {
-        answers.push(probe(context.sourceCode as unknown as ShellSourceCode, node as ShellNode));
+        answers.push(
+          probe(context.sourceCode as unknown as ShellSourceCode, node as ShellNodeOf<'CallExpr'>),
+        );
       },
     }),
   };
@@ -108,7 +110,7 @@ describe('static word resolution drops a CRLF carriage return', () => {
     expect(
       probeCalls('ls\r\n', (sourceCode, node) => [
         sourceCode.getCommandName(node),
-        sourceCode.resolveWordText((node.args as ShellNode[])[0]),
+        sourceCode.resolveWordText(node.args[0]),
       ]),
     ).toEqual([['ls', 'ls']]);
   });
@@ -134,7 +136,7 @@ describe('static word resolution drops a CRLF carriage return', () => {
   it("keeps a `\\r` that is the word's own text (`$'a\\r'`)", () => {
     expect(
       probeCalls("echo $'a\\r'\r\n", (sourceCode, node) =>
-        sourceCode.resolveWordText((node.args as ShellNode[])[1]),
+        sourceCode.resolveWordText(node.args[1]),
       ),
     ).toEqual(['a\r']);
   });

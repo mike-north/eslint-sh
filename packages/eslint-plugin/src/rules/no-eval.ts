@@ -77,7 +77,6 @@ export const noEval = createRule<[], NoEvalMessageId>({
     const { sourceCode } = context;
     return {
       CallExpr(node) {
-        if (node.type !== 'CallExpr') return;
         const invoked = sourceCode.resolveInvokedCommand(node, {
           transparentWrappers: TRANSPARENT_WRAPPERS,
         });

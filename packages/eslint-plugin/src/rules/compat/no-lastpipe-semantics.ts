@@ -70,7 +70,6 @@ export const noLastpipeSemantics = createCompatRule<NoLastpipeSemanticsMessageId
     const messageId = sourceCode.dialect === 'posix' ? 'lastpipePosix' : 'lastpipe';
     return {
       CallExpr(node) {
-        if (node.type !== 'CallExpr') return;
         const invoked = sourceCode.resolveInvokedCommand(node, {
           transparentWrappers: TRANSPARENT_WRAPPERS,
         });

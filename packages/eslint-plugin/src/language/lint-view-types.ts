@@ -33,31 +33,37 @@ export interface ShellPosition {
 
 /**
  * The lint-view type of one upstream field value `Value`: a record becomes the
- * view of that record (a union of records, a union of views), a slice becomes a
- * read-only array of such views with its nil elements removed, a Go string
- * becomes a JavaScript `string`, and booleans and operator values stay as they
- * are. Upstream nil (`null`) and typed nils never reach a view, so neither
- * appears in the result.
+ * node type of that record (a union of records, a union of node types), a slice
+ * becomes a read-only array of such nodes with its nil elements removed, a Go
+ * string becomes a JavaScript `string`, and booleans and operator values stay
+ * as they are. Upstream nil (`null`) and typed nils never reach a view, so
+ * neither appears in the result.
  *
- * @public
+ * This is machinery of {@link ShellNodeMap}, not a public type: it is kept out
+ * of the package's exports so its shape can change without a breaking change.
+ * It is not exported from this package's entry point, and the declaration
+ * rollup carries it as a private declaration that consumers cannot import.
  */
-export type ShellViewValue<Value> =
+type ViewValue<Value> =
   Exclude<Value, null | { readonly Type: 'TypedNil' }> extends infer Present
     ? Present extends readonly (infer Element)[]
-      ? readonly ShellViewValue<Element>[]
-      : Present extends { readonly Type: string }
-        ? ShellViewOf<Present>
+      ? readonly ViewValue<Element>[]
+      : Present extends { readonly Type: infer Type extends ShellNodeType }
+        ? ShellNodeMap[Type]
         : Present extends string | Uint8Array
           ? string
           : Present
     : never;
 
 /**
- * The lint-view node for one upstream `sh-ast` record type (or union of
- * them): `type`, `range` and `loc`, plus a lowercase field for each non-position
- * upstream field, typed by {@link ShellViewValue}. A field that is a single
- * child that may be nil upstream is optional here, because the view omits the
- * key when the child is absent; a slice is always present.
+ * Lint-view node types by their `type` discriminator, one entry per upstream
+ * syntax record. It is computed from `sh-ast`'s generated interfaces, so it
+ * follows the pinned mvdan/sh version.
+ *
+ * A node has `type`, `range` and `loc`, plus a lowercase field for each
+ * non-position upstream field. A field that is a single child that may be nil
+ * upstream is optional, because the view omits the key when the child is
+ * absent; a slice is always present.
  *
  * `range` is a half-open UTF-16 span of the source text and `loc` its ESLint
  * line/column form; both describe the view, not the upstream byte positions. A
@@ -65,56 +71,6 @@ export type ShellViewValue<Value> =
  * `value` loses that one trailing `\r`), so a CRLF file reads like its LF
  * twin. Auxiliary records (`Expansion`, `Replace`, `Slice`) take their span
  * from their children.
- *
- * @public
- */
-export type ShellViewOf<Record extends { readonly Type: string }> = Record extends unknown
-  ? {
-      /** Syntax kind of this node; the discriminator to narrow a {@link ShellNode} by. */
-      readonly type: Record['Type'];
-      /**
-       * Half-open UTF-16 span of the node in the source text. Its type is the
-       * mutable tuple ESLint's `fixer` methods take, so `node.range` can be passed
-       * to `fixer.insertTextBeforeRange` and the others without a cast; treat it
-       * as read-only.
-       */
-      range: [number, number];
-      /** ESLint line and column of the span's two ends. */
-      readonly loc: { readonly start: ShellPosition; readonly end: ShellPosition };
-    } & {
-      // Required fields: everything except `Type`, positions, and a single child that may be
-      // nil (an array is not a record, so a nilable slice is still required: nil becomes []).
-      readonly [
-        Name in keyof Record & string as Name extends 'Type'
-          ? never
-          : [Record[Name]] extends [SyntaxPos]
-            ? never
-            : null extends Record[Name]
-              ? Exclude<Record[Name], null | { readonly Type: 'TypedNil' }> extends {
-                  readonly Type: string;
-                }
-                ? never
-                : Lowercase<Name>
-              : Lowercase<Name>
-      ]: ShellViewValue<Record[Name]>;
-    } & {
-      // Optional fields: a single child that may be nil upstream (the view omits the key).
-      readonly [
-        Name in keyof Record & string as null extends Record[Name]
-          ? Exclude<Record[Name], null | { readonly Type: 'TypedNil' }> extends {
-              readonly Type: string;
-            }
-            ? Lowercase<Name>
-            : never
-          : never
-      ]?: ShellViewValue<Record[Name]>;
-    }
-  : never;
-
-/**
- * Lint-view node types by their `type` discriminator, one entry per upstream
- * syntax record. It is computed from `sh-ast`'s generated interfaces, so it
- * follows the pinned mvdan/sh version.
  *
  * @public
  */
@@ -126,7 +82,46 @@ export type ShellNodeMap = {
   [
     Record in
       Exclude<Node, { readonly Type: 'TypedNil' }> | Expansion | Replace | Slice as Record['Type']
-  ]: ShellViewOf<Record>;
+  ]: {
+    /** Syntax kind of this node; the discriminator to narrow a ShellNode by. */
+    readonly type: Record['Type'];
+    /**
+     * Half-open UTF-16 span of the node in the source text. Its type is the
+     * mutable tuple ESLint's `fixer` methods take, so `node.range` can be passed
+     * to `fixer.insertTextBeforeRange` and the others without a cast; treat it
+     * as read-only.
+     */
+    range: [number, number];
+    /** ESLint line and column of the span's two ends. */
+    readonly loc: { readonly start: ShellPosition; readonly end: ShellPosition };
+  } & {
+    // Required fields: everything except `Type`, positions, and a single child that may be
+    // nil (an array is not a record, so a nilable slice is still required: nil becomes []).
+    readonly [
+      Name in keyof Record & string as Name extends 'Type'
+        ? never
+        : [Record[Name]] extends [SyntaxPos]
+          ? never
+          : null extends Record[Name]
+            ? Exclude<Record[Name], null | { readonly Type: 'TypedNil' }> extends {
+                readonly Type: string;
+              }
+              ? never
+              : Lowercase<Name>
+            : Lowercase<Name>
+    ]: ViewValue<Record[Name]>;
+  } & {
+    // Optional fields: a single child that may be nil upstream (the view omits the key).
+    readonly [
+      Name in keyof Record & string as null extends Record[Name]
+        ? Exclude<Record[Name], null | { readonly Type: 'TypedNil' }> extends {
+            readonly Type: string;
+          }
+          ? Lowercase<Name>
+          : never
+        : never
+    ]?: ViewValue<Record[Name]>;
+  };
 };
 
 /** Every value a lint-view node's `type` can hold. @public */

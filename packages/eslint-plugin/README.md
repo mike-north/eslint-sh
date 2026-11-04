@@ -72,12 +72,11 @@ ShellLanguage }, rules, configs: { recommended, 'agent-authored', 'bash-3.2', 'p
   projecting the view does not run live bounds operations on every syntax subtree. `ShellNode` is
   the union of every node type, so narrowing on `node.type` gives that node's fields, typed, with
   no cast. See [Reading nodes](./docs/reading-nodes.md).
-- `ShellNodeOf` / `ShellNodeType` / `ShellNodeMap` / `ShellViewOf` / `ShellViewValue` — the types
-  behind the union. `ShellNodeOf<'Stmt'>` is one node type by name, `ShellNodeType` is every name,
-  and `ShellNodeMap` maps one to the other. `ShellViewOf` and `ShellViewValue` are the rules that
-  turn an `sh-ast` record (or field value) into its lint-view counterpart; they are computed from
-  `sh-ast`'s generated typings, so they follow the pinned mvdan/sh version.
-- `ShellCommandSite` / `CommandContext` — one command in a file as `getCommandSites()` reports it:
+- `ShellNodeOf` / `ShellNodeType` / `ShellNodeMap` — the types behind the union.
+  `ShellNodeOf<'Stmt'>` is one node type by name, `ShellNodeType` is every name, and
+  `ShellNodeMap` maps one to the other. They are computed from `sh-ast`'s generated typings, so
+  they follow the pinned mvdan/sh version.
+- `ShellCommandSite` / `CommandContext` / `ResolveArgv0Options` — one command in a file as `getCommandSites()` reports it:
   its `CallExpr` node (`node`), the `context` path of enclosing constructs from the file root
   (each frame a `CommandContext`, discriminated by `kind`: `and`, `or`, `pipeline`, `subshell`,
   `cmdSubst`, …), its `argv0` and `argv` as `WordResolution`s, and `resolveInvokedCommand()`,
@@ -105,8 +104,9 @@ ShellLanguage }, rules, configs: { recommended, 'agent-authored', 'bash-3.2', 'p
 - `defineShellRule` / `ShellRule` / `ShellRuleSpec` / `ShellRuleMeta` / `ShellRuleContext` /
   `ShellRuleVisitor` — the rule-authoring helper and its types. `defineShellRule({ meta, create })`
   returns an ordinary ESLint rule with `meta.languages: ['sh/sh']` set, so ESLint refuses to run it
-  on another language; `context.sourceCode` is typed `ShellSourceCode` and listeners receive
-  `ShellNode`s. Writing `meta.languages` yourself is a type error. The built-in rules are made with
+  on another language; `context.sourceCode` is typed `ShellSourceCode`, a listener keyed by a node
+  type (`CallExpr`, `Word:exit`) receives that node type, and any other selector's listener receives
+  `ShellNode`. Writing `meta.languages` yourself is a type error. The built-in rules are made with
   it too. See [Writing your own rules](#writing-your-own-rules).
 - `resolveDeclarationConvention` / `DeclarationConventionBindingContext` — resolves the declaration
   convention bound for a rule (its `declarationConvention` option, else
@@ -182,7 +182,8 @@ export default defineShellRule({
 `defineShellRule` sets `meta.languages: ['sh/sh']`, the declaration that makes ESLint refuse to
 run the rule on a file of another language (usually because a config entry is missing
 `language: 'sh/sh'`) instead of letting it silently match nothing. In TypeScript,
-`context.sourceCode` is `ShellSourceCode`, listeners receive `ShellNode`s, and `context.report`
+`context.sourceCode` is `ShellSourceCode`, a listener keyed by a node type receives that node type
+(`CallExpr(node)` reads `node.args` with no check), and `context.report`
 accepts only the message ids in `meta.messages`, with no `@eslint/core` import of your own.
 
 [Reading nodes](./docs/reading-nodes.md) is the field reference for the nodes your listeners

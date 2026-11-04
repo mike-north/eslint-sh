@@ -94,7 +94,6 @@ export const noNegativeArrayIndex = createCompatRule<NoNegativeArrayIndexMessage
 
     return {
       CallExpr(node) {
-        if (node.type !== 'CallExpr') return;
         const invoked = sourceCode.resolveInvokedCommand(node, {
           transparentWrappers: TRANSPARENT_WRAPPERS,
         });
@@ -111,7 +110,7 @@ export const noNegativeArrayIndex = createCompatRule<NoNegativeArrayIndexMessage
         }
       },
       ParamExp(node) {
-        if (node.type !== 'ParamExp' || !isNegativeLiteral(node.index)) return;
+        if (!isNegativeLiteral(node.index)) return;
         const match = BARE_READ.exec(sourceCode.getText(node));
         context.report({
           node,
@@ -134,7 +133,7 @@ export const noNegativeArrayIndex = createCompatRule<NoNegativeArrayIndexMessage
         });
       },
       Assign(node) {
-        if (node.type !== 'Assign' || !isNegativeLiteral(node.index)) return;
+        if (!isNegativeLiteral(node.index)) return;
         context.report({ node, messageId: 'negativeIndex', data: { ...gate } });
       },
     };

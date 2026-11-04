@@ -61,7 +61,7 @@ import { fileURLToPath } from 'node:url';
 import { Linter } from 'eslint';
 import type { Linter as LinterNS, Rule } from 'eslint';
 import shPlugin, { defineShellRule } from '../src/index.js';
-import type { ShellNode, ShellSourceCode } from '../src/index.js';
+import type { ShellNodeOf, ShellSourceCode } from '../src/index.js';
 import * as syntax from '../src/syntax/index.js';
 import { describe, expect, it } from 'vitest';
 import { typeFixtureDiagnostics } from './type-fixture.js';
@@ -547,12 +547,12 @@ describe('the printed-fix example (step 8)', () => {
       meta: { type: 'suggestion', fixable: 'code', schema: [] },
       create(context: { sourceCode: ShellSourceCode; report(d: unknown): void }) {
         return {
-          Stmt(node: ShellNode) {
+          Stmt(node: ShellNodeOf<'Stmt'>) {
             const { sourceCode } = context;
             if (sourceCode.getSyntax(node)?.Type !== 'Stmt' || node.cmd === undefined) {
               return;
             }
-            if ((node.cmd as ShellNode).type !== 'IfClause') {
+            if (node.cmd.type !== 'IfClause') {
               return;
             }
             const copy = sourceCode.getEditableSyntax(node);

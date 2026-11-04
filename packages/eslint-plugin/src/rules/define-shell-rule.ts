@@ -24,7 +24,7 @@
 import type { RuleContext, RuleDefinition, RulesMeta } from '@eslint/core';
 import type { ShellLanguageOptions } from '../language/shell-language-options.js';
 import type { ShellSourceCode } from '../language/shell-source-code.js';
-import type { ShellNode } from '../language/syntax-view.js';
+import type { ShellNode, ShellNodeOf, ShellNodeType } from '../language/syntax-view.js';
 
 /**
  * The `"<plugin namespace>/<language key>"` identifier this plugin's language
@@ -36,6 +36,29 @@ import type { ShellNode } from '../language/syntax-view.js';
 const SHELL_LANGUAGE_ID = 'sh/sh';
 
 /**
+ * A listener for a node of type `Node`. It is declared with method syntax on
+ * purpose: method parameters are checked bivariantly, which lets a listener
+ * for one node type sit alongside the union-typed listener every other
+ * selector key gets (see {@link ShellRuleVisitor}) without a type error.
+ */
+type ShellListener<Node extends ShellNode> = {
+  listener(node: Node, parent: ShellNode | undefined): void;
+}['listener'];
+
+/**
+ * The listeners whose key names one node type, or that node type with the
+ * `:exit` suffix, each receiving exactly that node type. The key is
+ * unambiguous in both forms (`CallExpr`, `CallExpr:exit`), so a listener
+ * needs no `node.type` guard. Wildcard (`*`, `*:exit`) and attribute or
+ * class selectors name no single type and fall under the index signature.
+ */
+type ShellTypedListeners = {
+  [Type in ShellNodeType as Type | `${Type}:exit`]?: ShellListener<ShellNodeOf<Type>>;
+};
+
+/* An interface, not a `Record`: it must extend the typed listeners above so those keys keep their own node types. */
+/* eslint-disable @typescript-eslint/consistent-indexed-object-style */
+/**
  * The listener map a shell rule's `create()` returns. Keys are node types or
  * esquery selectors written against the lint view's spelling (for example
  * `CallExpr[args.0.parts.0.value='jq']` or the `:command` selector class),
@@ -43,12 +66,19 @@ const SHELL_LANGUAGE_ID = 'sh/sh';
  * matched node and its parent (the parent is `undefined` for the root
  * `File`).
  *
+ * A key that is exactly a node type, with or without `:exit` (`CallExpr`,
+ * `Word:exit`), types its listener's node as that node type, so
+ * `CallExpr(node) { node.args }` reads `args` with no `type` check. Any other
+ * selector string (`*`, `CallExpr[…]`, `:command`, `Stmt > CallExpr`) matches
+ * nodes of more than one type, or of one type the key does not state, so its
+ * listener receives the whole {@link ShellNode} union: narrow it on `type`.
+ *
  * @public
  */
-export type ShellRuleVisitor = Record<
-  string,
-  ((node: ShellNode, parent: ShellNode | undefined) => void) | undefined
->;
+export interface ShellRuleVisitor extends ShellTypedListeners {
+  [selector: string]: ShellListener<ShellNode> | undefined;
+}
+/* eslint-enable @typescript-eslint/consistent-indexed-object-style */
 
 /**
  * The `context` a shell rule's `create()` receives: ESLint's rule context

@@ -82,7 +82,6 @@ export const noCaseModification = createCompatRule<NoCaseModificationMessageId>(
   create(context, gate) {
     return {
       ParamExp(node) {
-        if (node.type !== 'ParamExp') return;
         const { exp } = node;
         const spec = exp === undefined ? undefined : CASE_OPERATORS.get(exp.op);
         if (exp === undefined || spec === undefined) return;

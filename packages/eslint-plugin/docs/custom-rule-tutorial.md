@@ -677,8 +677,9 @@ TypeScript rule needs no `@eslint/core` import and no rule types of its own:
   arguments, or infers the message ids from `meta.messages` when you leave them out. Either way,
   `context.options` has your options' type, and `context.report` accepts only declared message ids.
 - `context.sourceCode` is `ShellSourceCode`, so `getCommandSites()`, `getSyntax()` and the other
-  helpers are typed without a cast, and listeners receive `ShellNode`s: narrow one on `type` and
-  its fields (`args`, `parts`, `cmd`, …) are typed too. See [Reading nodes](./reading-nodes.md).
+  helpers are typed without a cast, and a listener keyed by a node type (`CallExpr`, `Word:exit`)
+  receives that node type, so its fields (`args`, `parts`, `cmd`, …) are typed; other selectors
+  receive `ShellNode`, which you narrow on `type`. See [Reading nodes](./reading-nodes.md).
 - `ShellRuleContext<Options, MessageIds>` names the context for a helper outside `create()`, and
   `ShellRule<Options, MessageIds>` names what `defineShellRule` returns. A `ShellRule` always
   declares `meta.languages: ['sh/sh']`: an object written by hand without it is a type error.

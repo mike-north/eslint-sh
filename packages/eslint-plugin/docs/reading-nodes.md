@@ -13,14 +13,24 @@ Every node has:
 - `loc` — the same span as ESLint `{ start: { line, column }, end: { line, column } }`, both
   one-based.
 
-A listener's node is typed `ShellNode`, the union of every node type. **Narrow it on `type`** and
-the node's own fields appear, typed:
+A listener keyed by a node type, with or without `:exit`, receives exactly that node type, so its
+fields are typed with nothing to check first:
 
 ```ts
 CallExpr(node) {
-  if (node.type !== 'CallExpr') return;
   node.args; // readonly Word nodes
   node.assigns; // readonly Assign nodes
+}
+```
+
+Any other selector (`*`, `CallExpr[args.0.parts.0.value='jq']`, `:command`, `Stmt > CallExpr`)
+can match nodes of more than one type, so its listener receives `ShellNode`, the union of every
+node type. **Narrow it on `type`** and the node's own fields appear, typed:
+
+```ts
+':command'(node) {
+  if (node.type !== 'CallExpr') return;
+  node.args;
 }
 ```
 
@@ -139,7 +149,7 @@ Enable it like any rule in step 3 of the [tutorial](./custom-rule-tutorial.md#3-
 For `rm -rf $dir "$kept" ${base}/x` it reports only `$dir`: `"$kept"` is a `DblQuoted` part, and
 `${base}/x` has two parts. Its fix produces `rm -rf "$dir" "$kept" ${base}/x`.
 
-What the rule reads, in order: `node.type` narrows the listener's `ShellNode` to a `CallExpr`;
+What the rule reads, in order: the `CallExpr` key gives the listener a `CallExpr` node, so
 `node.args` is its `Word`s; `word.parts` is a `Word`'s pieces, which `part.type` narrows again
 (`'ParamExp'`); `part.param` is optional, so it is read with `?.`.
 

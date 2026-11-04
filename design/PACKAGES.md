@@ -119,7 +119,11 @@ The package-root `resolveWord` adapts a parsed lint Word to the original syntax 
 The public way to build a shell rule, built-in or third-party. One implementation owns `meta.languages`, so a rule built with it cannot omit the declaration (see ARCHITECTURE.md, "Missing `language: 'sh/sh'`"), and its types give rule authors the shell-typed context without a direct `@eslint/core` dependency.
 
 ```ts
-type ShellRuleVisitor = Record<string, ((node: ShellNode, parent: ShellNode | undefined) => void) | undefined>;
+// A key that is exactly a node type (or `<type>:exit`) types its listener's node as `ShellNodeOf<type>`;
+// any other selector string receives the `ShellNode` union.
+interface ShellRuleVisitor extends { [Type in ShellNodeType as Type | `${Type}:exit`]?: (node: ShellNodeOf<Type>, parent: ShellNode | undefined) => void } {
+  [selector: string]: ((node: ShellNode, parent: ShellNode | undefined) => void) | undefined;
+}
 type ShellRuleContext<RuleOptions extends unknown[] = [], MessageIds extends string = string> =
   RuleContext<{ LangOptions: ShellLanguageOptions; Code: ShellSourceCode; RuleOptions; Node: ShellNode; MessageIds }>;
 type ShellRuleMeta<RuleOptions, MessageIds> = Omit<RulesMeta<MessageIds, RuleOptions>, 'languages' | 'language'> & {

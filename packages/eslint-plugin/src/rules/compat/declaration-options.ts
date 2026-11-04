@@ -86,14 +86,12 @@ export function declarationFlagVisitor(
   const flagPattern = new RegExp(`^-[a-zA-Z]*${flag}[a-zA-Z]*$`, 'u');
   return {
     DeclClause(node) {
-      if (node.type !== 'DeclClause') return;
       const command = node.variant?.value;
       if (command === undefined || !DECLARATION_COMMANDS.has(command)) return;
       const option = findFlagOption(sourceCode, flagPattern, declClauseArgs(node));
       if (option !== undefined) report(option, command);
     },
     CallExpr(node) {
-      if (node.type !== 'CallExpr') return;
       const invoked = sourceCode.resolveInvokedCommand(node, {
         transparentWrappers: TRANSPARENT_WRAPPERS,
       });

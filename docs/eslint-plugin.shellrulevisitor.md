@@ -2,14 +2,16 @@
 
 [Home](./index.md) &gt; [@eslint-sh/eslint-plugin](./eslint-plugin.md) &gt; [ShellRuleVisitor](./eslint-plugin.shellrulevisitor.md)
 
-## ShellRuleVisitor type
+## ShellRuleVisitor interface
 
 The listener map a shell rule's `create()` returns. Keys are node types or esquery selectors written against the lint view's spelling (for example `CallExpr[args.0.parts.0.value='jq']` or the `:command` selector class), optionally suffixed with `:exit`<!-- -->. ESLint calls each listener with the matched node and its parent (the parent is `undefined` for the root `File`<!-- -->).
+
+A key that is exactly a node type, with or without `:exit` (`CallExpr`<!-- -->, `Word:exit`<!-- -->), types its listener's node as that node type, so `CallExpr(node) { node.args }` reads `args` with no `type` check. Any other selector string (`*`<!-- -->, `CallExpr[…]`<!-- -->, `:command`<!-- -->, `Stmt > CallExpr`<!-- -->) matches nodes of more than one type, or of one type the key does not state, so its listener receives the whole [ShellNode](./eslint-plugin.shellnode.md) union: narrow it on `type`<!-- -->.
 
 **Signature:**
 
 ```typescript
-export type ShellRuleVisitor = Record<string, ((node: ShellNode, parent: ShellNode | undefined) => void) | undefined>;
+export interface ShellRuleVisitor extends ShellTypedListeners 
 ```
-**References:** [ShellNode](./eslint-plugin.shellnode.md)
+**Extends:** ShellTypedListeners
 

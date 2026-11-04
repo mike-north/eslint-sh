@@ -17,14 +17,7 @@ import type { ISourceCoordinate } from './source-coordinates.js';
  * (see `lint-view-types.ts`); this module builds the values and owns the
  * runtime projection those types describe.
  */
-export type {
-  ShellNodeMap,
-  ShellNodeOf,
-  ShellNodeType,
-  ShellPosition,
-  ShellViewOf,
-  ShellViewValue,
-} from './lint-view-types.js';
+export type { ShellNodeMap, ShellNodeOf, ShellNodeType, ShellPosition } from './lint-view-types.js';
 
 /**
  * A node in the consumer's lint view: the union of every node type, so

@@ -19,7 +19,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Linter } from 'eslint';
-import type { Linter as LinterNS, Rule } from 'eslint';
+import type { Linter as LinterNS } from 'eslint';
 import { describe, expect, it } from 'vitest';
 import shPlugin from '../src/index.js';
 import { typeFixtureDiagnostics } from './type-fixture.js';
@@ -30,9 +30,7 @@ const exampleSource = readFileSync(
   join(docsDir, 'examples', 'no-unquoted-rm-variable-rule.ts'),
   'utf8',
 ).trimEnd();
-const exampleModule = (await import('../docs/examples/no-unquoted-rm-variable-rule.js')) as {
-  default: Rule.RuleModule;
-};
+const exampleModule = await import('../docs/examples/no-unquoted-rm-variable-rule.js');
 
 /** A flat config that enables the example as `my-rules/no-unquoted-rm-variable`. */
 const config = [

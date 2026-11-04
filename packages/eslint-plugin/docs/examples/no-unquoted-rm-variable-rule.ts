@@ -25,8 +25,7 @@ const noUnquotedRmVariable = defineShellRule({
   create(context) {
     return {
       CallExpr(node) {
-        // A listener receives any `ShellNode`; narrowing on `type` gives `args`, `assigns`, ….
-        if (node.type !== 'CallExpr') return;
+        // A listener keyed by a node type receives that node type: `args`, `assigns`, … are typed.
         if (context.sourceCode.getCommandName(node) !== 'rm') return;
 
         // `args` is always an array of `Word`s (the command word first), never null.

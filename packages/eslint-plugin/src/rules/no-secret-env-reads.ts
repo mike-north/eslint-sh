@@ -130,7 +130,6 @@ export const noSecretEnvReads = createRule<[NoSecretEnvReadsOptions?], 'secretEn
 
     return {
       ParamExp(node) {
-        if (node.type !== 'ParamExp') return;
         const name = node.param?.value;
         if (name === undefined || !isSecretName(name)) return;
         if (isPermittedRead(node)) return;

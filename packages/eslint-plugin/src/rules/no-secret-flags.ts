@@ -183,7 +183,6 @@ export const noSecretFlags = createRule<[NoSecretFlagsOptions?], 'secretFlag'>({
 
     return {
       CallExpr(node) {
-        if (node.type !== 'CallExpr') return;
         for (const { flag, start, end } of findSecretFlags(node.args)) {
           context.report({
             loc: { start: start.loc.start, end: end.loc.end },

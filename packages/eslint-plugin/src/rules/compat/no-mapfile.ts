@@ -113,7 +113,6 @@ export const noMapfile = createCompatRule<NoMapfileMessageId>({
     const arraysAvailable = sourceCode.dialect !== 'posix';
     return {
       CallExpr(node) {
-        if (node.type !== 'CallExpr') return;
         const invoked = sourceCode.resolveInvokedCommand(node, {
           transparentWrappers: TRANSPARENT_WRAPPERS,
         });

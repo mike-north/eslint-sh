@@ -279,7 +279,6 @@ export const requireStrictMode = createRule<[RequireStrictModeOptions], 'missing
 
     return {
       File(node) {
-        if (node.type !== 'File') return;
         const text = sourceCode.text;
         const shebangChanges = options.allowShebangOnly === true ? shebangOptionChanges(text) : [];
         const statements = node.stmts.slice(0, withinStatements);

@@ -13,6 +13,7 @@
  */
 import { defineShellRule } from '../../src/index.js';
 import type {
+  ShellRuleVisitor,
   ShellComment,
   ShellFile,
   ShellNode,
@@ -185,3 +186,86 @@ export function fromAny(anything: any): string | undefined {
 /** Narrowing a node that came from `any` does not make the result `any`. */
 const _fromAnyIsNotAny: IsAny<ReturnType<typeof fromAny>> = false;
 const _fromAnyIsExact: Equal<ReturnType<typeof fromAny>, string | undefined> = true;
+
+// --- A listener keyed by a node type receives that node type --------------------
+
+/** Marks values as used; the fixture is never executed. */
+declare function use(...values: unknown[]): void;
+
+/** Keys that are exactly a node type, or that type with `:exit`, type the listener's node. @internal */
+export const keyedListeners = defineShellRule({
+  meta: { type: 'problem', schema: [], messages: { found: 'found' } },
+  create() {
+    return {
+      CallExpr(node) {
+        const args: readonly ShellNodeOf<'Word'>[] = node.args;
+        const same: Equal<typeof node, ShellNodeOf<'CallExpr'>> = true;
+        use(args, same);
+      },
+      'CallExpr:exit'(node) {
+        const same: Equal<typeof node, ShellNodeOf<'CallExpr'>> = true;
+        use(node.assigns, same);
+      },
+      Word(node, parent) {
+        const parts: number = node.parts.length;
+        const parentIsOptional: Equal<typeof parent, ShellNode | undefined> = true;
+        use(parts, parent, parentIsOptional);
+      },
+      'Stmt:exit'(node) {
+        use(node.redirs);
+      },
+      File(node) {
+        use(node.stmts);
+      },
+      // @ts-expect-error -- the CallExpr key types its node as a CallExpr; a Stmt parameter does not fit.
+      CallExpr(node: ShellNodeOf<'Stmt'>) {
+        use(node);
+      },
+    };
+  },
+});
+
+/** An arbitrary selector string still receives the whole union, to be narrowed on `type`. @internal */
+export const selectorListeners = defineShellRule({
+  meta: { type: 'problem', schema: [], messages: { found: 'found' } },
+  create() {
+    return {
+      '*'(node) {
+        const isUnion: Equal<typeof node, ShellNode> = true;
+        // @ts-expect-error -- a wildcard listener sees every node type, so `args` needs a `type` check first.
+        use(node.args, isUnion);
+      },
+      '*:exit'(node) {
+        if (node.type === 'Lit') use(node.value);
+      },
+      'CallExpr[args.0.parts.0.value="jq"]'(node) {
+        // The attribute selector states more than a type, so the node is the union.
+        const isUnion: Equal<typeof node, ShellNode> = true;
+        if (node.type === 'CallExpr') use(node.args);
+        use(isUnion);
+      },
+      ':command'(node) {
+        const isUnion: Equal<typeof node, ShellNode> = true;
+        use(node, isUnion);
+      },
+      'Stmt > CallExpr'(node) {
+        const isUnion: Equal<typeof node, ShellNode> = true;
+        use(node, isUnion);
+      },
+    };
+  },
+});
+
+/** The visitor type itself: typed keys carry their node type, the index signature the union. */
+const _callExprKey: Equal<
+  Parameters<NonNullable<ShellRuleVisitor['CallExpr']>>,
+  [node: ShellNodeOf<'CallExpr'>, parent: ShellNode | undefined]
+> = true;
+const _exitKey: Equal<
+  Parameters<NonNullable<ShellRuleVisitor['Word:exit']>>,
+  [node: ShellNodeOf<'Word'>, parent: ShellNode | undefined]
+> = true;
+const _otherKey: Equal<
+  Parameters<NonNullable<ShellRuleVisitor['Stmt > Word']>>,
+  [node: ShellNode, parent: ShellNode | undefined]
+> = true;

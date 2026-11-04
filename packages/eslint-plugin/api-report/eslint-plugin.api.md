@@ -171,11 +171,32 @@ export interface ShellLanguageOptionsJSON {
 // @public
 export type ShellNode = ShellNodeMap[ShellNodeType];
 
+// Warning: (ae-forgotten-export) The symbol "ViewValue" needs to be exported by the entry point index.d.ts
+//
 // @public
 export type ShellNodeMap = {
     [Record in Exclude<Node, {
         readonly Type: 'TypedNil';
-    }> | Expansion | Replace | Slice as Record['Type']]: ShellViewOf<Record>;
+    }> | Expansion | Replace | Slice as Record['Type']]: {
+        readonly type: Record['Type'];
+        range: [number, number];
+        readonly loc: {
+            readonly start: ShellPosition;
+            readonly end: ShellPosition;
+        };
+    } & {
+        readonly [Name in keyof Record & string as Name extends 'Type' ? never : [Record[Name]] extends [SyntaxPos] ? never : null extends Record[Name] ? Exclude<Record[Name], null | {
+            readonly Type: 'TypedNil';
+        }> extends {
+            readonly Type: string;
+        } ? never : Lowercase<Name> : Lowercase<Name>]: ViewValue<Record[Name]>;
+    } & {
+        readonly [Name in keyof Record & string as null extends Record[Name] ? Exclude<Record[Name], null | {
+            readonly Type: 'TypedNil';
+        }> extends {
+            readonly Type: string;
+        } ? Lowercase<Name> : never : never]?: ViewValue<Record[Name]>;
+    };
 };
 
 // @public
@@ -226,8 +247,15 @@ export interface ShellRuleSpec<RuleOptions extends unknown[] = [], MessageIds ex
     readonly meta: ShellRuleMeta<RuleOptions, MessageIds>;
 }
 
+// Warning: (ae-forgotten-export) The symbol "ShellTypedListeners" needs to be exported by the entry point index.d.ts
+//
 // @public
-export type ShellRuleVisitor = Record<string, ((node: ShellNode, parent: ShellNode | undefined) => void) | undefined>;
+export interface ShellRuleVisitor extends ShellTypedListeners {
+    // Warning: (ae-forgotten-export) The symbol "ShellListener" needs to be exported by the entry point index.d.ts
+    //
+    // (undocumented)
+    [selector: string]: ShellListener<ShellNode> | undefined;
+}
 
 // @public
 export class ShellSourceCode extends TextSourceCodeBase<{
@@ -278,37 +306,6 @@ export class ShellSourceCode extends TextSourceCodeBase<{
     get shellVersion(): string | undefined;
     traverse(): Iterable<TraversalStep>;
 }
-
-// @public
-export type ShellViewOf<Record extends {
-    readonly Type: string;
-}> = Record extends unknown ? {
-    readonly type: Record['Type'];
-    range: [number, number];
-    readonly loc: {
-        readonly start: ShellPosition;
-        readonly end: ShellPosition;
-    };
-} & {
-    readonly [Name in keyof Record & string as Name extends 'Type' ? never : [Record[Name]] extends [SyntaxPos] ? never : null extends Record[Name] ? Exclude<Record[Name], null | {
-        readonly Type: 'TypedNil';
-    }> extends {
-        readonly Type: string;
-    } ? never : Lowercase<Name> : Lowercase<Name>]: ShellViewValue<Record[Name]>;
-} & {
-    readonly [Name in keyof Record & string as null extends Record[Name] ? Exclude<Record[Name], null | {
-        readonly Type: 'TypedNil';
-    }> extends {
-        readonly Type: string;
-    } ? Lowercase<Name> : never : never]?: ShellViewValue<Record[Name]>;
-} : never;
-
-// @public
-export type ShellViewValue<Value> = Exclude<Value, null | {
-    readonly Type: 'TypedNil';
-}> extends infer Present ? Present extends readonly (infer Element)[] ? readonly ShellViewValue<Element>[] : Present extends {
-    readonly Type: string;
-} ? ShellViewOf<Present> : Present extends string | Uint8Array ? string : Present : never;
 
 export { WordResolution }
 

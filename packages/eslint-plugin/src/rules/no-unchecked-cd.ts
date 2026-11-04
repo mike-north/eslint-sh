@@ -141,13 +141,12 @@ export const noUncheckedCd = createRule<[NoUncheckedCdOptions], NoUncheckedCdMes
 
     return {
       File(node) {
-        if (node.type !== 'File') return;
         errexitInForce =
           options.ignoreWhenErrexit !== false &&
           prologueEnabledOptions(node, sourceCode).has('errexit');
       },
       CallExpr(node) {
-        if (node.type !== 'CallExpr' || errexitInForce) return;
+        if (errexitInForce) return;
         const invoked = sourceCode.resolveInvokedCommand(node, {
           transparentWrappers: TRANSPARENT_WRAPPERS,
         });

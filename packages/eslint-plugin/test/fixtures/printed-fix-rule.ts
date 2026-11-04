@@ -11,7 +11,7 @@
 import type { TraversalStep } from '@eslint/core';
 import type { Node } from '@eslint-sh/eslint-plugin/syntax';
 import type { ShellSourceCode } from '../../src/language/shell-source-code.js';
-import type { ShellFile, ShellNode } from '../../src/language/syntax-view.js';
+import type { ShellFile, ShellNode, ShellNodeOf } from '../../src/language/syntax-view.js';
 
 /** Evidence captured around the edit, while the original lint run is still active. @internal */
 export interface IPrintedFixObservation {
@@ -69,8 +69,8 @@ export function createPrintedFixRule(
     create(context: IPrintedFixContext) {
       const { sourceCode } = context;
       return {
-        CallExpr(node: ShellNode): void {
-          const args = node.args as readonly ShellNode[];
+        CallExpr(node: ShellNodeOf<'CallExpr'>): void {
+          const { args } = node;
           const words = args.map((arg) => sourceCode.resolveWordText(arg));
           const word = args.at(2);
           if (

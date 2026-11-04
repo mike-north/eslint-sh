@@ -236,7 +236,6 @@ export const requireTtyGuard = createRule<[RequireTtyGuardOptions?], RequireTtyG
 
     return {
       CallExpr(node) {
-        if (node.type !== 'CallExpr') return;
         if (isCommandTtyTest(node, sourceCode)) guards.push(node);
         const name = sourceCode.getCommandName(node);
         if (name === null || !commands.has(name)) return;
@@ -244,10 +243,10 @@ export const requireTtyGuard = createRule<[RequireTtyGuardOptions?], RequireTtyG
         candidates.push({ node, name });
       },
       UnaryTest(node) {
-        if (node.type === 'UnaryTest' && isClauseTtyTest(node, sourceCode)) guards.push(node);
+        if (isClauseTtyTest(node, sourceCode)) guards.push(node);
       },
       ForClause(node) {
-        if (node.type === 'ForClause' && node.select && commands.has('select')) {
+        if (node.select && commands.has('select')) {
           candidates.push({ node, name: 'select' });
         }
       },

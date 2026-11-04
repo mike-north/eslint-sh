@@ -27,7 +27,6 @@ export const preferPosixFunctionSyntax = defineShellRule({
   create(context) {
     return {
       FuncDecl(node) {
-        if (node.type !== 'FuncDecl') return;
         const { name } = node;
         if (!node.rsrvword || node.parens || name === undefined || node.names.length > 0) return;
 

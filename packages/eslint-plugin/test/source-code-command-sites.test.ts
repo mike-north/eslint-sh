@@ -30,6 +30,7 @@ import type {
   ResolveArgv0Options,
   ShellCommandSite,
   ShellNode,
+  ShellNodeOf,
   ShellSourceCode,
   WordResolution,
 } from '../src/index.js';
@@ -398,7 +399,7 @@ describe('criterion 8: types are re-exported from the package root', () => {
   });
 
   it('types each ShellCommandSite member from those re-exports', () => {
-    expectTypeOf<ShellCommandSite['node']>().toEqualTypeOf<ShellNode>();
+    expectTypeOf<ShellCommandSite['node']>().toEqualTypeOf<ShellNodeOf<'CallExpr'>>();
     expectTypeOf<ShellCommandSite['context']>().toEqualTypeOf<readonly CommandContext[]>();
     expectTypeOf<ShellCommandSite['argv0']>().toEqualTypeOf<WordResolution>();
     expectTypeOf<ShellCommandSite['argv']>().toEqualTypeOf<readonly WordResolution[]>();

@@ -5,9 +5,9 @@
  * reaching consumers undocumented.
  *
  * The exports are enumerated from the entry point with the TypeScript checker
- * (types and values alike), and "has an entry" means the name appears in
- * backticks in the README's "Public API" section, the list that README keeps
- * for the root entry point. The default export is the `plugin` entry. The
+ * (types and values alike), and "has an entry" means the name is in the
+ * head of a bullet of the README's "Public API" section (the backticked names
+ * before its em dash), the list that README keeps for the root entry point. The default export is the `plugin` entry. The
  * `/syntax` and `/syntax/analyze` subpaths re-export `sh-ast` wholesale and
  * document that as one rule, which `syntax-entry-points-docs.test.ts` covers.
  */
@@ -45,14 +45,24 @@ function publicExportNames(): string[] {
     .sort();
 }
 
-/** Whether `name` appears as a whole word inside a backtick span of `markdown`. */
-function mentionedInCode(markdown: string, name: string): boolean {
-  const word = new RegExp(`(?<![\\w$])${name}(?![\\w$])`, 'u');
-  return [...markdown.matchAll(/`([^`]+)`/gu)].some((span) => word.test(span[1]));
+/**
+ * The names the "Public API" section gives an entry to: for each top-level bullet, the backticked
+ * names in its head, the text before the first em dash (`- \`A\` / \`B\` — what they are`). A name
+ * mentioned only in a bullet's description, or in another bullet's prose, is not an entry.
+ */
+function entryNames(section: string): Set<string> {
+  const names = new Set<string>();
+  for (const bullet of section.split(/\n(?=- )/u).filter((text) => text.startsWith('- '))) {
+    const head = bullet.split(' — ')[0];
+    for (const span of head.matchAll(/`([^`]+)`/gu)) {
+      for (const identifier of span[1].matchAll(/[A-Za-z_$][\w$]*/gu)) names.add(identifier[0]);
+    }
+  }
+  return names;
 }
 
 describe('every public export is documented (issue #203, criterion 4)', () => {
-  const documentation = publicApiSection();
+  const entries = entryNames(publicApiSection());
   const names = publicExportNames();
 
   it('finds the exports it is meant to check', () => {
@@ -63,10 +73,10 @@ describe('every public export is documented (issue #203, criterion 4)', () => {
   });
 
   it('documents the default export as the plugin', () => {
-    expect(mentionedInCode(documentation, 'plugin')).toBe(true);
+    expect(entries.has('plugin')).toBe(true);
   });
 
   it.each(names)('documents %s in the README "Public API" section', (name) => {
-    expect(mentionedInCode(documentation, name), `${name} has no README entry`).toBe(true);
+    expect(entries.has(name), `${name} has no entry (a bullet headed by its name)`).toBe(true);
   });
 });

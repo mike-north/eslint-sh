@@ -28,8 +28,6 @@ export type {
   ShellNodeOf,
   ShellNodeType,
   ShellPosition,
-  ShellViewOf,
-  ShellViewValue,
 } from './language/syntax-view.js';
 export type { ShellDialect } from './language/shell-language-options.js';
 export type {
