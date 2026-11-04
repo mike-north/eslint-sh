@@ -18,7 +18,7 @@
  * @see https://pnpm.io/cli/pack — `--json` output shape and `workspace:` rewriting
  * @see https://nodejs.org/api/packages.html#subpath-exports — how the subpaths resolve
  */
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -78,6 +78,76 @@ function pnpmPack(packageDir: string, destination: string): string {
     throw new Error(`pnpm pack --json produced no JSON object:\n${stdout}`);
   }
   return (JSON.parse(stdout.slice(jsonStart)) as PnpmPackResult).filename;
+}
+
+/**
+ * The CommonJS flat-config forms the READMEs' "CommonJS config" sections document (the
+ * `require(...).default` and named-export `require` shapes), run by the CommonJS consumer tests below. `PLUGIN_PACKAGE` stands for the package the config requires, so one text covers
+ * both `eslint-sh` and `@eslint-sh/eslint-plugin`. A package with no `"type": "module"` treats
+ * `eslint.config.js` as CommonJS, and `eslint.config.cjs` is CommonJS in any package.
+ */
+const CJS_RECOMMENDED_CONFIG = `const { defineConfig } = require('eslint/config');
+const sh = require('PLUGIN_PACKAGE').default;
+
+module.exports = defineConfig([{ files: ['**/*.sh'], extends: [sh.configs.recommended] }]);
+`;
+
+/** Same, plus the named export `commentPragma`, which `require` exposes as a plain property. */
+const CJS_NAMED_EXPORT_CONFIG = `const { defineConfig } = require('eslint/config');
+const sh = require('PLUGIN_PACKAGE').default;
+const { commentPragma } = require('PLUGIN_PACKAGE');
+
+module.exports = defineConfig([
+  {
+    files: ['**/*.sh'],
+    extends: [sh.configs.recommended],
+    settings: { sh: { declarationConvention: commentPragma } },
+    rules: { 'sh/no-undeclared-commands': 'error' },
+  },
+]);
+`;
+
+/** Lacks strict mode, so `sh/require-strict-mode` from `configs.recommended` must report. */
+const NO_STRICT_MODE_SCRIPT = '#!/usr/bin/env bash\necho hi\n';
+
+/** Declares `jq` only, so `sh/no-undeclared-commands` must report `curl` and nothing else. */
+const UNDECLARED_CURL_SCRIPT = [
+  '#!/usr/bin/env bash',
+  '# uses: jq',
+  'set -euo pipefail',
+  'curl https://example.com | jq .',
+  '',
+].join('\n');
+
+interface LintMessage {
+  readonly ruleId: string | null;
+  readonly message: string;
+}
+
+/** A package name as a file-name stem; it must not start with `-`, which ESLint reads as a flag. */
+function configSlug(packageName: string): string {
+  return packageName.replace(/^\W+/, '').replace(/\W+/g, '-');
+}
+
+/** Runs the project's installed ESLint on one script with one config file; returns its messages. */
+function lintWith(project: string, configFile: string, script: string): LintMessage[] {
+  const result = spawnSync(
+    process.execPath,
+    [
+      join(project, 'node_modules', 'eslint', 'bin', 'eslint.js'),
+      '--config',
+      configFile,
+      '--format',
+      'json',
+      script,
+    ],
+    { cwd: project, encoding: 'utf8' },
+  );
+  if (result.stdout === '') {
+    throw new Error(`eslint produced no report (exit ${String(result.status)}):\n${result.stderr}`);
+  }
+  const reports = JSON.parse(result.stdout) as { messages: LintMessage[] }[];
+  return reports.flatMap((report) => report.messages);
 }
 
 /**
@@ -166,6 +236,117 @@ describe('packaged install: only eslint-sh, under pnpm strict layout (issue #111
     expect(observed).toMatchObject({
       directShAst: 'ERR_MODULE_NOT_FOUND',
       directPlugin: 'ERR_MODULE_NOT_FOUND',
+    });
+  });
+});
+
+/**
+ * Issue #209: a CommonJS project (no `"type": "module"`, the ESLint default) that keeps its
+ * `eslint.config.js` must be able to adopt the plugin. Both packages are ESM-only, so
+ * `require()` returns the module namespace and the plugin object is its `.default`; the READMEs
+ * document that form and this suite runs it against the packed tarballs.
+ */
+describe('packaged install: CommonJS flat config (issue #209)', () => {
+  const PACKAGES = ['eslint-sh', '@eslint-sh/eslint-plugin'] as const;
+  let cjsScratch: string;
+  let cjsProject: string;
+
+  beforeAll(() => {
+    cjsScratch = mkdtempSync(join(tmpdir(), 'eslint-sh-cjs-install-'));
+    const packsDir = join(cjsScratch, 'packs');
+    cjsProject = join(cjsScratch, 'project');
+    mkdirSync(packsDir);
+    mkdirSync(cjsProject);
+
+    const pluginTarball = pnpmPack(pluginDir, packsDir);
+    const umbrellaTarball = pnpmPack(umbrellaDir, packsDir);
+    const peerRange = (
+      JSON.parse(readFileSync(join(umbrellaDir, 'package.json'), 'utf8')) as {
+        peerDependencies: { eslint: string };
+      }
+    ).peerDependencies.eslint;
+
+    // No `type` field: this is the CommonJS package an existing ESLint user has.
+    writeFileSync(
+      join(cjsProject, 'package.json'),
+      JSON.stringify({
+        name: 'eslint-sh-cjs-fixture',
+        version: '1.0.0',
+        private: true,
+        devDependencies: {
+          eslint: peerRange,
+          'eslint-sh': `file:${umbrellaTarball}`,
+          '@eslint-sh/eslint-plugin': `file:${pluginTarball}`,
+        },
+      }),
+    );
+    writeFileSync(
+      join(cjsProject, 'pnpm-workspace.yaml'),
+      [
+        'overrides:',
+        `  '@eslint-sh/eslint-plugin': ${JSON.stringify(`file:${pluginTarball}`)}`,
+        workspaceReleaseAgeExclusions(),
+      ].join('\n'),
+    );
+    writeFileSync(join(cjsProject, 'no-strict.sh'), NO_STRICT_MODE_SCRIPT);
+    writeFileSync(join(cjsProject, 'undeclared.sh'), UNDECLARED_CURL_SCRIPT);
+    for (const pkg of PACKAGES) {
+      const slug = configSlug(pkg);
+      for (const ext of ['js', 'cjs']) {
+        writeFileSync(
+          join(cjsProject, `${slug}.recommended.config.${ext}`),
+          CJS_RECOMMENDED_CONFIG.replaceAll('PLUGIN_PACKAGE', pkg),
+        );
+        writeFileSync(
+          join(cjsProject, `${slug}.named.config.${ext}`),
+          CJS_NAMED_EXPORT_CONFIG.replaceAll('PLUGIN_PACKAGE', pkg),
+        );
+      }
+    }
+
+    execFileSync('pnpm', ['install', '--no-frozen-lockfile'], {
+      cwd: cjsProject,
+      encoding: 'utf8',
+    });
+  }, 240_000);
+
+  afterAll(() => {
+    if (cjsScratch) {
+      rmSync(cjsScratch, { recursive: true, force: true });
+    }
+  });
+
+  describe.each(PACKAGES)('%s', (pkg) => {
+    const slug = configSlug(pkg);
+
+    it.each(['js', 'cjs'])(
+      'require(...).default.configs.recommended works in eslint.config.%s',
+      (ext) => {
+        const messages = lintWith(cjsProject, `${slug}.recommended.config.${ext}`, 'no-strict.sh');
+        expect(messages.map((m) => m.ruleId)).toEqual(['sh/require-strict-mode']);
+      },
+    );
+
+    it.each(['js', 'cjs'])(
+      'the named export commentPragma is a plain require() property in eslint.config.%s',
+      (ext) => {
+        const messages = lintWith(cjsProject, `${slug}.named.config.${ext}`, 'undeclared.sh');
+        expect(messages.map((m) => m.ruleId)).toEqual(['sh/no-undeclared-commands']);
+        expect(messages[0]?.message).toContain('curl');
+      },
+    );
+
+    it('require() without .default yields no plugin object, so the documented form is .default', () => {
+      const probe = execFileSync(
+        process.execPath,
+        [
+          '-e',
+          `const m = require(${JSON.stringify(pkg)});
+           console.log(JSON.stringify({ configs: typeof m.configs, defaultConfigs: typeof m.default.configs }));`,
+        ],
+        { cwd: cjsProject, encoding: 'utf8' },
+      );
+      expect(JSON.parse(probe)).toEqual({ configs: 'undefined', defaultConfigs: 'object' });
     });
   });
 });
