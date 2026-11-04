@@ -19,6 +19,8 @@
  *
  *   node scripts/corpus-soak/soak.mjs [--corpus DIR] [--out DIR] [--sample N]
  *                                     [--jobs N] [--batch-size N] [--no-fetch]
+ *                                     [--project NAME]... [--disable-rule ID]...
+ *   node scripts/corpus-soak/soak.mjs compare BEFORE/results.json AFTER/results.json
  *
  * `--corpus` (default `$TMPDIR/eslint-sh-corpus`) holds the clones, outside
  * this repository so nothing is vendored. `--out` (default
@@ -28,7 +30,13 @@
  * per-rule sample size (default 30); `--jobs` the number of worker threads
  * (default: one per CPU) and `--batch-size` the files each worker lints
  * before a fresh one replaces it (default 100). `--no-fetch` reuses existing
- * clones as they are.
+ * clones as they are. `--project` (repeatable) restricts the run to the named
+ * manifest projects, for a quick subset. `--disable-rule` (repeatable) turns a
+ * rule off in every config, which gives `compare` a known difference to find.
+ *
+ * `compare` reads two `results.json` files and reports what differs; see
+ * `compare.mjs`. A `results.json` holds only repository-relative paths and the
+ * pinned commits, so two runs over the same input compare equal.
  *
  * The process exits non-zero when any crash, fix-safety failure or CRLF
  * mismatch is found, so a re-run doubles as a regression check.
@@ -182,7 +190,7 @@ function findingKey(m) {
  * Worker side: lints the files in `workerData.files` under every run and
  * posts back one partial result, which the main thread merges.
  */
-async function soakWorker({ corpusDir, files }) {
+async function soakWorker({ corpusDir, files, disabledRules }) {
   // The plugin's own ESLint (the version its peer range is tested against),
   // not the workspace root's, so the soak exercises what consumers install.
   const pluginRequire = createRequire(join(pluginDir, 'package.json'));
@@ -235,7 +243,11 @@ async function soakWorker({ corpusDir, files }) {
       ...run.preset,
       files: ['**'],
       settings: run.settings ?? {},
-      rules: { ...run.preset.rules, ...run.rules },
+      rules: {
+        ...run.preset.rules,
+        ...run.rules,
+        ...Object.fromEntries(disabledRules.map((id) => [id, 'off'])),
+      },
     };
     if (run.ownDialect) entry.languageOptions = { dialect: file.dialect };
     return [entry];
@@ -518,6 +530,11 @@ async function main() {
   // that form and `pnpm soak:corpus --jobs 4` mean the same.
   const argv = process.argv.slice(2);
   if (argv[0] === '--') argv.shift();
+  if (argv[0] === 'compare') {
+    const { runCompare } = await import('./compare.mjs');
+    process.exitCode = runCompare(argv.slice(1));
+    return;
+  }
   const { values: args } = parseArgs({
     args: argv,
     options: {
@@ -527,6 +544,8 @@ async function main() {
       jobs: { type: 'string', default: String(availableParallelism()) },
       'batch-size': { type: 'string', default: '100' },
       'no-fetch': { type: 'boolean', default: false },
+      project: { type: 'string', multiple: true, default: [] },
+      'disable-rule': { type: 'string', multiple: true, default: [] },
     },
   });
   if (!existsSync(join(pluginDir, 'dist', 'index.js'))) {
@@ -539,7 +558,12 @@ async function main() {
 
   const projects = [];
   const files = [];
-  for (const project of manifest.projects) {
+  const unknown = args.project.filter((n) => !manifest.projects.some((p) => p.name === n));
+  if (unknown.length > 0) throw new Error(`not in the manifest: ${unknown.join(', ')}`);
+  const chosen = manifest.projects.filter(
+    (p) => args.project.length === 0 || args.project.includes(p.name),
+  );
+  for (const project of chosen) {
     const dir = args['no-fetch'] ? join(corpusDir, project.name) : fetchProject(project, corpusDir);
     const selected = selectFiles(dir);
     projects.push({ name: project.name, commit: project.commit, files: selected.length });
@@ -576,7 +600,7 @@ async function main() {
   const runBatch = (batch) =>
     new Promise((resolve, reject) => {
       const worker = new Worker(fileURLToPath(import.meta.url), {
-        workerData: { corpusDir, files: batch.files },
+        workerData: { corpusDir, files: batch.files, disabledRules: args['disable-rule'] },
       });
       // Whether this batch's final `done` message arrived; a worker that exits
       // after sending it finished normally.
@@ -614,8 +638,15 @@ async function main() {
       while (queue.length > 0) await runBatch(queue.shift());
     }),
   );
+  // A total order, so that two runs over the same input write identical
+  // files whatever order the workers finished in.
   const byPlace = (a, b) =>
-    a.path.localeCompare(b.path) || (a.line ?? 0) - (b.line ?? 0) || a.run.localeCompare(b.run);
+    a.path.localeCompare(b.path) ||
+    (a.line ?? 0) - (b.line ?? 0) ||
+    (a.column ?? 0) - (b.column ?? 0) ||
+    a.run.localeCompare(b.run) ||
+    String(a.ruleId ?? '').localeCompare(String(b.ruleId ?? '')) ||
+    String(a.message ?? '').localeCompare(String(b.message ?? ''));
   for (const key of ['findings', 'parseFailures', 'crashes', 'fixFailures', 'crlfMismatches']) {
     results[key].sort(byPlace);
   }
