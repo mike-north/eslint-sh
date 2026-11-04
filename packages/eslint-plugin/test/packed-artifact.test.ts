@@ -111,7 +111,11 @@ function packAndExtract(scratch: string): string {
     ['pack', '--json', '--ignore-scripts', '--pack-destination', scratch],
     { cwd: packageDir, encoding: 'utf8' },
   );
-  const parsed = JSON.parse(stdout.slice(stdout.indexOf('['))) as [{ filename: string }];
+  const jsonStart = stdout.indexOf('[');
+  if (jsonStart === -1) {
+    throw new Error(`npm pack --json produced no JSON array:\n${stdout}`);
+  }
+  const parsed = JSON.parse(stdout.slice(jsonStart)) as [{ filename: string }];
   execFileSync('tar', ['-xzf', join(scratch, parsed[0].filename), '-C', scratch]);
   return join(scratch, 'package');
 }
