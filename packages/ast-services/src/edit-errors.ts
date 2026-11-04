@@ -101,12 +101,16 @@ export class InvalidNodeError extends Error {
    * @param received - The value that was passed where a node was required.
    */
   constructor(received: unknown) {
-    super(
-      `Expected a syntax node from this editor's \`ast\`, received ${
-        received === null ? 'null' : typeof received
-      }`,
-    );
+    super(`Expected a syntax node from this editor's \`ast\`, received ${describe(received)}`);
     this.name = 'InvalidNodeError';
     this.received = received;
   }
+}
+
+/** Names a rejected value for an error message without printing its contents. */
+function describe(value: unknown): string {
+  if (value === null) return 'null';
+  if (Array.isArray(value)) return 'an array';
+  if (typeof value === 'object') return 'an object without a string `Type`';
+  return typeof value;
 }

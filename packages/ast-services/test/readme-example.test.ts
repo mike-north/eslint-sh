@@ -18,9 +18,10 @@ const readme = readFileSync(fileURLToPath(new URL('../README.md', import.meta.ur
 /** Extracts the README's codemod example source. */
 function readmeExample(): string {
   const marker = readme.indexOf('<!-- codemod-example -->');
-  const match = /```js\n([\s\S]*?)\n```/.exec(readme.slice(marker));
-  if (marker < 0 || !match?.[1]) throw new Error('README has no codemod example');
-  return match[1];
+  if (marker < 0) throw new Error('README has no <!-- codemod-example --> marker');
+  const match = /```js\r?\n([\s\S]*?)\r?\n```/.exec(readme.slice(marker));
+  if (!match?.[1]) throw new Error('README has no js block after the codemod-example marker');
+  return match[1].replaceAll('\r\n', '\n');
 }
 
 /**

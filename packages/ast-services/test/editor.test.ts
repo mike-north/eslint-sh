@@ -254,6 +254,14 @@ describe('invalid arguments', () => {
       expect((error as InvalidNodeError).code).toBe('ESLINT_SH_EDIT_INVALID_NODE');
       expect((error as InvalidNodeError).received).toBe(bad);
     }
+    for (const bad of [[], [lits(editor, 'x')[0]], {}, { Type: 3 }]) {
+      const error = thrown(() => {
+        // @ts-expect-error deliberately violating the types, as a JavaScript caller can
+        editor.replaceNode(bad, 'y');
+      });
+      expect(error).toBeInstanceOf(InvalidNodeError);
+      expect((error as InvalidNodeError).received).toBe(bad);
+    }
     const error = thrown(() => {
       // @ts-expect-error deliberately violating the types, as a JavaScript caller can
       editor.insertBefore(undefined, 'y');

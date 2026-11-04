@@ -69,8 +69,7 @@ interface QueuedEdit extends TextEdit {
  * equal. `text` is well-formed here: the parser rejects lone surrogates before any range exists.
  */
 function buildByteToUtf16(text: string): Int32Array {
-  const encoder = new TextEncoder();
-  const table = new Int32Array(encoder.encode(text).length + 1).fill(-1);
+  const table = new Int32Array(Buffer.byteLength(text) + 1).fill(-1);
   let byte = 0;
   let index = 0;
   while (index < text.length) {
@@ -93,6 +92,16 @@ function buildByteToUtf16(text: string): Int32Array {
  */
 function trimLineTerminatorCarriageReturn(text: string, start: number, end: number): number {
   return end > start && text[end - 1] === '\r' && text[end] === '\n' ? end - 1 : end;
+}
+
+/** Whether `value` has the shape of a syntax record: a non-array object with a string `Type`. */
+function isNodeLike(value: unknown): value is Node {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    !Array.isArray(value) &&
+    typeof (value as { Type?: unknown }).Type === 'string'
+  );
 }
 
 /** Reads a `GoString` field as text; the parser hands back bytes only for non-UTF-8 content. */
@@ -242,8 +251,8 @@ export function createEditor(text: string, options: ParseOptions = {}): Editor {
   const edits: QueuedEdit[] = [];
 
   /** The node's UTF-16 range in `text`, or a rejection when the node is not from this parse. */
-  function rangeOf(node: Node | null | undefined): [number, number] {
-    if (typeof node !== 'object' || node === null) throw new InvalidNodeError(node);
+  function rangeOf(node: Node): [number, number] {
+    if (!isNodeLike(node)) throw new InvalidNodeError(node);
     if (node.Type === 'Comment') {
       const attached = attachedComments.get(node.Hash.Offset);
       if (attached?.text === goText(node.Text)) {
