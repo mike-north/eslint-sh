@@ -10,7 +10,10 @@
  *
  * What is read: `declare`/`typeset`/`local` option clusters containing `l`
  * or `u` (`-l`, `-u`, `-lx`), found as `declarationFlagVisitor` defines. The
- * report is on the option word. A cluster with both letters reports once.
+ * report is on the option word. A cluster with both letters (`-lu`) reports
+ * once, with its own message: on every Bash that has the attributes, `-l`
+ * and `-u` together cancel out and leave the value as written (observed on
+ * Bash 4.0 and 5.3), so no `tr` conversion matches it.
  */
 import { createCompatRule } from './create-compat-rule.js';
 import { DECLARATION_AND_LOCAL_COMMANDS, declarationFlagVisitor } from './declaration-options.js';
@@ -20,7 +23,7 @@ import { DECLARATION_AND_LOCAL_COMMANDS, declarationFlagVisitor } from './declar
  *
  * @internal
  */
-export type NoCaseAttributesMessageId = 'caseAttribute';
+export type NoCaseAttributesMessageId = 'caseAttribute' | 'caseAttributesBoth';
 
 /** The `tr` conversion that gives each attribute's result. */
 const TR_FOR: Readonly<Record<'l' | 'u', string>> = {
@@ -45,6 +48,8 @@ export const noCaseAttributes = createCompatRule<NoCaseAttributesMessageId>({
     messages: {
       caseAttribute:
         '`{{command}} -{{flag}}` needs {{required}}, but this file targets {{target}}. Convert the value when you assign it instead, for example `v=$(printf \'%s\' "$v" | {{tr}})`.',
+      caseAttributesBoth:
+        '`{{command}} {{option}}` needs {{required}}, but this file targets {{target}}. Where it is supported, `-l` and `-u` together cancel out and leave the value as written, so drop both letters.',
     },
   },
   create(context, gate) {
@@ -54,6 +59,14 @@ export const noCaseAttributes = createCompatRule<NoCaseAttributesMessageId>({
       '[lu]',
       (node, command) => {
         const option = sourceCode.resolveWordText(node) ?? '';
+        if (option.includes('l') && option.includes('u')) {
+          context.report({
+            node,
+            messageId: 'caseAttributesBoth',
+            data: { ...gate, command, option },
+          });
+          return;
+        }
         const flag = option.includes('l') ? 'l' : 'u';
         context.report({
           node,

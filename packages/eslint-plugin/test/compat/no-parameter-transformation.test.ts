@@ -101,7 +101,16 @@ describe('sh/compat/no-parameter-transformation', () => {
         name: '(a) @A suggests declare -p',
         code: 'echo "${v@A}"\n',
         languageOptions: BASH_3_2,
-        errors: [withAlternative('A', 'bash 4.4 or newer', 'bash 3.2', '`declare -p v`', 7, 13)],
+        errors: [
+          withAlternative(
+            'A',
+            'bash 4.4 or newer',
+            'bash 3.2',
+            '`declare -p v` (it prints the declaration; capture it and `eval` it to re-create the variable)',
+            7,
+            13,
+          ),
+        ],
       },
       {
         name: '(a) @P and @a have no alternative',

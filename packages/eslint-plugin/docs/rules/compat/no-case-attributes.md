@@ -4,15 +4,15 @@ Disallow the case-converting attributes `declare -l` and `declare -u` (also thro
 `local`) in scripts whose target shell lacks them: Bash older than 4.0, including the Bash 3.2
 that macOS ships as `/bin/bash`, and POSIX sh.
 
-| Configs | Fixable | Languages |
-| ------- | ------- | --------- |
+| Configs                      | Fixable     | Languages |
+| ---------------------------- | ----------- | --------- |
 | `bash-3.2`, `posix-portable` | not fixable | `sh/sh`   |
 
 ## Rule details
 
 The `-l` and `-u` attributes arrived in Bash 4.0 (Bash NEWS for 4.0), with the case-modifying expansions that [`sh/compat/no-case-modification`](./no-case-modification.md) reports. Bash 3.2 rejects the option with `declare: -l: invalid option`, so the declaration fails and the variable is left unset.
 
-The rule reads the options of every `declare`, `typeset` and `local` command, up to the first operand, as the builtin does. An option word reports when it is a `-` cluster containing `l` or `u` (`-l`, `-u`, `-lx`); the report is on that word. `-u` of another command (`read -u 3`) and an option after the first operand or after `--` are not read.
+The rule reads the options of every `declare`, `typeset` and `local` command, up to the first operand, as the builtin does. An option word reports when it is a `-` cluster containing `l` or `u` (`-l`, `-u`, `-lx`); the report is on that word. A cluster with both (`-lu`) gets its own message: where the attributes exist, the two cancel out and leave the value as written (observed on Bash 4.0 and 5.3), so the fix is to drop both letters. `-u` of another command (`read -u 3`) and an option after the first operand or after `--` are not read.
 
 The portable alternative is to convert the value when it is assigned, with `tr`: `v=$(printf '%s' "$v" | tr '[:upper:]' '[:lower:]')` for `-l`, and `tr '[:lower:]' '[:upper:]'` for `-u`. An attribute converts every later assignment too, so convert at each assignment that needs it.
 
@@ -45,6 +45,7 @@ This rule has no options. Set the target through `languageOptions`:
 With `shellVersion: "3.2"`:
 
 <!-- example: {"dialect": "bash", "shellVersion": "3.2", "findings": 2} -->
+
 ```sh
 declare -l answer=$1
 f() {
@@ -57,6 +58,7 @@ f() {
 With `shellVersion: "3.2"`:
 
 <!-- example: {"dialect": "bash", "shellVersion": "3.2"} -->
+
 ```sh
 answer=$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')
 f() {

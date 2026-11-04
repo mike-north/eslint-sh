@@ -81,6 +81,39 @@ describe('sh/compat/no-case-attributes', () => {
         errors: [reported('typeset', 'l', 9, 12)],
       },
       {
+        name: '(a) -l and -u in one cluster cancel out, so no tr conversion is offered',
+        code: 'declare -lu v\ntypeset -ul w\n',
+        languageOptions: BASH_3_2,
+        errors: [
+          {
+            messageId: 'caseAttributesBoth',
+            data: {
+              command: 'declare',
+              option: '-lu',
+              required: 'bash 4.0 or newer',
+              target: 'bash 3.2',
+            },
+            line: 1,
+            column: 9,
+            endLine: 1,
+            endColumn: 12,
+          },
+          {
+            messageId: 'caseAttributesBoth',
+            data: {
+              command: 'typeset',
+              option: '-ul',
+              required: 'bash 4.0 or newer',
+              target: 'bash 3.2',
+            },
+            line: 2,
+            column: 9,
+            endLine: 2,
+            endColumn: 12,
+          },
+        ],
+      },
+      {
         name: '(a) posix, any version',
         code: 'local -u v\n',
         languageOptions: { dialect: 'posix', shellVersion: '5.2' },

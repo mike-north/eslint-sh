@@ -4,8 +4,8 @@ Disallow the parameter transformations `${v@op}` in scripts whose target shell l
 operator: `@Q`, `@E`, `@P`, `@A` and `@a` need Bash 4.4, `@U`, `@u`, `@L` and `@K` need Bash 5.1,
 and `@k` needs Bash 5.2. POSIX sh has none of them.
 
-| Configs | Fixable | Languages |
-| ------- | ------- | --------- |
+| Configs                      | Fixable     | Languages |
+| ---------------------------- | ----------- | --------- |
 | `bash-3.2`, `posix-portable` | not fixable | `sh/sh`   |
 
 ## Rule details
@@ -18,7 +18,7 @@ The message names a portable alternative where one exists for the target:
 
 - `@Q`: `printf '%q' "$v"`. It quotes differently (`a\ b` instead of `'a b'`), but `eval` reads it back as the same value. Not offered for a POSIX target, whose `printf` has no `%q`.
 - `@E`: `printf '%b' "$v"`.
-- `@A`: `declare -p v`, whose output re-creates the variable. Not offered for a POSIX target.
+- `@A`: `declare -p v`. It prints the declaration rather than expanding to it, so capture it (`s=$(declare -p v)`) and `eval "$s"` to re-create the variable. Not offered for a POSIX target.
 - `@U`, `@u`, `@L`: the Bash 4.0 case expansions `"${v^^}"`, `"${v^}"`, `"${v,,}"` for a target from 4.0 to 5.0, or a `tr` conversion for an older Bash.
 - `@P`, `@a`, `@K`, `@k`: no equivalent expansion; the message says so.
 
@@ -52,6 +52,7 @@ This rule has no options. Set the target through `languageOptions`:
 With `shellVersion: "3.2"`:
 
 <!-- example: {"dialect": "bash", "shellVersion": "3.2", "findings": 3} -->
+
 ```sh
 log "running ${cmd@Q}"
 upper=${name@U}
@@ -61,6 +62,7 @@ printf '%s\n' "${args[@]@K}"
 With `shellVersion: "5.0"`, only the case operator reports:
 
 <!-- example: {"dialect": "bash", "shellVersion": "5.0", "findings": 1} -->
+
 ```sh
 log "running ${cmd@Q}"
 upper=${name@U}
@@ -71,6 +73,7 @@ upper=${name@U}
 With `shellVersion: "3.2"`:
 
 <!-- example: {"dialect": "bash", "shellVersion": "3.2"} -->
+
 ```sh
 log "running $(printf '%q' "$cmd")"
 upper=$(printf '%s' "$name" | tr '[:lower:]' '[:upper:]')

@@ -100,7 +100,11 @@ export const noParameterTransformation =
             : `\`printf '%q' ${value}\` (it quotes differently, but \`eval\` reads it back as the same value)`;
         }
         if (operator === 'E') return `\`printf '%b' ${value}\``;
-        if (operator === 'A') return posix ? undefined : `\`declare -p ${name}\``;
+        if (operator === 'A') {
+          return posix
+            ? undefined
+            : `\`declare -p ${name}\` (it prints the declaration; capture it and \`eval\` it to re-create the variable)`;
+        }
         const equivalent = CASE_EQUIVALENTS.get(operator);
         if (equivalent === undefined) return undefined;
         if (caseExpansions) return `\`"\${${name}${equivalent.expansion}}"\``;
