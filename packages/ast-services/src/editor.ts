@@ -1,5 +1,22 @@
-import { parseWithPositionsSync, type File, type Node, type ParseOptions } from 'sh-ast';
-import { EditOverlapError, ForeignNodeError, type TextEdit } from './edit-errors.js';
+import {
+  nodeEnd,
+  nodePos,
+  parseWithPositionsSync,
+  walk,
+  type Comment,
+  type File,
+  type Node,
+  type ParseOptions,
+  type ParsedFile,
+  type Redirect,
+  type Word,
+} from 'sh-ast';
+import {
+  EditOverlapError,
+  ForeignNodeError,
+  InvalidNodeError,
+  type TextEdit,
+} from './edit-errors.js';
 
 /**
  * The editing session over one parse of one text, returned by `createEditor`.
@@ -15,6 +32,7 @@ export interface Editor {
    * own, so, for example, a `Stmt` does not include its leading comments or its `;`.
    *
    * @throws {@link ForeignNodeError} when `node` is not from this editor's parse.
+   * @throws {@link InvalidNodeError} when `node` is not a syntax node.
    */
   replaceNode(node: Node, newText: string): void;
 
@@ -23,6 +41,7 @@ export interface Editor {
    * itself untouched.
    *
    * @throws {@link ForeignNodeError} when `node` is not from this editor's parse.
+   * @throws {@link InvalidNodeError} when `node` is not a syntax node.
    */
   insertBefore(node: Node, text: string): void;
 
@@ -76,6 +95,111 @@ function trimLineTerminatorCarriageReturn(text: string, start: number, end: numb
   return end > start && text[end - 1] === '\r' && text[end] === '\n' ? end - 1 : end;
 }
 
+/** Reads a `GoString` field as text; the parser hands back bytes only for non-UTF-8 content. */
+function goText(value: string | Uint8Array): string {
+  return typeof value === 'string' ? value : new TextDecoder().decode(value);
+}
+
+/**
+ * The text a here-document delimiter word denotes (quotes and backslashes removed), or
+ * `undefined` when the word is not made only of literal and quoted-literal parts.
+ */
+function delimiterText(word: Word): string | undefined {
+  let result = '';
+  for (const part of word.Parts ?? []) {
+    if (part?.Type === 'Lit') result += goText(part.Value).replaceAll('\\', '');
+    else if (part?.Type === 'SglQuoted') result += goText(part.Value);
+    else if (part?.Type === 'DblQuoted') {
+      for (const inner of part.Parts ?? []) {
+        if (inner?.Type !== 'Lit') return undefined;
+        result += goText(inner.Value);
+      }
+    } else return undefined;
+  }
+  return result;
+}
+
+/**
+ * Finds where each here-document body really ends, for the nodes whose reported end is wrong.
+ *
+ * mvdan/sh (v3.13.1) reports the last part of a here-document body, and the body word holding
+ * it, as ending after the closing delimiter, so the reported range covers the delimiter line.
+ * Replacing that range would delete the delimiter and leave invalid shell. The body proper ends
+ * where the delimiter begins (after any `<<-` tab indentation, which `Lit.Value` includes).
+ * The result maps each affected node to that UTF-16 end; a node is left out when the text at
+ * the end of its range is not the redirect's delimiter, so a range is never shortened on a guess.
+ */
+function findHeredocBodyEnds(
+  parsed: ParsedFile,
+  text: string,
+  byteToUtf16: Int32Array,
+): Map<Node, number> {
+  const ends = new Map<Node, number>();
+  walk(parsed.File, (node) => {
+    if (node?.Type !== 'Redirect') return true;
+    const redirect: Redirect = node;
+    const body = redirect.Hdoc;
+    const bounds = body && parsed.Positions.get(body);
+    const delimiter = redirect.Word && delimiterText(redirect.Word);
+    if (!body || !bounds || delimiter === undefined || delimiter === null) return true;
+    const start = byteToUtf16.at(bounds.Pos.Offset) ?? -1;
+    const reportedEnd = byteToUtf16.at(bounds.End.Offset) ?? -1;
+    if (start < 0 || reportedEnd < 0) return true;
+    const end = trimLineTerminatorCarriageReturn(text, start, reportedEnd);
+    const lineStart = text.lastIndexOf('\n', end - 1) + 1;
+    if (lineStart <= start) return true;
+    let delimiterStart = lineStart;
+    while (text[delimiterStart] === '\t') delimiterStart += 1;
+    if (text.slice(delimiterStart, end) !== delimiter) return true;
+    walk(body, (inner) => {
+      if (inner && parsed.Positions.get(inner)?.End.Offset === bounds.End.Offset) {
+        ends.set(inner, delimiterStart);
+      }
+      return true;
+    });
+    return true;
+  });
+  return ends;
+}
+
+/** Where an attached comment sits in the text, and the text it holds, for matching. */
+interface AttachedComment {
+  readonly range: [number, number];
+  readonly text: string;
+}
+
+/**
+ * Records the bounds of every comment the parser attached to a statement, keyed by the byte
+ * offset of its `#`.
+ *
+ * Those comments are reachable from the tree but absent from the parse's position snapshot,
+ * and `walk` hands out a fresh object for them on every visit, so object identity cannot name
+ * them. Their identity is therefore the offset of the `#` together with the comment's text.
+ * Their extent comes from the live `nodePos`/`nodeEnd` taken now, before any edit could change
+ * the tree. Comments the snapshot knows are left to it.
+ */
+function findAttachedComments(
+  parsed: ParsedFile,
+  byteToUtf16: Int32Array,
+): Map<number, AttachedComment> {
+  const found = new Map<number, AttachedComment>();
+  /** Records one comment unless the snapshot already covers it. */
+  function record(comment: Comment): void {
+    if (parsed.Positions.get(comment) !== undefined) return;
+    const start = byteToUtf16.at(nodePos(comment).Offset) ?? -1;
+    const end = byteToUtf16.at(nodeEnd(comment).Offset) ?? -1;
+    if (start >= 0 && end >= 0) {
+      found.set(comment.Hash.Offset, { range: [start, end], text: goText(comment.Text) });
+    }
+  }
+  walk(parsed.File, (node) => {
+    if (node?.Type === 'Comment') record(node);
+    if (node?.Type === 'Stmt') for (const comment of node.Comments ?? []) record(comment);
+    return true;
+  });
+  return found;
+}
+
 /** Drops the queue bookkeeping so errors expose only the public edit shape. */
 function plain(edit: QueuedEdit): TextEdit {
   return { range: [edit.range[0], edit.range[1]], text: edit.text };
@@ -113,10 +237,19 @@ function compareEdits(a: QueuedEdit, b: QueuedEdit): number {
 export function createEditor(text: string, options: ParseOptions = {}): Editor {
   const parsed = parseWithPositionsSync(text, { KeepComments: true, ...options });
   const byteToUtf16 = buildByteToUtf16(text);
+  const heredocBodyEnds = findHeredocBodyEnds(parsed, text, byteToUtf16);
+  const attachedComments = findAttachedComments(parsed, byteToUtf16);
   const edits: QueuedEdit[] = [];
 
   /** The node's UTF-16 range in `text`, or a rejection when the node is not from this parse. */
-  function rangeOf(node: Node): [number, number] {
+  function rangeOf(node: Node | null | undefined): [number, number] {
+    if (typeof node !== 'object' || node === null) throw new InvalidNodeError(node);
+    if (node.Type === 'Comment') {
+      const attached = attachedComments.get(node.Hash.Offset);
+      if (attached?.text === goText(node.Text)) {
+        return [attached.range[0], attached.range[1]];
+      }
+    }
     const positions = parsed.Positions.get(node);
     if (positions === undefined) throw new ForeignNodeError(node);
     const start = byteToUtf16.at(positions.Pos.Offset) ?? -1;
@@ -124,7 +257,8 @@ export function createEditor(text: string, options: ParseOptions = {}): Editor {
     if (start < 0 || end < 0) {
       throw new RangeError(`${node.Type} bounds do not fall on character boundaries of the text`);
     }
-    return [start, trimLineTerminatorCarriageReturn(text, start, end)];
+    const bodyEnd = heredocBodyEnds.get(node);
+    return [start, bodyEnd ?? trimLineTerminatorCarriageReturn(text, start, end)];
   }
 
   /** Queues one edit, stamping it so ties at one position resolve in queue order. */

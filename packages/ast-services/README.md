@@ -180,23 +180,28 @@ Edits are placed by their position in the _original_ text, not by the order you 
 - **Foreign nodes are rejected.** `replaceNode` and `insertBefore` throw `ForeignNodeError`
   (`code` `'ESLINT_SH_EDIT_FOREIGN_NODE'`) for a node that did not come from this editor's own
   parse, including one from another `createEditor` call over the same text, and a
-  `structuredClone` of a node.
+  `structuredClone` of a node. A value that is not a node at all (for example `undefined`) throws `InvalidNodeError` (`'ESLINT_SH_EDIT_INVALID_NODE'`).
 
 ### Ranges
 
 Ranges are UTF-16 indices into the string you passed, the same units as ESLint ranges and
 `String#slice`, so they are correct after emoji, CJK text and combining marks. The node extents
 are the parser's: a `Stmt` does not include its leading comments or its terminating `;`, and a
-`File` spans from its first to its last token. A word that ends a `\r\n` line is edited without
-its `\r`, so the line ending survives.
+`File` spans from its first to its last token. Two ranges the parser reports too wide are
+narrowed so they cannot eat structure: a word that ends a `\r\n` line is edited without its
+`\r`, and the body of a here-document (including `<<-` and CRLF forms) is edited without its
+closing delimiter, so replacing a body never produces an unterminated here-document. Replacing the
+whole `Redirect` or `Stmt` still replaces the delimiter, because it is inside the node.
 
 ### Limits
 
 - The result is not re-parsed. If you need to know a codemod produced valid shell, parse the
   output (for example with `createEditor(result)`).
-- A comment that trails a statement or leads it is attached to that statement by the parser and
-  has no position of its own, so it cannot be passed to `replaceNode` (it is rejected as
-  foreign). Comments that stand alone, with no statement attached, can be.
+- Comments the parser attaches to a statement (leading, trailing, between statements) are
+  edited like any node, but `sh-ast` hands out a fresh object for them on every `walk`, so
+  they are recognized by the position of their `#` and their text rather than by object
+  identity. A comment copied from another parse that has the same text at the same offset is
+  therefore accepted, and edits the same bytes.
 
 ## Differences from prettier-plugin-sh
 

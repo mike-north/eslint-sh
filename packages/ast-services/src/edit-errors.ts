@@ -78,3 +78,35 @@ export class ForeignNodeError extends Error {
     this.node = node;
   }
 }
+
+/**
+ * Thrown by an editor's `replaceNode` and `insertBefore` when the argument is not a syntax node
+ * at all (for example `undefined` from a failed lookup).
+ *
+ * TypeScript callers cannot reach it; it exists so a JavaScript caller gets a named, actionable
+ * failure rather than an incidental `TypeError` from inside the editor.
+ *
+ * @public
+ */
+export class InvalidNodeError extends Error {
+  /** Stable machine-readable identity of this error, independent of its message text. */
+  readonly code = 'ESLINT_SH_EDIT_INVALID_NODE';
+
+  /** What was passed in place of a node. */
+  readonly received: unknown;
+
+  /**
+   * Builds the error for a non-node argument.
+   *
+   * @param received - The value that was passed where a node was required.
+   */
+  constructor(received: unknown) {
+    super(
+      `Expected a syntax node from this editor's \`ast\`, received ${
+        received === null ? 'null' : typeof received
+      }`,
+    );
+    this.name = 'InvalidNodeError';
+    this.received = received;
+  }
+}

@@ -15,7 +15,13 @@
  */
 import { walk, type Node } from 'sh-ast';
 import { describe, expect, it } from 'vitest';
-import { createEditor, EditOverlapError, ForeignNodeError, type Editor } from '../src/index.js';
+import {
+  createEditor,
+  EditOverlapError,
+  ForeignNodeError,
+  InvalidNodeError,
+  type Editor,
+} from '../src/index.js';
 
 /** Returns every node of the given `Type` in source order. */
 function nodesOfType(editor: Editor, type: string): Node[] {
@@ -110,6 +116,152 @@ describe('preservation', () => {
     const editor = createEditor(text);
     editor.replaceNode(lits(editor, 'old')[0], 'new');
     expect(editor.apply()).toBe('if   true;then\n   echo   x\nfi\necho  new\n');
+  });
+});
+
+describe('here-document bodies', () => {
+  /** The last `Lit` of the first here-document body. */
+  function bodyLit(editor: Editor): Node {
+    const redirect = nodesOfType(editor, 'Redirect')[0];
+    if (redirect.Type !== 'Redirect' || !redirect.Hdoc) throw new Error('no here-document');
+    const parts = redirect.Hdoc.Parts ?? [];
+    const last = parts[parts.length - 1];
+    if (!last) throw new Error('empty body');
+    return last;
+  }
+
+  it('makes an identity replacement of the body a no-op', () => {
+    const text = 'cat <<EOF\nhello\nEOF\necho x\n';
+    const editor = createEditor(text);
+    editor.replaceNode(bodyLit(editor), 'hello\n');
+    expect(editor.apply()).toBe(text);
+  });
+
+  it('replaces the body and keeps the delimiter and what follows', () => {
+    const editor = createEditor('cat <<EOF\nhello\nEOF\necho x\n');
+    editor.replaceNode(bodyLit(editor), 'bye\nbye\n');
+    expect(editor.apply()).toBe('cat <<EOF\nbye\nbye\nEOF\necho x\n');
+  });
+
+  it('keeps the delimiter when the whole body Word (Redirect.Hdoc) is replaced', () => {
+    const editor = createEditor('cat <<EOF\nhello\nEOF\necho x\n');
+    const redirect = nodesOfType(editor, 'Redirect')[0];
+    if (redirect.Type !== 'Redirect' || !redirect.Hdoc) throw new Error('no here-document');
+    editor.replaceNode(redirect.Hdoc, 'new\n');
+    expect(editor.apply()).toBe('cat <<EOF\nnew\nEOF\necho x\n');
+  });
+
+  it('keeps a <<- delimiter and its tab indentation', () => {
+    const text = 'cat <<-EOF\n\thello\n\tEOF\necho x\n';
+    const identity = createEditor(text);
+    identity.replaceNode(bodyLit(identity), '\thello\n\t');
+    expect(identity.apply()).toBe(text);
+
+    const edited = createEditor(text);
+    edited.replaceNode(bodyLit(edited), '\tbye\n\t');
+    expect(edited.apply()).toBe('cat <<-EOF\n\tbye\n\tEOF\necho x\n');
+  });
+
+  it('keeps a CRLF here-document delimiter and its line endings', () => {
+    const text = 'cat <<EOF\r\nhello\r\nEOF\r\necho x\r\n';
+    const identity = createEditor(text);
+    identity.replaceNode(bodyLit(identity), 'hello\r\n');
+    expect(identity.apply()).toBe(text);
+
+    const edited = createEditor(text);
+    edited.replaceNode(bodyLit(edited), 'bye\r\n');
+    expect(edited.apply()).toBe('cat <<EOF\r\nbye\r\nEOF\r\necho x\r\n');
+  });
+
+  it('keeps a quoted delimiter, and a multi-line body, around a multibyte body', () => {
+    const editor = createEditor("cat <<'EOF'\n你好 🎉\nsecond\nEOF\necho x\n");
+    editor.replaceNode(bodyLit(editor), 'é\n');
+    expect(editor.apply()).toBe("cat <<'EOF'\né\nEOF\necho x\n");
+  });
+
+  it('keeps the delimiter when a body ending in an expansion text is replaced', () => {
+    const editor = createEditor('cat <<EOF\n$x and y\nEOF\n');
+    editor.replaceNode(bodyLit(editor), ' and z\n');
+    expect(editor.apply()).toBe('cat <<EOF\n$x and z\nEOF\n');
+  });
+
+  it('still lets the whole redirect, delimiter included, be replaced', () => {
+    const editor = createEditor('cat <<EOF\nhello\nEOF\necho x\n');
+    editor.replaceNode(nodesOfType(editor, 'Redirect')[0], '<in');
+    expect(editor.apply()).toBe('cat <in\necho x\n');
+  });
+
+  it('keeps the delimiter of a backslash-escaped delimiter word', () => {
+    const editor = createEditor('cat <<\\EOF\nhi\nEOF\n');
+    editor.replaceNode(bodyLit(editor), 'yo\n');
+    expect(editor.apply()).toBe('cat <<\\EOF\nyo\nEOF\n');
+  });
+});
+
+describe('comments attached to statements', () => {
+  it('edits leading, middle, trailing and final comments, byte-exact around multibyte text', () => {
+    const editor = createEditor('# top é\necho a # trail 🎉\n# mid\necho b\n# last\n');
+    const comments = nodesOfType(editor, 'Comment');
+    expect(comments.length).toBe(4);
+    editor.replaceNode(comments[0], '# TOP');
+    editor.replaceNode(comments[1], '# TRAIL');
+    editor.replaceNode(comments[2], '# MID');
+    editor.replaceNode(comments[3], '# LAST');
+    expect(editor.apply()).toBe('# TOP\necho a # TRAIL\n# MID\necho b\n# LAST\n');
+  });
+
+  it('inserts before an attached comment and keeps CRLF', () => {
+    const editor = createEditor('echo a # c\r\necho b\r\n');
+    editor.insertBefore(nodesOfType(editor, 'Comment')[0], '# note ');
+    expect(editor.apply()).toBe('echo a # note # c\r\necho b\r\n');
+  });
+
+  it('edits a comment taken straight from Stmt.Comments', () => {
+    const editor = createEditor('echo a # c\n');
+    const stmt = editor.ast.Stmts?.[0];
+    const comment = stmt?.Comments?.[0];
+    if (!comment) throw new Error('no attached comment');
+    editor.replaceNode(comment, '# d');
+    expect(editor.apply()).toBe('echo a # d\n');
+  });
+
+  it('rejects an attached comment from another parse whose position or text differs', () => {
+    const editor = createEditor('echo a # c\n');
+    const other = createEditor('echo aa # c\n');
+    const different = createEditor('echo a # z\n');
+    expect(
+      thrown(() => {
+        editor.replaceNode(nodesOfType(other, 'Comment')[0], '#');
+      }),
+    ).toBeInstanceOf(ForeignNodeError);
+    expect(
+      thrown(() => {
+        editor.replaceNode(nodesOfType(different, 'Comment')[0], '#');
+      }),
+    ).toBeInstanceOf(ForeignNodeError);
+  });
+});
+
+describe('invalid arguments', () => {
+  it('throws InvalidNodeError for undefined, null and non-objects from JavaScript callers', () => {
+    const editor = createEditor('echo x\n');
+    for (const bad of [undefined, null, 'Lit', 3]) {
+      const error = thrown(() => {
+        // @ts-expect-error deliberately violating the types, as a JavaScript caller can
+        editor.replaceNode(bad, 'y');
+      });
+      expect(error).toBeInstanceOf(InvalidNodeError);
+      expect((error as InvalidNodeError).code).toBe('ESLINT_SH_EDIT_INVALID_NODE');
+      expect((error as InvalidNodeError).received).toBe(bad);
+    }
+    const error = thrown(() => {
+      // @ts-expect-error deliberately violating the types, as a JavaScript caller can
+      editor.insertBefore(undefined, 'y');
+    });
+    expect(error).toBeInstanceOf(InvalidNodeError);
+    expect((error as Error).message).toBe(
+      "Expected a syntax node from this editor's `ast`, received undefined",
+    );
   });
 });
 

@@ -195,7 +195,8 @@ export function harvestCommands(text: string, options?: ParseOptions): CommandUs
 // position, not call order: adjacent edits both apply; inserts at one position keep call order;
 // an insert at a replaced node's start precedes the replacement. Overlaps throw EditOverlapError
 // from apply(); a node from another parse (or a structuredClone) throws ForeignNodeError at the
-// call. The result is not re-parsed. A word ending a CRLF line is edited without its "\r".
+// call. The result is not re-parsed. A word ending a CRLF line is edited without its "\r", and a here-document body without its
+// closing delimiter. A non-node argument throws InvalidNodeError.
 export interface TextEdit {
   range: [number, number];
   text: string;
