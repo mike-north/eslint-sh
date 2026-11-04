@@ -61,6 +61,8 @@ interface DeclarationConvention {
     declared: ScriptDeclaredCommand,
     fixer: RuleTextEditor,
   ): RuleTextEdit | RuleTextEdit[] | null;
+  /** Optional: one sentence telling a person how to declare `command`, or null. */
+  declarationHint?(command: string, sourceCode: ShellSourceCode, file: LintedFile): string | null;
 }
 ```
 
@@ -89,6 +91,12 @@ interface DeclarationConvention {
   declaration. Return `null` when it can't be removed safely. A convention without this hook still
   gets its stale declarations reported; the reports just carry no autofix. It is never called for
   a declaration kept anywhere else: a fix can only edit the script being linted.
+- `declarationHint` is optional. `sh/no-undeclared-commands` appends what it returns to its
+  report, so write one short sentence with text a person can copy, such as
+  ``Add `# uses: curl` on a line below the shebang.`` Following it literally must clear the
+  report. Return `null` for a name your syntax can't express. Without the hook, or on `null`,
+  the report ends with the generic `Declare it with the project's declaration convention.`
+  Anything else must be a non-empty single-line string, or linting stops with an error.
 - A declaration with a missing or unknown `kind`, without its kind's fields, or with a `range`
   outside the text stops linting with an error that starts
   `Invalid settings.sh.declarationConvention:` and shows the declaration.
@@ -145,6 +153,10 @@ This script declares `jq`, `curl`, and `git`.
   `# uses: jq curl # for the release API` leaves `# uses: jq # for the release API`. When the name
   was the line's last, the whole line goes, remark included, with its `\n` or `\r\n` line
   ending.
+- **Hint.** `declarationHint` gives `sh/no-undeclared-commands` its fix-it sentence:
+  ``Add `# uses: curl` on a line below the shebang.``, or ``… as the first line of the file.``
+  when there is no shebang (a line above the shebang would break it). A name with whitespace, or
+  one starting with `#`, can't be written in a pragma and gets no hint.
 
 Bind it in your flat config:
 
@@ -178,8 +190,8 @@ consumes a convention reads it from there.
 - **A value that isn't a convention is a configuration error.** If the setting holds anything
   without a `declaredCommands` method, linting stops with an error that names the setting and
   says what it got instead, starting `Invalid settings.sh.declarationConvention: expected a
-  declaration convention`. A `removeDeclaration` that is present but not a function is rejected
-  the same way.
+  declaration convention`. A `removeDeclaration` or `declarationHint` that is present but not a
+  function is rejected the same way.
 
 ## Writing your own convention
 

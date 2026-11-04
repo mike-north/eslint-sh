@@ -156,7 +156,7 @@ afterAll(() => {
 });
 
 const UNDECLARED_TAIL =
-  " is used but not declared. Declare it with the project's declaration convention so the script's dependencies are stated up front.";
+  " is used but not declared. Declare it with the project's declaration convention.";
 
 describe('the pack lints fixtures through the packed plugin and the shared config', () => {
   it('reports exactly the expected findings on bad.sh', () => {

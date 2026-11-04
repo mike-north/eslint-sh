@@ -38,6 +38,22 @@ export interface DeclarationReadContext extends LintedFile {
   readonly sourceCode: ShellSourceCode;
 }
 
+/**
+ * The only view of the linted file a convention's hooks receive: `filename`,
+ * `physicalFilename` and `cwd`, frozen. A rule's `context` must never reach a
+ * hook, because it would let a convention report, read options or reach other
+ * rule state.
+ *
+ * @internal
+ */
+export function toLintedFile(context: LintedFile): LintedFile {
+  return Object.freeze({
+    filename: context.filename,
+    physicalFilename: context.physicalFilename,
+    cwd: context.cwd,
+  });
+}
+
 /** `value` is a non-empty string with no line break or NUL, fit to name a source in one message line. */
 function isSingleLine(value: unknown): value is string {
   return typeof value === 'string' && value !== '' && !/[\r\n\0]/u.test(value);
@@ -137,11 +153,7 @@ export function readDeclaredCommands(
   context: DeclarationReadContext,
 ): DeclaredCommand[] {
   const { sourceCode } = context;
-  const file: LintedFile = Object.freeze({
-    filename: context.filename,
-    physicalFilename: context.physicalFilename,
-    cwd: context.cwd,
-  });
+  const file = toLintedFile(context);
   const declarations: unknown = convention.declaredCommands(sourceCode, file);
   if (!Array.isArray(declarations)) {
     throw new Error(

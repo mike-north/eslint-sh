@@ -50,7 +50,16 @@ including arguments, assignment values, redirect targets, `for` lists, and `case
 - **Commands inside strings don't count.** `bash -c 'jq .'` uses `bash`, not `jq`.
 
 Each undeclared command is reported once (message `undeclaredCommand`), at the word that names
-it in its first use. A command run by path (`./build.sh`) is reported by that path.
+it in its first use. The message says how to declare it, in the convention's own syntax when
+the convention has a `declarationHint`. With `commentPragma`:
+
+```text
+'curl' is used but not declared. Add `# uses: curl` on a line below the shebang.
+```
+
+In a file without a shebang, the message says to add the line as the first line of the file
+instead. A convention without a hint ends the message with the generic sentence
+"Declare it with the project's declaration convention." A command run by path (`./build.sh`) is reported by that path.
 
 ## Options
 

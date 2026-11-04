@@ -592,7 +592,7 @@ describe('the sidecar convention', () => {
         endLine: 2,
         endColumn: 24,
         message:
-          "'/usr/local/bin/app' is used but not declared. Declare it with the project's declaration convention so the script's dependencies are stated up front.",
+          "'/usr/local/bin/app' is used but not declared. Declare it with the project's declaration convention.",
       },
     ]);
   });
