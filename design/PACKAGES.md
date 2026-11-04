@@ -216,7 +216,7 @@ A declaration whose `kind` is none of these, or that lacks its kind's fields (`r
 
 #### Which file is being linted
 
-`declaredCommands` receives a `LintedFile` (`filename`, `physicalFilename`, `cwd`, as ESLint's rule context names them) as its second argument, so a convention can resolve a per-script sidecar from the file it is asked about (`entrypoint.sh` → `entrypoint.commands`), from `physicalFilename`, which is the file on disk even when a processor hands ESLint a virtual `README.md/0.sh`. A rule's own `context` is a `LintedFile`, so a pack's consumer passes `context`; the built-in rules pass a frozen copy of just those three fields. A convention that ignores the argument (both `commentPragma` and the example pack's `dep-lines`) needs no change.
+`declaredCommands` receives a `LintedFile` (`filename`, `physicalFilename`, `cwd`, as ESLint's rule context names them) as its second argument, so a convention can resolve a per-script sidecar from the file it is asked about (`entrypoint.sh` → `entrypoint.commands`), from `physicalFilename`, which is the file on disk even when a processor hands ESLint a virtual `README.md/0.sh`. A rule's own `context` is a `LintedFile`, so a pack's consumer passes `context`; the built-in rules pass a frozen copy of just those three fields. A convention that ignores the argument (both `commentPragma` and the example pack's `dep-lines`) needs no change. The container-entrypoint pack (`examples/container-entrypoint-pack`) uses it to check each `entrypoint.sh` against the `entrypoint.commands` beside it, with one config entry for every image.
 
 #### Cross-file state and `eslint --cache`
 
