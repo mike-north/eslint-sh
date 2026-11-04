@@ -202,12 +202,12 @@ describe('criterion 3: no dialect check', () => {
     invalid: [],
   });
 
-  it('points the docs page at compat/shebang-matches-dialect for dialect mismatches', () => {
+  it('points the docs page at shebang-matches-dialect for dialect mismatches', () => {
     const docsPage = readFileSync(
       join(dirname(fileURLToPath(import.meta.url)), '..', 'docs', 'rules', 'require-shebang.md'),
       'utf8',
     );
-    expect(docsPage).toContain('compat/shebang-matches-dialect');
+    expect(docsPage).toContain('shebang-matches-dialect');
   });
 });
 

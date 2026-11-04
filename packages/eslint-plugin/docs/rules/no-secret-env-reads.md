@@ -13,11 +13,11 @@ through `ps` and `/proc/<pid>/cmdline`, and it tends to land in logs and `set -x
 rule reports a read of an environment variable whose name looks like it holds a secret.
 
 The rule inspects every parameter expansion: `$NAME`, `${NAME}`, and the forms with operators such
-as `${NAME:-x}` or `${#NAME}`. A read is reported when the variable's name matches a pattern. The
+as `${NAME:-x}`. A read is reported when the variable's name matches a pattern. The
 default pattern is `(_TOKEN|_SECRET|_PASSWORD|_KEY)$`. It is case-sensitive, so lower-case shell
 locals such as `cache_key` are not matched.
 
-Three things are not reported:
+Four things are not reported:
 
 - **Assignments.** `API_KEY=value` writes the variable; it is not a read.
 - **An assignment prefix of a command that runs.** `TOKEN=$GITHUB_TOKEN tool` expands the secret
@@ -25,6 +25,11 @@ Three things are not reported:
   suggests it. The read must sit directly in the prefix value: `T=$(echo "$GITHUB_TOKEN") tool`
   reports, because the `echo` command reads it. A bare assignment with no command
   (`TOKEN=$GITHUB_TOKEN`) and `export TOKEN=$GITHUB_TOKEN` still read the variable and report.
+- **Expansions that never yield the value.** A length, `${#API_KEY}`, expands to a number. An
+  alternate value, `${API_KEY:+word}` or `${API_KEY+word}`, expands to `word` when the variable is
+  set and to nothing otherwise. Neither puts the secret in argv, logs, or traces. A read written
+  inside `word` is reported on its own: `${GH_TOKEN:+-H "Authorization: $GH_TOKEN"}` reports the
+  inner `$GH_TOKEN`.
 - **Arguments of an allowed sink.** A command named in `allowedSinks` may read a secret. The
   command is resolved through transparent wrappers (`sudo vault …` is `vault`), and a command run
   by path matches by basename.
@@ -38,7 +43,9 @@ comment that says why, narrow `patterns`, or list the command in `allowedSinks`:
 
 - Names that end in a secret-shaped suffix but hold nothing secret, such as `CACHE_KEY`,
   `PRIMARY_KEY`, or `SORT_KEY`.
-- Presence checks that never expose the value: `[ -n "${API_KEY:-}" ]`, `${#API_KEY}`.
+- Presence checks such as `[ -n "${API_KEY:-}" ]`. The test command never reaches argv, but the
+  value is expanded, and a `set -x` trace prints it. `[ -n "${API_KEY+set}" ]` checks presence
+  without expanding the value.
 - Reads that copy the secret into another variable (`KEY=$API_KEY`), which the rule cannot follow.
 - Reads by a command you have already vetted but not listed in `allowedSinks`.
 
@@ -112,6 +119,7 @@ curl -H "Authorization: $AUTH_TOKEN" https://x   # argv is world-readable
 TOKEN=$GITHUB_TOKEN tool             # passed to the child's environment
 API_KEY=abc123                       # an assignment, not a read
 echo "$cache_key"                    # not matched by the default pattern
+[ -n "${API_KEY+set}" ]              # checks presence without expanding the value
 ```
 
 With `allowedSinks: ['vault']`:

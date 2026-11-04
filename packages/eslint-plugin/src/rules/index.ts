@@ -24,7 +24,6 @@ import { noDeclareG } from './compat/no-declare-g.js';
 import { noLastpipeSemantics } from './compat/no-lastpipe-semantics.js';
 import { noMapfile } from './compat/no-mapfile.js';
 import { noNegativeArrayIndex } from './compat/no-negative-array-index.js';
-import { compatShebangMatchesDialect } from './compat/shebang-matches-dialect.js';
 import { maxScriptComplexity } from './max-script-complexity.js';
 import { noDynamicInvocation } from './no-dynamic-invocation.js';
 import { noEval } from './no-eval.js';
@@ -39,6 +38,7 @@ import { requireNetworkWrapper } from './require-network-wrapper.js';
 import { requireShebang } from './require-shebang.js';
 import { requireStrictMode } from './require-strict-mode.js';
 import { requireTtyGuard } from './require-tty-guard.js';
+import { shebangMatchesDialect } from './shebang-matches-dialect.js';
 
 /**
  * Built-in rules keyed by rule name (without the `sh/` namespace a user writes
@@ -54,7 +54,6 @@ export const rules: Record<string, RuleDefinition> = {
   'compat/no-lastpipe-semantics': noLastpipeSemantics,
   'compat/no-mapfile': noMapfile,
   'compat/no-negative-array-index': noNegativeArrayIndex,
-  'compat/shebang-matches-dialect': compatShebangMatchesDialect,
   'max-script-complexity': maxScriptComplexity,
   'no-dynamic-invocation': noDynamicInvocation,
   'no-eval': noEval,
@@ -69,4 +68,5 @@ export const rules: Record<string, RuleDefinition> = {
   'require-shebang': requireShebang,
   'require-strict-mode': requireStrictMode,
   'require-tty-guard': requireTtyGuard,
+  'shebang-matches-dialect': shebangMatchesDialect,
 };
