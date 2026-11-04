@@ -14,7 +14,7 @@ import type { RuleDefinition } from '@eslint/core';
 import { createRule } from '../../src/rules/create-rule.js';
 import type { BuiltInRuleDocs, BuiltInRuleMeta } from '../../src/rules/create-rule.js';
 import type { ShellRuleContext, ShellRuleVisitor } from '../../src/rules/define-shell-rule.js';
-import type { ShellLanguageOptions } from '../../src/language/shell-language-options.js';
+import type { NormalizedShellLanguageOptions } from '../../src/language/shell-language-options.js';
 import type { ShellSourceCode } from '../../src/language/shell-source-code.js';
 import type { ShellNode } from '../../src/language/syntax-view.js';
 
@@ -122,10 +122,10 @@ type Equal<A, B> =
 /** `context.sourceCode` is exactly ShellSourceCode, not the generic SourceCode. */
 const _contextSourceCodeIsShell: Equal<ShellRuleContext['sourceCode'], ShellSourceCode> = true;
 
-/** `context.languageOptions` is the shell language's options. */
-const _contextLanguageOptionsAreShell: Equal<
+/** `context.languageOptions` is the normalized options a rule receives, not the config input. */
+const _contextLanguageOptionsAreNormalized: Equal<
   ShellRuleContext['languageOptions'],
-  ShellLanguageOptions
+  NormalizedShellLanguageOptions
 > = true;
 
 /** Listeners receive a ShellNode and its (possibly absent) parent. */

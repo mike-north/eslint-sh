@@ -1,0 +1,82 @@
+/**
+ * `sh/compat/no-wait-n`: reports `wait -n` in files whose target shell lacks
+ * it, that is, Bash older than 4.3 (macOS's stock `/bin/bash` is 3.2) and
+ * POSIX sh.
+ *
+ * Bash 4.2 and older reject `-n` as an invalid option and return 2 at once,
+ * so a job pool that throttles itself with `wait -n` stops waiting and runs
+ * every job together. The message suggests the portable alternative: keep
+ * each job's `$!` and wait for one job at a time with `wait "$pid"`, which
+ * returns that job's exit status.
+ *
+ * What is read: a `wait` command (after transparent wrappers such as
+ * `builtin`) whose option words, up to the first operand or `--`, include a
+ * cluster containing `n` (`-n`, `-fn`). The value after a `-p` cluster
+ * (Bash 5.1's `wait -p var`) is its operand, not an option. The report is on
+ * the option word.
+ */
+import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
+import type { WrapperSpec } from 'sh-ast/analyze';
+import { BUILTIN_WRAPPER } from '../transparent-wrappers.js';
+import { createCompatRule } from './create-compat-rule.js';
+
+/**
+ * Message ids this rule reports with.
+ *
+ * @internal
+ */
+export type NoWaitNMessageId = 'waitNext';
+
+/**
+ * The wrappers followed to find the `wait` command: `sh-ast/analyze`'s
+ * defaults (which include `command`) plus Bash's `builtin`.
+ */
+const TRANSPARENT_WRAPPERS: readonly WrapperSpec[] = [
+  ...DEFAULT_TRANSPARENT_WRAPPERS,
+  BUILTIN_WRAPPER,
+];
+
+/** An option cluster of `wait`: letters after a single `-`. */
+const OPTION_CLUSTER = /^-[A-Za-z]+$/u;
+
+/**
+ * The `sh/compat/no-wait-n` rule module.
+ *
+ * @internal
+ */
+export const noWaitN = createCompatRule<NoWaitNMessageId>({
+  name: 'compat/no-wait-n',
+  feature: 'waitNext',
+  meta: {
+    type: 'problem',
+    docs: {
+      description: 'Disallow `wait -n` when the target shell lacks it',
+    },
+    messages: {
+      waitNext:
+        '`wait -n` needs {{required}}, but this file targets {{target}}. Wait for one job at a time instead: keep each job\'s `$!` and run `wait "$pid"`, which returns that job\'s exit status.',
+    },
+  },
+  create(context, gate) {
+    const { sourceCode } = context;
+    return {
+      CallExpr(node) {
+        const invoked = sourceCode.resolveInvokedCommand(node, {
+          transparentWrappers: TRANSPARENT_WRAPPERS,
+        });
+        if (invoked?.effective.static !== true || invoked.effective.text !== 'wait') return;
+        // `chainIndices` index `node.args` directly, so slice before filtering.
+        const words = node.args.slice((invoked.chainIndices.at(-1) ?? 0) + 1);
+        for (let index = 0; index < words.length; index++) {
+          const text = sourceCode.resolveWordText(words[index]);
+          if (text === null || !OPTION_CLUSTER.test(text)) return;
+          if (text.includes('n')) {
+            context.report({ node: words[index], messageId: 'waitNext', data: { ...gate } });
+            return;
+          }
+          if (text.includes('p')) index++;
+        }
+      },
+    };
+  },
+});

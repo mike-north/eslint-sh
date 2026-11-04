@@ -148,6 +148,25 @@ describe('sh/require-tty-guard', () => {
         errors: [unguarded('read', 1, 19, 'if [ -t 1 ]; then if [ -t 0 ]; then read x; fi; fi\n')],
       },
       {
+        name: 'a pipe test of stdin is not a guard: stdin is often an open pipe where the read hangs',
+        code: 'if [ -p /dev/stdin ]; then read x; fi\n',
+        errors: [
+          unguarded('read', 1, 28, 'if [ -p /dev/stdin ]; then if [ -t 0 ]; then read x; fi; fi\n'),
+        ],
+      },
+      {
+        name: 'a negated pipe test of /dev/fd/0 is not a guard',
+        code: 'if [ ! -p /dev/fd/0 ]; then read x; fi\n',
+        errors: [
+          unguarded(
+            'read',
+            1,
+            29,
+            'if [ ! -p /dev/fd/0 ]; then if [ -t 0 ]; then read x; fi; fi\n',
+          ),
+        ],
+      },
+      {
         name: 'AC1: read on the left of a pipe reads the terminal',
         code: 'read x | cat\n',
         errors: [unguarded('read', 1, 1, 'if [ -t 0 ]; then read x; fi | cat\n')],

@@ -111,6 +111,27 @@ const FIXTURES: readonly Fixture[] = [
     ],
   },
   {
+    rule: 'compat/no-pipe-all',
+    name: 'writes 2>&1 | in place of |& between emoji and CJK',
+    code: 'echo "🎉 日本" |& grep "é"\n',
+    languageOptions: { dialect: 'bash', shellVersion: '3.2' },
+    suggestions: ['echo "🎉 日本" 2>&1 | grep "é"\n'],
+  },
+  {
+    rule: 'compat/no-append-all-redirect',
+    name: 'rewrites &>> into >> file 2>&1 with a multibyte target and text after it',
+    code: 'echo "🎉" &>> "日本.log"; echo é\n',
+    languageOptions: { dialect: 'bash', shellVersion: '3.2' },
+    suggestions: ['echo "🎉" >> "日本.log" 2>&1; echo é\n'],
+  },
+  {
+    rule: 'compat/no-nounset-empty-array',
+    name: 'guards an array expansion among emoji and CJK',
+    code: 'set -u\necho "🎉 日本" "${a[@]}" "é"\n',
+    languageOptions: { dialect: 'bash', shellVersion: '3.2' },
+    suggestions: ['set -u\necho "🎉 日本" ${a[@]+"${a[@]}"} "é"\n'],
+  },
+  {
     rule: 'require-tty-guard',
     name: 'wraps an interactive read in a tty guard, among emoji and CJK',
     code: 'echo "🎉"; read -p "名前: " name; echo "é"\n',

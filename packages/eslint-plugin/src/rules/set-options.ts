@@ -194,3 +194,42 @@ export function formatSetCommand(options: readonly string[]): string {
   for (const option of remaining) words.push('-o', option);
   return words.join(' ');
 }
+
+/**
+ * The option changes the shebang line passes to the shell (read by
+ * `require-strict-mode`'s `allowShebangOnly` and by
+ * `compat/no-nounset-empty-array`). Only spellings the kernel hands to the shell as written
+ * are read:
+ *
+ * - `#!/path/to/shell <word>`: the kernel passes everything after the
+ *   interpreter as one argument, so exactly one flag word is read
+ *   (`#!/bin/bash -eu`); more than one word (`#!/bin/bash -e -u`) arrives as a
+ *   single argument the shell rejects, and counts as nothing.
+ * - `#!/usr/bin/env -S <shell> <words…>`: `env -S` splits the rest into words,
+ *   so every word after the shell name is read.
+ *
+ * Plain `#!/usr/bin/env <shell> <flags>` counts as nothing: without `-S`,
+ * Linux passes `<shell> <flags>` to `env` as one command name.
+ *
+ * @internal
+ */
+export function shebangOptionChanges(text: string): readonly SetOptionChange[] {
+  if (!text.startsWith('#!')) return [];
+  const lineEnd = text.search(/\r?\n|\r/u);
+  const words = text
+    .slice(2, lineEnd === -1 ? undefined : lineEnd)
+    .trim()
+    .split(/\s+/u);
+  const [interpreter = '', ...rest] = words;
+  const isEnv = interpreter === 'env' || interpreter.endsWith('/env');
+  let flagWords: readonly string[];
+  if (isEnv) {
+    const [split, , ...shellArgs] = rest;
+    if (split !== '-S' && split !== '--split-string') return [];
+    flagWords = shellArgs;
+  } else {
+    if (rest.length !== 1) return [];
+    flagWords = rest;
+  }
+  return parseSetArguments(flagWords).changes;
+}
