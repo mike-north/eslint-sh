@@ -11,7 +11,7 @@ contain, so that a machine-written script stays reviewable in one sitting.
 
 A script that grows past what a reviewer can hold in their head cannot be vouched for, however
 clean each line is. This rule enforces three independent limits. Each limit is reported **at most
-once per file**, under its own message, and is skipped when set to `null`. A limit of `0` is a real limit: more than zero reports.
+once per file**, under its own message, and is skipped when set to `null`. A limit of `0` is a real limit: it allows none of that construct, so the first one reports.
 
 - **Function count** (`maxFunctions`, default `20`): the number of function declarations in the
   file, at any depth. Reported at the file level (line 1), because no one declaration is to blame.
