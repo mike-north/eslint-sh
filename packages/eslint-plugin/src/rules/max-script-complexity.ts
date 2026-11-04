@@ -5,7 +5,7 @@
  * A script past these caps stops being reviewable in one sitting, which
  * defeats the review-and-sign workflow the `agent-authored` preset exists for.
  * Three independent limits, each reported at most once per file and each
- * disabled by setting it to `0`:
+ * disabled by setting it to `null` (`0` is a real limit, as in ESLint's `max-*` rules):
  *
  * - `maxFunctions`: the number of function declarations in the file
  *   (`FuncDecl`, at any depth). Reported at the file level (line 1) because no
@@ -34,18 +34,18 @@ const RULE_NAME = 'max-script-complexity';
 
 /**
  * The rule's single options object, as written in a config. Each field is a
- * non-negative integer; `0` disables that limit and an omitted field takes
- * its default.
+ * non-negative integer limit (`0` allows none of that construct), `null` to
+ * switch that one limit off, or omitted to take the default.
  *
  * @internal
  */
 export interface MaxScriptComplexityOptions {
   /** Most function declarations a file may contain (default 20). */
-  readonly maxFunctions?: number;
+  readonly maxFunctions?: number | null;
   /** Deepest control-structure nesting a file may contain (default 4). */
-  readonly maxNesting?: number;
+  readonly maxNesting?: number | null;
   /** Most statements a file may contain (default 300). */
-  readonly maxStatements?: number;
+  readonly maxStatements?: number | null;
 }
 
 /**
@@ -62,7 +62,16 @@ const DEFAULT_LIMITS = {
   maxFunctions: 20,
   maxNesting: 4,
   maxStatements: 300,
-} as const satisfies Required<MaxScriptComplexityOptions>;
+} as const satisfies Record<keyof MaxScriptComplexityOptions, number>;
+
+/**
+ * Resolve one configured limit: an omitted field takes the default, while an
+ * explicit `null` stays `null` (the limit is off). `??` is deliberately not
+ * used because it would turn `null` back into the default.
+ */
+function resolveLimit(configured: number | null | undefined, fallback: number): number | null {
+  return configured === undefined ? fallback : configured;
+}
 
 /**
  * Selectors for every construct that adds one nesting level. `elif`/`else`
@@ -105,9 +114,9 @@ export const maxScriptComplexity = createRule<
       {
         type: 'object',
         properties: {
-          maxFunctions: { type: 'integer', minimum: 0 },
-          maxNesting: { type: 'integer', minimum: 0 },
-          maxStatements: { type: 'integer', minimum: 0 },
+          maxFunctions: { type: ['integer', 'null'], minimum: 0 },
+          maxNesting: { type: ['integer', 'null'], minimum: 0 },
+          maxStatements: { type: ['integer', 'null'], minimum: 0 },
         },
         additionalProperties: false,
       },
@@ -125,9 +134,9 @@ export const maxScriptComplexity = createRule<
   create(context) {
     const { sourceCode } = context;
     const [options] = context.options;
-    const maxFunctions = options.maxFunctions ?? DEFAULT_LIMITS.maxFunctions;
-    const maxNesting = options.maxNesting ?? DEFAULT_LIMITS.maxNesting;
-    const maxStatements = options.maxStatements ?? DEFAULT_LIMITS.maxStatements;
+    const maxFunctions = resolveLimit(options.maxFunctions, DEFAULT_LIMITS.maxFunctions);
+    const maxNesting = resolveLimit(options.maxNesting, DEFAULT_LIMITS.maxNesting);
+    const maxStatements = resolveLimit(options.maxStatements, DEFAULT_LIMITS.maxStatements);
 
     let functionCount = 0;
     let depth = 0;
@@ -141,7 +150,7 @@ export const maxScriptComplexity = createRule<
       },
       [STATEMENT_SELECTOR](node) {
         statementCount++;
-        if (maxStatements !== 0 && statementCount > maxStatements && !statementsReported) {
+        if (maxStatements !== null && statementCount > maxStatements && !statementsReported) {
           statementsReported = true;
           context.report({
             node,
@@ -151,7 +160,7 @@ export const maxScriptComplexity = createRule<
         }
       },
       'File:exit'() {
-        if (maxFunctions === 0 || functionCount <= maxFunctions) {
+        if (maxFunctions === null || functionCount <= maxFunctions) {
           return;
         }
         // Line 1 in full. Built directly rather than through
@@ -175,7 +184,7 @@ export const maxScriptComplexity = createRule<
     for (const selector of NESTING_SELECTORS) {
       handlers[selector] = (node) => {
         depth++;
-        if (maxNesting !== 0 && depth > maxNesting && !nestingReported) {
+        if (maxNesting !== null && depth > maxNesting && !nestingReported) {
           nestingReported = true;
           context.report({
             node,

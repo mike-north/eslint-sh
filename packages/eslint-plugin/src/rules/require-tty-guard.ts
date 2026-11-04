@@ -78,7 +78,7 @@ const READ_ARG_FLAGS: ReadonlySet<string> = new Set(['a', 'd', 'i', 'n', 'N', 'p
 
 /** The static text of `node` if it is a `Word` with a known value. */
 function textOf(sourceCode: ShellSourceCode, node: ShellNode | undefined): string | null {
-  return node === undefined ? null : sourceCode.resolveWordText(node);
+  return node?.type === 'Word' ? sourceCode.resolveWordText(node) : null;
 }
 
 /**

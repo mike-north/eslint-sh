@@ -67,7 +67,7 @@ console.log(
 /** Packs one workspace package with pnpm into `destination` and returns the tarball path. */
 function pnpmPack(packageDir: string, destination: string): string {
   // `ignore-scripts` skips `prepack` (`api-extractor run`): this test exercises runtime
-  // resolution, and regenerating the declaration rollups here could race other packages' tests.
+  // resolution, and does not need the API report gate.
   const stdout = execFileSync(
     'pnpm',
     ['pack', '--json', '--pack-destination', destination, '--config.ignore-scripts=true'],

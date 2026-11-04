@@ -38,8 +38,7 @@
     "targets": {
       "test": {
         "dependsOn": [
-          "build",
-          "^check:api-report"
+          "build"
         ]
       }
     }

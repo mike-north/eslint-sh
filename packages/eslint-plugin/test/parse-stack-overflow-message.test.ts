@@ -41,12 +41,14 @@ describe('a stack overflow inside the parser becomes a message that names the ca
     ]);
   });
 
-  it('negative: another RangeError keeps its own message', () => {
+  it('negative: another RangeError is reported as a parser runtime failure with its own message', () => {
     parse.mockImplementationOnce(() => {
       throw new RangeError('Invalid array length');
     });
     const messages = verifyShell('echo ok\n', { filename: 'x.sh' });
-    expect(messages.map(({ message }) => message)).toEqual(['Parsing error: Invalid array length']);
+    expect(messages.map(({ message }) => message)).toEqual([
+      'Parsing error: eslint-sh parser runtime failure (not a syntax error in this file): Invalid array length',
+    ]);
   });
 
   it('negative: an ordinary file still reaches the real parser and lints without a fatal message', () => {

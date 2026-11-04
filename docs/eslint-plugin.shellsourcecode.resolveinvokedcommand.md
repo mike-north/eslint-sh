@@ -13,7 +13,7 @@ Enumeration runs once per file, the first time any command helper is called. If 
 **Signature:**
 
 ```typescript
-resolveInvokedCommand(callExpr: ShNode, options?: ResolveArgv0Options): Argv0Resolution | null;
+resolveInvokedCommand(callExpr: ShellNodeOf<'CallExpr'>, options?: ResolveArgv0Options): Argv0Resolution | null;
 ```
 
 ## Parameters
@@ -41,7 +41,7 @@ callExpr
 
 </td><td>
 
-[ShNode](./eslint-plugin.shellnode.md)
+[ShellNodeOf](./eslint-plugin.shellnodeof.md)<!-- -->&lt;'CallExpr'&gt;
 
 
 </td><td>
