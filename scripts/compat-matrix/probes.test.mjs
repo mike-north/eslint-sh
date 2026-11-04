@@ -34,9 +34,12 @@ test('the gate table has exactly the features this test knows', () => {
     'caseModification',
     'coproc',
     'declareGlobal',
+    'doubleBracket',
     'lastpipe',
+    'letCommand',
     'mapfile',
     'negativeArrayIndex',
+    'sourceCommand',
   ]);
 });
 
@@ -49,9 +52,12 @@ test('every gate row has a feature probe', () => {
     'caseModification',
     'coproc',
     'declareGlobal',
+    'doubleBracket',
     'lastpipe',
+    'letCommand',
     'mapfile',
     'negativeArrayIndex',
+    'sourceCommand',
   ]) {
     assert.ok(covered.has(feature), `no probe has "# feature: ${feature}"`);
   }
@@ -69,9 +75,12 @@ test('every compat rule with message advice has an advice probe', () => {
     'compat/no-case-modification',
     'compat/no-coproc',
     'compat/no-declare-g',
+    'compat/no-double-bracket',
     'compat/no-lastpipe-semantics',
+    'compat/no-let',
     'compat/no-mapfile',
     'compat/no-negative-array-index',
+    'compat/no-source',
   ]);
 });
 

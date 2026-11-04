@@ -193,10 +193,14 @@ the script. The `dash` column is the evidence for the POSIX sh column.
 | `declare-g-alt-assign` | the message's plain `name=value` and `export name=value` inside a function | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes |
 | `declare-g-typeset` | `typeset -g` inside a function sets a global | no | no | no | yes | yes | yes | yes | yes | yes | yes | no |
 | `declare-g` | `declare -g` inside a function sets a global | no | no | no | yes | yes | yes | yes | yes | yes | yes | no |
+| `double-bracket-alt-test-case` | the message's `[ … ]` for tests and `case` for pattern matching | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes |
+| `double-bracket` | `[[ abc == a* ]]` matches a pattern, and an `if` on it takes its `then` branch | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | no |
 | `lastpipe-alt-posix-heredoc` | the POSIX message's here-document feeding the loop | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes |
 | `lastpipe-alt-posix-tmpfile` | the POSIX message's `cmd > "$tmp"` then `while read -r line; do …; done < "$tmp"` | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes |
 | `lastpipe-alt-procsub` | the message's `while read -r line; do …; done < <(cmd)` | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | no |
 | `lastpipe` | `shopt -s lastpipe` runs the last pipeline element in the current shell | no | no | no | yes | yes | yes | yes | yes | yes | yes | no |
+| `let-alt-arithmetic` | the message's arithmetic expansion, `n=$((1 + 2))` | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes |
+| `let` | `let n=1+2` assigns the sum | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | no |
 | `mapfile-alt-posix-read-loop` | the message's `while IFS= read -r` loop, with a named variable as POSIX requires | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes |
 | `mapfile-alt-suggestion` | the suggestion's exact rewrite of `mapfile -t a < in.txt`, from a pipeline too | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | no |
 | `mapfile-readarray` | the `readarray -t a < file` synonym | no | yes | yes | yes | yes | yes | yes | yes | yes | yes | no |
@@ -206,19 +210,26 @@ the script. The `dash` column is the evidence for the POSIX sh column.
 | `negative-index-length` | the element length `${#a[-1]}` | no | no | no | no | yes | yes | yes | yes | yes | yes | no |
 | `negative-index-read` | reading `${a[-1]}` and `${a[-2]}` | no | no | no | yes | yes | yes | yes | yes | yes | yes | no |
 | `negative-index-unset` | `unset 'a[-1]'` | no | no | no | no | yes | yes | yes | yes | yes | yes | no |
+| `source-alt-dot` | the message's `. ./lib.sh`, the `.` special built-in with a path that contains a slash | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes |
+| `source` | `source ./lib.sh` reads the file into the current shell | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | no |
 
 How to read it:
 
 - **Gates.** Each feature probe turns from "no" to "yes" at exactly the release in the Bash column
   of the rule table, and is "no" under dash, matching every `POSIX sh: no`. Bash 4.1 is in the
   matrix because it is the release just before the 4.2 boundary of `declare -g` and `lastpipe`.
+- **POSIX-only gates.** The rows for `[[`, `let` and `source`, the rule table's `every`, are "yes" on
+  every Bash in the matrix and "no" under dash, so no `shellVersion` can change whether they report.
+  dash runs a script past each one without a syntax error, which is why a shell's own version check
+  can guard them; see [A branch for one shell](#a-branch-for-one-shell).
 - **Negative subscripts.** Bash 4.2 reads `${a[-1]}`, but rejects `${#a[-1]}`, `a[-1]=Z` and
   `unset 'a[-1]'` with `bad array subscript`. 4.3 is the first release where every form works.
 - **Alternatives.** Every alternative a message recommends for a Bash target works on Bash 3.2.
   The ones that are "no" under dash (`< <(cmd)`, the `mapfile` suggestion's array loop, the
   `${arr[$((${#arr[@]}-1))]}` count) use Bash syntax and appear only in Bash-target messages; the
   alternatives the POSIX-target messages give (`tr`, a named pipe, a temporary file or here-document,
-  a `while IFS= read -r line` loop, a plain assignment) all work under dash.
+  a `while IFS= read -r line` loop, a plain assignment, `[ … ]` and `case`, `$(( … ))`, `. ./lib.sh`)
+  all work under dash.
 - **`jq`.** The `no-associative-arrays` advice runs an external program, so its row shows that the
   command as written works wherever `jq` is installed, not that a shell provides it.
 

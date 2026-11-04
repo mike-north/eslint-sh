@@ -29,6 +29,8 @@ Each script ran with `<shell> -c '<script>'`. "127" means the shell printed `<na
 
 Under `set -e`, the 127 stops the script, except in an `if` condition: dash takes the `else` branch and carries on, which is the worst case for `[[`.
 
+The three reported constructs and the alternatives their messages recommend are also probes in `scripts/compat-matrix/`, so every Bash release in the matrix and a dash built from source are checked the same way as the other gates. The results are in the Evidence table of `docs/compat.md`. BusyBox ash and ksh93 are not in that matrix, so their columns above come only from the runs described here.
+
 ## Decisions
 
 ### `[[ … ]]`: reported, `compat/no-double-bracket`
