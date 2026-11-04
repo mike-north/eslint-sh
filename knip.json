@@ -4,6 +4,9 @@
     "packages/*": {
       "entry": ["docs/examples/*-rule-tester.mjs"]
     },
+    "packages/eslint-sh": {
+      "ignoreBinaries": ["actionlint"]
+    },
     "examples/*": {}
   }
 }
