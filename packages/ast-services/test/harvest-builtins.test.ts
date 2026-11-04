@@ -136,8 +136,12 @@ describe('builtinsForVariant', () => {
     expect(builtinsForVariant(variant)).toBe(posix);
   });
 
-  it('accepts a bigint variant', () => {
-    expect(builtinsForVariant(BigInt(LangBash))).toBe(bash);
+  it.each([
+    ['a bigint', BigInt(LangBash), 'unsupported sh-ast Variant for a command harvest: 1n'],
+    ['a numeric string', '1', 'unsupported sh-ast Variant for a command harvest: "1"'],
+    ['null', null, 'unsupported sh-ast Variant for a command harvest: null'],
+  ])('rejects %s naming bash, rather than converting it', (_label, variant, message) => {
+    expect(() => builtinsForVariant(variant)).toThrow(new RangeError(message));
   });
 
   it('rejects LangAuto (32), which names no single dialect', () => {

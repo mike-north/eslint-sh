@@ -213,9 +213,10 @@ export function format(text: string, options?: FormatOptions): string;
 // because CI systems want the inventory itself, not lint findings about it. One usage per use
 // (repeats included, tree order), every word of each invocation's wrapper chain, minus the
 // dialect's builtins and the file's functions. A dynamic word is a nameless usage (name: null)
-// that ends its chain. The plugin's no-undeclared-commands / no-unused-declarations consume
-// harvestFileCommands over the parse they lint (dropping dynamic usages, keeping first uses), so
-// the dependency runs plugin → ast-services → sh-ast and ast-services never imports ESLint.
+// that ends its chain. The plugin's no-undeclared-commands / no-unused-declarations do not call
+// harvestFileCommands: they consume harvestEnumeratedCommands from the internal subpath (below)
+// over the parse they lint (dropping dynamic usages, keeping first uses), so the dependency runs
+// plugin → ast-services → sh-ast and ast-services never imports ESLint.
 // The field set below is documented as stable in the package README.
 export type CommandUsage =
   | { dynamic: false; name: string; /* …CommandUsageBase */ }
@@ -226,18 +227,29 @@ interface CommandUsageBase {
   viaWrapper?: string; // the wrapper word directly in front; absent for an invocation's first word
   argv0Chain: string[]; // static chain words, outermost first, through this usage
 }
-// Variant (HarvestVariant: LangBash | LangPOSIX | LangMirBSDKorn | LangBats | LangZsh; anything
-// else, LangAuto included, throws RangeError from every entry point before parsing) selects parse
+// Variant (HarvestVariant: LangBash | LangPOSIX | LangMirBSDKorn | LangBats | LangZsh, as numbers;
+// anything else, LangAuto, a bigint such as 8n, a string or null included, throws RangeError from
+// every entry point before parsing) selects parse
 // dialect, builtins and default wrappers; transparentWrappers replaces
 // defaultHarvestWrappers(Variant) (sh-ast's defaults, plus bats `run` under LangBats).
-// The plugin passes its once-per-file enumerateCommands sites to the @internal
-// _harvestEnumeratedCommands(file, sites, options), so a lint run enumerates each file once.
 export function harvestCommands(
   text: string,
   options?: { Variant?: HarvestVariant; Filename?; transparentWrappers?: WrapperSpec[] },
 ): CommandUsage[];
-export function harvestFileCommands(file: File, options?: { Variant?; transparentWrappers? }): CommandUsage[];
-export function defaultHarvestWrappers(variant?: number | bigint): WrapperSpec[];
+export function harvestFileCommands(
+  file: File,
+  options?: { Variant?: HarvestVariant; transparentWrappers?: WrapperSpec[] },
+): CommandUsage[];
+export function defaultHarvestWrappers(variant?: HarvestVariant): WrapperSpec[];
+
+// @eslint-sh/ast-services/internal: plugin support, no stability promise (it may change in any
+// release), outside the root rollup and API report. The plugin passes its once-per-file
+// enumerateCommands sites here, so a lint run enumerates each file once across every rule.
+export function harvestEnumeratedCommands(
+  file: File,
+  sites: readonly CommandSite[],
+  options?: { Variant?: HarvestVariant; transparentWrappers?: WrapperSpec[] },
+): CommandUsage[];
 
 // Codemod primitives — AST-aware edits applied as text patches (never reprints).
 // Node ranges are UTF-16 (byte offsets are converted against the input text). Edits are placed by

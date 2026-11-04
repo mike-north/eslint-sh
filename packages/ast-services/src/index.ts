@@ -10,7 +10,6 @@ export {
 } from './edit-errors.js';
 export {
   harvestCommands,
-  _harvestEnumeratedCommands,
   harvestFileCommands,
   type CommandUsage,
   type CommandUsageBase,

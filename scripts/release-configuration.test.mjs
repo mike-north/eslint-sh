@@ -159,34 +159,50 @@ function workspaceManifests() {
 }
 
 /**
- * Each runtime dependency a published package has on a private workspace package, as
- * `dependent -> dependency`. Changesets never publishes a private package, so a published
- * package that needs one at runtime would release a tarball that cannot be installed.
- * `devDependencies` are not installed for consumers, and private dependents are never released,
- * so neither counts. There are no exceptions: the fix is to publish the dependency first.
+ * The manifest fields whose entries a consumer's install must resolve from the registry:
+ * `dependencies` are installed with the package, `peerDependencies` are required beside it (and
+ * installed automatically by npm 7+ and pnpm), and `optionalDependencies` are installed when they
+ * can be. `devDependencies` are never installed for consumers, so they are exempt.
+ */
+const CONSUMER_DEPENDENCY_FIELDS = ['dependencies', 'peerDependencies', 'optionalDependencies'];
+
+/**
+ * Each consumer-facing dependency a published package has on a private workspace package, as
+ * `dependent -> dependency (field)`. Changesets never publishes a private package, so a published
+ * package that names one in any of {@link CONSUMER_DEPENDENCY_FIELDS} would release a tarball
+ * that cannot be installed as declared. Private dependents are never released, so they do not
+ * count. There are no exceptions: the fix is to publish the dependency first.
  */
 function publishedDependenciesOnPrivatePackages(manifests) {
   const privateNames = new Set(manifests.filter((m) => m.private === true).map((m) => m.name));
   return manifests
     .filter((m) => m.private !== true)
     .flatMap((m) =>
-      Object.keys(m.dependencies ?? {})
-        .filter((name) => privateNames.has(name))
-        .map((name) => `${m.name} -> ${name}`),
+      CONSUMER_DEPENDENCY_FIELDS.flatMap((field) =>
+        Object.keys(m[field] ?? {})
+          .filter((name) => privateNames.has(name))
+          .map((name) => `${m.name} -> ${name} (${field})`),
+      ),
     );
 }
 
-test('the private-dependency guard flags only runtime dependencies of published packages', () => {
+test('the private-dependency guard flags every consumer-facing field of published packages', () => {
   const fixtures = [
-    { name: 'published', dependencies: { hidden: 'workspace:*', open: 'workspace:*' } },
+    { name: 'runtime', dependencies: { hidden: 'workspace:*', open: 'workspace:*' } },
+    { name: 'peer', peerDependencies: { hidden: '^1.0.0', open: '^1.0.0' } },
+    { name: 'optional', optionalDependencies: { hidden: 'workspace:*' } },
     { name: 'dev-only', devDependencies: { hidden: 'workspace:*' } },
     { name: 'demo', private: true, dependencies: { hidden: 'workspace:*' } },
     { name: 'hidden', private: true },
     { name: 'open' },
   ];
-  assert.deepEqual(publishedDependenciesOnPrivatePackages(fixtures), ['published -> hidden']);
+  assert.deepEqual(publishedDependenciesOnPrivatePackages(fixtures), [
+    'runtime -> hidden (dependencies)',
+    'peer -> hidden (peerDependencies)',
+    'optional -> hidden (optionalDependencies)',
+  ]);
 });
 
-test('no published package depends at runtime on a private workspace package', () => {
+test('no published package depends on a private workspace package for consumers', () => {
   assert.deepEqual(publishedDependenciesOnPrivatePackages(workspaceManifests()), []);
 });

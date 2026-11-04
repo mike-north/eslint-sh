@@ -95,9 +95,6 @@ export interface HarvestCommandsOptions extends HarvestFileOptions {
     readonly Filename?: ParseOptions['Filename'];
 }
 
-// @internal
-export function _harvestEnumeratedCommands(file: File_2, sites: readonly CommandSite[], options?: HarvestFileOptions): CommandUsage[];
-
 // @public
 export function harvestFileCommands(file: File_2, options?: HarvestFileOptions): CommandUsage[];
 

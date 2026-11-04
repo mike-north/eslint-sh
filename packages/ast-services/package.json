@@ -21,6 +21,13 @@
         "default": "./dist/cjs/index.js"
       }
     },
+    "./internal": {
+      "import": {
+        "types": "./dist/internal.d.ts",
+        "default": "./dist/internal.js"
+      },
+      "require": "./dist/cjs/internal.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [
@@ -46,7 +53,7 @@
           "{projectRoot}/dist/**/*.d.ts",
           "{projectRoot}/dist/**/*.d.ts.map",
           "{projectRoot}/dist/cjs/package.json",
-          "!{projectRoot}/dist/ast-services.d.ts"
+          "{projectRoot}/dist/cjs/ast-services.d.cts"
         ]
       },
       "check:api-report": {
@@ -77,7 +84,7 @@
     "access": "public"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json && node scripts/build-cjs.mjs",
+    "build": "tsc -p tsconfig.json && node scripts/build-cjs.mjs && api-extractor run --local --config api-extractor.rollup.json && node scripts/copy-cjs-types.mjs",
     "check": "concurrently -n lint,types,api-report \"pnpm run check:lint-ts\" \"pnpm run check:typecheck\" \"pnpm run check:api-report\"",
     "check:api-report": "api-extractor run && node scripts/copy-cjs-types.mjs",
     "check:lint-ts": "eslint .",

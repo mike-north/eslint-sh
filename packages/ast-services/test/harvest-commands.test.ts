@@ -370,6 +370,36 @@ describe('harvestCommands: invalid input', () => {
     );
   });
 
+  // A JavaScript caller's value, unchecked by the HarvestVariant type: each names a real dialect
+  // (bats is 8) in a form other than a number. `8n` used to pass validation and then lose bats'
+  // `run` wrapper, because the wrapper table compared numbers.
+  const NON_NUMBERS: [string, unknown, string][] = [
+    ['a bigint', BigInt(LangBats), '8n'],
+    ['a numeric string', '8', '"8"'],
+    ['null', null, 'null'],
+  ];
+
+  it.each(NON_NUMBERS)('harvestCommands rejects %s Variant with RangeError', (_l, value, shown) => {
+    const options = { Variant: value as HarvestVariant };
+    expect(() => harvestCommands('run curl\n', options)).toThrow(
+      new RangeError(`unsupported sh-ast Variant for a command harvest: ${shown}`),
+    );
+  });
+
+  it.each(NON_NUMBERS)('harvestFileCommands rejects %s Variant with RangeError', (_l, value) => {
+    const options = { Variant: value as HarvestVariant };
+    expect(() => harvestFileCommands(parseSync('run curl\n'), options)).toThrow(RangeError);
+  });
+
+  it.each(NON_NUMBERS)('defaultHarvestWrappers rejects %s with RangeError', (_l, value) => {
+    expect(() => defaultHarvestWrappers(value as HarvestVariant)).toThrow(RangeError);
+  });
+
+  it('only an absent Variant means LangBash', () => {
+    expect(namesIn('local x\njq .\n', {})).toEqual(['jq']);
+    expect(namesIn('local x\njq .\n', { Variant: undefined })).toEqual(['jq']);
+  });
+
   it('parses with the selected Variant', () => {
     // `[[ … ]]` is bash syntax; POSIX sh reads `[[` as an ordinary command word.
     expect(namesIn('[[ -n x ]]\n', { Variant: LangBash })).toEqual([]);

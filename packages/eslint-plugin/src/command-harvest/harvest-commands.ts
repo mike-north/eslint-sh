@@ -16,7 +16,7 @@
  * reports them), keeps each name's first use, and maps the parser records it
  * returns to the lint view's nodes and command sites.
  */
-import { _harvestEnumeratedCommands } from '@eslint-sh/ast-services';
+import { harvestEnumeratedCommands } from '@eslint-sh/ast-services/internal';
 import type { CommandSite } from 'sh-ast/analyze';
 import type { WrapperSpec } from 'sh-ast/analyze';
 import { commandSiteIndexFor } from '../language/command-resolution.js';
@@ -91,7 +91,7 @@ export function harvestCommands(
     throw new TypeError('expected a parsed shell File from this language adapter');
   }
   const index = commandSiteIndexFor(file);
-  const usages = _harvestEnumeratedCommands(syntax, index.sites, {
+  const usages = harvestEnumeratedCommands(syntax, index.sites, {
     Variant: variantForDialect(sourceCode.dialect),
     ...(options.transparentWrappers === undefined
       ? {}

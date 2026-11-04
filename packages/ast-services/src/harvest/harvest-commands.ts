@@ -9,9 +9,9 @@
  * decided here.
  *
  * This is the only harvest implementation in the repository. The plugin's
- * declaration-convention rules consume it through `_harvestEnumeratedCommands`
- * over the same parse they lint, so CI inventories and lint findings cannot
- * drift.
+ * declaration-convention rules consume it through `harvestEnumeratedCommands`
+ * (exported only from the `@eslint-sh/ast-services/internal` subpath) over the
+ * same parse they lint, so CI inventories and lint findings cannot drift.
  */
 import { LangBash, LangBats, LangMirBSDKorn, LangPOSIX, LangZsh, parseSync, walk } from 'sh-ast';
 import type { CallExpr, File, ParseOptions, Word } from 'sh-ast';
@@ -156,6 +156,17 @@ export interface DynamicCommandUsage extends CommandUsageBase {
 export type CommandUsage = StaticCommandUsage | DynamicCommandUsage;
 
 /**
+ * The `Variant` a harvest runs under: `LangBash` only when the option is
+ * absent. `null` is not "absent"; it reaches {@link builtinsForVariant} and is
+ * rejected there, as the README promises.
+ */
+function variantOf(options: HarvestFileOptions): unknown {
+  // Read as `unknown`: a JavaScript caller may pass `null`, which `??` would turn into the default.
+  const variant: unknown = options.Variant;
+  return variant === undefined ? LangBash : variant;
+}
+
+/**
  * The names of every function the file defines, anywhere in it (top level,
  * nested in another function, inside a conditional, in `$(…)`, …). Position
  * does not matter: a call that precedes the definition, or that is only
@@ -218,8 +229,8 @@ function wordAt(site: CommandSite, index: number): Word | CallExpr {
  * @public
  */
 export function harvestFileCommands(file: File, options: HarvestFileOptions = {}): CommandUsage[] {
-  builtinsForVariant(options.Variant ?? LangBash);
-  return _harvestEnumeratedCommands(file, enumerateCommands(file), options);
+  builtinsForVariant(variantOf(options));
+  return harvestEnumeratedCommands(file, enumerateCommands(file), options);
 }
 
 /**
@@ -239,13 +250,14 @@ export function harvestFileCommands(file: File, options: HarvestFileOptions = {}
  * @param options - As for {@link harvestFileCommands}.
  * @internal
  */
-export function _harvestEnumeratedCommands(
+export function harvestEnumeratedCommands(
   file: File,
   sites: readonly CommandSite[],
   options: HarvestFileOptions = {},
 ): CommandUsage[] {
-  const variant = options.Variant ?? LangBash;
-  const builtins = builtinsForVariant(variant);
+  const builtins = builtinsForVariant(variantOf(options));
+  // Validated just above, so the narrowing is safe.
+  const variant = variantOf(options) as HarvestVariant;
   const transparentWrappers = options.transparentWrappers ?? defaultHarvestWrappers(variant);
   const functions = definedFunctionNames(file);
   const usages: CommandUsage[] = [];
@@ -306,7 +318,7 @@ export function harvestCommands(
 ): CommandUsage[] {
   const { Filename, ...harvestOptions } = options;
   // Rejects an unsupported Variant before the parser can, so both entry points fail alike.
-  builtinsForVariant(options.Variant ?? LangBash);
+  builtinsForVariant(variantOf(options));
   const file = parseSync(text, {
     ...(options.Variant === undefined ? {} : { Variant: options.Variant }),
     ...(Filename === undefined ? {} : { Filename }),

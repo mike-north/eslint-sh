@@ -303,16 +303,26 @@ returns the parser's own `Word` records from that tree.
 
 ### Errors
 
-A `Variant` outside the five dialects, `LangAuto` included, throws `RangeError` from
+A `Variant` that is not one of the five dialect numbers throws `RangeError` from
 `harvestCommands`, `harvestFileCommands` and `defaultHarvestWrappers` alike, before anything is
-parsed or analyzed. A harvest needs one definite dialect, because builtins differ between dialects,
-and `LangAuto` names none. The `HarvestVariant` type already rejects it in TypeScript; the check
-is for JavaScript callers.
+parsed or analyzed. That covers `LangAuto` (a harvest needs one definite dialect, because builtins
+differ between dialects, and `LangAuto` names none), and also a bigint such as `8n`, a string such
+as `'8'`, and `null`. Those are rejected rather than converted, even when they name a real dialect.
+Only an absent `Variant` means `LangBash`. The `HarvestVariant` type already rejects all of these
+in TypeScript; the check is for JavaScript callers.
 
 Text that does not parse in the selected `Variant` throws `sh-ast`'s `ParseError` or `LangError`
 as it is; the harvest never runs on a partial or repaired file. `sh-ast` also throws
 `ShAnalyzeMaxDepthError` for nesting deeper than analysis supports, and
 `ShAnalyzeInvalidWrapperSpecError` for a malformed `transparentWrappers` entry.
+
+### `@eslint-sh/ast-services/internal`
+
+This subpath exists to support `@eslint-sh/eslint-plugin`, which hands the harvest the command
+sites it has already enumerated so each linted file is analyzed once. It is **not public API and
+has no stability promise**: anything exported there may change or disappear in any release,
+including a patch. It is kept out of the package root's declaration rollup and API report so the
+stability promise above never extends to it. Use `harvestCommands` or `harvestFileCommands`.
 
 ## Differences from prettier-plugin-sh
 

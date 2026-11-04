@@ -29,7 +29,8 @@ const workspaceRoot = join(packageDir, '..', '..');
 /**
  * Each consumer formats the same hand-checked input and reports the result, the error class a
  * syntax error produces, and that error's position. It also harvests one hand-checked script
- * and reports each usage's schema fields and the types of its syntax records.
+ * and reports each usage's schema fields and the types of its syntax records, and which names
+ * the root and the `./internal` subpath export (the internal function must not be at the root).
  */
 const REPORT = `{
   formatted: format('if true;then\\n  echo   "日本語"  # c\\nfi\\n'),
@@ -40,6 +41,8 @@ const REPORT = `{
   errorIsInstance: syntaxError instanceof FormatSyntaxError,
   errorLine: syntaxError.line,
   errorColumn: syntaxError.column,
+  internalExports: Object.keys(internal),
+  rootHasInternal: Object.keys(root).includes('harvestEnumeratedCommands'),
 }`;
 
 const SYNTAX_ERROR = `(() => {
@@ -51,12 +54,16 @@ const SYNTAX_ERROR = `(() => {
     throw new Error('no error thrown');
   })()`;
 
-const ESM_CONSUMER = `import { format, FormatSyntaxError, harvestCommands } from '@eslint-sh/ast-services';
+const ESM_CONSUMER = `import * as root from '@eslint-sh/ast-services';
+import * as internal from '@eslint-sh/ast-services/internal';
+const { format, FormatSyntaxError, harvestCommands } = root;
 const syntaxError = ${SYNTAX_ERROR};
 console.log(JSON.stringify(${REPORT}));
 `;
 
-const CJS_CONSUMER = `const { format, FormatSyntaxError, harvestCommands } = require('@eslint-sh/ast-services');
+const CJS_CONSUMER = `const root = require('@eslint-sh/ast-services');
+const internal = require('@eslint-sh/ast-services/internal');
+const { format, FormatSyntaxError, harvestCommands } = root;
 const syntaxError = ${SYNTAX_ERROR};
 console.log(JSON.stringify(${REPORT}));
 `;
@@ -119,6 +126,8 @@ const EXPECTED_REPORT = {
   errorIsInstance: true,
   errorLine: 2,
   errorColumn: 6,
+  internalExports: ['harvestEnumeratedCommands'],
+  rootHasInternal: false,
 };
 
 /** Packs the package with pnpm into `destination` and returns the tarball path. */

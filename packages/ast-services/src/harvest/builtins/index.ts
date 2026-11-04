@@ -53,14 +53,29 @@ const BUILTINS_BY_VARIANT: ReadonlyMap<number, ReadonlySet<string>> = new Map([
  * without an external command: its builtins, plus bats-core's helpers for
  * `LangBats`.
  *
- * @throws RangeError when `variant` is not one of the five dialects `sh-ast`
- * parses (`LangAuto` included: a harvest needs one definite dialect).
+ * It is also the harvest's one validity check on `Variant`, since JavaScript
+ * callers are not held to the `HarvestVariant` type. Only the five numbers
+ * are accepted: a bigint, a numeric string or `null` naming the same dialect
+ * is rejected rather than converted, so no value can pass this check and then
+ * behave differently in the wrapper table, which compares numbers.
+ *
+ * @throws RangeError when `variant` is not one of the five dialect numbers
+ * (`LangAuto` included: a harvest needs one definite dialect).
  * @internal
  */
-export function builtinsForVariant(variant: number | bigint): ReadonlySet<string> {
-  const builtins = BUILTINS_BY_VARIANT.get(Number(variant));
+export function builtinsForVariant(variant: unknown): ReadonlySet<string> {
+  const builtins = typeof variant === 'number' ? BUILTINS_BY_VARIANT.get(variant) : undefined;
   if (builtins === undefined) {
-    throw new RangeError(`unsupported sh-ast Variant for a command harvest: ${String(variant)}`);
+    throw new RangeError(
+      `unsupported sh-ast Variant for a command harvest: ${describeVariant(variant)}`,
+    );
   }
   return builtins;
+}
+
+/** Spells a rejected `Variant` so its type is visible: `8n`, `"8"`, `null`, `32`. */
+function describeVariant(variant: unknown): string {
+  if (typeof variant === 'bigint') return `${String(variant)}n`;
+  if (typeof variant === 'string') return JSON.stringify(variant);
+  return String(variant);
 }
