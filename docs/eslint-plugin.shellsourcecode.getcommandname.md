@@ -11,7 +11,7 @@ Delegates to `sh-ast/analyze`<!-- -->: the answer is the `argv0` resolution of t
 **Signature:**
 
 ```typescript
-getCommandName(callExpr: ShNode): string | null;
+getCommandName(callExpr: ShellNodeOf<'CallExpr'>): string | null;
 ```
 
 ## Parameters
@@ -39,7 +39,7 @@ callExpr
 
 </td><td>
 
-[ShNode](./eslint-plugin.shellnode.md)
+[ShellNodeOf](./eslint-plugin.shellnodeof.md)<!-- -->&lt;'CallExpr'&gt;
 
 
 </td><td>

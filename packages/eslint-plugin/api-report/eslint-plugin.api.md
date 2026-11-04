@@ -132,7 +132,7 @@ export { ResolveArgv0Options }
 export function resolveDeclarationConvention(context: DeclarationConventionBindingContext): DeclarationConvention | null;
 
 // @public
-export function resolveWord(word: ShellNode, options?: ResolveWordOptions): WordResolution;
+export function resolveWord(word: ShellNodeOf<'Word'>, options?: ResolveWordOptions): WordResolution;
 
 // @public
 export interface ScriptDeclaredCommand {
@@ -321,7 +321,7 @@ export class ShellSourceCode extends TextSourceCodeBase<{
         problems: FileProblem[];
     };
     get dialect(): ShellDialect;
-    getCommandName(callExpr: ShellNode): string | null;
+    getCommandName(callExpr: ShellNodeOf<'CallExpr'>): string | null;
     getCommandSites(): readonly ShellCommandSite[];
     getDisableDirectives(): {
         directives: Directive[];
@@ -341,8 +341,8 @@ export class ShellSourceCode extends TextSourceCodeBase<{
     };
     getSyntax(node: ShellNode): Node | undefined;
     getViewNode(syntax: Node): ShellNode | undefined;
-    resolveInvokedCommand(callExpr: ShellNode, options?: ResolveArgv0Options): Argv0Resolution | null;
-    resolveWordText(word: ShellNode, options?: ResolveWordOptions): string | null;
+    resolveInvokedCommand(callExpr: ShellNodeOf<'CallExpr'>, options?: ResolveArgv0Options): Argv0Resolution | null;
+    resolveWordText(word: ShellNodeOf<'Word'>, options?: ResolveWordOptions): string | null;
     get shellVersion(): string | undefined;
     traverse(): Iterable<TraversalStep>;
 }

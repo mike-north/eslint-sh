@@ -2,7 +2,7 @@
 import { resolveWord as resolveSyntaxWord } from 'sh-ast/analyze';
 import type { ResolveWordOptions, WordResolution } from 'sh-ast/analyze';
 import { syntaxForNode, withoutCrlfCarriageReturn } from './syntax-view.js';
-import type { ShellNode } from './syntax-view.js';
+import type { ShellNodeOf } from './syntax-view.js';
 
 /**
  * Resolves a parsed lint Word using the upstream-shaped syntax associated with it.
@@ -13,7 +13,10 @@ import type { ShellNode } from './syntax-view.js';
  * terminator's carriage return, as it would on LF input.
  * @public
  */
-export function resolveWord(word: ShellNode, options?: ResolveWordOptions): WordResolution {
+export function resolveWord(
+  word: ShellNodeOf<'Word'>,
+  options?: ResolveWordOptions,
+): WordResolution {
   const syntax = syntaxForNode(word);
   if (syntax?.Type !== 'Word') {
     throw new TypeError('resolveWord expects a parsed shell Word from this language adapter');
