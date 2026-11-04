@@ -154,6 +154,27 @@ describe('rules lint CRLF input like its LF equivalent', () => {
     expect(message.suggestions?.map((s) => s.fix)).toEqual([{ range: [3, 5], text: '"$z"' }]);
   });
 
+  it('quote-expansions: a multi-line `$(…)` prints its line break as `\\n`, not `\\r\\n`', () => {
+    const [message] = lintRule('ls $(a\r\nb)\r\n', 'quote-expansions');
+    expect(message.message).toBe(
+      'Unquoted `$(a\nb)` undergoes field splitting on `IFS` and pathname expansion. Quote it unless the splitting is intended.',
+    );
+    expect(message.suggestions?.map((s) => [s.desc, s.fix])).toEqual([
+      ['Wrap `$(a\nb)` in double quotes.', { range: [3, 10], text: '"$(a\r\nb)"' }],
+    ]);
+  });
+
+  it('require-tty-guard: the guard wrapping a multi-line `select` writes CRLF line breaks', () => {
+    const code = 'select d in a b; do\r\n  break\r\ndone\r\n';
+    const [message] = lintRule(code, 'require-tty-guard');
+    expect(message.suggestions?.map((s) => s.fix)).toEqual([
+      {
+        range: [0, 34],
+        text: 'if [ -t 0 ]; then\r\nselect d in a b; do\r\n  break\r\ndone\r\nfi',
+      },
+    ]);
+  });
+
   it('no-secret-flags: `--password=x\\r\\n` reports 1:7–1:19, the LF span', () => {
     expect(lintRule('mysql --password=x\r\n', 'no-secret-flags')).toMatchObject([
       { line: 1, column: 7, endLine: 1, endColumn: 19 },

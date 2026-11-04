@@ -47,6 +47,7 @@ import type { ShellNode } from '../language/syntax-view.js';
 import { isShellNode, shellVisitorKeys, walkShell } from '../language/syntax-view.js';
 import type { ShellSourceCode } from '../language/shell-source-code.js';
 import { createRule } from './create-rule.js';
+import { lineBreakOf } from '../language/line-breaks.js';
 
 /**
  * The rule's single options object.
@@ -246,11 +247,6 @@ function scopeBindings(root: ShellNode, sourceCode: ShellSourceCode, lastpipe: b
   return found.sort((a, b) => a.node.range[0] - b.node.range[0]);
 }
 
-/** The line ending the autofix writes: the file's first line break, or `\n`. */
-function lineEndingOf(text: string): string {
-  return /\r\n|\n|\r/u.exec(text)?.[0] ?? '\n';
-}
-
 /** Compiles `allowPattern`, rejecting an invalid expression as a configuration error. */
 function compileAllowPattern(source: string): RegExp {
   try {
@@ -326,7 +322,7 @@ export const preferLocal = createRule<[PreferLocalOptions], 'preferLocal'>({
         text.lastIndexOf('\r', first.range[0] - 1),
       );
       const indent = text.slice(lineStart + 1, first.range[0]);
-      const separator = /^[ \t]*$/u.test(indent) ? lineEndingOf(text) + indent : '; ';
+      const separator = /^[ \t]*$/u.test(indent) ? lineBreakOf(text) + indent : '; ';
       return [first.range[0], `local ${name}${separator}`];
     };
 

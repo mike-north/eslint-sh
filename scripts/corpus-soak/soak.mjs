@@ -158,6 +158,22 @@ function editsOf(message) {
   ];
 }
 
+/**
+ * Messages the language reports as a "parse error" that are really the
+ * parser's WebAssembly runtime failing: a Go runtime abort (`fatal error: …`
+ * on stderr) leaves the instance unusable, and every later parse in the same
+ * thread fails with a trap or a missing-export error. These are crashes, not
+ * properties of the input, so they are counted as such and end the worker.
+ */
+const RUNTIME_FAILURE =
+  /memory access out of bounds|reading 'exports'|unreachable|Go program has already exited/u;
+
+/** Thrown inside a worker when the parser runtime has failed; see `RUNTIME_FAILURE`. */
+class RuntimeFailure extends Error {}
+
+/** Files per worker: a runtime failure costs at most one batch's fresh start. */
+const BATCH_SIZE = 100;
+
 /** The fields two findings must share to be the same finding. */
 function findingKey(m) {
   return JSON.stringify([m.ruleId, m.line, m.column, m.endLine, m.endColumn, m.message]);
@@ -226,18 +242,24 @@ async function soakWorker({ corpusDir, files }) {
     return [entry];
   }
 
-  /** Whether `text` parses under `dialect`, with the parser the language uses. */
+  /**
+   * Whether `text` parses under `dialect`, with the parser the language uses.
+   * Only a parse error means "does not parse"; any other throw is the
+   * runtime failing.
+   */
   function parses(text, dialect) {
     try {
       shAst.parseSync(text, { Variant: VARIANTS[dialect] });
       return true;
-    } catch {
-      return false;
+    } catch (error) {
+      if (error instanceof shAst.ParseError || error instanceof shAst.LangError) return false;
+      throw new RuntimeFailure(String(error?.stack ?? error));
     }
   }
 
   const linter = new Linter({ configType: 'flat' });
-  const out = {
+  /** A fresh, empty partial result. */
+  const emptyResult = () => ({
     findings: [],
     parseFailures: [],
     crashes: [],
@@ -246,6 +268,14 @@ async function soakWorker({ corpusDir, files }) {
     crlfFiles: 0,
     fixesChecked: 0,
     suggestionsChecked: 0,
+  });
+  // `out` collects the file being linted; `commit` moves it into `committed`
+  // once the file finishes, so a runtime failure mid-file leaves no trace.
+  let out = emptyResult();
+  const committed = emptyResult();
+  const commit = () => {
+    mergeInto(committed, out);
+    out = emptyResult();
   };
 
   /**
@@ -264,6 +294,7 @@ async function soakWorker({ corpusDir, files }) {
     const unconfigured = messages.find((m) => m.ruleId === null && !m.fatal);
     if (unconfigured) throw new Error(`${path}: ${unconfigured.message}`);
     const fatal = messages.find((m) => m.fatal);
+    if (fatal && RUNTIME_FAILURE.test(fatal.message)) throw new RuntimeFailure(fatal.message);
     return fatal ? { fatal } : { messages };
   }
 
@@ -319,7 +350,27 @@ async function soakWorker({ corpusDir, files }) {
     }
   }
 
-  for (const file of files) {
+  for (const [index, file] of files.entries()) {
+    try {
+      soakFile(file);
+    } catch (error) {
+      if (!(error instanceof RuntimeFailure)) throw error;
+      // Discard this file's partial results: they were gathered by a runtime
+      // that was already failing. The main thread re-runs the rest.
+      parentPort.postMessage({
+        done: committed,
+        aborted: { file, message: error.message },
+        remaining: files.slice(index + 1),
+      });
+      return;
+    }
+    commit();
+    parentPort.postMessage({ progress: 1 });
+  }
+  parentPort.postMessage({ done: committed });
+
+  /** Lints one file under every run, accumulating into `out`. */
+  function soakFile(file) {
     const path = `${file.project}/${file.rel}`;
     const text = readFileSync(join(corpusDir, path), 'utf8');
     // A file that already has a `\r` is not its own LF original: no CRLF copy.
@@ -386,9 +437,15 @@ async function soakWorker({ corpusDir, files }) {
       }
       if (crlfCopy) compareCrlf(run, text, path, config, messages);
     }
-    parentPort.postMessage({ progress: 1 });
   }
-  parentPort.postMessage({ done: out });
+}
+
+/** Adds partial result `part` into `target`: arrays concatenate, counts add. */
+function mergeInto(target, part) {
+  for (const [key, value] of Object.entries(part)) {
+    if (Array.isArray(value)) target[key].push(...value);
+    else target[key] += value;
+  }
 }
 
 /** Lines `line-2 .. line+2` of `text`, numbered, for the classification sample. */
@@ -484,25 +541,6 @@ async function main() {
     process.stderr.write(`${project.name}: ${selected.length} files\n`);
   }
 
-  // Interleaved shards, so each worker gets a similar mix of large and small files.
-  const jobs = Math.max(1, Number(args.jobs));
-  let done = 0;
-  const partials = await Promise.all(
-    Array.from({ length: jobs }, (_, shard) => {
-      const shardFiles = files.filter((_, index) => index % jobs === shard);
-      return new Promise((resolve, reject) => {
-        const worker = new Worker(fileURLToPath(import.meta.url), {
-          workerData: { corpusDir, files: shardFiles },
-        });
-        worker.on('message', (message) => {
-          if (message.done) resolve(message.done);
-          else if (++done % 250 === 0) process.stderr.write(`${done}/${files.length} files\n`);
-        });
-        worker.on('error', reject);
-      });
-    }),
-  );
-
   const results = {
     projects,
     files: files.length,
@@ -515,12 +553,55 @@ async function main() {
     fixFailures: [],
     crlfMismatches: [],
   };
-  for (const part of partials) {
-    for (const [key, value] of Object.entries(part)) {
-      if (Array.isArray(value)) results[key].push(...value);
-      else results[key] += value;
-    }
+
+  // Batches go to short-lived workers, `jobs` at a time. When the parser
+  // runtime fails in a worker, the file it was on is recorded as a crash and
+  // retried once alone in a fresh worker (which shows whether the failure
+  // follows the file or the runtime's accumulated state), and the rest of the
+  // batch is queued again.
+  const queue = [];
+  for (let i = 0; i < files.length; i += BATCH_SIZE) {
+    queue.push({ files: files.slice(i, i + BATCH_SIZE), retry: false });
   }
+  const jobs = Math.max(1, Number(args.jobs));
+  let done = 0;
+  const runBatch = (batch) =>
+    new Promise((resolve, reject) => {
+      const worker = new Worker(fileURLToPath(import.meta.url), {
+        workerData: { corpusDir, files: batch.files },
+      });
+      worker.on('message', (message) => {
+        if (message.done === undefined) {
+          if (++done % 250 === 0) process.stderr.write(`${done}/${files.length} files\n`);
+          return;
+        }
+        mergeInto(results, message.done);
+        if (message.aborted) {
+          const { file, message: error } = message.aborted;
+          const path = `${file.project}/${file.rel}`;
+          results.crashes.push({
+            run: '(parser runtime)',
+            path,
+            retry: batch.retry,
+            message: error,
+          });
+          if (!batch.retry) queue.push({ files: [file], retry: true });
+          if (message.remaining.length > 0) queue.push({ files: message.remaining, retry: false });
+        }
+        resolve();
+      });
+      worker.on('error', reject);
+      // A worker that ends without reporting lost its whole batch; say so
+      // rather than wait forever.
+      worker.on('exit', (code) =>
+        reject(new Error(`worker exited (code ${code}) before finishing its batch`)),
+      );
+    });
+  await Promise.all(
+    Array.from({ length: jobs }, async () => {
+      while (queue.length > 0) await runBatch(queue.shift());
+    }),
+  );
   const byPlace = (a, b) =>
     a.path.localeCompare(b.path) || (a.line ?? 0) - (b.line ?? 0) || a.run.localeCompare(b.run);
   for (const key of ['findings', 'parseFailures', 'crashes', 'fixFailures', 'crlfMismatches']) {

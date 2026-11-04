@@ -40,6 +40,7 @@ import { DashHdoc, Hdoc } from 'sh-ast/analyze';
 import { isShellNode } from '../language/syntax-view.js';
 import type { ShellNode } from '../language/syntax-view.js';
 import { createRule } from './create-rule.js';
+import { messageExcerpt } from '../language/line-breaks.js';
 
 /** The registry name of this rule (`sh/quote-expansions` in a user's config). */
 const RULE_NAME = 'quote-expansions';
@@ -159,12 +160,12 @@ export const quoteExpansions = createRule<[], QuoteExpansionsMessageId>({
       context.report({
         node,
         messageId: 'unquotedExpansion',
-        data: { expansion },
+        data: { expansion: messageExcerpt(expansion) },
         suggest: quotable
           ? [
               {
                 messageId: 'wrapInQuotes',
-                data: { expansion },
+                data: { expansion: messageExcerpt(expansion) },
                 fix: (fixer) => fixer.replaceText(node, `"${expansion}"`),
               },
             ]
