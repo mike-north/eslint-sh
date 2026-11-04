@@ -1,5 +1,5 @@
 /**
- * `sh/compat/shebang-matches-dialect` fixtures, one named group per acceptance
+ * `sh/shebang-matches-dialect` fixtures, one named group per acceptance
  * criterion of issue #153. Every message id, location, and message text below
  * is written from the issue's wording, not captured from the rule.
  *
@@ -10,12 +10,12 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { compatShebangMatchesDialect } from '../../src/rules/compat/shebang-matches-dialect.js';
-import { rules } from '../../src/rules/index.js';
-import sh from '../../src/index.js';
-import { runShellRuleTests } from '../rule-tester.js';
+import { shebangMatchesDialect } from '../src/rules/shebang-matches-dialect.js';
+import { rules } from '../src/rules/index.js';
+import sh from '../src/index.js';
+import { runShellRuleTests } from './rule-tester.js';
 
-const NAME = 'compat/shebang-matches-dialect';
+const NAME = 'shebang-matches-dialect';
 const POSIX = { dialect: 'posix' } as const;
 const BASH = { dialect: 'bash' } as const;
 
@@ -29,7 +29,7 @@ function atLine1(
 }
 
 describe('criterion 1: POSIX shebang under dialect bash, bash shebang under dialect posix', () => {
-  runShellRuleTests(NAME, compatShebangMatchesDialect, {
+  runShellRuleTests(NAME, shebangMatchesDialect, {
     valid: [],
     invalid: [
       {
@@ -85,7 +85,7 @@ describe('criterion 1: POSIX shebang under dialect bash, bash shebang under dial
 });
 
 describe('criterion 2: the message says to set languageOptions.dialect, with a snippet, or change the shebang', () => {
-  runShellRuleTests(NAME, compatShebangMatchesDialect, {
+  runShellRuleTests(NAME, shebangMatchesDialect, {
     valid: [],
     invalid: [
       {
@@ -114,7 +114,7 @@ describe('criterion 2: the message says to set languageOptions.dialect, with a s
 });
 
 describe('criterion 3: no shebang, or a matching shebang, is clean', () => {
-  runShellRuleTests(NAME, compatShebangMatchesDialect, {
+  runShellRuleTests(NAME, shebangMatchesDialect, {
     valid: [
       { name: 'no shebang under bash', code: 'echo hi\n' },
       { name: 'no shebang under posix', code: 'echo hi\n', languageOptions: POSIX },
@@ -158,7 +158,7 @@ describe('criterion 3: no shebang, or a matching shebang, is clean', () => {
 });
 
 describe('multibyte content does not shift the report span', () => {
-  runShellRuleTests(NAME, compatShebangMatchesDialect, {
+  runShellRuleTests(NAME, shebangMatchesDialect, {
     valid: [],
     invalid: [
       {
@@ -183,20 +183,17 @@ describe('criterion 4: registration and the require-strict-mode link', () => {
       join(
         dirname(fileURLToPath(import.meta.url)),
         '..',
-        '..',
         'docs',
         'rules',
         'require-strict-mode.md',
       ),
       'utf8',
     );
-    expect(doc).toContain(
-      '[`sh/compat/shebang-matches-dialect`](./compat/shebang-matches-dialect.md)',
-    );
+    expect(doc).toContain('[`sh/shebang-matches-dialect`](./shebang-matches-dialect.md)');
   });
 
   it('registers the rule under its grouped name', () => {
-    expect(rules[NAME]).toBe(compatShebangMatchesDialect);
+    expect(rules[NAME]).toBe(shebangMatchesDialect);
   });
 
   it('is enabled at error by recommended, and so by agent-authored which extends it', () => {
