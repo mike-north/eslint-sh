@@ -120,6 +120,11 @@ const noRmRf = {
 export default noRmRf;
 ```
 
+A rule enabled on a file of another language runs without error and simply never matches, so
+nothing tells you it was misconfigured. To have ESLint refuse that configuration, add
+`languages: ['sh/sh']` to the rule's `meta`, as the rules in this plugin do. The examples on this
+page leave it out to stay short; a rule you publish in a pack should set it.
+
 A few things worth calling out:
 
 - The listener key, `':command'`, is a selector string — one of the [six launch
@@ -212,7 +217,10 @@ entry has:
   `f() { echo "$(date)"; }` has `[{ kind: 'function', name: 'f' }, { kind: 'cmdSubst' }]`.
 - `argv0` and `argv`: the command's words, resolved like `resolveWord` resolves them.
 - `resolveInvokedCommand()`: the command that actually runs after transparent wrappers such as
-  `sudo` or `env`.
+  `sudo` or `env`. Its `chainIndices` say where each word of that chain sits in the site's `argv`,
+  so the command's own arguments are `site.argv.slice(chainIndices.at(-1) + 1)`. `site.argv` is
+  the whole command line, wrappers included, so slicing from `0` or `1` would hand you
+  `sudo`'s arguments for `sudo chmod 777 x`.
 
 An assignment-only statement such as `FOO=1` runs no command and has no entry.
 

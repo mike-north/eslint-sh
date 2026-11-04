@@ -1,0 +1,48 @@
+{
+  "name": "example-shell-rule-pack",
+  "description": "A private, unpublished third-party-style rule pack that proves @eslint-sh/eslint-plugin's extension points work through public API alone",
+  "version": "0.0.0",
+  "author": "Mike North <michael.l.north@gmail.com>",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "devDependencies": {
+    "@eslint-sh/eslint-plugin": "workspace:*",
+    "@eslint/core": "^1.2.1",
+    "eslint": "^10.7.0"
+  },
+  "peerDependencies": {
+    "@eslint-sh/eslint-plugin": "^0.5.0",
+    "eslint": "^10.2.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "check": "concurrently -n lint,types \"pnpm run check:lint-ts\" \"pnpm run check:typecheck\"",
+    "check:lint-ts": "eslint .",
+    "check:typecheck": "tsc --noEmit",
+    "clean": "rimraf --glob dist \"temp/*\" \"*.tsbuildinfo\"",
+    "fix:lint-ts": "eslint . --fix",
+    "test": "vitest run"
+  },
+  "license": "MIT",
+  "nx": {
+    "targets": {
+      "test": {
+        "dependsOn": [
+          "build",
+          "^check:api-report"
+        ]
+      }
+    }
+  }
+}

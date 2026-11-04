@@ -4,8 +4,10 @@
  * keep publishing independent of long-lived credentials; they do not authenticate to npm.
  */
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import test from 'node:test';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 /** Repository-relative reads keep these configuration checks independent of the caller's cwd. */
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
@@ -84,3 +86,62 @@ for (const directory of ['eslint-plugin', 'eslint-sh']) {
     assert.equal(manifest.publishConfig.access, 'public');
   });
 }
+
+/**
+ * Example packages under `examples/` are private demonstrations, never releases. A pack that
+ * declares a real peer range on a package being bumped makes Changesets plan a major bump for
+ * it, which would land in the Version Packages PR, so each example must be in the config's
+ * `ignore` list.
+ */
+const examplePackageNames = readdirSync(new URL('../examples/', import.meta.url), {
+  withFileTypes: true,
+})
+  .filter((entry) => entry.isDirectory())
+  .map((entry) => JSON.parse(read(`examples/${entry.name}/package.json`)).name);
+
+test('every examples/* package is ignored by Changesets', () => {
+  const { ignore } = JSON.parse(read('.changeset/config.json'));
+
+  assert.ok(examplePackageNames.length > 0, 'expected at least one example package');
+  for (const name of examplePackageNames) {
+    assert.ok(ignore.includes(name), `${name} must be listed in .changeset/config.json "ignore"`);
+  }
+});
+
+/**
+ * The release plan is assembled from the pending changesets with Changesets' own libraries, loaded
+ * through `@changesets/cli` (which depends on them) so no git base branch is needed. The pending
+ * changesets bump the plugin, and the example pack depends on it through its peer range.
+ */
+test('no examples/* package appears in the release plan with a version bump', async () => {
+  const fromCli = createRequire(
+    createRequire(import.meta.url).resolve('@changesets/cli/package.json'),
+  );
+  /** A package's callable export, whether it is ESM or a CommonJS `exports.default`. */
+  const load = async (name) => {
+    const { default: exported } = await import(pathToFileURL(fromCli.resolve(name)).href);
+    return exported?.default ?? exported;
+  };
+  const repoRoot = fileURLToPath(new URL('..', import.meta.url));
+
+  const { getPackages } = await import(
+    pathToFileURL(fromCli.resolve('@manypkg/get-packages')).href
+  );
+  const packages = await getPackages(repoRoot);
+  const config = await (
+    await import(pathToFileURL(fromCli.resolve('@changesets/config')).href)
+  ).read(repoRoot, packages);
+  const changesets = await (await load('@changesets/read'))(repoRoot);
+  const plan = (await load('@changesets/assemble-release-plan'))(
+    changesets,
+    packages,
+    config,
+    undefined,
+  );
+
+  const bumped = plan.releases.filter(({ type }) => type !== 'none').map(({ name }) => name);
+  assert.ok(bumped.includes('@eslint-sh/eslint-plugin'), 'expected the plugin in the plan');
+  for (const name of examplePackageNames) {
+    assert.ok(!bumped.includes(name), `${name} must not be released: planned bumps are ${bumped}`);
+  }
+});
