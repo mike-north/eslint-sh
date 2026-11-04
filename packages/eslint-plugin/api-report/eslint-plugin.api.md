@@ -247,7 +247,7 @@ export interface ShellPosition {
 
 // @public
 export type ShellRule<RuleOptions extends unknown[] = [], MessageIds extends string = string> = Omit<RuleDefinition<{
-    LangOptions: ShellLanguageOptions;
+    LangOptions: NormalizedShellLanguageOptions;
     Code: ShellSourceCode;
     RuleOptions: RuleOptions;
     Visitor: ShellRuleVisitor;
@@ -262,7 +262,7 @@ export type ShellRule<RuleOptions extends unknown[] = [], MessageIds extends str
 
 // @public
 export type ShellRuleContext<RuleOptions extends unknown[] = [], MessageIds extends string = string> = RuleContext<{
-    LangOptions: ShellLanguageOptions;
+    LangOptions: NormalizedShellLanguageOptions;
     Code: ShellSourceCode;
     RuleOptions: RuleOptions;
     Node: ShellNode;

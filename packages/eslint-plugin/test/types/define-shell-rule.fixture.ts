@@ -184,3 +184,19 @@ export function resolveFromWrongValue(): DeclarationConvention | null {
   // @ts-expect-error -- resolveDeclarationConvention needs a context with id, options and settings.
   return resolveDeclarationConvention({ settings: {} });
 }
+
+// --- context.languageOptions is the normalized shape rules receive ----------
+
+/** `dialect` and `directivePrefix` are always set, so no fallback is needed. @internal */
+export const normalizedLanguageOptions = defineShellRule({
+  meta: { schema: [], messages: { m: 'm' } },
+  create(context) {
+    const dialect: 'bash' | 'posix' | 'mksh' | 'bats' | 'zsh' = context.languageOptions.dialect;
+    const prefix: string = context.languageOptions.directivePrefix;
+    return {
+      Program() {
+        context.sourceCode.text.concat(dialect, prefix);
+      },
+    };
+  },
+});

@@ -10,7 +10,7 @@ A finished shell rule, as [defineShellRule()](./eslint-plugin.defineshellrule.md
 
 ```typescript
 export type ShellRule<RuleOptions extends unknown[] = [], MessageIds extends string = string> = Omit<RuleDefinition<{
-    LangOptions: ShellLanguageOptions;
+    LangOptions: NormalizedShellLanguageOptions;
     Code: ShellSourceCode;
     RuleOptions: RuleOptions;
     Visitor: ShellRuleVisitor;
@@ -23,5 +23,5 @@ export type ShellRule<RuleOptions extends unknown[] = [], MessageIds extends str
     };
 };
 ```
-**References:** [ShellLanguageOptions](./eslint-plugin.shelllanguageoptions.md)<!-- -->, [ShellSourceCode](./eslint-plugin.shellsourcecode.md)<!-- -->, [ShellRuleVisitor](./eslint-plugin.shellrulevisitor.md)<!-- -->, [ShellNode](./eslint-plugin.shellnode.md)
+**References:** [NormalizedShellLanguageOptions](./eslint-plugin.normalizedshelllanguageoptions.md)<!-- -->, [ShellSourceCode](./eslint-plugin.shellsourcecode.md)<!-- -->, [ShellRuleVisitor](./eslint-plugin.shellrulevisitor.md)<!-- -->, [ShellNode](./eslint-plugin.shellnode.md)
 
