@@ -7,16 +7,19 @@
  * pattern runs against. V8's backtracking engine takes time exponential in the
  * subject's length for a pattern that repeats a group which itself repeats,
  * such as `^([A-Z]+_?)*_KEY$` against `AAAA…Ax`. {@link compileUserPattern}
- * rejects such a pattern as a configuration error, before any script is
- * linted, so the cost never depends on what a script contains.
+ * rejects the common form of such a pattern as a configuration error, so the
+ * accident of writing one is caught. It is not a proof that an accepted
+ * pattern is safe.
  *
  * The check is a static star-height test: a quantifier that repeats (`*`, `+`,
  * `{n,}` or `{n,m}` with `m > 1`) applied to a group that already contains a
  * repeating quantifier is rejected. It is conservative. A nested repetition
- * that happens to be linear, such as `(a*b)*`, is rejected too, and has an
- * equivalent rewrite without the nesting. It does not detect every
+ * that happens to be linear, such as `(a*b)*`, is rejected too; a rewrite
+ * without the nesting exists only for some such patterns. It does not detect every
  * super-linear pattern: an alternation whose branches overlap under a
- * repetition, such as `(a|a)*`, passes. The rule docs warn about that form.
+ * repetition (`^([A-Z]|[A-Z0-9])+_KEY$`, `(a|a)+$`) passes, and so do
+ * adjacent quantifiers that can match the same text (`.*.*.*x`), whose cost is
+ * polynomial in the name's length. The rule docs list these limits.
  *
  * @see https://github.com/mike-north/eslint-sh/issues/221
  */
@@ -174,7 +177,8 @@ export function findNestedRepetition(source: string): NestedRepetition | undefin
  * against script-controlled text. Throws a `TypeError` naming the rule and the
  * option when the source is not a valid expression, or when it nests one
  * repetition inside another (see {@link findNestedRepetition}). ESLint reports
- * the error as a configuration problem before linting any file.
+ * the error from the rule's `create()`, so it surfaces on the first file linted
+ * with the rule ("Occurred while linting <file>"), not when the config loads.
  *
  * @param rule - The rule's full name, such as `sh/prefer-local`.
  * @param option - The option as the user wrote it, such as `patterns[0]`.

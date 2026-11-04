@@ -103,3 +103,44 @@ describe('compileUserPattern', () => {
     );
   });
 });
+
+describe('documented limits of the guard', () => {
+  // The docs say these slow forms pass the check, so the docs stay honest
+  // only while the guard keeps accepting them. Accepting them is not a claim
+  // that they are safe.
+  const knownMisses: readonly string[] = [
+    '^([A-Z]|[A-Z0-9])+_KEY$', // alternation branches overlap under a repetition
+    '(a|a)+$',
+    '^(A|AA)*$',
+    '.*.*.*x', // adjacent quantifiers that can match the same text
+  ];
+  for (const source of knownMisses) {
+    it(`still accepts ${source}, which the docs list as not caught`, () => {
+      expect(findNestedRepetition(source)).toBeUndefined();
+    });
+  }
+
+  it('rejects a linear pattern, and the documented rewrite accepts exactly the same names', () => {
+    const rejected = /^(?:SECRET|TOKEN|PASSWORD)(?:_[A-Z]+)*$/u;
+    const rewrite = '^(?:SECRET|TOKEN|PASSWORD)(?!.*_(?:_|$))(?:_[A-Z][A-Z_]*)?$';
+    expect(findNestedRepetition(rejected.source)).toBeDefined();
+    expect(findNestedRepetition(rewrite)).toBeUndefined();
+    const compiled = compileUserPattern('sh/no-secret-env-reads', 'patterns[0]', rewrite, 'u');
+    // Hand-written from the grammar: a word, then zero or more `_` + capital-letter runs.
+    const names: readonly [string, boolean][] = [
+      ['SECRET', true],
+      ['TOKEN_ID', true],
+      ['PASSWORD_AB_CD', true],
+      ['SECRET_', false], // a segment needs at least one letter
+      ['SECRET__A', false], // so does the gap between segments
+      ['SECRETA', false], // segments start with `_`
+      ['TOKEN_a', false], // capitals only
+      ['SECRET_A_', false],
+      ['KEY_A', false],
+    ];
+    for (const [name, expected] of names) {
+      expect([name, compiled.test(name)]).toEqual([name, expected]);
+      expect([name, rejected.test(name)]).toEqual([name, expected]);
+    }
+  });
+});

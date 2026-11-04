@@ -1,21 +1,14 @@
 /**
  * `sh/prefer-local` regression tests for
  * https://github.com/mike-north/eslint-sh/issues/221 (criterion 3): an
- * `allowPattern` with a nested repetition is a configuration error raised in
- * well under a second, where before the guard the issue's input took seconds.
+ * `allowPattern` with a nested repetition is a configuration error raised up front, where before the guard the issue's input took seconds to lint.
  * Columns are derived by hand: one-based, in UTF-16 code units.
  *
  * @see ../src/rules/user-pattern.ts
  */
 import { describe, expect, it } from 'vitest';
 import { verifyShell } from './helpers.js';
-import {
-  LONG_NAME,
-  NESTED_PATTERN,
-  SAFE_PATTERN,
-  TIME_LIMIT_MS,
-  timed,
-} from './user-pattern-timing.js';
+import { LONG_NAME, NESTED_PATTERN, SAFE_PATTERN, attempt } from './user-pattern-fixtures.js';
 
 const lint = (allowPattern: string, code: string) =>
   verifyShell(code, {
@@ -24,9 +17,8 @@ const lint = (allowPattern: string, code: string) =>
   });
 
 describe('issue #221: sh/prefer-local guards its allowPattern option', () => {
-  it("rejects the issue's pattern in well under a second on the issue's input", () => {
-    const outcome = timed(() => lint(NESTED_PATTERN, `f(){ ${LONG_NAME}=1; }\n`));
-    expect(outcome.ms).toBeLessThan(TIME_LIMIT_MS);
+  it("rejects the issue's pattern as a configuration error on the issue's input", () => {
+    const outcome = attempt(() => lint(NESTED_PATTERN, `f(){ ${LONG_NAME}=1; }\n`));
     expect(outcome.ok).toBe(false);
     expect(outcome.ok ? undefined : String(outcome.error)).toContain(
       'sh/prefer-local: `allowPattern` ("^([A-Z]+_?)*_KEY$") repeats ([A-Z]+_?) with `*`',
@@ -39,9 +31,8 @@ describe('issue #221: sh/prefer-local guards its allowPattern option', () => {
     );
   });
 
-  it("the docs' safe rewrite runs fast on the same input and allows only the matching name", () => {
-    const outcome = timed(() => lint(SAFE_PATTERN, `f(){ ${LONG_NAME}=1; API_KEY=1; }\n`));
-    expect(outcome.ms).toBeLessThan(TIME_LIMIT_MS);
+  it("the docs' safe rewrite lints the same input and allows only the matching name", () => {
+    const outcome = attempt(() => lint(SAFE_PATTERN, `f(){ ${LONG_NAME}=1; API_KEY=1; }\n`));
     // `f(){ ` is 5 units, so the long name starts at column 6. `API_KEY` matches the pattern.
     expect(
       outcome.ok

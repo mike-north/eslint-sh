@@ -1,7 +1,7 @@
 /**
  * Shared pieces of the per-rule regression tests for
  * https://github.com/mike-north/eslint-sh/issues/221 (criterion 3): the issue's
- * reproduction pattern and subject, and a timer.
+ * reproduction pattern and subject, and a helper that captures a result or a thrown error.
  *
  * @internal
  */
@@ -29,32 +29,26 @@ export const SAFE_PATTERN = '^[A-Z0-9_]*_KEY$';
 export const LONG_NAME = `${'A'.repeat(32)}x`;
 
 /**
- * The issue's bound: "well under a second".
+ * What {@link attempt} observed: the result or the thrown error.
  *
  * @internal
  */
-export const TIME_LIMIT_MS = 1000;
+export type Attempt<T> =
+  { readonly ok: true; readonly result: T } | { readonly ok: false; readonly error: unknown };
 
 /**
- * What {@link timed} observed: the elapsed time, and the result or the thrown error.
+ * Runs `run` and returns its result, or the error it threw. The tests assert on
+ * the outcome, not on wall-clock time: without the guard the issue's input
+ * takes about 30 s to lint and the expected configuration error never arrives,
+ * so a missing guard fails the test without a timing threshold that a loaded
+ * CI runner could trip.
  *
  * @internal
  */
-export type Timed<T> = { readonly ms: number } & (
-  { readonly ok: true; readonly result: T } | { readonly ok: false; readonly error: unknown }
-);
-
-/**
- * Runs `run` and returns how long it took, with its result or the error it threw.
- *
- * @internal
- */
-export function timed<T>(run: () => T): Timed<T> {
-  const start = performance.now();
+export function attempt<T>(run: () => T): Attempt<T> {
   try {
-    const result = run();
-    return { ms: performance.now() - start, ok: true, result };
+    return { ok: true, result: run() };
   } catch (error) {
-    return { ms: performance.now() - start, ok: false, error };
+    return { ok: false, error };
   }
 }
