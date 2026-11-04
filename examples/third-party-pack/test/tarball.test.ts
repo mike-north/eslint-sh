@@ -130,14 +130,7 @@ beforeAll(() => {
   );
   execFileSync(
     'npm',
-    [
-      'install',
-      '--no-audit',
-      '--no-fund',
-      'eslint@^10',
-      '@eslint/core@^1',
-      join(tarballDir, packed.filename),
-    ],
+    ['install', '--no-audit', '--no-fund', 'eslint@^10', join(tarballDir, packed.filename)],
     { cwd: projectDir, encoding: 'utf8' },
   );
 

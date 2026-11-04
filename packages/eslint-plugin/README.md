@@ -81,6 +81,17 @@ ShellLanguage }, rules, configs: { recommended, 'agent-authored', 'bash-3.2', 'p
   `settings: { sh: { declarationConvention } }`. `commentPragma` is the reference convention,
   reading `# uses: jq curl` header comments. See [declaration
   conventions](./docs/declaration-conventions.md).
+- `defineShellRule` / `ShellRule` / `ShellRuleDefinition` / `ShellRuleMeta` / `ShellRuleContext` /
+  `ShellRuleVisitor` — the rule-authoring helper and its types. `defineShellRule({ meta, create })`
+  returns an ordinary ESLint rule with `meta.languages: ['sh/sh']` set, so ESLint refuses to run it
+  on another language; `context.sourceCode` is typed `ShellSourceCode` and listeners receive
+  `ShellNode`s. Writing `meta.languages` yourself is a type error. The built-in rules are made with
+  it too. See [Writing your own rules](#writing-your-own-rules).
+- `resolveDeclarationConvention` / `DeclarationConventionBindingContext` — resolves the declaration
+  convention bound for a rule (its `declarationConvention` option, else
+  `settings.sh.declarationConvention`, else `null`) with the validation and error messages the
+  built-in consumers use, so a rule of your own can read the convention. See [declaration
+  conventions](./docs/declaration-conventions.md#reading-the-convention-in-your-own-rule).
 - `createWrapperRule` / `WrapperRuleConfig` / `WrapperRuleSubcommands` / `WrapperSpec` — the
   factory for "command X must be run through wrapper Y" rules a rule pack
   binds to its own commands and wrapper. `sh/require-network-wrapper` is the built-in rule made
@@ -123,9 +134,39 @@ the source's UTF-16 location. Failures without a valid syntax position use a 1:1
 
 ## Writing your own rules
 
-Want to write a custom rule against the shell AST? See the [custom-rule
-tutorial](./docs/custom-rule-tutorial.md) for a complete, CI-tested walkthrough: a selector from
-the cookbook, a full `{ meta, create(context) }` rule module with `context.report`, and the
-flat-config wiring to run it. `docs/` ships with this package (see `package.json#files`), so the
+Build a rule with `defineShellRule`. It takes the `{ meta, create(context) }` object you would
+write for any ESLint rule and returns an ESLint rule you register in a plugin's `rules`:
+
+```js
+import { defineShellRule } from '@eslint-sh/eslint-plugin';
+
+export default defineShellRule({
+  meta: {
+    type: 'problem',
+    schema: [],
+    messages: { noEval: 'Avoid `eval`; it runs a string as code.' },
+  },
+  create(context) {
+    return {
+      CallExpr(node) {
+        if (context.sourceCode.getCommandName(node) === 'eval') {
+          context.report({ node, messageId: 'noEval' });
+        }
+      },
+    };
+  },
+});
+```
+
+`defineShellRule` sets `meta.languages: ['sh/sh']`, the declaration that makes ESLint refuse to
+run the rule on a file of another language (usually because a config entry is missing
+`language: 'sh/sh'`) instead of letting it silently match nothing. In TypeScript,
+`context.sourceCode` is `ShellSourceCode`, listeners receive `ShellNode`s, and `context.report`
+accepts only the message ids in `meta.messages`, with no `@eslint/core` import of your own.
+
+The [custom-rule tutorial](./docs/custom-rule-tutorial.md) is a complete, CI-tested walkthrough: a
+selector from the cookbook, a full rule with `context.report`, the flat-config wiring to run it,
+fixes (and when a printed fix reflows code, so a position-based text edit is the better choice),
+and a TypeScript rule. `docs/` ships with this package (see `package.json#files`), so the
 tutorial and its example files (`docs/examples/`) are available in every installed copy — not just
 on GitHub.

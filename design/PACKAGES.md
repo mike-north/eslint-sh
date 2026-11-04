@@ -114,6 +114,36 @@ class ShellSourceCode {
 
 The package-root `resolveWord` adapts a parsed lint Word to the original syntax before calling `sh-ast/analyze` (`import { resolveWord } from '@eslint-sh/eslint-plugin'`), so a project that installs only this package can resolve static shell words in custom rules without a separate `sh-ast` install. It returns the full `WordResolution` (including the `reason` for a dynamic word); `ShellSourceCode.resolveWordText` is the `string | null` convenience over the same analysis.
 
+### Rule-authoring helper
+
+The public way to build a shell rule, built-in or third-party. One implementation owns `meta.languages`, so a rule built with it cannot omit the declaration (see ARCHITECTURE.md, "Missing `language: 'sh/sh'`"), and its types give rule authors the shell-typed context without a direct `@eslint/core` dependency.
+
+```ts
+type ShellRuleVisitor = Record<string, ((node: ShellNode, parent: ShellNode | undefined) => void) | undefined>;
+type ShellRuleContext<RuleOptions extends unknown[] = [], MessageIds extends string = string> =
+  RuleContext<{ LangOptions: ShellLanguageOptions; Code: ShellSourceCode; RuleOptions; Node: ShellNode; MessageIds }>;
+type ShellRuleMeta<RuleOptions, MessageIds> = Omit<RulesMeta<MessageIds, RuleOptions>, 'languages' | 'language'> & {
+  readonly languages?: never; // owned by the helper
+  readonly language?: never;
+};
+interface ShellRuleDefinition<RuleOptions, MessageIds> {
+  readonly meta: ShellRuleMeta<RuleOptions, MessageIds>;
+  readonly create: (context: ShellRuleContext<RuleOptions, MessageIds>) => ShellRuleVisitor;
+}
+type ShellRule<RuleOptions, MessageIds> = RuleDefinition<{ /* shell-specialized */ }> & {
+  readonly meta: RulesMeta<MessageIds, RuleOptions> & { languages: ['sh/sh'] };
+};
+function defineShellRule<RuleOptions extends unknown[] = [], MessageIds extends string = string>(
+  definition: ShellRuleDefinition<RuleOptions, MessageIds>,
+): ShellRule<RuleOptions, MessageIds>;
+```
+
+`defineShellRule` returns the author's `meta` and `create` unchanged except that `meta.languages` is exactly `["sh/sh"]`, written last (and a stray deprecated `meta.language` dropped), so an untyped caller cannot override it. In TypeScript, writing either language field is a compile error, and a hand-written object without `meta.languages: ["sh/sh"]` is not a `ShellRule`. `meta.docs.url` belongs to the author. Message ids are inferred from `meta.messages` unless given as a type argument.
+
+The built-in rules use the same helper: the internal `createRule` only adds the built-in docs URL (derived from the rule name) and calls `defineShellRule`. A test requires every registered rule to be a value `defineShellRule` returned.
+
+Naming: names describe what the author holds. `defineShellRule` follows ESLint's `defineConfig` (the `define*` helper for an object you write); `ShellRuleDefinition` is what the author writes and `ShellRule` is what they get back and register in `rules`; `ShellRuleContext`, `ShellRuleMeta` and `ShellRuleVisitor` name the parts of a rule by their ESLint names. There is no separate rule-authoring package.
+
 ### Pluggable declaration-convention interface
 
 The generic extension point that downstream rule packs (including Toolsmith's) bind. eslint-sh defines the interface and ships one reference implementation, `commentPragma`, which reads `# uses: jq curl` header comments (a `#`-word ends a pragma's name list, so `# uses: jq # for json` declares only `jq`). Consumers supply their own convention through the shared setting `settings.sh.declarationConvention`:
@@ -140,9 +170,9 @@ export interface DeclarationConvention {
 // settings: { sh: { declarationConvention: myConvention } }
 ```
 
-`settings.sh.declarationConvention` is the binding that works in practice. ESLint flat config copies every rule's options with `structuredClone`, which cannot copy functions: a convention passed as a rule option is rejected by ESLint ("could not be cloned"), and a class instance arrives with its methods stripped. The internal resolver consuming rules share (`resolveDeclarationConvention`) still checks a rule's `declarationConvention` option before the setting, then returns `null`. A configured value without a `declaredCommands` method is a configuration error that names the offending setting. Conventions should be plain objects bound in one config entry, because ESLint merges `settings` from several matching entries property by property.
+`settings.sh.declarationConvention` is the binding that works in practice. ESLint flat config copies every rule's options with `structuredClone`, which cannot copy functions: a convention passed as a rule option is rejected by ESLint ("could not be cloned"), and a class instance arrives with its methods stripped. The resolver consuming rules share, `resolveDeclarationConvention(context)`, is public so a rule pack can write its own consumer with the same precedence, validation and error text; it checks a rule's `declarationConvention` option before the setting, then returns `null`. A configured value without a `declaredCommands` method is a configuration error that names the offending setting. Conventions should be plain objects bound in one config entry, because ESLint merges `settings` from several matching entries property by property.
 
-Rules `sh/no-undeclared-commands` and `sh/no-unused-declarations` consume it; they are inert unless a convention is configured (recommended config leaves them off).
+Rules `sh/no-undeclared-commands` and `sh/no-unused-declarations` consume it; they are inert unless a convention is configured (recommended config leaves them off). A pack's own consumer calls the same resolver and is inert on `null` the same way.
 
 ### Wrapper-rule factory
 
@@ -160,10 +190,10 @@ interface WrapperRuleConfig {
   readonly subcommands?: Readonly<Record<string, WrapperRuleSubcommands>>;
   readonly docs?: { readonly url?: string; readonly description?: string }; // meta.docs overrides
 }
-function createWrapperRule(config: WrapperRuleConfig): RuleDefinition;
+function createWrapperRule(config: WrapperRuleConfig): ShellRule<[], 'unwrappedCommand'>;
 ```
 
-The returned rule is built with the internal `createRule`, so it declares `meta.languages: ["sh/sh"]`; it takes no options. Its `meta.docs.url` defaults to `docs/wrapper-rules.md` and its `meta.docs.description` to a sentence naming the policy; a pack's `docs` overrides either, so the link in a lint report can lead to the pack's own documentation. A static command word containing a slash matches a configured name by its basename, for listed commands and for every wrapper followed (`/usr/bin/curl` is `curl`; `/usr/local/bin/retry curl x` is wrapped), so a path cannot bypass the policy. A wrapper run by path is followed by re-resolving the site with that path added to the wrapper table under the named wrapper's spec. It reports `unwrappedCommand` on a listed command whose `resolveArgv0` chain (default transparent wrappers, plus the bound wrapper, plus each subcommand-restricted command modeled as a wrapper whose "wrapped word" is its subcommand) has no wrapper name before it. Nothing unknowable is guessed: a chain that stops at a dynamic word or an undeclared flag before a listed command, or a non-static subcommand, does not report. `sh/require-network-wrapper` is the built-in instance: its options (`wrapper`, `commands`, `alsoTreatAsNetwork`) produce a factory config per file, and with no `wrapper` it registers no listeners. Its `wrapper` option also accepts the JSON-expressible `WrapperSpec` fields, so a wrapper's flag shape can be declared in config.
+The returned rule is built with `defineShellRule` (through the internal `createRule`, which adds its docs URL), so it declares `meta.languages: ["sh/sh"]`; it takes no options. Its return type is the public `ShellRule`, so a pack's emitted declarations name only this plugin, never `@eslint/core`. Its `meta.docs.url` defaults to `docs/wrapper-rules.md` and its `meta.docs.description` to a sentence naming the policy; a pack's `docs` overrides either, so the link in a lint report can lead to the pack's own documentation. A static command word containing a slash matches a configured name by its basename, for listed commands and for every wrapper followed (`/usr/bin/curl` is `curl`; `/usr/local/bin/retry curl x` is wrapped), so a path cannot bypass the policy. A wrapper run by path is followed by re-resolving the site with that path added to the wrapper table under the named wrapper's spec. It reports `unwrappedCommand` on a listed command whose `resolveArgv0` chain (default transparent wrappers, plus the bound wrapper, plus each subcommand-restricted command modeled as a wrapper whose "wrapped word" is its subcommand) has no wrapper name before it. Nothing unknowable is guessed: a chain that stops at a dynamic word or an undeclared flag before a listed command, or a non-static subcommand, does not report. `sh/require-network-wrapper` is the built-in instance: its options (`wrapper`, `commands`, `alsoTreatAsNetwork`) produce a factory config per file, and with no `wrapper` it registers no listeners. Its `wrapper` option also accepts the JSON-expressible `WrapperSpec` fields, so a wrapper's flag shape can be declared in config.
 
 ## `@eslint-sh/ast-services`
 

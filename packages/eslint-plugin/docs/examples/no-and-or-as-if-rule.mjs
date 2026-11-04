@@ -13,7 +13,9 @@
  *
  * @see ../custom-rule-tutorial.md — the tutorial this rule backs
  */
-const noAndOrAsIf = {
+import { defineShellRule } from '@eslint-sh/eslint-plugin';
+
+const noAndOrAsIf = defineShellRule({
   meta: {
     type: 'problem',
     docs: {
@@ -54,6 +56,6 @@ const noAndOrAsIf = {
       },
     };
   },
-};
+});
 
 export default noAndOrAsIf;

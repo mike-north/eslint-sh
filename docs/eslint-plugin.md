@@ -89,6 +89,34 @@ The rule declares `meta.languages: ["sh/sh"]`<!-- -->, takes no options (the con
 </td></tr>
 <tr><td>
 
+[defineShellRule(definition)](./eslint-plugin.defineshellrule.md)
+
+
+</td><td>
+
+Builds a shell rule from its definition, setting `meta.languages` to exactly `["sh/sh"]` so ESLint refuses to run the rule on any other language. Everything else in `meta`<!-- -->, and `create`<!-- -->, is kept as written; message ids and option types are inferred from `meta` or may be given explicitly (`defineShellRule<[], 'found'>(…)`<!-- -->).
+
+The language fields are written last, so a JavaScript caller that bypasses the types and supplies its own `languages` or `language` still gets exactly `["sh/sh"]` (and no `language`<!-- -->).
+
+
+</td></tr>
+<tr><td>
+
+[resolveDeclarationConvention(context)](./eslint-plugin.resolvedeclarationconvention.md)
+
+
+</td><td>
+
+Resolves the declaration convention bound for the rule running in `context`<!-- -->: the rule's `declarationConvention` option, else `settings.sh.declarationConvention`<!-- -->, else `null` (the rule is inert).
+
+Throws an `Error` naming the offending setting when the configured value is present but does not implement `declaredCommands` (or has a non-function `removeDeclaration`<!-- -->). The message names where the value came from and what it was, for example one beginning `Invalid settings.sh.declarationConvention: expected a declaration convention` and ending `but got string "jq".` Call it from `create()`<!-- -->, so the error surfaces as ESLint's configuration message for the file being linted.
+
+A rule that receives `null` should register no listeners: with no convention bound, a convention consumer has nothing to check.
+
+
+</td></tr>
+<tr><td>
+
 [resolveWord(word, options)](./eslint-plugin.resolveword.md)
 
 
@@ -127,6 +155,17 @@ Implement this to teach the plugin a project's own declaration syntax, then bind
 Bind it through `settings`<!-- -->, not through a rule's options: ESLint copies rule options with `structuredClone`<!-- -->, which cannot copy functions. Define it as a plain object whose methods are its own properties, and bind it in one config entry: when two matching config entries both set it, ESLint merges the two objects property by property, which drops methods inherited from a class prototype and can mix methods from two different conventions.
 
 [commentPragma](./eslint-plugin.commentpragma.md) is the reference implementation.
+
+
+</td></tr>
+<tr><td>
+
+[DeclarationConventionBindingContext](./eslint-plugin.declarationconventionbindingcontext.md)
+
+
+</td><td>
+
+The slice of an ESLint rule context that binding resolution reads: the rule id (for error messages), its configured options, and the shared settings. Any rule `context` satisfies it, so a rule passes its own `context`<!-- -->.
 
 
 </td></tr>
@@ -239,6 +278,17 @@ An ESLint location counts UTF-16 units, with both line and column starting at on
 </td></tr>
 <tr><td>
 
+[ShellRuleDefinition](./eslint-plugin.shellruledefinition.md)
+
+
+</td><td>
+
+What a rule author hands to [defineShellRule()](./eslint-plugin.defineshellrule.md)<!-- -->: the rule's `meta` and its `create()`<!-- -->, exactly as in any ESLint rule, minus `meta.languages`<!-- -->.
+
+
+</td></tr>
+<tr><td>
+
 [WrapperRuleConfig](./eslint-plugin.wrapperruleconfig.md)
 
 
@@ -308,7 +358,7 @@ Bind it with `settings: { sh: { declarationConvention: commentPragma } }`<!-- --
 
 The `@eslint-sh/eslint-plugin` plugin object, this package's default export (`import sh from '@eslint-sh/eslint-plugin'`<!-- -->). `languages.sh` provides `ShellLanguage` / `ShellSourceCode`<!-- -->, selected in a flat config via `language: "sh/sh"` (`namespace: "sh"`<!-- -->). `meta.version` is read from this package's own `package.json` at runtime — never hardcoded (see `version.ts`<!-- -->).
 
-`rules` holds the plugin's built-in rules, each declaring `meta.languages: ["sh/sh"]` and linking its docs page from `meta.docs.url`<!-- -->. Consumers can also supply their own rules while sharing parsing, selectors, source coordinates, and directive semantics.
+`rules` holds the plugin's built-in rules, each built with `defineShellRule` (so each declares `meta.languages: ["sh/sh"]`<!-- -->) and linking its docs page from `meta.docs.url`<!-- -->. Consumers can also supply their own rules, built with the same `defineShellRule`<!-- -->, while sharing parsing, selectors, source coordinates, and directive semantics.
 
 `configs.recommended` is the `sh/recommended` preset: a single config object carrying `plugins: { sh }` and `language: "sh/sh"` but no `files`<!-- -->, so it inherits the globs of the entry that extends it: `{ files: [...], extends: [sh.configs.recommended] }`<!-- -->. It enables the convention-free policy rules. The rules index at https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-plugin/docs/rules/README.md describes preset membership and available autofixes. `configs['agent-authored']` is the strict `sh/agent-authored` preset for machine-written, human-reviewed scripts: every `recommended` rule plus the contract rules, all at `error`<!-- -->. `configs['bash-3.2']` and `configs['posix-portable']` are deployment-target packs: the first sets `languageOptions.shellVersion: "3.2"` and enables every version-gated `compat/*` rule; the second sets `languageOptions.dialect: "posix"`<!-- -->, enables the `compat/*` rules and the shebang/dialect check, and requires `set -eu`<!-- -->. Every shipped config is a single object with no `files`<!-- -->; the two packs also carry `languageOptions`<!-- -->, because the target they name is their meaning.
 
@@ -339,6 +389,50 @@ Description
 </td><td>
 
 The dialect labels understood by ESLint configuration, mapped to upstream numeric variants when parsing.
+
+
+</td></tr>
+<tr><td>
+
+[ShellRule](./eslint-plugin.shellrule.md)
+
+
+</td><td>
+
+A finished shell rule, as [defineShellRule()](./eslint-plugin.defineshellrule.md) returns it: an ordinary ESLint rule definition (it goes in a plugin's `rules` like any other) specialized to the shell language, whose `meta.languages` is always exactly `["sh/sh"]`<!-- -->. The `meta.languages` requirement is part of the type, so a hand-written object that omits it, or names another language, is not a `ShellRule`<!-- -->.
+
+
+</td></tr>
+<tr><td>
+
+[ShellRuleContext](./eslint-plugin.shellrulecontext.md)
+
+
+</td><td>
+
+The `context` a shell rule's `create()` receives: ESLint's rule context specialized to the shell language, so `context.sourceCode` is [ShellSourceCode](./eslint-plugin.shellsourcecode.md)<!-- -->, `context.languageOptions` is [ShellLanguageOptions](./eslint-plugin.shelllanguageoptions.md)<!-- -->, `context.options` is `RuleOptions`<!-- -->, and `context.report` takes [ShellNode](./eslint-plugin.shellnode.md)<!-- -->s and only the `MessageIds` the rule declares. Name it when a helper outside `create()` needs the context.
+
+
+</td></tr>
+<tr><td>
+
+[ShellRuleMeta](./eslint-plugin.shellrulemeta.md)
+
+
+</td><td>
+
+The `meta` a rule author writes: every field ESLint's rule `meta` accepts (`type`<!-- -->, `docs`<!-- -->, `schema`<!-- -->, `messages`<!-- -->, `fixable`<!-- -->, `defaultOptions`<!-- -->, …) except the language fields, which [defineShellRule()](./eslint-plugin.defineshellrule.md) owns. `languages` and its deprecated singular predecessor `language` are typed `never`<!-- -->, so writing either — in particular a language other than `sh/sh` — is a compile error rather than a value the helper silently replaces.
+
+
+</td></tr>
+<tr><td>
+
+[ShellRuleVisitor](./eslint-plugin.shellrulevisitor.md)
+
+
+</td><td>
+
+The listener map a shell rule's `create()` returns. Keys are node types or esquery selectors written against the lint view's spelling (for example `CallExpr[args.0.parts.0.value='jq']` or the `:command` selector class), optionally suffixed with `:exit`<!-- -->. ESLint calls each listener with the matched node and its parent (the parent is `undefined` for the root `File`<!-- -->).
 
 
 </td></tr>

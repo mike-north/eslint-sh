@@ -8,8 +8,7 @@
  * Numeric modes of any length and symbolic `+`/`=` clauses for others or all are judged; a clause
  * with no "who" (`+w`) depends on the umask and is not.
  */
-import { SHELL_LANGUAGE_ID } from './rule-types.js';
-import type { PackRule } from './rule-types.js';
+import { defineShellRule } from '@eslint-sh/eslint-plugin';
 
 /**
  * Numeric modes whose last ("other") digit includes the write bit (2, 3, 6, 7). Any number of
@@ -28,14 +27,13 @@ function isWorldWritable(mode: string): boolean {
   return NUMERIC_WORLD_WRITABLE.test(mode) || SYMBOLIC_WORLD_WRITABLE.test(mode);
 }
 
-export const noWorldWritableChmod: PackRule<'worldWritable'> = {
+export const noWorldWritableChmod = defineShellRule({
   meta: {
     type: 'problem',
     docs: {
       description: 'disallow `chmod` that makes a path writable by everyone',
       url: 'https://example.invalid/shell-rule-pack/no-world-writable-chmod',
     },
-    languages: [SHELL_LANGUAGE_ID],
     schema: [],
     messages: {
       worldWritable: '`chmod {{mode}}` makes the path writable by everyone.',
@@ -65,4 +63,4 @@ export const noWorldWritableChmod: PackRule<'worldWritable'> = {
       },
     };
   },
-};
+});

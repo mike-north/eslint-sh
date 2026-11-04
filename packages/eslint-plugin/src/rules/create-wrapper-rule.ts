@@ -30,12 +30,11 @@
  * static. Commands inside command strings (`bash -c '…'`) are not commands to
  * this analysis and are out of scope.
  */
-import type { RuleDefinition } from '@eslint/core';
 import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
 import type { Argv0ChainWord, WrapperSpec } from 'sh-ast/analyze';
 import type { ShellCommandSite } from '../language/command-resolution.js';
 import { createRule, packageDocsUrl } from './create-rule.js';
-import type { ShellRuleContext, ShellRuleDefinition, ShellRuleVisitor } from './create-rule.js';
+import type { ShellRule, ShellRuleContext, ShellRuleVisitor } from './define-shell-rule.js';
 
 /**
  * Restricts a listed command to some of its subcommands, for commands such as
@@ -374,7 +373,7 @@ function findListedCommand(
  */
 export function buildWrapperRule<RuleOptions extends unknown[] = []>(
   config: WrapperRuleConfig,
-): ShellRuleDefinition<RuleOptions, WrapperRuleMessageId> {
+): ShellRule<RuleOptions, WrapperRuleMessageId> {
   const compiled = compileWrapperRule(config);
   return createRule<RuleOptions, WrapperRuleMessageId>({
     name: WRAPPER_RULE_NAME,
@@ -415,13 +414,14 @@ export function buildWrapperRule<RuleOptions extends unknown[] = []>(
  *
  * @param config - The commands, the wrapper they must be run through, any
  * subcommand restrictions, and optional `meta.docs` overrides.
- * @returns An ESLint rule for the `sh/sh` language.
+ * @returns A {@link ShellRule}: an ESLint rule for the `sh/sh` language,
+ * typed so a pack's own declarations need no `@eslint/core` import to name it.
  * @throws TypeError when `config` is malformed (no `commands` array, an empty
  * wrapper name, a subcommand restriction without `names`, or an empty or
  * non-string `docs.url` / `docs.description`).
  *
  * @public
  */
-export function createWrapperRule(config: WrapperRuleConfig): RuleDefinition {
+export function createWrapperRule(config: WrapperRuleConfig): ShellRule<[], 'unwrappedCommand'> {
   return buildWrapperRule(config);
 }

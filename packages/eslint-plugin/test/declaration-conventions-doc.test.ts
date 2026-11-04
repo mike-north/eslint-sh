@@ -10,13 +10,24 @@
  * `settings.sh.declarationConvention`, so the page cannot drift from working
  * code. Expected ranges are counted by hand from each fixture.
  *
+ * Issue #189, criterion 2: the page's "Reading the convention in your own
+ * rule" section shows a third consumer built on the public
+ * `resolveDeclarationConvention`; its shipped file
+ * `docs/examples/sorted-declarations-rule.mjs` is quoted verbatim and run
+ * under two conventions -> `describe('a rule of your own reads the
+ * convention (issue #189)')`.
+ *
  * @see ../docs/declaration-conventions.md
  * @see ../docs/examples/dep-line-convention.mjs
+ * @see ../docs/examples/sorted-declarations-rule.mjs
  */
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { Linter } from 'eslint';
+import type { Linter as LinterNS, Rule } from 'eslint';
 import { describe, expect, it } from 'vitest';
+import shPlugin, { commentPragma } from '../src/index.js';
 import type { DeclarationConvention } from '../src/index.js';
 import {
   declarationsIn,
@@ -37,10 +48,18 @@ const depLines = (
   (await import('../docs/examples/dep-line-convention.mjs')) as { default: DeclarationConvention }
 ).default;
 
+const consumerSource = readFileSync(
+  join(docsDir, 'examples', 'sorted-declarations-rule.mjs'),
+  'utf8',
+).trimEnd();
+const sortedDeclarations = (
+  (await import('../docs/examples/sorted-declarations-rule.mjs')) as { default: Rule.RuleModule }
+).default;
+
 describe('the page (criterion 5)', () => {
-  it('quotes the shipped example file verbatim in its one `mjs` fence', () => {
+  it('quotes the shipped example files verbatim in its `mjs` fences', () => {
     const fences = [...page.matchAll(/```mjs\n([\s\S]*?)\n```/g)].map((match) => match[1]);
-    expect(fences).toEqual([exampleSource]);
+    expect(fences).toEqual([exampleSource, consumerSource]);
   });
 
   it('the example convention is about 15 lines', () => {
@@ -109,5 +128,58 @@ describe('the example convention runs (criterion 5)', () => {
     expect(declarationsIn('# 説明 🎉\n# @dep 日本\n', depLines)).toEqual([
       { name: '日本', range: [15, 17] },
     ]);
+  });
+});
+
+describe('a rule of your own reads the convention (issue #189)', () => {
+  /** Lints `code` with the example rule, the convention bound as `binding`. */
+  function lintSorted(code: string, binding: unknown): LinterNS.LintMessage[] {
+    return new Linter().verify(
+      code,
+      {
+        files: ['**/*.sh'],
+        plugins: {
+          sh: shPlugin,
+          'my-rules': { rules: { 'sorted-declarations': sortedDeclarations } },
+        },
+        language: 'sh/sh',
+        settings: binding === undefined ? {} : { sh: { declarationConvention: binding } },
+        rules: { 'my-rules/sorted-declarations': 'error' },
+      },
+      { filename: 'test.sh' },
+    );
+  }
+
+  it('reports what the page says under commentPragma, on the name itself', () => {
+    expect(page).toContain(
+      'With `commentPragma` bound, `# uses: jq curl` reports `curl`: `` Declare `curl` before `jq`. ``',
+    );
+    // `# uses: jq ` is 11 characters, so `curl` spans columns 12-15 (exclusive end 16).
+    expect(
+      lintSorted('# uses: jq curl\njq . <<<"$(curl -s x)"\n', commentPragma).map((m) => [
+        m.line,
+        m.column,
+        m.endColumn,
+        m.message,
+      ]),
+    ).toEqual([[1, 12, 16, 'Declare `curl` before `jq`.']]);
+  });
+
+  it('reads the `# @dep` convention just the same, after multibyte text', () => {
+    // `# café 🚀` is line 1; each `# @dep ` prefix is 7 characters, so names start at column 8.
+    const messages = lintSorted('# café 🚀\n# @dep jq\n# @dep curl\n# @dep sed\n', depLines);
+    expect(messages.map((m) => [m.line, m.column, m.endColumn, m.message])).toEqual([
+      [3, 8, 12, 'Declare `curl` before `jq`.'],
+    ]);
+  });
+
+  it('is inert with no convention bound', () => {
+    expect(lintSorted('# uses: jq curl\n', undefined)).toEqual([]);
+  });
+
+  it('rejects a bound value that is not a convention with the built-in error text', () => {
+    expect(() => lintSorted('echo hi\n', 'jq')).toThrow(
+      'Invalid settings.sh.declarationConvention: expected a declaration convention: an object with a `declaredCommands(sourceCode)` method, but got string "jq".',
+    );
   });
 });

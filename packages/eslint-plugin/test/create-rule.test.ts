@@ -39,27 +39,27 @@ function makeRule() {
 
 describe('createRule: factory-owned metadata (criterion 1)', () => {
   it('sets meta.languages to exactly ["sh/sh"]', () => {
-    expect(makeRule().meta?.languages).toEqual(['sh/sh']);
+    expect(makeRule().meta.languages).toEqual(['sh/sh']);
   });
 
   it('sets meta.docs.url to the rule docs page derived from the rule name', () => {
-    expect(makeRule().meta?.docs?.url).toBe(
+    expect(makeRule().meta.docs?.url).toBe(
       'https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-plugin/docs/rules/my-rule.md',
     );
   });
 
   it('keeps every author-supplied meta field alongside the factory-owned ones', () => {
     const meta = makeRule().meta;
-    expect(meta?.type).toBe('problem');
-    expect(meta?.schema).toEqual([]);
-    expect(meta?.messages).toEqual({ found: 'found it' });
-    expect(meta?.docs?.description).toBe('probe rule');
-    expect(meta?.docs?.recommended).toBe(true);
+    expect(meta.type).toBe('problem');
+    expect(meta.schema).toEqual([]);
+    expect(meta.messages).toEqual({ found: 'found it' });
+    expect(meta.docs?.description).toBe('probe rule');
+    expect(meta.docs?.recommended).toBe(true);
   });
 
   it('gives a rule with no author docs a docs object holding only the url', () => {
     const rule = createRule({ name: 'bare', meta: { schema: [] }, create: () => ({}) });
-    expect(rule.meta?.docs).toEqual({
+    expect(rule.meta.docs).toEqual({
       url: 'https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-plugin/docs/rules/bare.md',
     });
   });
@@ -73,8 +73,8 @@ describe('createRule: factory-owned metadata (criterion 1)', () => {
       docs: { url: 'https://example.com/elsewhere' },
     } as unknown as Parameters<typeof createRule>[0]['meta'];
     const rule = createRule({ name: 'sneaky', meta: untypedMeta, create: () => ({}) });
-    expect(rule.meta?.languages).toEqual(['sh/sh']);
-    expect(rule.meta?.docs?.url).toBe(
+    expect(rule.meta.languages).toEqual(['sh/sh']);
+    expect(rule.meta.docs?.url).toBe(
       'https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-plugin/docs/rules/sneaky.md',
     );
   });

@@ -60,8 +60,8 @@ function unquoted(
 
 describe('sh/quote-expansions', () => {
   it('criterion 3: offers suggestions and is never an autofix', () => {
-    expect(quoteExpansions.meta?.fixable).toBeUndefined();
-    expect(quoteExpansions.meta?.hasSuggestions).toBe(true);
+    expect(quoteExpansions.meta.fixable).toBeUndefined();
+    expect(quoteExpansions.meta.hasSuggestions).toBe(true);
   });
 
   it('criterion 1: the message names field splitting on IFS and pathname expansion', () => {

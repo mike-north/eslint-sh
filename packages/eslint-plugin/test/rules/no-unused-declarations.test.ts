@@ -576,7 +576,7 @@ describe('sh/no-unused-declarations', () => {
 
   describe('configuration', () => {
     it('the rule is fixable', () => {
-      expect(noUnusedDeclarations.meta?.fixable).toBe('code');
+      expect(noUnusedDeclarations.meta.fixable).toBe('code');
     });
 
     it('the rule has no declarationConvention option; conventions bind through settings', () => {

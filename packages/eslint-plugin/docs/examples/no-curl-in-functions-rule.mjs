@@ -12,7 +12,9 @@
  *
  * @see ../custom-rule-tutorial.md — the tutorial this rule backs
  */
-const noCurlInFunctions = {
+import { defineShellRule } from '@eslint-sh/eslint-plugin';
+
+const noCurlInFunctions = defineShellRule({
   meta: {
     type: 'suggestion',
     docs: {
@@ -46,6 +48,6 @@ const noCurlInFunctions = {
       },
     };
   },
-};
+});
 
 export default noCurlInFunctions;
