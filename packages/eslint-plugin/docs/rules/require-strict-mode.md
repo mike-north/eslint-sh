@@ -5,7 +5,7 @@ Require a script to turn on its strict-mode shell options (`set -euo pipefail` b
 
 | Configs | Fixable | Languages |
 | ------- | ------- | --------- |
-| `recommended`, `agent-authored` | autofix | `sh/sh` |
+| `recommended`, `agent-authored`, `posix-portable` (with set -eu) | autofix | `sh/sh` |
 
 ## Rule details
 

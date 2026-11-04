@@ -23,8 +23,8 @@ target.
 
 The Bash column is the oldest Bash release that has the feature, taken from the Bash release notes
 ([NEWS](https://tiswww.case.edu/php/chet/bash/NEWS)). Bash 4.2 NEWS already lets a negative array subscript be read;
-4.3 NEWS adds assigning and unsetting, and the table uses 4.3, the first release where every use works. No preset enables these rules
-yet; enable them yourself.
+4.3 NEWS adds assigning and unsetting, and the table uses 4.3, the first release where every use works. The `bash-3.2` and `posix-portable` presets enable them; see
+[Presets](#presets).
 
 ## Setting the target
 
@@ -63,6 +63,38 @@ A gated feature is available, and its rule reports nothing, according to these r
 - **`dialect: "mksh"` and `dialect: "zsh"` are not gated.** These shells number their own
   releases, so a `shellVersion` there is not a Bash version, and the rules have no data on
   which of their releases added which feature. The `compat/*` rules report nothing for them.
+
+## Presets
+
+Two presets name a deployment target and enable every rule that enforces it, so you do not list
+the rules yourself:
+
+- **`sh.configs['bash-3.2']`** sets `languageOptions: { dialect: 'bash', shellVersion: '3.2' }`
+  and enables all seven `compat/*` rules at `error`. Use it for scripts that must run on the Bash
+  3.2 that macOS ships as `/bin/bash`.
+- **`sh.configs['posix-portable']`** sets `languageOptions: { dialect: 'posix' }` and enables the
+  same seven rules, `sh/compat/shebang-matches-dialect`, and `sh/require-strict-mode` configured
+  as `set -eu`, all at `error`. Use it for scripts that must run under any POSIX `sh`. Strict mode
+  is `set -eu` and not `set -euo pipefail` because `pipefail` joined POSIX only in POSIX.1-2024,
+  and older `dash` and BusyBox `ash` reject it, so a `pipefail` requirement would make the
+  autofix break a working `#!/bin/sh` script.
+
+Both presets are single objects with no `files`; extend them from an entry that lists your
+scripts, after `recommended` if you want its rules too:
+
+```js
+// eslint.config.js
+import { defineConfig } from 'eslint/config';
+import sh from '@eslint-sh/eslint-plugin';
+
+export default defineConfig([
+  { files: ['scripts/**/*.sh'], extends: [sh.configs.recommended, sh.configs['bash-3.2']] },
+  { files: ['install/?*'], extends: [sh.configs.recommended, sh.configs['posix-portable']] },
+]);
+```
+
+Because the presets carry `languageOptions`, a `languageOptions` of your own in the same entry
+overrides them key by key. To run these rules beside shellcheck, see [shellcheck](./shellcheck.md).
 
 ## Fixes
 

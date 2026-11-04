@@ -4,7 +4,7 @@ Require the shebang to name the same kind of shell, bash or POSIX, as `languageO
 
 | Configs                         | Fixable     | Languages |
 | ------------------------------- | ----------- | --------- |
-| `recommended`, `agent-authored` | not fixable | `sh/sh`   |
+| `recommended`, `agent-authored`, `posix-portable` | not fixable | `sh/sh`   |
 
 ## Rule details
 
@@ -109,7 +109,7 @@ layer. Run shellcheck beside it.
 
 shellcheck chooses its dialect from the shebang (or a `shell=` directive) and then checks the file
 against it, so it has no notion of a mismatch between the shebang and a separately configured
-dialect. Its SC2039 and SC3xxx checks report bash-only features in a `#!/bin/sh` script, which is
+dialect. Its SC3xxx checks report bash-only features in a `#!/bin/sh` script, which is
 a different question: that the syntax is wrong for the shebang, not that your lint configuration
 disagrees with it. This rule keeps eslint-sh's own dialect-sensitive rules honest about the
 shell they are advising for.

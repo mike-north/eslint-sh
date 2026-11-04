@@ -12,6 +12,9 @@
  * the output lists it. A namespace row (`compat/*`) covers every registered
  * rule in that namespace (`compat/no-mapfile`) that has no row of its own.
  *
+ * The `3.2` column is the `bash-3.2` preset and `P` the `posix-portable` one
+ * (issue #154), checked by the same function.
+ *
  * Membership only: severities are criterion 1 and 2's concern
  * (`configs-membership.test.ts`), since the table does not carry them.
  *
@@ -119,6 +122,12 @@ function presetMembers(preset: { rules?: Record<string, unknown> }): string[] {
 
 /** Asserts the presets enable `rule` exactly where its catalog row's Configs column says. */
 function expectMembershipMatches({ rule, configs }: CatalogRow): void {
+  expect(presetMembers(sh.configs['bash-3.2']).includes(rule), 'bash-3.2').toBe(
+    configs.includes('3.2'),
+  );
+  expect(presetMembers(sh.configs['posix-portable']).includes(rule), 'posix-portable').toBe(
+    configs.includes('P'),
+  );
   expect(presetMembers(sh.configs.recommended).includes(rule), 'recommended').toBe(
     configs.includes('R'),
   );
@@ -130,7 +139,7 @@ function expectMembershipMatches({ rule, configs }: CatalogRow): void {
 describe('the catalog parser', () => {
   it('reads the catalog rows, including both inert and multi-config rules', () => {
     // Hand-picked rows from the table, so a parser that misreads it fails here first.
-    expect(catalog).toContainEqual({ rule: 'require-strict-mode', configs: ['R', 'A'] });
+    expect(catalog).toContainEqual({ rule: 'require-strict-mode', configs: ['R', 'A', 'P'] });
     expect(catalog).toContainEqual({ rule: 'no-dynamic-invocation', configs: ['A'] });
     expect(catalog).toContainEqual({ rule: 'require-network-wrapper', configs: ['A'] });
     expect(catalog).toContainEqual({ rule: 'compat/*', configs: ['3.2', 'P'] });
@@ -171,7 +180,10 @@ describe('preset membership matches the catalog Configs column (criterion 4)', (
     expect(registered.filter((rule) => rowFor(catalog, rule) === undefined)).toEqual([]);
   });
 
-  it.each(implemented)('$rule: recommended iff R, agent-authored iff A', expectMembershipMatches);
+  it.each(implemented)(
+    '$rule: recommended iff R, agent-authored iff A, bash-3.2 iff 3.2, posix-portable iff P',
+    expectMembershipMatches,
+  );
 
   it('neither preset enables a rule the catalog does not assign to it', () => {
     const configsOf = (rule: string) => rowFor(catalog, rule)?.configs ?? [];
@@ -180,6 +192,8 @@ describe('preset membership matches the catalog Configs column (criterion 4)', (
 
     expect(stray(sh.configs.recommended, 'R')).toEqual([]);
     expect(stray(sh.configs['agent-authored'], 'A')).toEqual([]);
+    expect(stray(sh.configs['bash-3.2'], '3.2')).toEqual([]);
+    expect(stray(sh.configs['posix-portable'], 'P')).toEqual([]);
   });
 
   // One skipped test per catalog rule the registry does not ship yet, so the run lists them.

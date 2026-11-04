@@ -6,7 +6,7 @@ whose target shell lacks them: Bash older than 4.3, including the Bash 3.2 that 
 
 | Configs | Fixable | Languages |
 | ------- | ------- | --------- |
-| none    | suggestions | `sh/sh`   |
+| `bash-3.2`, `posix-portable` | suggestions | `sh/sh`   |
 
 ## Rule details
 
@@ -80,4 +80,4 @@ Turn the rule off when your scripts never run on Bash older than 4.3, or leave
 eslint-sh is a convention and contract linter: a policy layer, where shellcheck is the gotcha
 layer. Run shellcheck beside it.
 
-shellcheck reports arrays in scripts it treats as POSIX sh (SC3030), but it cannot target a Bash version, so it cannot report `${arr[-1]}` for a Bash 3.2 target. This rule exists for that target.
+shellcheck reports negative array subscripts in scripts it treats as POSIX sh (SC3054), but it cannot target a Bash version, so it cannot report `${arr[-1]}` for a Bash 3.2 target. This rule exists for that target.

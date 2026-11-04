@@ -70,7 +70,7 @@ export default plugin;
 
 ### Shared config shape (decided 2026-10-30)
 
-Every entry in `configs` is a **single config object with no `files` key** (also no `ignores` or `languageOptions`). `recommended` ships as:
+Every entry in `configs` is a **single config object with no `files` key** (also no `ignores`). `recommended` and `agent-authored` carry no `languageOptions`; the deployment-target packs `bash-3.2` (`dialect: 'bash'`, `shellVersion: '3.2'`) and `posix-portable` (`dialect: 'posix'`) do, because the target they name is their meaning. `recommended` ships as:
 
 ```js
 { name: 'sh/recommended', plugins: { sh }, language: 'sh/sh', rules: { /* rule membership */ } }

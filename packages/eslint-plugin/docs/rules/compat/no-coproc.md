@@ -5,7 +5,7 @@ including the Bash 3.2 that macOS ships as `/bin/bash`, and POSIX sh.
 
 | Configs | Fixable | Languages |
 | ------- | ------- | --------- |
-| none    | not fixable | `sh/sh`   |
+| `bash-3.2`, `posix-portable` | not fixable | `sh/sh`   |
 
 ## Rule details
 

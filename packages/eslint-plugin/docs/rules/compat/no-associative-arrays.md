@@ -5,7 +5,7 @@ them: Bash older than 4.0, including the Bash 3.2 that macOS ships as `/bin/bash
 
 | Configs | Fixable     | Languages |
 | ------- | ----------- | --------- |
-| none    | not fixable | `sh/sh`   |
+| `bash-3.2`, `posix-portable` | not fixable | `sh/sh`   |
 
 ## Rule details
 
@@ -89,6 +89,6 @@ unset, which makes the rule report nothing.
 eslint-sh is a convention and contract linter: a policy layer, where shellcheck is the gotcha
 layer. Run shellcheck beside it.
 
-shellcheck can be told a script is POSIX sh (`# shellcheck shell=sh`), and then reports arrays
-as undefined in POSIX sh (SC3030). It has no way to target a Bash version, so it cannot report
+shellcheck can be told a script is POSIX sh (`# shellcheck shell=sh`), and then reports
+`declare -A` as undefined in POSIX sh (SC3044). It has no way to target a Bash version, so it cannot report
 `declare -A` in a script that must run on Bash 3.2. This rule exists for that target.
