@@ -307,8 +307,9 @@ from what the plugin actually does.
 `eslint-sh` needs no other package, even under pnpm's strict `node_modules` layout:
 
 ```js
-// The plugin's named exports: view-aware helpers such as resolveWord, and the view types.
-import { resolveWord } from 'eslint-sh';
+// The plugin's named exports: the rule helper defineShellRule, view-aware helpers such as
+// resolveWord, and the view and rule types.
+import { defineShellRule, resolveWord } from 'eslint-sh';
 // sh-ast's root entry point: parse, walk, and print faithful records.
 import { parseSync, printSync, walk } from 'eslint-sh/syntax';
 // sh-ast/analyze: command enumeration and wrapper resolution over faithful records.

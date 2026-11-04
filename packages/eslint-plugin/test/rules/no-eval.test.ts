@@ -213,8 +213,8 @@ describe('sh/no-eval through the plugin (criteria 1 and 4)', () => {
   });
 
   it('criterion 4: the rule is neither fixable nor offers suggestions', () => {
-    expect(noEval.meta?.fixable).toBeUndefined();
-    expect(noEval.meta?.hasSuggestions).toBeUndefined();
+    expect(noEval.meta.fixable).toBeUndefined();
+    expect(noEval.meta.hasSuggestions).toBeUndefined();
     const messages = lint('eval "$x"\nsource "$y"\n');
     expect(messages).toHaveLength(2);
     for (const message of messages) {

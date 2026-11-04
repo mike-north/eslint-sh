@@ -84,7 +84,7 @@ describe('registered rules', () => {
     expect(ruleDocsUrl('compat/no-mapfile')).toBe(
       'https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-plugin/docs/rules/compat/no-mapfile.md',
     );
-    expect(noMapfile.meta?.docs?.url).toBe(ruleDocsUrl('compat/no-mapfile'));
+    expect(noMapfile.meta.docs?.url).toBe(ruleDocsUrl('compat/no-mapfile'));
   });
 });
 

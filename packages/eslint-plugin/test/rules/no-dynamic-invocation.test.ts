@@ -301,8 +301,8 @@ describe('sh/no-dynamic-invocation through the plugin', () => {
   });
 
   it('criterion 7: the rule is neither fixable nor offers suggestions', () => {
-    expect(noDynamicInvocation.meta?.fixable).toBeUndefined();
-    expect(noDynamicInvocation.meta?.hasSuggestions).toBeUndefined();
+    expect(noDynamicInvocation.meta.fixable).toBeUndefined();
+    expect(noDynamicInvocation.meta.hasSuggestions).toBeUndefined();
     const messages = lint('"$a"\nbash -c "$b"\n');
     expect(messages).toHaveLength(2);
     for (const message of messages) {

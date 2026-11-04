@@ -6,7 +6,7 @@
  * entry that extends it, and it binds the pack's declaration convention in a single entry.
  */
 import shPlugin from '@eslint-sh/eslint-plugin';
-import type { ConfigObject, Plugin } from '@eslint/core';
+import type { ESLint, Linter } from 'eslint';
 import { depLinesConvention } from './dep-lines-convention.js';
 import { noWorldWritableChmod } from './no-world-writable-chmod.js';
 import { preferPosixFunctionSyntax } from './prefer-posix-function-syntax.js';
@@ -22,8 +22,8 @@ const pack = {
     'no-world-writable-chmod': noWorldWritableChmod,
     'prefer-posix-function-syntax': preferPosixFunctionSyntax,
   },
-  configs: {} as { recommended: ConfigObject },
-} satisfies Plugin;
+  configs: {} as { recommended: Linter.Config },
+} satisfies ESLint.Plugin;
 
 pack.configs.recommended = {
   name: 'example-shell-rule-pack/recommended',

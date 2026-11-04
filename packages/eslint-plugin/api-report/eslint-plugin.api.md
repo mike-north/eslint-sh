@@ -17,11 +17,14 @@ import type { ParseResult } from '@eslint/core';
 import type { PrintOptions } from 'sh-ast';
 import { ResolveArgv0Options } from 'sh-ast/analyze';
 import type { ResolveWordOptions } from 'sh-ast/analyze';
+import type { RuleContext } from '@eslint/core';
 import { RuleDefinition } from '@eslint/core';
 import { RuleDefinitionTypeOptions } from '@eslint/core';
 import type { RulesConfig } from '@eslint/core';
+import type { RulesMeta } from '@eslint/core';
 import type { RuleTextEdit } from '@eslint/core';
 import type { RuleTextEditor } from '@eslint/core';
+import type { SettingsConfig } from '@eslint/core';
 import type { SourceLocation } from '@eslint/core';
 import type { SyntaxPos } from 'sh-ast';
 import { TextSourceCodeBase } from '@eslint/plugin-kit';
@@ -37,7 +40,7 @@ export { CommandContext }
 export const commentPragma: Readonly<Required<DeclarationConvention>>;
 
 // @public
-export function createWrapperRule(config: WrapperRuleConfig): RuleDefinition;
+export function createWrapperRule(config: WrapperRuleConfig): ShellRule<[], 'unwrappedCommand'>;
 
 // @public
 export interface DeclarationConvention {
@@ -46,10 +49,20 @@ export interface DeclarationConvention {
 }
 
 // @public
+export interface DeclarationConventionBindingContext {
+    readonly id: string;
+    readonly options: readonly unknown[];
+    readonly settings: SettingsConfig;
+}
+
+// @public
 export interface DeclaredCommand {
     readonly name: string;
     readonly range: readonly [number, number];
 }
+
+// @public
+export function defineShellRule<RuleOptions extends unknown[] = [], MessageIds extends string = string>(spec: ShellRuleSpec<RuleOptions, MessageIds>): ShellRule<RuleOptions, MessageIds>;
 
 // @public
 export interface NormalizedShellLanguageOptions extends Record<string, unknown> {
@@ -84,6 +97,9 @@ const plugin: {
 export default plugin;
 
 export { ResolveArgv0Options }
+
+// @public
+export function resolveDeclarationConvention(context: DeclarationConventionBindingContext): DeclarationConvention | null;
 
 // @public
 export function resolveWord(word: ShellNode, options?: ResolveWordOptions): WordResolution;
@@ -171,6 +187,45 @@ export interface ShellPosition {
     readonly column: number;
     readonly line: number;
 }
+
+// @public
+export type ShellRule<RuleOptions extends unknown[] = [], MessageIds extends string = string> = Omit<RuleDefinition<{
+    LangOptions: ShellLanguageOptions;
+    Code: ShellSourceCode;
+    RuleOptions: RuleOptions;
+    Visitor: ShellRuleVisitor;
+    Node: ShellNode;
+    MessageIds: MessageIds;
+    ExtRuleDocs: unknown;
+}>, 'meta'> & {
+    readonly meta: Omit<RulesMeta<MessageIds, RuleOptions>, 'languages'> & {
+        languages: ['sh/sh'];
+    };
+};
+
+// @public
+export type ShellRuleContext<RuleOptions extends unknown[] = [], MessageIds extends string = string> = RuleContext<{
+    LangOptions: ShellLanguageOptions;
+    Code: ShellSourceCode;
+    RuleOptions: RuleOptions;
+    Node: ShellNode;
+    MessageIds: MessageIds;
+}>;
+
+// @public
+export type ShellRuleMeta<RuleOptions extends unknown[] = [], MessageIds extends string = string> = Omit<RulesMeta<MessageIds, RuleOptions>, 'languages' | 'language'> & {
+    readonly languages?: never;
+    readonly language?: never;
+};
+
+// @public
+export interface ShellRuleSpec<RuleOptions extends unknown[] = [], MessageIds extends string = string> {
+    readonly create: (context: ShellRuleContext<RuleOptions, MessageIds>) => ShellRuleVisitor;
+    readonly meta: ShellRuleMeta<RuleOptions, MessageIds>;
+}
+
+// @public
+export type ShellRuleVisitor = Record<string, ((node: ShellNode, parent: ShellNode | undefined) => void) | undefined>;
 
 // @public
 export class ShellSourceCode extends TextSourceCodeBase<{

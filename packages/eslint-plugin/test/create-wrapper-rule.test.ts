@@ -35,27 +35,27 @@ const requireSignedPublish = createWrapperRule({
 
 describe('createWrapperRule: the rule it returns (criterion 1)', () => {
   it('is built with createRule: it declares meta.languages ["sh/sh"]', () => {
-    expect(requireAudit.meta?.languages).toEqual(['sh/sh']);
+    expect(requireAudit.meta.languages).toEqual(['sh/sh']);
   });
 
   it("links the factory's docs page", () => {
-    expect(requireAudit.meta?.docs?.url).toBe(
+    expect(requireAudit.meta.docs?.url).toBe(
       'https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-plugin/docs/wrapper-rules.md',
     );
   });
 
   it('takes no options: the config is bound by the factory', () => {
-    expect(requireAudit.meta?.schema).toEqual([]);
+    expect(requireAudit.meta.schema).toEqual([]);
   });
 
   it('describes the bound policy', () => {
-    expect(requireAudit.meta?.docs?.description).toBe(
+    expect(requireAudit.meta.docs?.description).toBe(
       'Require `kubectl`, `terraform` to be run through `audit-run`',
     );
   });
 
   it('reports with the unwrappedCommand message', () => {
-    expect(requireAudit.meta?.messages).toEqual({
+    expect(requireAudit.meta.messages).toEqual({
       unwrappedCommand: '`{{command}}` must be run through `{{wrapper}}`.',
     });
   });
@@ -70,8 +70,8 @@ describe('createWrapperRule: docs overrides', () => {
       wrapper: 'audit-run',
       docs: { url: packDocsUrl, description: 'Run kubectl through audit-run' },
     });
-    expect(rule.meta?.docs?.url).toBe(packDocsUrl);
-    expect(rule.meta?.docs?.description).toBe('Run kubectl through audit-run');
+    expect(rule.meta.docs?.url).toBe(packDocsUrl);
+    expect(rule.meta.docs?.description).toBe('Run kubectl through audit-run');
   });
 
   it('overrides each field independently, keeping the default for the other', () => {
@@ -80,21 +80,21 @@ describe('createWrapperRule: docs overrides', () => {
       wrapper: 'audit-run',
       docs: { url: packDocsUrl },
     });
-    expect(urlOnly.meta?.docs?.description).toBe('Require `kubectl` to be run through `audit-run`');
+    expect(urlOnly.meta.docs?.description).toBe('Require `kubectl` to be run through `audit-run`');
 
     const descriptionOnly = createWrapperRule({
       commands: ['kubectl'],
       wrapper: 'audit-run',
       docs: { description: 'Audit kubectl' },
     });
-    expect(descriptionOnly.meta?.docs?.url).toBe(
+    expect(descriptionOnly.meta.docs?.url).toBe(
       'https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-plugin/docs/wrapper-rules.md',
     );
   });
 
   it('still declares meta.languages ["sh/sh"] with a pack docs URL', () => {
     const rule = createWrapperRule({ commands: ['x'], wrapper: 'y', docs: { url: packDocsUrl } });
-    expect(rule.meta?.languages).toEqual(['sh/sh']);
+    expect(rule.meta.languages).toEqual(['sh/sh']);
   });
 });
 

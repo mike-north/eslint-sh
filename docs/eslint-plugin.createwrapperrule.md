@@ -19,7 +19,7 @@ The rule declares `meta.languages: ["sh/sh"]`<!-- -->, takes no options (the con
 **Signature:**
 
 ```typescript
-export declare function createWrapperRule(config: WrapperRuleConfig): RuleDefinition;
+export declare function createWrapperRule(config: WrapperRuleConfig): ShellRule<[], 'unwrappedCommand'>;
 ```
 
 ## Parameters
@@ -60,9 +60,9 @@ The commands, the wrapper they must be run through, any subcommand restrictions,
 
 **Returns:**
 
-RuleDefinition
+[ShellRule](./eslint-plugin.shellrule.md)<!-- -->&lt;\[\], 'unwrappedCommand'&gt;
 
-An ESLint rule for the `sh/sh` language.
+A [ShellRule](./eslint-plugin.shellrule.md)<!-- -->: an ESLint rule for the `sh/sh` language, typed so a pack's own declarations need no `@eslint/core` import to name it.
 
 ## Exceptions
 

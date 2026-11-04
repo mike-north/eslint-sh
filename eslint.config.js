@@ -58,9 +58,10 @@ export default defineConfig(
                 'eslint-sh/*',
                 'sh-ast',
                 'sh-ast/*',
+                '@eslint/core',
               ],
               message:
-                'Example packs import only the documented entry points of @eslint-sh/eslint-plugin.',
+                'Example packs import only the documented entry points of @eslint-sh/eslint-plugin (and eslint for plugin and config types).',
             },
           ],
         },
