@@ -9,7 +9,7 @@ Resolves a parsed lint Word using the upstream-shaped syntax associated with it.
 **Signature:**
 
 ```typescript
-export declare function resolveWord(word: ShellNode, options?: ResolveWordOptions): WordResolution;
+export declare function resolveWord(word: ShellNodeOf<'Word'>, options?: ResolveWordOptions): WordResolution;
 ```
 
 ## Parameters
@@ -37,7 +37,7 @@ word
 
 </td><td>
 
-[ShellNode](./eslint-plugin.shellnode.md)
+[ShellNodeOf](./eslint-plugin.shellnodeof.md)<!-- -->&lt;'Word'&gt;
 
 
 </td><td>

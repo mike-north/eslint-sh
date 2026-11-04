@@ -36,7 +36,7 @@ interface OptionCandidate {
   /** The node to report if this argument is the matching option. */
   readonly report: ShellNode;
   /** The argument's word, or `undefined` when it is an operand. */
-  readonly word: ShellNode | undefined;
+  readonly word: ShellNodeOf<'Word'> | undefined;
 }
 
 /**

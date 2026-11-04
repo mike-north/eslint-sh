@@ -24,7 +24,7 @@
  * - Matching is a name pattern, not secret detection.
  */
 import { createRule } from './create-rule.js';
-import type { ShellNode } from '../language/syntax-view.js';
+import type { ShellNode, ShellNodeOf } from '../language/syntax-view.js';
 
 /**
  * The default variable-name patterns, as regex sources. A variable whose name
@@ -104,7 +104,7 @@ export const noSecretEnvReads = createRule<[NoSecretEnvReadsOptions?], 'secretEn
     const isSecretName = (name: string): boolean => patterns.some((pattern) => pattern.test(name));
 
     /** Whether the command that `callExpr` runs, wrappers followed, is an allowed sink. */
-    function isAllowedSink(callExpr: ShellNode): boolean {
+    function isAllowedSink(callExpr: ShellNodeOf<'CallExpr'>): boolean {
       if (allowedSinks.size === 0) return false;
       const effective = sourceCode.resolveInvokedCommand(callExpr)?.effective;
       if (!effective?.static) return false;

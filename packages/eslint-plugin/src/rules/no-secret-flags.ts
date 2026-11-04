@@ -26,7 +26,7 @@
  *   can still match; the `patterns` option replaces the list.
  */
 import { createRule } from './create-rule.js';
-import type { ShellNode } from '../language/syntax-view.js';
+import type { ShellNode, ShellNodeOf } from '../language/syntax-view.js';
 
 /**
  * The default flag-name patterns, as regex sources. A flag whose name matches
@@ -152,7 +152,7 @@ export const noSecretFlags = createRule<[NoSecretFlagsOptions?], 'secretFlag'>({
     const { sourceCode } = context;
 
     /** Finds every secret-shaped flag with a literal value among `args` (argv, command word first). */
-    function findSecretFlags(args: readonly ShellNode[]): SecretFlagFinding[] {
+    function findSecretFlags(args: readonly ShellNodeOf<'Word'>[]): SecretFlagFinding[] {
       const findings: SecretFlagFinding[] = [];
       // `args[0]` is the command word, not an argument.
       for (let i = 1; i < args.length; i++) {
