@@ -8,6 +8,12 @@
  * and `languageOptions.dialect` for gating are defined once, by
  * {@link isFeatureAvailable}, and documented for users in `docs/compat.md`.
  *
+ * Every row is checked against real shells by `scripts/compat-matrix/run.sh`,
+ * which builds each Bash release and dash from source and runs one probe per
+ * feature on each; the observed results are the Evidence table in
+ * `docs/compat.md`. A changed row needs a probe there that shows the new
+ * boundary.
+ *
  * @see https://tiswww.case.edu/php/chet/bash/NEWS — Bash release notes, the
  *   source of every minimum version below
  * @see https://pubs.opengroup.org/onlinepubs/9799919799/utilities/V3_chap02.html
@@ -84,9 +90,9 @@ const FEATURE_GATES: Readonly<Record<CompatFeature, FeatureGate>> = Object.freez
   /**
    * Negative indexed-array subscripts (`${a[-1]}`, `a[-1]=x`): Bash 4.3 NEWS,
    * "assigning, referencing, and unsetting elements of indexed arrays using
-   * negative subscripts". Bash 4.2 NEWS already lets a negative subscript be
-   * read, but not assigned or unset, so 4.3 is the first release where every
-   * use works.
+   * negative subscripts". Bash 4.2 already reads `${a[-1]}`, but rejects the
+   * element length `${#a[-1]}`, assignment and unset, so 4.3 is the first
+   * release where every use works.
    */
   negativeArrayIndex: Object.freeze({ bash: '4.3', posix: false }),
   /**
