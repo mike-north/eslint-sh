@@ -44,6 +44,20 @@ describe('harvestWrapperTable', () => {
     ]);
   });
 
+  it('puts the network wrapper spec before the name-only entries, so its options win', () => {
+    const spec = { names: ['with-retry'], argFlags: ['-n'] };
+    expect(harvestWrapperTable('bats', ['with-retry'], spec)).toEqual([
+      ...DEFAULT_TRANSPARENT_WRAPPERS,
+      BATS_RUN_WRAPPER,
+      { names: ['with-retry'], argFlags: ['-n'] },
+      { names: ['with-retry'] },
+    ]);
+  });
+
+  it('adds nothing for a null network wrapper', () => {
+    expect(harvestWrapperTable('bash', [], null)).toEqual([...DEFAULT_TRANSPARENT_WRAPPERS]);
+  });
+
   describe('bats run', () => {
     it.each([
       ['no options', 'run curl x\n'],

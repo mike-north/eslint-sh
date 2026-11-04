@@ -36,6 +36,7 @@ import {
   toLintedFile,
 } from '../declaration-conventions/read-declared-commands.js';
 import { resolveDeclarationConvention } from './resolve-declaration-convention.js';
+import { networkWrapperSpec } from './resolve-network-wrapper.js';
 import type {
   DeclarationConvention,
   LintedFile,
@@ -126,6 +127,7 @@ export const noUndeclaredCommands = createRule<[NoUndeclaredCommandsOptions?], '
       const transparentWrappers = harvestWrapperTable(
         sourceCode.dialect,
         context.options[0]?.transparentWrappers ?? [],
+        networkWrapperSpec(context.settings),
       );
 
       return {
