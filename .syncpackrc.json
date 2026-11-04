@@ -3,9 +3,9 @@
     {
       "dependencies": ["@eslint-sh/eslint-plugin"],
       "dependencyTypes": ["peer"],
-      "packages": ["example-shell-rule-pack"],
+      "packages": ["example-shell-rule-pack", "example-container-entrypoint-pack"],
       "isIgnored": true,
-      "label": "example pack: it is the template third-party authors copy, so it declares the plugin peer as a real semver range (not the workspace version); its workspace link lives in devDependencies"
+      "label": "example packs: they are templates third-party authors copy, so they declare the plugin peer as a real semver range (not the workspace version); the workspace link lives in devDependencies"
     },
     {
       "dependencies": ["eslint"],
