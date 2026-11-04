@@ -22,7 +22,8 @@
  * Three members are inert until configured: `no-undeclared-commands` and
  * `no-unused-declarations` need a declaration convention bound in
  * `settings.sh.declarationConvention`, and `require-network-wrapper` needs a
- * `wrapper` option. They are enabled here so that binding the convention or
+ * wrapper, set once in `settings.sh.networkWrapper` (which the declaration
+ * rules also read) or as the rule's `wrapper` option. They are enabled here so that binding the convention or
  * wrapper is the only step a project takes; shipping a default convention or
  * wrapper would impose one project's policy on every project.
  *
