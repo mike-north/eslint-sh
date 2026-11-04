@@ -18,7 +18,7 @@
  * Usage:
  *
  *   node scripts/corpus-soak/soak.mjs [--corpus DIR] [--out DIR] [--sample N]
- *                                     [--jobs N] [--no-fetch]
+ *                                     [--jobs N] [--batch-size N] [--no-fetch]
  *
  * `--corpus` (default `$TMPDIR/eslint-sh-corpus`) holds the clones, outside
  * this repository so nothing is vendored. `--out` (default
@@ -26,7 +26,9 @@
  * parse failure, crash, fix failure and CRLF mismatch), `samples.json` (the
  * per-rule classification sample) and `summary.md`. `--sample` is the
  * per-rule sample size (default 30); `--jobs` the number of worker threads
- * (default: one per CPU). `--no-fetch` reuses existing clones as they are.
+ * (default: one per CPU) and `--batch-size` the files each worker lints
+ * before a fresh one replaces it (default 100). `--no-fetch` reuses existing
+ * clones as they are.
  *
  * The process exits non-zero when any crash, fix-safety failure or CRLF
  * mismatch is found, so a re-run doubles as a regression check.
@@ -170,9 +172,6 @@ const RUNTIME_FAILURE =
 
 /** Thrown inside a worker when the parser runtime has failed; see `RUNTIME_FAILURE`. */
 class RuntimeFailure extends Error {}
-
-/** Files per worker: a runtime failure costs at most one batch's fresh start. */
-const BATCH_SIZE = 100;
 
 /** The fields two findings must share to be the same finding. */
 function findingKey(m) {
@@ -520,6 +519,7 @@ async function main() {
       out: { type: 'string', default: join(tmpdir(), 'eslint-sh-soak-out') },
       sample: { type: 'string', default: '30' },
       jobs: { type: 'string', default: String(availableParallelism()) },
+      'batch-size': { type: 'string', default: '100' },
       'no-fetch': { type: 'boolean', default: false },
     },
   });
@@ -560,8 +560,10 @@ async function main() {
   // follows the file or the runtime's accumulated state), and the rest of the
   // batch is queued again.
   const queue = [];
-  for (let i = 0; i < files.length; i += BATCH_SIZE) {
-    queue.push({ files: files.slice(i, i + BATCH_SIZE), retry: false });
+  // Files per worker: a runtime failure costs at most one batch's fresh start.
+  const batchSize = Math.max(1, Number(args['batch-size']));
+  for (let i = 0; i < files.length; i += batchSize) {
+    queue.push({ files: files.slice(i, i + batchSize), retry: false });
   }
   const jobs = Math.max(1, Number(args.jobs));
   let done = 0;
