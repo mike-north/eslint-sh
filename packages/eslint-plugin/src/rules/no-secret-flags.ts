@@ -26,6 +26,7 @@
  *   can still match; the `patterns` option replaces the list.
  */
 import { createRule } from './create-rule.js';
+import { compileUserPattern } from './user-pattern.js';
 import type { ShellNode, ShellNodeOf } from '../language/syntax-view.js';
 
 /**
@@ -147,7 +148,9 @@ export const noSecretFlags = createRule<[NoSecretFlagsOptions?], 'secretFlag'>({
   },
   create(context) {
     const sources = context.options[0]?.patterns ?? DEFAULT_PATTERNS;
-    const patterns = sources.map((source) => new RegExp(source, PATTERN_FLAGS));
+    const patterns = sources.map((source, index) =>
+      compileUserPattern('sh/no-secret-flags', `patterns[${String(index)}]`, source, PATTERN_FLAGS),
+    );
     const isSecretFlag = (name: string): boolean => patterns.some((pattern) => pattern.test(name));
     const { sourceCode } = context;
 

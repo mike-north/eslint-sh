@@ -12,6 +12,9 @@
   "peerDependencies": {
     "eslint": "^10.2.0"
   },
+  "engines": {
+    "node": "^22.13.0 || >=24"
+  },
   "exports": {
     ".": {
       "types": "./dist/eslint-sh.d.ts",
