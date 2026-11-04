@@ -1,6 +1,6 @@
 # eslint-sh Milestone Plan
 
-Status: M3 shipped; M4–M6 remain planned. The launch release is a 0.x minor, not 1.0.0. Historical 1.x targets below do not authorize a major release. Ordering principle: the bridge contract hardens first because everything downstream (rules, ast-services, third-party packs, attestation consumers) depends on it; rules land in value order (contract rules before hygiene before compat); performance and packaging polish come after correctness is locked by tests. The riskiest work — sync WASM parse, typedjson contract, multibyte ranges, disable directives, ESLint integration — is **already de-risked by the spike in `spike/`**, which is why M1 is scoped as productization rather than research.
+Status: M3 and M4 shipped, on the 0.x line (the `1.1.0` target in M4 is historical). M5 is partly shipped: `@eslint-sh/ast-services` has `format` and `createEditor`, while `harvestCommands` is still open (#181) and the package is still private and unpublished. M6 is under way: the corpus soak and its compare mode, and the parser upgrade playbook (`PARSER-UPGRADE-PLAYBOOK.md`), have landed. The rest of M6 remains planned. The launch release is a 0.x minor, not 1.0.0. Historical 1.x targets below do not authorize a major release. Ordering principle: the bridge contract hardens first because everything downstream (rules, ast-services, third-party packs, attestation consumers) depends on it; rules land in value order (contract rules before hygiene before compat); performance and packaging polish come after correctness is locked by tests. The riskiest work — sync WASM parse, typedjson contract, multibyte ranges, disable directives, ESLint integration — is **already de-risked by the spike in `spike/`**, which is why M1 is scoped as productization rather than research.
 
 ## M0 — Repo bootstrap (small)
 
@@ -18,17 +18,17 @@ The generator (`tools/gen-visitor-keys`): Go program reading the `syntax` packag
 
 `no-dynamic-invocation`, `no-eval`, `require-strict-mode`, `require-shebang`, `no-secret-flags`, plus the `DeclarationConvention` interface with the `comment-pragma` reference implementation and `no-undeclared-commands`/`no-unused-declarations` on top. The wrapper-rule factory and `require-network-wrapper`. `recommended` and `agent-authored` configs assembled. Every rule: RuleTester fixtures, docs page, `meta.languages`. Exit: a minor release of `@eslint-sh/eslint-plugin` and `eslint-sh` on the 0.x line — this is the launch release; README written for a reader who has never heard of any specific consumer. The canonical quickstart extends `sh.configs.recommended` and is CI-executed; the shipped rules index covers all eight rules. The Version Packages PR remains for a human to merge. The launch release does not ship without both mitigations for a missing `language: 'sh/sh'` (ARCHITECTURE.md, "Missing `language: 'sh/sh'`"): an **enforcement mechanism** that fails the repository's gate when any registered rule lacks `meta.languages: ["sh/sh"]`, and **user-facing troubleshooting documentation** for both failure modes, the misleading JavaScript `Parsing error` and the `Unexpected key "dialect"` crash, each naming the missing key and the fix.
 
-## M4 — Rule wave 2: hygiene + compat packs
+## M4 — Rule wave 2: hygiene + compat packs — shipped
 
 `quote-expansions`, `require-tty-guard`, `no-unchecked-cd`, `prefer-local`, `max-script-complexity`; the data-driven compat gate table and the bash-3.2 + posix-portable packs with `compat/shebang-matches-dialect`. shellcheck-complementarity doc (run both; who owns what). Exit: 1.1.0.
 
-## M5 — ast-services 1.0
+## M5 — ast-services 1.0 — partly shipped
 
 `format` via the shim-exposed printer (decision recorded in PACKAGES.md: re-expose, don't delegate to prettier-plugin-sh), `harvestCommands` extracted from the rule internals into the public library, codemod editor primitives. Exit: `@eslint-sh/ast-services@1.0.0`; harvest output schema documented as stable.
 
-## M6 — Ecosystem hardening (ongoing)
+## M6 — Ecosystem hardening (ongoing; the soak and the parser upgrade playbook have shipped)
 
-mvdan/sh version-bump playbook (regenerate tables, corpus diff, changelog note); zsh dialect promoted from experimental if upstream stabilizes; browser/worker story revisited on demand; upstream typedjson-mode proposal to sh-syntax; solicit a second external rule pack to pressure-test the extension points (the boundary test: eslint-sh never changes when a downstream convention does).
+The real-world corpus soak with a compare mode (`scripts/corpus-soak`) and the mvdan/sh version-bump playbook (`PARSER-UPGRADE-PLAYBOOK.md`: regenerate tables, corpus diff, changelog note) have shipped. Still planned: zsh dialect promoted from experimental if upstream stabilizes; browser/worker story revisited on demand; upstream typedjson-mode proposal to sh-syntax; solicit a second external rule pack to pressure-test the extension points (the boundary test: eslint-sh never changes when a downstream convention does).
 
 ## Standing quality gates (every milestone)
 

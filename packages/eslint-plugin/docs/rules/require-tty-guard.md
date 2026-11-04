@@ -69,8 +69,17 @@ The rule is honest about what it cannot see:
 
 ## Suggestion
 
-The rule offers one suggestion per report: wrap the statement in `if [ -t 0 ]; then … fi`. A
-multi-line statement is wrapped on lines of its own. A statement run in the background (`read x &`)
+The rule offers one suggestion per report: wrap the statement in `if [ -t 0 ]; then … fi`:
+
+<!-- transform: {"kind": "suggestion"} -->
+
+```sh
+read name
+# becomes
+if [ -t 0 ]; then read name; fi
+```
+
+A multi-line statement is wrapped on lines of its own. A statement run in the background (`read x &`)
 gets no suggestion, because wrapping it would change what is backgrounded. A statement whose exit
 status steers control flow (an `if`/`while`/`until` condition, or an operand of `&&` or `||`) is
 reported without a suggestion too: the wrapper would exit 0 when there is no terminal, which
@@ -82,6 +91,7 @@ terminal is your decision.
 
 ### Incorrect
 
+<!-- example: {"findings": 4, "messageIds": ["unguardedInteractive", "unguardedInteractive", "unguardedInteractive", "unguardedInteractive"]} -->
 ```sh
 read name                      # waits on stdin with no terminal check
 read -p "Name: " name          # a prompt does not make it safe

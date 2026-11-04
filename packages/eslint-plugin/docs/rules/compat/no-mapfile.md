@@ -31,6 +31,8 @@ For `mapfile -t NAME` or `readarray -t NAME`, written directly (no wrapper and n
 `VAR=value`) in a Bash or Bats file, the rule suggests a `while IFS= read -r` loop that fills
 the same array the same way:
 
+<!-- transform: {"kind": "suggestion", "dialect": "bash", "shellVersion": "3.2"} -->
+
 ```sh
 mapfile -t lines < in.txt
 # becomes
@@ -73,6 +75,7 @@ This rule has no options. Set the target through `languageOptions`:
 
 With `shellVersion: "3.2"`:
 
+<!-- example: {"dialect": "bash", "shellVersion": "3.2", "findings": 3} -->
 ```sh
 mapfile -t lines < in.txt          # mapfile needs Bash 4.0
 git ls-files | readarray -t files  # readarray is the same builtin
@@ -83,6 +86,7 @@ command mapfile -t lines < in.txt  # reached through the command wrapper
 
 With `shellVersion: "3.2"`:
 
+<!-- example: {"dialect": "bash", "shellVersion": "3.2"} -->
 ```sh
 { lines=(); while IFS= read -r || [ -n "$REPLY" ]; do lines+=("$REPLY"); done; } < in.txt
 
@@ -93,6 +97,7 @@ done < in.txt
 
 With `shellVersion: "4.0"` or newer, or with no `shellVersion`:
 
+<!-- example: {"dialect": "bash", "shellVersion": "4.0"} -->
 ```sh
 mapfile -t lines < in.txt
 ```

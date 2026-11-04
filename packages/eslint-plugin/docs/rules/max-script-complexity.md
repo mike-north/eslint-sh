@@ -54,6 +54,7 @@ An optional object; each field is a non-negative integer, and `0` disables that 
 
 With `{ maxNesting: 2 }`:
 
+<!-- example: {"options": {"maxNesting": 2}, "findings": 1} -->
 ```sh
 if [ -f a ]; then
   for f in *; do
@@ -66,6 +67,7 @@ fi
 
 With `{ maxFunctions: 1 }`:
 
+<!-- example: {"options": {"maxFunctions": 1}, "findings": 1} -->
 ```sh
 a() { :; }
 b() { :; } # the file is reported on line 1: 2 functions
@@ -75,6 +77,7 @@ b() { :; } # the file is reported on line 1: 2 functions
 
 With `{ maxNesting: 2 }`:
 
+<!-- example: {"options": {"maxNesting": 2}} -->
 ```sh
 if [ -f a ]; then
   echo one

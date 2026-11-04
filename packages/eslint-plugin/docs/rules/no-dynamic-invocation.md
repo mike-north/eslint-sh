@@ -77,6 +77,7 @@ It does not depend on `languageOptions`.
 
 ### Incorrect
 
+<!-- example: {"findings": 10, "messageIds": ["dynamicInvocation", "dynamicInvocation", "dynamicInvocation", "dynamicInvocation", "dynamicInvocation", "dynamicInvocation", "dynamicInvocation", "dynamicInvocation", "embeddedCommand", "embeddedCommand"]} -->
 ```sh
 "$cmd" args               # the command word is a parameter expansion
 ${tool} x                 # same, braced
@@ -92,6 +93,7 @@ sh -c 'make test'         # embeddedCommand, even for a literal string
 
 With `{ allowWrappers: ['with-retry'] }`:
 
+<!-- example: {"options": {"allowWrappers": ["with-retry"]}, "findings": 1, "messageIds": ["dynamicInvocation"]} -->
 ```sh
 with-retry "$c"           # the wrapped command is dynamic
 ```
@@ -110,6 +112,7 @@ ll                        # an alias name is a static command word
 
 With `{ allowInFunctions: ['dispatch'], allowWrappers: ['with-retry'] }`:
 
+<!-- example: {"options": {"allowInFunctions": ["dispatch"], "allowWrappers": ["with-retry"]}} -->
 ```sh
 dispatch() {
   "$@"                    # allowed inside the dispatcher

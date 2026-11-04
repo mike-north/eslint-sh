@@ -82,6 +82,7 @@ positive with a disable comment that says why, or narrow the `patterns` option f
 
 ### Incorrect
 
+<!-- example: {"findings": 3} -->
 ```sh
 curl --token=abc123 https://api.example.com   # literal value in the same word
 mysql --user=app --password hunter2            # literal value in the next word
