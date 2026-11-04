@@ -27,7 +27,8 @@
  * @see https://docs.npmjs.com/cli/v10/commands/npm-pack — `--json` output shape
  */
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -96,6 +97,42 @@ describe('the real npm tarball ships every exports target (https://github.com/mi
     );
     for (const target of targets) {
       expect(packedPaths).toContain(target);
+    }
+  }, 60_000);
+});
+
+/**
+ * Packs the real tarball (not `--dry-run`) into a scratch directory, extracts it, and returns
+ * the extracted `package/` root. The caller removes `scratch` when done.
+ */
+function packAndExtract(scratch: string): string {
+  const stdout = execFileSync(
+    'npm',
+    ['pack', '--json', '--ignore-scripts', '--pack-destination', scratch],
+    { cwd: packageDir, encoding: 'utf8' },
+  );
+  const parsed = JSON.parse(stdout.slice(stdout.indexOf('['))) as [{ filename: string }];
+  execFileSync('tar', ['-xzf', join(scratch, parsed[0].filename), '-C', scratch]);
+  return join(scratch, 'package');
+}
+
+describe('the real npm tarball is self-consistent about source maps (https://github.com/mike-north/eslint-sh/issues/223)', () => {
+  it('ships no .map files and no sourceMappingURL comment pointing at one', () => {
+    const scratch = mkdtempSync(join(tmpdir(), 'eslint-plugin-pack-'));
+    try {
+      const root = packAndExtract(scratch);
+      const files = readdirSync(root, { recursive: true, encoding: 'utf8' });
+
+      // The tarball really was extracted: the entry point is there.
+      expect(files).toContain(join('dist', 'index.js'));
+      expect(files.filter((file) => file.endsWith('.map'))).toEqual([]);
+
+      const withMapComment = files
+        .filter((file) => /\.(?:js|d\.ts)$/u.test(file))
+        .filter((file) => readFileSync(join(root, file), 'utf8').includes('sourceMappingURL'));
+      expect(withMapComment).toEqual([]);
+    } finally {
+      rmSync(scratch, { recursive: true, force: true });
     }
   }, 60_000);
 });

@@ -30,6 +30,7 @@
   },
   "files": [
     "dist",
+    "!dist/**/*.map",
     "docs"
   ],
   "license": "MIT",
@@ -39,9 +40,7 @@
       "build": {
         "outputs": [
           "{projectRoot}/dist/**/*.js",
-          "{projectRoot}/dist/**/*.js.map",
           "{projectRoot}/dist/**/*.d.ts",
-          "{projectRoot}/dist/**/*.d.ts.map",
           "!{projectRoot}/dist/eslint-plugin.d.ts",
           "!{projectRoot}/dist/eslint-plugin-syntax.d.ts",
           "!{projectRoot}/dist/eslint-plugin-syntax-analyze.d.ts"
