@@ -28,14 +28,38 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 PROBES_DIR="$SCRIPT_DIR/probes"
 WORK_DIR="$REPO_ROOT/scratch/compat-matrix"
 
+# Fails with a usage message when a flag that takes a value is the last
+# argument, instead of letting `set -u` report an unbound `$2`.
+need_value() {
+  if [ "$2" -lt 2 ]; then
+    echo "$1 needs a directory argument" >&2
+    exit 2
+  fi
+}
+
 while [ $# -gt 0 ]; do
   case "$1" in
-    --probes) PROBES_DIR="$(cd "$2" && pwd)"; shift 2 ;;
-    --work) mkdir -p "$2"; WORK_DIR="$(cd "$2" && pwd)"; shift 2 ;;
+    --probes) need_value "$1" $#; PROBES_DIR="$(cd "$2" && pwd)"; shift 2 ;;
+    --work) need_value "$1" $#; mkdir -p "$2"; WORK_DIR="$(cd "$2" && pwd)"; shift 2 ;;
     -h | --help) sed -n '2,24p' "$0"; exit 0 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
+
+# Every probe is run under a time limit, so a feature that hangs an old shell
+# reads "no" instead of stalling the matrix. macOS has the tool as `gtimeout`.
+TIMEOUT="$(command -v timeout || command -v gtimeout || true)"
+if [ -z "$TIMEOUT" ]; then
+  echo "needs timeout (GNU coreutils; gtimeout on macOS)" >&2
+  exit 2
+fi
+
+shopt -s nullglob
+PROBES=("$PROBES_DIR"/*.sh)
+if [ ${#PROBES[@]} -eq 0 ]; then
+  echo "no probes (*.sh) in $PROBES_DIR" >&2
+  exit 2
+fi
 
 # The shells in the matrix, oldest first: a column label, a source URL, and
 # the tarball's SHA-256. The Bash columns are the GNU release tarballs with no
@@ -122,7 +146,7 @@ run_probe() {
   expect="$(header "$probe" expect)"
   rundir="$(mktemp -d "$WORK_DIR/run.XXXXXX")"
   set +e
-  out="$(cd "$rundir" && env -i PATH="$PATH" HOME="$rundir" timeout 10 "$binary" "$probe" 2> "$WORK_DIR/logs/$label/$name.stderr" < /dev/null)"
+  out="$(cd "$rundir" && env -i PATH="$PATH" HOME="$rundir" "$TIMEOUT" 10 "$binary" "$probe" 2> "$WORK_DIR/logs/$label/$name.stderr" < /dev/null)"
   status=$?
   set -e
   rm -rf "$rundir"
@@ -144,7 +168,7 @@ for label in "${labels[@]}"; do printf ' %s |' "$label"; done
 printf '\n| --- | --- |'
 for label in "${labels[@]}"; do printf ' --- |'; done
 printf '\n'
-for probe in "$PROBES_DIR"/*.sh; do
+for probe in "${PROBES[@]}"; do
   printf '| `%s` | %s |' "$(basename "$probe" .sh)" "$(cell "$probe")"
   for i in "${!labels[@]}"; do
     if [ -z "${binaries[$i]}" ]; then

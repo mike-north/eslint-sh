@@ -86,7 +86,9 @@ test('every probe has feature, checks and expect headers', () => {
 
 test('the Evidence table in docs/compat.md has a row for every probe, and no others', () => {
   const doc = readFileSync(join(repoRoot, 'packages/eslint-plugin/docs/compat.md'), 'utf8');
-  const evidence = doc.slice(doc.indexOf('## Evidence'));
+  const start = doc.indexOf('## Evidence');
+  assert.notEqual(start, -1, 'docs/compat.md has no "## Evidence" section');
+  const evidence = doc.slice(start);
   const rows = [...evidence.matchAll(/^\| `([a-z0-9-]+)` +\|/gm)].map((m) => `${m[1]}.sh`).sort();
   assert.deepEqual(rows, probeFiles);
 });
