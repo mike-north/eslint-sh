@@ -68,3 +68,5 @@ void
 
 [ForeignNodeError](./ast-services.foreignnodeerror.md) when `node` is not from this editor's parse.
 
+[InvalidNodeError](./ast-services.invalidnodeerror.md) when `node` is not a syntax node.
+

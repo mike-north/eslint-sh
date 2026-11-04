@@ -56,6 +56,13 @@ export class FormatSyntaxError extends Error {
 }
 
 // @public
+export class InvalidNodeError extends Error {
+    constructor(received: unknown);
+    readonly code = "ESLINT_SH_EDIT_INVALID_NODE";
+    readonly received: unknown;
+}
+
+// @public
 export interface TextEdit {
     range: [number, number];
     text: string;

@@ -58,6 +58,19 @@ It exists so callers can tell "your script is malformed" from every other failur
 
 
 </td></tr>
+<tr><td>
+
+[InvalidNodeError](./ast-services.invalidnodeerror.md)
+
+
+</td><td>
+
+Thrown by an editor's `replaceNode` and `insertBefore` when the argument is not a syntax node at all (for example `undefined` from a failed lookup).
+
+TypeScript callers cannot reach it; it exists so a JavaScript caller gets a named, actionable failure rather than an incidental `TypeError` from inside the editor.
+
+
+</td></tr>
 </tbody></table>
 
 ## Functions
