@@ -3,7 +3,7 @@
 'eslint-sh': minor
 ---
 
-Add a public rule-authoring API. `defineShellRule({ meta, create })` builds a shell rule and always sets `meta.languages: ["sh/sh"]`, so ESLint refuses to run the rule on another language instead of letting it silently match nothing; in TypeScript, writing `meta.languages` yourself is a compile error. Its types are exported too: `ShellRule` (what it returns, and always declares `meta.languages: ["sh/sh"]`), `ShellRuleDefinition`, `ShellRuleMeta`, `ShellRuleContext` (with `context.sourceCode` typed `ShellSourceCode`) and `ShellRuleVisitor`. A rule pack no longer needs `@eslint/core` as a direct dependency or its own rule types. The built-in rules are built with the same helper; their behavior is unchanged.
+Add a public rule-authoring API. `defineShellRule({ meta, create })` builds a shell rule and always sets `meta.languages: ["sh/sh"]`, so ESLint refuses to run the rule on another language instead of letting it silently match nothing; in TypeScript, writing `meta.languages` yourself is a compile error. Its types are exported too: `ShellRule` (what it returns, and always declares `meta.languages: ["sh/sh"]`), `ShellRuleSpec`, `ShellRuleMeta`, `ShellRuleContext` (with `context.sourceCode` typed `ShellSourceCode`) and `ShellRuleVisitor`. A rule pack no longer needs `@eslint/core` as a direct dependency or its own rule types. The built-in rules are built with the same helper; their behavior is unchanged.
 
 `resolveDeclarationConvention(context)` and `DeclarationConventionBindingContext` are now public, so a rule of your own can read the bound declaration convention with the same precedence, validation and error messages as `sh/no-undeclared-commands` and `sh/no-unused-declarations`.
 

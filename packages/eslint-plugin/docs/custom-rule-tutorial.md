@@ -681,8 +681,10 @@ TypeScript rule needs no `@eslint/core` import and no rule types of its own:
 - `ShellRuleContext<Options, MessageIds>` names the context for a helper outside `create()`, and
   `ShellRule<Options, MessageIds>` names what `defineShellRule` returns. A `ShellRule` always
   declares `meta.languages: ['sh/sh']`: an object written by hand without it is a type error.
-- `ShellRuleMeta`, `ShellRuleDefinition` and `ShellRuleVisitor` name `meta`, the object you pass,
-  and the listener map, if you need to spell them.
+- `ShellRuleSpec` names the object you pass to `defineShellRule`: the rule before the helper adds
+  `meta.languages`. (`ShellRule`, the finished rule, is what ESLint calls a rule definition.)
+  `ShellRuleMeta` and `ShellRuleVisitor` name its `meta` and the listener map, if you need to
+  spell them.
 
 `docs/examples/no-listed-commands-rule.ts`:
 

@@ -62,7 +62,7 @@ export interface DeclaredCommand {
 }
 
 // @public
-export function defineShellRule<RuleOptions extends unknown[] = [], MessageIds extends string = string>(definition: ShellRuleDefinition<RuleOptions, MessageIds>): ShellRule<RuleOptions, MessageIds>;
+export function defineShellRule<RuleOptions extends unknown[] = [], MessageIds extends string = string>(spec: ShellRuleSpec<RuleOptions, MessageIds>): ShellRule<RuleOptions, MessageIds>;
 
 // @public
 export interface NormalizedShellLanguageOptions extends Record<string, unknown> {
@@ -189,7 +189,7 @@ export interface ShellPosition {
 }
 
 // @public
-export type ShellRule<RuleOptions extends unknown[] = [], MessageIds extends string = string> = RuleDefinition<{
+export type ShellRule<RuleOptions extends unknown[] = [], MessageIds extends string = string> = Omit<RuleDefinition<{
     LangOptions: ShellLanguageOptions;
     Code: ShellSourceCode;
     RuleOptions: RuleOptions;
@@ -197,8 +197,8 @@ export type ShellRule<RuleOptions extends unknown[] = [], MessageIds extends str
     Node: ShellNode;
     MessageIds: MessageIds;
     ExtRuleDocs: unknown;
-}> & {
-    readonly meta: RulesMeta<MessageIds, RuleOptions> & {
+}>, 'meta'> & {
+    readonly meta: Omit<RulesMeta<MessageIds, RuleOptions>, 'languages'> & {
         languages: ['sh/sh'];
     };
 };
@@ -213,16 +213,16 @@ export type ShellRuleContext<RuleOptions extends unknown[] = [], MessageIds exte
 }>;
 
 // @public
-export interface ShellRuleDefinition<RuleOptions extends unknown[] = [], MessageIds extends string = string> {
-    readonly create: (context: ShellRuleContext<RuleOptions, MessageIds>) => ShellRuleVisitor;
-    readonly meta: ShellRuleMeta<RuleOptions, MessageIds>;
-}
-
-// @public
 export type ShellRuleMeta<RuleOptions extends unknown[] = [], MessageIds extends string = string> = Omit<RulesMeta<MessageIds, RuleOptions>, 'languages' | 'language'> & {
     readonly languages?: never;
     readonly language?: never;
 };
+
+// @public
+export interface ShellRuleSpec<RuleOptions extends unknown[] = [], MessageIds extends string = string> {
+    readonly create: (context: ShellRuleContext<RuleOptions, MessageIds>) => ShellRuleVisitor;
+    readonly meta: ShellRuleMeta<RuleOptions, MessageIds>;
+}
 
 // @public
 export type ShellRuleVisitor = Record<string, ((node: ShellNode, parent: ShellNode | undefined) => void) | undefined>;

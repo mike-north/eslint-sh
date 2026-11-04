@@ -91,11 +91,14 @@ export type ShellRuleMeta<
 
 /**
  * What a rule author hands to {@link defineShellRule}: the rule's `meta` and
- * its `create()`, exactly as in any ESLint rule, minus `meta.languages`.
+ * its `create()`, exactly as in any ESLint rule, minus `meta.languages`. It is
+ * the rule before the helper finishes it; {@link ShellRule} is the finished
+ * rule (ESLint's `RuleDefinition`), so the input is named a spec, not a
+ * definition.
  *
  * @public
  */
-export interface ShellRuleDefinition<
+export interface ShellRuleSpec<
   RuleOptions extends unknown[] = [],
   MessageIds extends string = string,
 > {
@@ -118,20 +121,27 @@ export interface ShellRuleDefinition<
 export type ShellRule<
   RuleOptions extends unknown[] = [],
   MessageIds extends string = string,
-> = RuleDefinition<{
-  LangOptions: ShellLanguageOptions;
-  Code: ShellSourceCode;
-  RuleOptions: RuleOptions;
-  Visitor: ShellRuleVisitor;
-  Node: ShellNode;
-  MessageIds: MessageIds;
-  ExtRuleDocs: unknown;
-}> & {
-  readonly meta: RulesMeta<MessageIds, RuleOptions> & { languages: ['sh/sh'] };
+> = Omit<
+  RuleDefinition<{
+    LangOptions: ShellLanguageOptions;
+    Code: ShellSourceCode;
+    RuleOptions: RuleOptions;
+    Visitor: ShellRuleVisitor;
+    Node: ShellNode;
+    MessageIds: MessageIds;
+    ExtRuleDocs: unknown;
+  }>,
+  'meta'
+> & {
+  // `meta` and its `languages` are replaced, not intersected with ESLint's
+  // optional `string[]`, so the field's type is exactly `['sh/sh']`.
+  readonly meta: Omit<RulesMeta<MessageIds, RuleOptions>, 'languages'> & {
+    languages: ['sh/sh'];
+  };
 };
 
 /**
- * Builds a shell rule from its definition, setting `meta.languages` to
+ * Builds a shell rule from its spec, setting `meta.languages` to
  * exactly `["sh/sh"]` so ESLint refuses to run the rule on any other language.
  * Everything else in `meta`, and `create`, is kept as written; message ids
  * and option types are inferred from `meta` or may be given explicitly
@@ -139,7 +149,9 @@ export type ShellRule<
  *
  * The language fields are written last, so a JavaScript caller that bypasses
  * the types and supplies its own `languages` or `language` still gets
- * exactly `["sh/sh"]` (and no `language`).
+ * exactly `["sh/sh"]` (and no `language`). A JavaScript caller that omits
+ * `meta`, which ESLint allows for a rule, is treated as having written
+ * `meta: {}`.
  *
  * @example
  * ```ts
@@ -164,13 +176,16 @@ export type ShellRule<
 export function defineShellRule<
   RuleOptions extends unknown[] = [],
   MessageIds extends string = string,
->(definition: ShellRuleDefinition<RuleOptions, MessageIds>): ShellRule<RuleOptions, MessageIds> {
+>(spec: ShellRuleSpec<RuleOptions, MessageIds>): ShellRule<RuleOptions, MessageIds> {
+  // The type requires `meta`, but ESLint accepts a rule without one, so an
+  // untyped (JavaScript) caller's missing `meta` is read as empty rather than
+  // crashing. The types cannot see that caller, hence the suppression.
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+  const meta: ShellRuleMeta<RuleOptions, MessageIds> = spec.meta ?? {};
   // Drop the deprecated singular key an untyped caller may have supplied, so
   // the only language declaration ESLint sees is the one set here.
-  const {
-    meta: { language: _language, ...authorMeta },
-    create,
-  } = definition;
+  const { language: _language, ...authorMeta } = meta;
+  const { create } = spec;
   return {
     meta: { ...authorMeta, languages: [SHELL_LANGUAGE_ID] },
     create,

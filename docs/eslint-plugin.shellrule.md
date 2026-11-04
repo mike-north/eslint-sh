@@ -9,7 +9,7 @@ A finished shell rule, as [defineShellRule()](./eslint-plugin.defineshellrule.md
 **Signature:**
 
 ```typescript
-export type ShellRule<RuleOptions extends unknown[] = [], MessageIds extends string = string> = RuleDefinition<{
+export type ShellRule<RuleOptions extends unknown[] = [], MessageIds extends string = string> = Omit<RuleDefinition<{
     LangOptions: ShellLanguageOptions;
     Code: ShellSourceCode;
     RuleOptions: RuleOptions;
@@ -17,8 +17,8 @@ export type ShellRule<RuleOptions extends unknown[] = [], MessageIds extends str
     Node: ShellNode;
     MessageIds: MessageIds;
     ExtRuleDocs: unknown;
-}> & {
-    readonly meta: RulesMeta<MessageIds, RuleOptions> & {
+}>, 'meta'> & {
+    readonly meta: Omit<RulesMeta<MessageIds, RuleOptions>, 'languages'> & {
         languages: ['sh/sh'];
     };
 };

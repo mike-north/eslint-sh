@@ -4,14 +4,14 @@
 
 ## defineShellRule() function
 
-Builds a shell rule from its definition, setting `meta.languages` to exactly `["sh/sh"]` so ESLint refuses to run the rule on any other language. Everything else in `meta`<!-- -->, and `create`<!-- -->, is kept as written; message ids and option types are inferred from `meta` or may be given explicitly (`defineShellRule<[], 'found'>(…)`<!-- -->).
+Builds a shell rule from its spec, setting `meta.languages` to exactly `["sh/sh"]` so ESLint refuses to run the rule on any other language. Everything else in `meta`<!-- -->, and `create`<!-- -->, is kept as written; message ids and option types are inferred from `meta` or may be given explicitly (`defineShellRule<[], 'found'>(…)`<!-- -->).
 
-The language fields are written last, so a JavaScript caller that bypasses the types and supplies its own `languages` or `language` still gets exactly `["sh/sh"]` (and no `language`<!-- -->).
+The language fields are written last, so a JavaScript caller that bypasses the types and supplies its own `languages` or `language` still gets exactly `["sh/sh"]` (and no `language`<!-- -->). A JavaScript caller that omits `meta`<!-- -->, which ESLint allows for a rule, is treated as having written `meta: {}`<!-- -->.
 
 **Signature:**
 
 ```typescript
-export declare function defineShellRule<RuleOptions extends unknown[] = [], MessageIds extends string = string>(definition: ShellRuleDefinition<RuleOptions, MessageIds>): ShellRule<RuleOptions, MessageIds>;
+export declare function defineShellRule<RuleOptions extends unknown[] = [], MessageIds extends string = string>(spec: ShellRuleSpec<RuleOptions, MessageIds>): ShellRule<RuleOptions, MessageIds>;
 ```
 
 ## Parameters
@@ -34,12 +34,12 @@ Description
 </th></tr></thead>
 <tbody><tr><td>
 
-definition
+spec
 
 
 </td><td>
 
-[ShellRuleDefinition](./eslint-plugin.shellruledefinition.md)<!-- -->&lt;RuleOptions, MessageIds&gt;
+[ShellRuleSpec](./eslint-plugin.shellrulespec.md)<!-- -->&lt;RuleOptions, MessageIds&gt;
 
 
 </td><td>

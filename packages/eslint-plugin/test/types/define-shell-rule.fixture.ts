@@ -29,11 +29,17 @@ import type {
 } from '../../src/index.js';
 
 /**
- * `true` only when `A` and `B` are mutually assignable, so the assertions below
+ * `true` only when `A` and `B` are the identical type, so the assertions below
  * fail on any widening or narrowing (for example, generic `SourceCode` in place
- * of `ShellSourceCode`). Tuple-wrapped so unions are compared whole.
+ * of `ShellSourceCode`). Mutual assignability is not enough: `any` is
+ * assignable both ways to everything, so it would let a type that degraded to
+ * `any` pass. Comparing two generic functions defers to TypeScript's internal
+ * identity check, which tells `any` apart from every other type.
  */
-type Equal<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+type Equal<A, B> =
+  // The check needs generic function types whose parameter appears only in the return type.
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters
+  (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
 
 // --- A rule written with the helper sees shell types without casts ----------
 

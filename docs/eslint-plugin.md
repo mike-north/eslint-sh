@@ -89,14 +89,14 @@ The rule declares `meta.languages: ["sh/sh"]`<!-- -->, takes no options (the con
 </td></tr>
 <tr><td>
 
-[defineShellRule(definition)](./eslint-plugin.defineshellrule.md)
+[defineShellRule(spec)](./eslint-plugin.defineshellrule.md)
 
 
 </td><td>
 
-Builds a shell rule from its definition, setting `meta.languages` to exactly `["sh/sh"]` so ESLint refuses to run the rule on any other language. Everything else in `meta`<!-- -->, and `create`<!-- -->, is kept as written; message ids and option types are inferred from `meta` or may be given explicitly (`defineShellRule<[], 'found'>(…)`<!-- -->).
+Builds a shell rule from its spec, setting `meta.languages` to exactly `["sh/sh"]` so ESLint refuses to run the rule on any other language. Everything else in `meta`<!-- -->, and `create`<!-- -->, is kept as written; message ids and option types are inferred from `meta` or may be given explicitly (`defineShellRule<[], 'found'>(…)`<!-- -->).
 
-The language fields are written last, so a JavaScript caller that bypasses the types and supplies its own `languages` or `language` still gets exactly `["sh/sh"]` (and no `language`<!-- -->).
+The language fields are written last, so a JavaScript caller that bypasses the types and supplies its own `languages` or `language` still gets exactly `["sh/sh"]` (and no `language`<!-- -->). A JavaScript caller that omits `meta`<!-- -->, which ESLint allows for a rule, is treated as having written `meta: {}`<!-- -->.
 
 
 </td></tr>
@@ -278,12 +278,12 @@ An ESLint location counts UTF-16 units, with both line and column starting at on
 </td></tr>
 <tr><td>
 
-[ShellRuleDefinition](./eslint-plugin.shellruledefinition.md)
+[ShellRuleSpec](./eslint-plugin.shellrulespec.md)
 
 
 </td><td>
 
-What a rule author hands to [defineShellRule()](./eslint-plugin.defineshellrule.md)<!-- -->: the rule's `meta` and its `create()`<!-- -->, exactly as in any ESLint rule, minus `meta.languages`<!-- -->.
+What a rule author hands to [defineShellRule()](./eslint-plugin.defineshellrule.md)<!-- -->: the rule's `meta` and its `create()`<!-- -->, exactly as in any ESLint rule, minus `meta.languages`<!-- -->. It is the rule before the helper finishes it; [ShellRule](./eslint-plugin.shellrule.md) is the finished rule (ESLint's `RuleDefinition`<!-- -->), so the input is named a spec, not a definition.
 
 
 </td></tr>

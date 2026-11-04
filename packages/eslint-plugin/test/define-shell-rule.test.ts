@@ -51,7 +51,7 @@ describe('defineShellRule owns meta.languages', () => {
   });
 
   it('replaces languages, and drops the deprecated language key, from an untyped caller', () => {
-    // The definition type forbids both fields (see define-shell-rule-types.test.ts);
+    // The spec type forbids both fields (see define-shell-rule-types.test.ts);
     // this cast stands in for a JavaScript caller that bypasses the types.
     const untypedMeta = {
       schema: [],
@@ -61,6 +61,28 @@ describe('defineShellRule owns meta.languages', () => {
     const rule = defineShellRule({ meta: untypedMeta, create: () => ({}) });
 
     expect(rule.meta).toEqual({ schema: [], languages: ['sh/sh'] });
+  });
+
+  it('treats a missing meta from an untyped caller as empty, and the rule still runs', () => {
+    // ESLint accepts a rule with no `meta`; the spec type requires it, so this
+    // cast stands in for a JavaScript caller that leaves it out.
+    const untypedSpec = {
+      create: (context: { report(descriptor: unknown): void }) => ({
+        File(node: ShellNode) {
+          context.report({ node, message: 'no meta' });
+        },
+      }),
+    } as unknown as Parameters<typeof defineShellRule>[0];
+    const rule = defineShellRule(untypedSpec);
+
+    expect(rule.meta).toEqual({ languages: ['sh/sh'] });
+    const messages = verifyShell('echo hi\n', {
+      plugins: { pack: { rules: { probe: rule } } },
+      rules: { 'pack/probe': 'error' },
+    });
+    expect(messages.map((m) => [m.ruleId, m.line, m.column, m.message])).toEqual([
+      ['pack/probe', 1, 1, 'no meta'],
+    ]);
   });
 
   it('makes ESLint refuse the rule when it is enabled for JavaScript', () => {

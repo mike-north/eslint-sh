@@ -126,7 +126,7 @@ type ShellRuleMeta<RuleOptions, MessageIds> = Omit<RulesMeta<MessageIds, RuleOpt
   readonly languages?: never; // owned by the helper
   readonly language?: never;
 };
-interface ShellRuleDefinition<RuleOptions, MessageIds> {
+interface ShellRuleSpec<RuleOptions, MessageIds> {
   readonly meta: ShellRuleMeta<RuleOptions, MessageIds>;
   readonly create: (context: ShellRuleContext<RuleOptions, MessageIds>) => ShellRuleVisitor;
 }
@@ -134,15 +134,15 @@ type ShellRule<RuleOptions, MessageIds> = RuleDefinition<{ /* shell-specialized 
   readonly meta: RulesMeta<MessageIds, RuleOptions> & { languages: ['sh/sh'] };
 };
 function defineShellRule<RuleOptions extends unknown[] = [], MessageIds extends string = string>(
-  definition: ShellRuleDefinition<RuleOptions, MessageIds>,
+  spec: ShellRuleSpec<RuleOptions, MessageIds>,
 ): ShellRule<RuleOptions, MessageIds>;
 ```
 
-`defineShellRule` returns the author's `meta` and `create` unchanged except that `meta.languages` is exactly `["sh/sh"]`, written last (and a stray deprecated `meta.language` dropped), so an untyped caller cannot override it. In TypeScript, writing either language field is a compile error, and a hand-written object without `meta.languages: ["sh/sh"]` is not a `ShellRule`. `meta.docs.url` belongs to the author. Message ids are inferred from `meta.messages` unless given as a type argument.
+`defineShellRule` returns the author's `meta` and `create` unchanged except that `meta.languages` is exactly `["sh/sh"]`, written last (and a stray deprecated `meta.language` dropped), so an untyped caller cannot override it. An untyped caller that omits `meta`, which ESLint allows, is treated as `meta: {}`. In TypeScript, writing either language field is a compile error, and a hand-written object without `meta.languages: ["sh/sh"]` is not a `ShellRule`. `meta.docs.url` belongs to the author. Message ids are inferred from `meta.messages` unless given as a type argument.
 
 The built-in rules use the same helper: the internal `createRule` only adds the built-in docs URL (derived from the rule name) and calls `defineShellRule`. A test requires every registered rule to be a value `defineShellRule` returned.
 
-Naming: names describe what the author holds. `defineShellRule` follows ESLint's `defineConfig` (the `define*` helper for an object you write); `ShellRuleDefinition` is what the author writes and `ShellRule` is what they get back and register in `rules`; `ShellRuleContext`, `ShellRuleMeta` and `ShellRuleVisitor` name the parts of a rule by their ESLint names. There is no separate rule-authoring package.
+Naming: names describe what the author holds. `defineShellRule` follows ESLint's `defineConfig` (the `define*` helper for an object you write); `ShellRuleSpec` is what the author writes and `ShellRule` is what they get back and register in `rules` (the input is deliberately not called a definition: in `@eslint/core`, `RuleDefinition` is the finished rule, which is `ShellRule` here); `ShellRuleContext`, `ShellRuleMeta` and `ShellRuleVisitor` name the parts of a rule by their ESLint names. There is no separate rule-authoring package.
 
 ### Pluggable declaration-convention interface
 

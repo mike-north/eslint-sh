@@ -81,7 +81,7 @@ ShellLanguage }, rules, configs: { recommended, 'agent-authored', 'bash-3.2', 'p
   `settings: { sh: { declarationConvention } }`. `commentPragma` is the reference convention,
   reading `# uses: jq curl` header comments. See [declaration
   conventions](./docs/declaration-conventions.md).
-- `defineShellRule` / `ShellRule` / `ShellRuleDefinition` / `ShellRuleMeta` / `ShellRuleContext` /
+- `defineShellRule` / `ShellRule` / `ShellRuleSpec` / `ShellRuleMeta` / `ShellRuleContext` /
   `ShellRuleVisitor` — the rule-authoring helper and its types. `defineShellRule({ meta, create })`
   returns an ordinary ESLint rule with `meta.languages: ['sh/sh']` set, so ESLint refuses to run it
   on another language; `context.sourceCode` is typed `ShellSourceCode` and listeners receive

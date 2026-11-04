@@ -33,8 +33,8 @@ export { defineShellRule } from './rules/define-shell-rule.js';
 export type {
   ShellRule,
   ShellRuleContext,
-  ShellRuleDefinition,
   ShellRuleMeta,
+  ShellRuleSpec,
   ShellRuleVisitor,
 } from './rules/define-shell-rule.js';
 export { createWrapperRule } from './rules/create-wrapper-rule.js';
