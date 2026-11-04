@@ -235,9 +235,14 @@ function lint(
  * The source of a Node preload that logs each `fs` call, module load and child process touching
  * `dir` to `log`, as `<operation> <path relative to dir>`. It sees what JavaScript asks for; Node's
  * own reads while loading a module show up as the module load.
+ *
+ * Module loads come from `registerHooks` where Node has it (22.15 and later). This package supports
+ * 22.13, which has only the off-thread `register` for `import` and needs `Module._load` for
+ * `require`. A Node with neither throws, so the trace can't pass by seeing no modules at all.
  */
 function fileTracer(log: string, dir: string): string {
   return `
+if (!require('node:worker_threads').isMainThread) return;
 const fs = require('node:fs');
 const path = require('node:path');
 const Module = require('node:module');
@@ -267,17 +272,41 @@ for (const name of operations) {
   }
 }
 Module.syncBuiltinESMExports();
-Module.registerHooks?.({
-  resolve(specifier, context, next) {
-    const resolved = next(specifier, context);
-    if (resolved.url?.startsWith('file:')) record('module-resolve', resolved.url);
-    return resolved;
-  },
-  load(url, context, next) {
-    if (url.startsWith('file:')) record('module-load', url);
-    return next(url, context);
-  },
-});
+if (Module.registerHooks) {
+  Module.registerHooks({
+    resolve(specifier, context, next) {
+      const resolved = next(specifier, context);
+      if (resolved.url?.startsWith('file:')) record('module-resolve', resolved.url);
+      return resolved;
+    },
+    load(url, context, next) {
+      if (url.startsWith('file:')) record('module-load', url);
+      return next(url, context);
+    },
+  });
+} else if (Module.register) {
+  const load = Module._load;
+  Module._load = function (request, parent, isMain) {
+    try {
+      record('module-load', Module._resolveFilename(request, parent, isMain));
+    } catch {}
+    return load.call(this, request, parent, isMain);
+  };
+  Module.register('data:text/javascript,' + encodeURIComponent(\`
+    import { appendFileSync } from 'node:fs';
+    import { fileURLToPath } from 'node:url';
+    const dir = \${JSON.stringify(dir)};
+    export async function load(url, context, next) {
+      const file = url.startsWith('file:') ? fileURLToPath(url) : '';
+      if (file.startsWith(dir + '/')) {
+        appendFileSync(\${JSON.stringify(${JSON.stringify(log)})}, 'module-load ' + file.slice(dir.length) + '\\\\n');
+      }
+      return next(url, context);
+    }
+  \`));
+} else {
+  throw new Error('This Node has no module hooks for the trace to use.');
+}
 for (const name of ['spawn', 'spawnSync', 'exec', 'execSync', 'execFile', 'execFileSync', 'fork']) {
   const original = childProcess[name];
   childProcess[name] = function (...args) {
@@ -846,6 +875,9 @@ describe('the recipe command (issue #224)', () => {
         'module-load /node_modules/eslint-formatter-stylish/index.js',
       ]),
     );
+    // And it sees an ES module: the checkout's `type: module` makes this config one.
+    const noConfig = trace(() => runIn(checkout, eslint, ['.'], tracedEnv)).lines;
+    expect(noConfig).toContain('module-load /eslint.config.js');
   }, 120_000);
 
   it("npx eslint in the checkout runs the checkout's eslint binary", () => {
