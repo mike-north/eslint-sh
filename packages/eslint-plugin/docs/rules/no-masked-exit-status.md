@@ -30,14 +30,15 @@ What the rule does not report:
 - A value with no command substitution: `local x=$y`, `local x="${y:-z}"`, `local n=$((a + b))`.
 - A declaration with no value: `local x`, `export X`, `readonly X`.
 - A plain assignment: `x=$(cmd)`. Its exit status is the command's.
-- The split forms: `local x; x=$(cmd)` and `export X; X=$(cmd)`.
+- The split forms: `local x; x=$(cmd)` and `X=$(cmd); export X`. `export X; X=$(cmd)` is not reported
+  either, but it exports the old value to the command, which the original did not.
 - A process substitution used as a value (`local p=<(cmd)`). It expands to a path, so there is no
   status to lose.
 - An array value (`local -a a=($(cmd))`). shellcheck does not report SC2155 for it either.
 
 **On purpose, and noisy for some code.** `export PATH="$(dirname "$0"):$PATH"` is reported. The
 substitution's failure is hidden there like anywhere else, and the split
-(`export PATH` then `PATH="$(dirname "$0"):$PATH"`) is safe because `export` creates no scope. To quiet
+(`PATH="$(dirname "$0"):$PATH"` then `export PATH`) is safe because `export` creates no scope. To quiet
 it, split the line as suggested, add an ESLint disable comment for the line, or set
 `builtins: ["local"]` to stop checking `export`, `readonly`, `declare` and `typeset`.
 
@@ -71,7 +72,9 @@ f() {
 
 With several operands, every name is declared first and then each substituted one is assigned:
 `local APP="" REMOTE="$(fn-get-remote)" HOST=""` becomes `local APP="" REMOTE HOST=""` followed by
-`REMOTE="$(fn-get-remote)"`. When the declaration forbids a later assignment (`readonly`, or `-r`),
+`REMOTE="$(fn-get-remote)"`. `export` goes the other way, because exporting first would give the
+command the old value in its environment: `export X=$(cmd)` becomes `X=$(cmd)`, `export X`. When the
+declaration forbids a later assignment (`readonly`, or `-r`),
 the suggestion assigns first and makes the variable read-only afterwards:
 `declare -r x=$(cmd)` becomes `declare x`, `x=$(cmd)`, `readonly x`.
 
@@ -81,8 +84,16 @@ The suggestion is withheld where the split would not mean the same thing, and th
   inside a function that includes the variable itself: `local P=$(echo "$P" | cut -d. -f1)`
   would read the new, empty local after the split. `export PATH="$(…):$PATH"` is safe to split,
   because `export` creates no new scope. For every builtin it also includes the other operands of
-  the same declaration. Under `-i` the builtin evaluates each value as arithmetic, so any mention of
-  such a name in an operand's value counts: `local -i a=$(cmd) b=a+1` is withheld.
+  the same declaration. Any mention of such a name in the value counts, because a command can read a
+  variable by name: `local x=$([ -v x ] && echo set)`, `local x=$(declare -p x)` and
+  `export A=1 B=$(printenv A)` are withheld. So can an unrelated word, as in
+  `local name=$(git config user.name)`. Under `-i` the builtin evaluates each value as arithmetic,
+  so this reaches the values without a substitution too: `local -i a=$(cmd) b=a+1` is withheld.
+- A scoped declaration of a variable the shell or its commands consult, such as `PATH`, `IFS`, `HOME`,
+  `LANG`, `PWD` or `TMPDIR`. `local PATH; PATH=$(cmd)` empties `PATH` first, so `cmd` is not found.
+  **Limit:** any other exported variable can be read by a command too, and that is not visible in the
+  script: after `export X=1`, a command in `local X=$(cmd)` that reads `X` sees a different environment
+  once the line is split.
 - The value runs code the rule cannot read, and that code could read a name the split declares
   earlier. That means the substitution runs `eval`, `source` or `.`, a command whose name is not
   static (`$($cmd)`), or a function defined in the same file:
@@ -96,9 +107,10 @@ The suggestion is withheld where the split would not mean the same thing, and th
   whole command and would delete them.
 - A flag changes what the split means or is not valid with an assignment. `declare -g x=$(cmd)`
   writes the global, while the split writes the nearest local, so any `-g` is withheld (`-gx` too).
+  `local -x x=$(cmd)` would export the name to the command before it runs, so `-x` is withheld.
   `-f`, `-F`, `-p` and flags the builtin does not have (`export -x`) are withheld as well, so the
   suggestion never turns an error into an assignment. `local` outside a function is an error and
-  is also withheld. The flags kept are `-a -A -i -l -n -r -t -u -x` (`-n` for `export`).
+  is also withheld. The flags kept are `-a -A -i -l -n -r -t -u` (`-n` for `export`).
 - The declaration is not a standalone statement: part of an `&&`/`||` list or a pipeline (including
   `[[ … ]] && local x=$(cmd)`), an `if` or `while` condition, negated, in the background, or
   redirected.
@@ -137,13 +149,18 @@ file-level reading, so it is not checked.
 
 What is not tracked: a `set` inside a function, a `{ … }` group, a condition or a loop; `set -e` in a
 file that is sourced; `errexit` given on the command line (`bash -e script.sh`, `sh -e`); and a
-`set +e` between the definition of a function and a call to it.
+`set -e` or `set +e` between the definition of a function and a call to it. So
+`f() { local x=$(cmd); }; set -e; f` is not checked. A function called on the left of `||` runs with
+`errexit` off, which is not followed either, so `set -e; f() { local x=$(cmd); echo ok; }; f || g` is
+reported.
 
 `onlyWithErrexit` does not apply where the script reads the status explicitly, because there the
 status is always the builtin's. Those positions are the left side of `&&` or `||`, the right side of
 one that is itself read (so `true && export x=$(false) && echo c` reports the `export`), and the last
 command of an `if`, `elif`, `while` or `until` condition, including the middle of an `&&` chain
-inside that condition (`if a && export x=$(false); then`). They are reported in every file.
+inside that condition (`if a && export x=$(false); then`). They are reported in every file. Status
+read further away is not followed: the caller of a function (`f || echo failed`), the last command
+of an `if` or `case` body, or a later `$?`.
 
 ```js
 // eslint.config.js
@@ -182,7 +199,7 @@ f() {
   local -a files=($(ls))       # array values are not reported
   local p=<(sort file)         # a process substitution is a path
 }
-export LE_DIR; LE_DIR=$(pwd)
+LE_DIR=$(pwd); export LE_DIR
 readonly VERSION=1.2
 ```
 

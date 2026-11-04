@@ -6,7 +6,9 @@
  * Columns are 1-based UTF-16 columns counted by hand from the fixture text;
  * a report spans the `name=value` operand, `endColumn` exclusive. Each
  * suggestion `output` is the fixture with only the declaration rewritten, as
- * the issue's "Fix" section specifies. A case with `suggestions: []` asserts
+ * the issue's "Fix" section specifies, except that `export` assigns first:
+ * `export x; x=$(printenv x)` hands the command the old value, which the
+ * original does not. A case with `suggestions: []` asserts
  * that no suggestion is offered.
  *
  * Whether shellcheck 0.11.0 agrees was checked by running it: it reports
@@ -48,9 +50,14 @@ function withSplit(
   report: ReturnType<typeof masked>,
   names: string,
   output: string,
-  messageId: 'declareThenAssign' | 'assignThenReadonly' = 'declareThenAssign',
+  messageId: 'declareThenAssign' | 'assignThenExport' | 'assignThenReadonly' = 'declareThenAssign',
 ) {
   return { ...report, suggestions: [{ messageId, data: { names }, output }] };
+}
+
+/** `masked` plus the assign-then-export suggestion that yields `output`. */
+function withExport(report: ReturnType<typeof masked>, names: string, output: string) {
+  return withSplit(report, names, output, 'assignThenExport');
 }
 
 /** `masked` with no suggestion at all. */
@@ -170,7 +177,7 @@ describe('sh/no-masked-exit-status', () => {
       {
         name: 'export at top level',
         code: 'export X=$(cmd)\n',
-        errors: [withSplit(masked('export', 'X', 1, 8, 16), 'X', 'export X\nX=$(cmd)\n')],
+        errors: [withExport(masked('export', 'X', 1, 8, 16), 'X', 'X=$(cmd)\nexport X\n')],
       },
       {
         name: 'typeset',
@@ -202,10 +209,10 @@ describe('sh/no-masked-exit-status', () => {
         name: 'substitution inside a larger word',
         code: 'export TEST=/usr/local/$(basename "$P")\n',
         errors: [
-          withSplit(
+          withExport(
             masked('export', 'TEST', 1, 8, 40),
             'TEST',
-            'export TEST\nTEST=/usr/local/$(basename "$P")\n',
+            'TEST=/usr/local/$(basename "$P")\nexport TEST\n',
           ),
         ],
       },
@@ -301,8 +308,8 @@ describe('sh/no-masked-exit-status', () => {
         name: 'two substituted operands: one report each, the same suggestion',
         code: 'export A=$(a) B=$(b)\n',
         errors: [
-          withSplit(masked('export', 'A', 1, 8, 14), 'A B', 'export A B\nA=$(a)\nB=$(b)\n'),
-          withSplit(masked('export', 'B', 1, 15, 21), 'A B', 'export A B\nA=$(a)\nB=$(b)\n'),
+          withExport(masked('export', 'A', 1, 8, 14), 'A B', 'A=$(a)\nB=$(b)\nexport A B\n'),
+          withExport(masked('export', 'B', 1, 15, 21), 'A B', 'A=$(a)\nB=$(b)\nexport A B\n'),
         ],
       },
       {
@@ -319,10 +326,10 @@ describe('sh/no-masked-exit-status', () => {
         name: 'self-reference under export is safe to split',
         code: 'export PATH="$(dirname "$X"):$PATH"\n',
         errors: [
-          withSplit(
+          withExport(
             masked('export', 'PATH', 1, 8, 36),
             'PATH',
-            'export PATH\nPATH="$(dirname "$X"):$PATH"\n',
+            'PATH="$(dirname "$X"):$PATH"\nexport PATH\n',
           ),
         ],
       },
@@ -375,6 +382,90 @@ describe('sh/no-masked-exit-status', () => {
         name: 'append operand: no suggestion',
         code: 'export X+=$(cmd)\n',
         errors: [withoutSuggestion(masked('export', 'X', 1, 8, 17))],
+      },
+      {
+        name: 'word path: a subscripted assignment behind a wrapper is reported, no suggestion',
+        code: 'f() {\n  command local w[1]=$(cmd)\n}\n',
+        errors: [withoutSuggestion(masked('local', 'w', 2, 17, 28))],
+      },
+      {
+        name: 'word path: a subscript holding an expansion is read too',
+        code: 'f() {\n  builtin local w[$i]=$(cmd)\n}\n',
+        errors: [withoutSuggestion(masked('local', 'w', 2, 17, 29))],
+      },
+      {
+        name: 'word path: a subscripted append is reported, no suggestion',
+        code: 'f() {\n  command local w[1]+=$(cmd)\n}\n',
+        errors: [withoutSuggestion(masked('local', 'w', 2, 17, 29))],
+      },
+      {
+        name: 'word path: a quoted bracket does not close the subscript',
+        code: 'f() {\n  command local w["]"]=$(cmd)\n}\n',
+        errors: [withoutSuggestion(masked('local', 'w', 2, 17, 30))],
+      },
+      {
+        name: 'word path under posix: a subscripted operand is reported, no suggestion',
+        code: 'export w[1]=$(cmd)\n',
+        languageOptions: { dialect: 'posix' },
+        errors: [withoutSuggestion(masked('export', 'w', 1, 8, 19))],
+      },
+      {
+        name: 'a command reading the local by name: [ -v x ], suggestion withheld',
+        code: 'f() {\n  local x=$([ -v x ] && echo set)\n}\n',
+        errors: [withoutSuggestion(masked('local', 'x', 2, 9, 34))],
+      },
+      {
+        name: 'a command reading the local by name: declare -p x, suggestion withheld',
+        code: 'f() {\n  local x=$(declare -p x)\n}\n',
+        errors: [withoutSuggestion(masked('local', 'x', 2, 9, 26))],
+      },
+      {
+        name: 'a command reading another operand by name: printenv A, suggestion withheld',
+        code: 'export A=1 B=$(printenv A)\n',
+        errors: [withoutSuggestion(masked('export', 'B', 1, 12, 27))],
+      },
+      {
+        name: 'a longer identifier does not count as a mention of the name',
+        code: 'f() {\n  local x=$(printenv xy)\n}\n',
+        errors: [
+          withSplit(
+            masked('local', 'x', 2, 9, 25),
+            'x',
+            'f() {\n  local x\n  x=$(printenv xy)\n}\n',
+          ),
+        ],
+      },
+      {
+        name: 'export assigns first: the substitution does not see the old value exported',
+        code: 'export x=$(printenv x)\n',
+        errors: [withExport(masked('export', 'x', 1, 8, 23), 'x', 'x=$(printenv x)\nexport x\n')],
+      },
+      {
+        name: 'export keeps a static operand on the export, after the assignment',
+        code: 'export A=1 B=$(cmd)\n',
+        errors: [withExport(masked('export', 'B', 1, 12, 20), 'B', 'B=$(cmd)\nexport A=1 B\n')],
+      },
+      {
+        name: 'local -x would export the name to the substitution: suggestion withheld',
+        code: 'f() {\n  local -x x=$(cmd)\n}\n',
+        errors: [withoutSuggestion(masked('local', 'x', 2, 12, 20))],
+      },
+      {
+        name: 'local PATH empties the variable the substitution needs: suggestion withheld',
+        code: 'f() {\n  local PATH=$(cmd)\n}\n',
+        errors: [withoutSuggestion(masked('local', 'PATH', 2, 9, 20))],
+      },
+      {
+        name: 'local IFS next to another operand: suggestion withheld',
+        code: 'f() {\n  local IFS=: x=$(cmd)\n}\n',
+        errors: [withoutSuggestion(masked('local', 'x', 2, 15, 23))],
+      },
+      {
+        name: 'a top-level declare of PATH creates no scope and keeps its suggestion',
+        code: 'declare PATH=$(cmd)\n',
+        errors: [
+          withSplit(masked('declare', 'PATH', 1, 9, 20), 'PATH', 'declare PATH\nPATH=$(cmd)\n'),
+        ],
       },
       {
         name: 'subscripted operand: no suggestion',
@@ -438,7 +529,7 @@ describe('sh/no-masked-exit-status', () => {
         name: 'posix dialect: a bare name next to the substituted operand is kept',
         code: 'export A B=$(cmd)\n',
         languageOptions: { dialect: 'posix' },
-        errors: [withSplit(masked('export', 'B', 1, 10, 18), 'B', 'export A B\nB=$(cmd)\n')],
+        errors: [withExport(masked('export', 'B', 1, 10, 18), 'B', 'B=$(cmd)\nexport A B\n')],
       },
       {
         name: 'posix dialect: readonly assigns first, then makes the name read-only',
@@ -532,15 +623,9 @@ describe('sh/no-masked-exit-status', () => {
         errors: [withoutSuggestion(masked('declare', 'x', 2, 15, 23))],
       },
       {
-        name: 'declare -x without -g keeps its suggestion',
+        name: 'declare -x would export the name to the substitution: suggestion withheld',
         code: 'f() {\n  declare -x x=$(cmd)\n}\n',
-        errors: [
-          withSplit(
-            masked('declare', 'x', 2, 14, 22),
-            'x',
-            'f() {\n  declare -x x\n  x=$(cmd)\n}\n',
-          ),
-        ],
+        errors: [withoutSuggestion(masked('declare', 'x', 2, 14, 22))],
       },
       // ---- code the rule cannot read may read the declared names
       {
@@ -597,7 +682,11 @@ describe('sh/no-masked-exit-status', () => {
         name: 'a lone export of a name a file function reads keeps its suggestion',
         code: 'g() { echo "$x"; }\nexport x=$(g)\n',
         errors: [
-          withSplit(masked('export', 'x', 2, 8, 14), 'x', 'g() { echo "$x"; }\nexport x\nx=$(g)\n'),
+          withExport(
+            masked('export', 'x', 2, 8, 14),
+            'x',
+            'g() { echo "$x"; }\nx=$(g)\nexport x\n',
+          ),
         ],
       },
       {
@@ -663,7 +752,7 @@ describe('sh/no-masked-exit-status', () => {
       {
         name: 'export -n is an option: suggestion kept',
         code: 'export -n x=$(cmd)\n',
-        errors: [withSplit(masked('export', 'x', 1, 11, 19), 'x', 'export -n x\nx=$(cmd)\n')],
+        errors: [withExport(masked('export', 'x', 1, 11, 19), 'x', 'x=$(cmd)\nexport -n x\n')],
       },
       // ---- every context a substitution's status can be lost in
       {
@@ -680,12 +769,12 @@ describe('sh/no-masked-exit-status', () => {
       {
         name: 'a substitution in a substring offset is reported',
         code: 'export x=${y:$(c):1}\n',
-        errors: [withSplit(masked('export', 'x', 1, 8, 21), 'x', 'export x\nx=${y:$(c):1}\n')],
+        errors: [withExport(masked('export', 'x', 1, 8, 21), 'x', 'x=${y:$(c):1}\nexport x\n')],
       },
       {
         name: 'a substitution in an array subscript is reported',
         code: 'export x=${y[$(c)]}\n',
-        errors: [withSplit(masked('export', 'x', 1, 8, 20), 'x', 'export x\nx=${y[$(c)]}\n')],
+        errors: [withExport(masked('export', 'x', 1, 8, 20), 'x', 'x=${y[$(c)]}\nexport x\n')],
       },
       // ---- option onlyWithErrexit: order, shebang, bats, status reads
       {
@@ -693,10 +782,10 @@ describe('sh/no-masked-exit-status', () => {
         code: ':\n:\n:\n:\n:\nset -e\nexport x=$(cmd)\n',
         options: [{ onlyWithErrexit: true }],
         errors: [
-          withSplit(
+          withExport(
             masked('export', 'x', 7, 8, 16),
             'x',
-            ':\n:\n:\n:\n:\nset -e\nexport x\nx=$(cmd)\n',
+            ':\n:\n:\n:\n:\nset -e\nx=$(cmd)\nexport x\n',
           ),
         ],
       },
@@ -705,10 +794,10 @@ describe('sh/no-masked-exit-status', () => {
         code: 'set -e\nf() {\n  export x=$(cmd)\n}\n',
         options: [{ onlyWithErrexit: true }],
         errors: [
-          withSplit(
+          withExport(
             masked('export', 'x', 3, 10, 18),
             'x',
-            'set -e\nf() {\n  export x\n  x=$(cmd)\n}\n',
+            'set -e\nf() {\n  x=$(cmd)\n  export x\n}\n',
           ),
         ],
       },
@@ -717,7 +806,7 @@ describe('sh/no-masked-exit-status', () => {
         code: '#!/bin/bash -e\nexport x=$(cmd)\n',
         options: [{ onlyWithErrexit: true, allowShebangOnly: true }],
         errors: [
-          withSplit(masked('export', 'x', 2, 8, 16), 'x', '#!/bin/bash -e\nexport x\nx=$(cmd)\n'),
+          withExport(masked('export', 'x', 2, 8, 16), 'x', '#!/bin/bash -e\nx=$(cmd)\nexport x\n'),
         ],
       },
       {
@@ -725,7 +814,7 @@ describe('sh/no-masked-exit-status', () => {
         code: '#!/bin/sh -e\nexport x=$(cmd)\n',
         options: [{ onlyWithErrexit: true, allowShebangOnly: true }],
         errors: [
-          withSplit(masked('export', 'x', 2, 8, 16), 'x', '#!/bin/sh -e\nexport x\nx=$(cmd)\n'),
+          withExport(masked('export', 'x', 2, 8, 16), 'x', '#!/bin/sh -e\nx=$(cmd)\nexport x\n'),
         ],
       },
       {
@@ -733,10 +822,10 @@ describe('sh/no-masked-exit-status', () => {
         code: '#!/usr/bin/env -S bash -e\nexport x=$(cmd)\n',
         options: [{ onlyWithErrexit: true, allowShebangOnly: true }],
         errors: [
-          withSplit(
+          withExport(
             masked('export', 'x', 2, 8, 16),
             'x',
-            '#!/usr/bin/env -S bash -e\nexport x\nx=$(cmd)\n',
+            '#!/usr/bin/env -S bash -e\nx=$(cmd)\nexport x\n',
           ),
         ],
       },
@@ -773,10 +862,10 @@ describe('sh/no-masked-exit-status', () => {
         options: [{ onlyWithErrexit: true }],
         languageOptions: { dialect: 'bats' },
         errors: [
-          withSplit(
+          withExport(
             masked('export', 'x', 2, 10, 18),
             'x',
-            'setup() {\n  export x\n  x=$(cmd)\n}\n',
+            'setup() {\n  x=$(cmd)\n  export x\n}\n',
           ),
         ],
       },

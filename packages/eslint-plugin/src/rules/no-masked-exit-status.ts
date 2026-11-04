@@ -42,7 +42,9 @@
  * **No autofix, only a suggestion.** Splitting the declaration changes
  * behavior on purpose: under `set -e` a failure now stops the script. The
  * suggestion declares the names first and assigns each substituted one on its
- * own statement, keeping the builtin's flags. It is withheld where splitting
+ * own statement, keeping the builtin's flags; `export` assigns first and
+ * exports afterwards, because exporting first would put the old value in the
+ * substitution's environment. It is withheld where splitting
  * would not be equivalent, would change the surrounding list, or would turn
  * invalid input into a valid assignment:
  *
@@ -51,8 +53,11 @@
  *   declaration creates an empty local, so the old value the substitution
  *   read is gone); for every builtin it includes the other operands of the
  *   same declaration, which the split assigns earlier or later than before.
- *   Under `-i` the builtin evaluates values as arithmetic, so any mention of
- *   such a name in an operand's value counts;
+ *   Any mention of such a name in the value counts, because a command can
+ *   read a variable by name (`[ -v x ]`, `declare -p x`, `printenv x`), and
+ *   under `-i` the builtin evaluates values as arithmetic;
+ * - a scoped declaration of a variable the shell or its commands consult
+ *   (`local PATH=$(cmd)`): the declaration empties it before the command runs;
  * - code the rule cannot read may read such a name: the value runs `eval`,
  *   `source` or `.`, a command whose name is not static, or a function
  *   defined in this file. This applies where the split changes what is
@@ -62,8 +67,9 @@
  * - the statement has prefix assignments (`A=1 export x=$(cmd)`), which the
  *   replacement would delete;
  * - a flag changes the meaning of the split or is not valid with an
- *   assignment: `-g` (the split writes the local, not the global), `-f`,
- *   `-F`, `-p`, `export -x`, or any flag not static;
+ *   assignment: `-g` (the split writes the local, not the global), `-x` on
+ *   `local`, `declare` or `typeset` (declaring first exports the name to the
+ *   substitution), `-f`, `-F`, `-p`, `export -x`, or any flag not static;
  * - `local` outside a function, which is an error;
  * - the declaration is not a standalone statement: an operand of `&&` / `||`
  *   or a pipeline, a condition, negated, backgrounded, redirected, or the
@@ -106,13 +112,39 @@ export interface NoMaskedExitStatusOptions {
 
 /** Message ids this rule reports with. @internal */
 export type NoMaskedExitStatusMessageId =
-  'maskedExitStatus' | 'declareThenAssign' | 'assignThenReadonly';
+  'maskedExitStatus' | 'declareThenAssign' | 'assignThenExport' | 'assignThenReadonly';
 
 /** Every declaration builtin the rule can check; the default for `builtins`. */
 const ALL_BUILTINS: readonly string[] = ['local', 'declare', 'typeset', 'export', 'readonly'];
 
 /** The builtins that create a variable in the enclosing function's scope. */
 const SCOPED_BUILTINS: ReadonlySet<string> = new Set(['local', 'declare', 'typeset']);
+
+/**
+ * Variables the shell or the commands it runs consult. A scoped declaration
+ * empties them for the substitution that the split moves after it, so
+ * `local PATH; PATH=$(cmd)` cannot even find `cmd`. An exported variable of any
+ * other name can be read by a command too, but that is not visible here.
+ */
+const CONSULTED_VARIABLES: ReadonlySet<string> = new Set([
+  'CDPATH',
+  'ENV',
+  'HOME',
+  'IFS',
+  'LANG',
+  'LC_ALL',
+  'LC_COLLATE',
+  'LC_CTYPE',
+  'LC_MESSAGES',
+  'LD_LIBRARY_PATH',
+  'OLDPWD',
+  'PATH',
+  'PWD',
+  'SHELL',
+  'TMPDIR',
+  'TZ',
+  'USER',
+]);
 
 /** A valid shell variable name. */
 const VARIABLE_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/u;
@@ -335,11 +367,63 @@ function operandsOfDeclClause(
   return { variant: node.variant?.value ?? '', flags, operands, flagsKnown };
 }
 
+/** An assignment read from an ordinary word. */
+interface WordAssignment {
+  readonly name: string;
+  /** The word's parts after the `=`; the rest of the literal holding it has no substitution. */
+  readonly values: readonly ShellNode[];
+  /** Whether the assignment is an append or has a subscript. */
+  readonly unsplittable: boolean;
+}
+
+/**
+ * Reads `word` as `name=value`, `name+=value` or `name[subscript]=value`, or
+ * `null` when it is not an assignment. The text before the `=` can span parts:
+ * the parser may split `w[1]=` into two literals, and a subscript may hold
+ * expansions and quotes, which are parts of their own, so only literal parts
+ * are scanned for the bracket that closes it. A substitution in the subscript
+ * is not part of the value, as in a parsed `Assign`.
+ */
+function assignmentOfWord(word: ShellNodeOf<'Word'>): WordAssignment | null {
+  const first = word.parts.at(0);
+  if (first?.type !== 'Lit') return null;
+  const name = /^[A-Za-z_][A-Za-z0-9_]*/u.exec(first.value)?.[0];
+  if (name === undefined) return null;
+  let depth = 0;
+  let subscripted = false;
+  for (const [index, part] of word.parts.entries()) {
+    if (part.type !== 'Lit') {
+      if (depth === 0) return null;
+      continue;
+    }
+    for (let at = index === 0 ? name.length : 0; at < part.value.length; at += 1) {
+      const character = part.value[at];
+      if (depth > 0) {
+        if (character === '\\') at += 1;
+        else if (character === '[') depth += 1;
+        else if (character === ']') depth -= 1;
+      } else if (character === '[') {
+        subscripted = true;
+        depth = 1;
+      } else {
+        const append = part.value.startsWith('+=', at);
+        if (character !== '=' && !append) return null;
+        return {
+          name,
+          values: word.parts.slice(index + 1),
+          unsplittable: subscripted || append,
+        };
+      }
+    }
+  }
+  return null;
+}
+
 /**
  * Reads a declaration builtin whose operands the parser left as ordinary
  * words: under the `posix` dialect (which has no declaration clause) and
- * behind `builtin` / `command`. A word whose first part is a literal `name=`
- * (or `name+=`) is an assignment operand; a static word starting with `-` is
+ * behind `builtin` / `command`. A word {@link assignmentOfWord} recognizes
+ * is an assignment operand; a static word starting with `-` is
  * a flag; a static bare name is a valueless operand. Any other word (a
  * dynamic one, say) makes the flags unknown, which only withholds the
  * suggestion.
@@ -354,19 +438,15 @@ function declarationOfWords(
   let flagsKnown = true;
   for (const word of words) {
     const text = sourceCode.text.slice(word.range[0], word.range[1]);
-    const first = word.parts.at(0);
-    const assignment =
-      first?.type === 'Lit' ? /^([A-Za-z_][A-Za-z0-9_]*)(\+?)=/u.exec(first.value) : null;
-    const name = assignment?.[1];
-    if (name !== undefined) {
-      const values = word.parts.slice(1);
+    const assignment = assignmentOfWord(word);
+    if (assignment !== null) {
       operands.push({
         node: word,
-        name,
-        substituted: values.some(containsCommandSubstitution),
-        values,
+        name: assignment.name,
+        substituted: assignment.values.some(containsCommandSubstitution),
+        values: assignment.values,
         text,
-        unsplittable: assignment?.[2] === '+',
+        unsplittable: assignment.unsplittable,
       });
       continue;
     }
@@ -392,15 +472,16 @@ function declarationOfWords(
 /**
  * The option letters each builtin accepts together with a `name=value`
  * operand, restricted to ones that mean the same in the split form. Anything
- * else (`-g`, which retargets the assignment to the global scope; `-f`, `-F`
+ * else (`-g`, which retargets the assignment to the global scope; `-x`, which
+ * would export the name to the substitution when declared first; `-f`, `-F`
  * and `-p`, which do not take assignments; an option the builtin does not
  * have, such as `export -x`) withholds the suggestion, so it never turns an
  * error into an assignment or moves a write to another scope.
  */
 const VALID_FLAG_LETTERS: Readonly<Record<string, string>> = {
-  local: 'aAilnrtux',
-  declare: 'aAilnrtux',
-  typeset: 'aAilnrtux',
+  local: 'aAilnrtu',
+  declare: 'aAilnrtu',
+  typeset: 'aAilnrtu',
   export: 'n',
   readonly: '',
 };
@@ -445,13 +526,14 @@ function splitText(
   sourceCode: ShellSourceCode,
 ): {
   readonly text: string;
-  readonly messageId: 'declareThenAssign' | 'assignThenReadonly';
+  readonly messageId: 'declareThenAssign' | 'assignThenExport' | 'assignThenReadonly';
 } | null {
   const { variant, flags, operands, flagsKnown } = declaration;
   if (!flagsKnown || operands.some((operand) => operand.unsplittable)) return null;
   const isReadonlyBuiltin = variant === 'readonly';
   if (isReadonlyBuiltin && flags.length > 0) return null;
   if (!flagsAreValid(variant, flags)) return null;
+  if (scoped && operands.some((operand) => CONSULTED_VARIABLES.has(operand.name))) return null;
 
   const names = operands.map((operand) => operand.name);
   // The names a value could read that the split changes: its own when the
@@ -463,10 +545,14 @@ function splitText(
     if (!operand.substituted) continue;
     const others = namesAffectingValueOf(operand);
     if (operand.values.some((value) => readsAnyName(value, others, sourceCode))) return null;
+    // A command can read a variable by name, with no expansion to see:
+    // `[ -v x ]`, `declare -p x`, `printenv x`.
+    if (others.some((name) => mentionsIdentifier(valueText(operand), name))) return null;
   }
 
   // Under `-i` the builtin evaluates each value as arithmetic, where a bare
   // identifier reads a variable, so any mention of an affected name may read it.
+  // This covers operands without a substitution too.
   if (flags.some(isIntegerFlag)) {
     for (const operand of operands) {
       const text = valueText(operand);
@@ -496,6 +582,19 @@ function splitText(
     return stripped === null ? [] : [stripped];
   });
 
+  const substituted = operands.filter((operand) => operand.substituted);
+  // `export` creates no scope, so nothing needs it to come first, and coming
+  // first would export the old value to the substitution.
+  if (variant === 'export') {
+    return {
+      text: [
+        ...substituted.map((operand) => operand.text),
+        [variant, ...flags, ...operands.map(keptText)].join(' '),
+      ].join(separator),
+      messageId: 'assignThenExport',
+    };
+  }
+
   const statements: string[] = [];
   const declared = isReadonlyBuiltin
     ? operands.filter((operand) => !operand.substituted)
@@ -503,7 +602,6 @@ function splitText(
   if (declared.length > 0) {
     statements.push([variant, ...keptFlags, ...declared.map(keptText)].join(' '));
   }
-  const substituted = operands.filter((operand) => operand.substituted);
   for (const operand of substituted) statements.push(operand.text);
   if (makesReadonly) {
     const readonlyNames = isReadonlyBuiltin ? substituted : operands;
@@ -549,8 +647,9 @@ export const noMaskedExitStatus = createRule<
     ],
     messages: {
       maskedExitStatus:
-        '`{{builtin}}` returns its own exit status instead of the command substitution’s in the value of `{{name}}`, so neither `set -e` nor `&&` sees the command fail. Declare `{{name}}` first, then assign it in a separate statement.',
+        '`{{builtin}}` returns its own exit status instead of the command substitution’s in the value of `{{name}}`, so neither `set -e` nor `&&` sees the command fail. Assign `{{name}}` in a separate statement from `{{builtin}}`.',
       declareThenAssign: 'Declare `{{names}}` first and assign it in a separate statement.',
+      assignThenExport: 'Assign `{{names}}` in a separate statement, then export it.',
       assignThenReadonly:
         'Declare and assign `{{names}}` in separate statements, then make it read-only.',
     },
