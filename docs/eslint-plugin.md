@@ -102,6 +102,21 @@ The language fields are written last, so a JavaScript caller that bypasses the t
 </td></tr>
 <tr><td>
 
+[readDeclaredCommands(convention, context)](./eslint-plugin.readdeclaredcommands.md)
+
+
+</td><td>
+
+Returns the declarations `convention` makes for the file `context` is linting, after checking each one against its kind. Call it from a rule's listener with the convention `resolveDeclarationConvention` returned and the rule's own `context`<!-- -->.
+
+The convention receives a frozen [LintedFile](./eslint-plugin.lintedfile.md) holding only `filename`<!-- -->, `physicalFilename` and `cwd`<!-- -->, never the whole context, so it sees which file it is reading and nothing it could report through.
+
+Throws an `Error` that names the setting, starting `Invalid settings.sh.declarationConvention:`<!-- -->, and shows the offending value when `declaredCommands` does not return an array, or returns a declaration with a missing or unknown `kind`<!-- -->, without its kind's fields, or with a `range` outside the linted text.
+
+
+</td></tr>
+<tr><td>
+
 [resolveDeclarationConvention(context)](./eslint-plugin.resolvedeclarationconvention.md)
 
 
@@ -154,6 +169,8 @@ Implement this to teach the plugin a project's own declaration syntax, then bind
 
 Bind it through `settings`<!-- -->, not through a rule's options: ESLint copies rule options with `structuredClone`<!-- -->, which cannot copy functions. Define it as a plain object whose methods are its own properties, and bind it in one config entry: when two matching config entries both set it, ESLint merges the two objects property by property, which drops methods inherited from a class prototype and can mix methods from two different conventions.
 
+One convention object serves every file its config entry matches, so its answer must depend only on its arguments and on data it holds, never on which file it saw before. ESLint's `--cache` sees a convention's own enumerable data properties (they are part of the config it hashes) but not files the convention reads while linting.
+
 [commentPragma](./eslint-plugin.commentpragma.md) is the reference implementation.
 
 
@@ -171,12 +188,47 @@ The slice of an ESLint rule context that binding resolution reads: the rule id (
 </td></tr>
 <tr><td>
 
-[DeclaredCommand](./eslint-plugin.declaredcommand.md)
+[DeclarationReadContext](./eslint-plugin.declarationreadcontext.md)
 
 
 </td><td>
 
-One command a script declares it depends on, as reported by a [DeclarationConvention](./eslint-plugin.declarationconvention.md)<!-- -->.
+What [readDeclaredCommands()](./eslint-plugin.readdeclaredcommands.md) reads from a rule's context: the linted file and its source code. Any shell rule's `context` satisfies it.
+
+
+</td></tr>
+<tr><td>
+
+[DescribedDeclaredCommand](./eslint-plugin.describeddeclaredcommand.md)
+
+
+</td><td>
+
+A declaration whose source can only be described in words: there is no range in the script and no path to point at, only a phrase that tells a person where it comes from, such as a list written in the ESLint config, a convention's own constant, or a snapshot of a tool registry. A report about it names the source by `description` and carries no fix.
+
+
+</td></tr>
+<tr><td>
+
+[FileDeclaredCommand](./eslint-plugin.filedeclaredcommand.md)
+
+
+</td><td>
+
+A declaration written in a file other than the linted script: a per-script sidecar, or a manifest several scripts share. A report about it names the file, and carries no fix, since a fix can only edit the linted script.
+
+
+</td></tr>
+<tr><td>
+
+[LintedFile](./eslint-plugin.lintedfile.md)
+
+
+</td><td>
+
+The file ESLint is linting, as its rule context names it. A [DeclarationConvention](./eslint-plugin.declarationconvention.md) receives it so it can find declarations kept outside the script, such as a per-script sidecar file next to it.
+
+A rule's own `context` is a `LintedFile`<!-- -->, so a rule that calls `declaredCommands` passes `context`<!-- -->.
 
 
 </td></tr>
@@ -188,6 +240,17 @@ One command a script declares it depends on, as reported by a [DeclarationConven
 </td><td>
 
 The result of [ShellLanguage.normalizeLanguageOptions()](./eslint-plugin.shelllanguage.normalizelanguageoptions.md)<!-- -->: `dialect` and `directivePrefix` are always resolved to concrete values (defaulted when the caller didn't specify them), and `toJSON()` provides the "custom serialization" ESLint's languages guide recommends (https://eslint.org/docs/latest/extend/languages, "normalizeLanguageOptions") so that config caching keyed off `JSON.stringify(languageOptions)` is stable irrespective of the input object's own key order — `JSON.stringify` calls `toJSON()` automatically when present.
+
+
+</td></tr>
+<tr><td>
+
+[ScriptDeclaredCommand](./eslint-plugin.scriptdeclaredcommand.md)
+
+
+</td><td>
+
+A declaration written in the linted script's own text: the only kind an ESLint fix can edit, because a fix edits only the file being linted.
 
 
 </td></tr>
@@ -321,7 +384,7 @@ The reference [DeclarationConvention](./eslint-plugin.declarationconvention.md)<
 # uses: git
 set -euo pipefail
 ```
-declares `jq`<!-- -->, `curl`<!-- -->, and `git`<!-- -->. The header is the run of blank and comment-only lines at the top of the file; a `# uses:` comment after the first command is not a declaration. Several pragma lines accumulate, names are whitespace-separated, and each declaration's `range` covers exactly that name. A word starting with `#` ends the list and begins a trailing remark: `# uses: jq # for json` declares only `jq`<!-- -->.
+declares `jq`<!-- -->, `curl`<!-- -->, and `git`<!-- -->. The header is the run of blank and comment-only lines at the top of the file; a `# uses:` comment after the first command is not a declaration. Several pragma lines accumulate, names are whitespace-separated, and each declaration is `kind: 'script'` with a `range` that covers exactly that name. A word starting with `#` ends the list and begins a trailing remark: `# uses: jq # for json` declares only `jq`<!-- -->.
 
 Its `removeDeclaration` hook deletes one name and the whitespace that separated it, or the whole pragma line (with its `\n` or `\r\n`<!-- -->) when that name was the line's last.
 
@@ -340,7 +403,7 @@ The `@eslint-sh/eslint-plugin` plugin object, this package's default export (`im
 
 `rules` holds the plugin's built-in rules, each built with `defineShellRule` (so each declares `meta.languages: ["sh/sh"]`<!-- -->) and linking its docs page from `meta.docs.url`<!-- -->. Consumers can also supply their own rules, built with the same `defineShellRule`<!-- -->, while sharing parsing, selectors, source coordinates, and directive semantics.
 
-`configs.recommended` is the `sh/recommended` preset: a single config object carrying `plugins: { sh }` and `language: "sh/sh"` but no `files`<!-- -->, so it inherits the globs of the entry that extends it: `{ files: [...], extends: [sh.configs.recommended] }`<!-- -->. It enables the convention-free policy rules. The rules index at https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-plugin/docs/rules/README.md describes preset membership and available autofixes. `configs['agent-authored']` is the strict `sh/agent-authored` preset for machine-written, human-reviewed scripts: every `recommended` rule plus the contract rules, all at `error`<!-- -->. `configs['bash-3.2']` and `configs['posix-portable']` are deployment-target packs: the first sets `languageOptions.shellVersion: "3.2"` and enables every version-gated `compat/*` rule; the second sets `languageOptions.dialect: "posix"`<!-- -->, enables the `compat/*` rules and the shebang/dialect check, and requires `set -eu`<!-- -->. Every shipped config is a single object with no `files`<!-- -->; the two packs also carry `languageOptions`<!-- -->, because the target they name is their meaning.
+`configs.recommended` is the `sh/recommended` preset: a single config object carrying `plugins: { sh }` and `language: "sh/sh"` but no `files`<!-- -->, so it inherits the globs of the entry that extends it: `{ files: [...], extends: [sh.configs.recommended] }`<!-- -->. It enables the convention-free policy rules. The rules index at https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-plugin/docs/rules/README.md describes preset membership and available autofixes. `configs['agent-authored']` is the strict `sh/agent-authored` preset for machine-written, human-reviewed scripts: every `recommended` rule plus the contract rules, all at `error`<!-- -->. `configs['bash-3.2']` and `configs['posix-portable']` are deployment-target packs: the first sets `languageOptions.shellVersion: "3.2"` and enables every version-gated `compat/*` rule; the second sets `languageOptions.dialect: "posix"`<!-- -->, enables the `compat/*` rules and the shebang/dialect check, and requires `set -eu`<!-- -->; it reports named constructs that fail on dash, not every non-POSIX construct, and leaves `local`<!-- -->, `echo -e` and the rest of shellcheck's SC3xxx catalog to shellcheck. Every shipped config is a single object with no `files`<!-- -->; the two packs also carry `languageOptions`<!-- -->, because the target they name is their meaning.
 
 Re-exported, unchanged, as the default export of the `eslint-sh` umbrella package: importing this package or the umbrella package both yield the same plugin object.
 
@@ -362,6 +425,17 @@ Description
 
 </th></tr></thead>
 <tbody><tr><td>
+
+[DeclaredCommand](./eslint-plugin.declaredcommand.md)
+
+
+</td><td>
+
+One command a script declares it depends on, as reported by a [DeclarationConvention](./eslint-plugin.declarationconvention.md)<!-- -->. Where the declaration lives is part of what it is, so it is one of three kinds, told apart by the required `kind`<!-- -->: written in the script ([ScriptDeclaredCommand](./eslint-plugin.scriptdeclaredcommand.md)<!-- -->), in another file ([FileDeclaredCommand](./eslint-plugin.filedeclaredcommand.md)<!-- -->), or in a source that can only be described in words ([DescribedDeclaredCommand](./eslint-plugin.describeddeclaredcommand.md)<!-- -->). Only the script kind has a `range`<!-- -->, so narrow on `kind` before reading it.
+
+
+</td></tr>
+<tr><td>
 
 [ShellComment](./eslint-plugin.shellcomment.md)
 
