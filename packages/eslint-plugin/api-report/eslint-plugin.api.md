@@ -132,7 +132,7 @@ export { ResolveArgv0Options }
 export function resolveDeclarationConvention(context: DeclarationConventionBindingContext): DeclarationConvention | null;
 
 // @public
-export function resolveWord(word: ShellNode, options?: ResolveWordOptions): WordResolution;
+export function resolveWord(word: ShellNodeOf<'Word'>, options?: ResolveWordOptions): WordResolution;
 
 // @public
 export interface ScriptDeclaredCommand {
@@ -203,10 +203,20 @@ export interface ShellLanguageOptionsJSON {
 }
 
 // @public
+export type ShellListener<Node extends ShellNode = ShellNode> = {
+    listener(node: Node, parent: ShellNode | undefined): void;
+}['listener'];
+
+// @public
 export type ShellNode = ShellNodeMap[ShellNodeType];
 
-// Warning: (ae-forgotten-export) The symbol "ViewValue" needs to be exported by the entry point index.d.ts
-//
+// @public
+export type ShellNodeField<Value> = Exclude<Value, null | {
+    readonly Type: 'TypedNil';
+}> extends infer Present ? Present extends readonly (infer Element)[] ? readonly ShellNodeField<Element>[] : Present extends {
+    readonly Type: infer Type extends ShellNodeType;
+} ? ShellNodeMap[Type] : Present extends string | Uint8Array ? string : Present : never;
+
 // @public
 export type ShellNodeMap = {
     [Record in Exclude<Node, {
@@ -223,13 +233,13 @@ export type ShellNodeMap = {
             readonly Type: 'TypedNil';
         }> extends {
             readonly Type: string;
-        } ? never : Lowercase<Name> : Lowercase<Name>]: ViewValue<Record[Name]>;
+        } ? never : Lowercase<Name> : Lowercase<Name>]: ShellNodeField<Record[Name]>;
     } & {
         readonly [Name in keyof Record & string as null extends Record[Name] ? Exclude<Record[Name], null | {
             readonly Type: 'TypedNil';
         }> extends {
             readonly Type: string;
-        } ? Lowercase<Name> : never : never]?: ViewValue<Record[Name]>;
+        } ? Lowercase<Name> : never : never]?: ShellNodeField<Record[Name]>;
     };
 };
 
@@ -247,7 +257,7 @@ export interface ShellPosition {
 
 // @public
 export type ShellRule<RuleOptions extends unknown[] = [], MessageIds extends string = string> = Omit<RuleDefinition<{
-    LangOptions: ShellLanguageOptions;
+    LangOptions: NormalizedShellLanguageOptions;
     Code: ShellSourceCode;
     RuleOptions: RuleOptions;
     Visitor: ShellRuleVisitor;
@@ -262,7 +272,7 @@ export type ShellRule<RuleOptions extends unknown[] = [], MessageIds extends str
 
 // @public
 export type ShellRuleContext<RuleOptions extends unknown[] = [], MessageIds extends string = string> = RuleContext<{
-    LangOptions: ShellLanguageOptions;
+    LangOptions: NormalizedShellLanguageOptions;
     Code: ShellSourceCode;
     RuleOptions: RuleOptions;
     Node: ShellNode;
@@ -281,14 +291,10 @@ export interface ShellRuleSpec<RuleOptions extends unknown[] = [], MessageIds ex
     readonly meta: ShellRuleMeta<RuleOptions, MessageIds>;
 }
 
-// Warning: (ae-forgotten-export) The symbol "ShellTypedListeners" needs to be exported by the entry point index.d.ts
-//
 // @public
 export interface ShellRuleVisitor extends ShellTypedListeners {
-    // Warning: (ae-forgotten-export) The symbol "ShellListener" needs to be exported by the entry point index.d.ts
-    //
     // (undocumented)
-    [selector: string]: ShellListener<ShellNode> | undefined;
+    [selector: string]: ShellListener | undefined;
 }
 
 // @public
@@ -315,7 +321,7 @@ export class ShellSourceCode extends TextSourceCodeBase<{
         problems: FileProblem[];
     };
     get dialect(): ShellDialect;
-    getCommandName(callExpr: ShellNode): string | null;
+    getCommandName(callExpr: ShellNodeOf<'CallExpr'>): string | null;
     getCommandSites(): readonly ShellCommandSite[];
     getDisableDirectives(): {
         directives: Directive[];
@@ -335,11 +341,16 @@ export class ShellSourceCode extends TextSourceCodeBase<{
     };
     getSyntax(node: ShellNode): Node | undefined;
     getViewNode(syntax: Node): ShellNode | undefined;
-    resolveInvokedCommand(callExpr: ShellNode, options?: ResolveArgv0Options): Argv0Resolution | null;
-    resolveWordText(word: ShellNode, options?: ResolveWordOptions): string | null;
+    resolveInvokedCommand(callExpr: ShellNodeOf<'CallExpr'>, options?: ResolveArgv0Options): Argv0Resolution | null;
+    resolveWordText(word: ShellNodeOf<'Word'>, options?: ResolveWordOptions): string | null;
     get shellVersion(): string | undefined;
     traverse(): Iterable<TraversalStep>;
 }
+
+// @public
+export type ShellTypedListeners = {
+    [Type in ShellNodeType as Type | `${Type}:exit`]?: ShellListener<ShellNodeOf<Type>>;
+};
 
 export { WordResolution }
 
@@ -350,8 +361,20 @@ export interface WrapperRuleConfig {
         readonly url?: string;
         readonly description?: string;
     };
+    readonly localInvocations?: Readonly<Record<string, WrapperRuleLocalInvocation>>;
     readonly subcommands?: Readonly<Record<string, WrapperRuleSubcommands>>;
     readonly wrapper: string | WrapperSpec;
+}
+
+// @public
+export interface WrapperRuleLocalInvocation {
+    readonly argLists?: readonly (readonly string[])[];
+    readonly localOperand?: WrapperRuleLocalOperand;
+}
+
+// @public
+export interface WrapperRuleLocalOperand extends Pick<WrapperSpec, 'noArgFlags' | 'argFlags'> {
+    readonly localPrefixes: readonly string[];
 }
 
 // @public

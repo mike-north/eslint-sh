@@ -4,10 +4,26 @@ The `compat/*` rules report shell features that the shell you deploy to does not
 are for scripts that must run on an older Bash, such as the Bash 3.2 that macOS ships as
 `/bin/bash`, or on a plain POSIX `sh`.
 
+`compat/*` is reserved for version gates: rules that read the gate table below and your
+`shellVersion`/`dialect`. A rule that checks the file against your config without reading the
+target, such as [`sh/shebang-matches-dialect`](./rules/shebang-matches-dialect.md), lives outside
+the namespace.
+
 The parser does not do this for you. It accepts everything its grammar knows, whatever target
 you configure: Bash mode parses `declare -A` and `mapfile` even with `shellVersion: "3.2"`, and
 POSIX mode parses `declare -A` as an ordinary command. Only the `compat/*` rules enforce the
 target.
+
+A `compat/*` finding stays reported when the code is behind a runtime version guard
+(`if (( BASH_VERSINFO[0] >= 4 )); then …`): the rules do not follow control flow. Silence a guarded
+use with a disable comment on the line before it:
+
+```sh
+if (( BASH_VERSINFO[0] >= 4 )); then
+  # eslint-disable-next-line sh/compat/no-mapfile
+  mapfile -t lines < file
+fi
+```
 
 ## Rules
 
@@ -84,7 +100,7 @@ the rules yourself:
   fail on dash, but not `local`, `echo -e` or the others listed under
   [What `posix-portable` does not report](#what-posix-portable-does-not-report), so a clean run does
   not prove a script runs under every POSIX `sh`. It sets `languageOptions: { dialect: 'posix' }` and
-  enables all ten `compat/*` rules, `sh/compat/shebang-matches-dialect`, and
+  enables all ten `compat/*` rules, `sh/shebang-matches-dialect`, and
   `sh/require-strict-mode` configured as `set -eu`, all at `error`. Strict mode is `set -eu` and not
   `set -euo pipefail` because `pipefail` joined POSIX only in POSIX.1-2024, and older `dash` and
   BusyBox `ash` reject it, so a `pipefail` requirement would make the autofix break a working

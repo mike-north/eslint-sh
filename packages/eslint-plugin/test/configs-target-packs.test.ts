@@ -74,7 +74,7 @@ describe("sh.configs['posix-portable'] membership and shape (criterion 1)", () =
   it('enables the compat gates and shebang check at error, and strict mode as set -eu', () => {
     expect(pack.rules).toEqual({
       'sh/require-strict-mode': ['error', { mode: 'set -eu' }],
-      'sh/compat/shebang-matches-dialect': 'error',
+      'sh/shebang-matches-dialect': 'error',
       ...Object.fromEntries([...COMPAT_GATES, ...POSIX_ONLY_GATES].map((rule) => [rule, 'error'])),
     });
   });
@@ -185,7 +185,7 @@ describe('posix-portable and require-strict-mode do not fight (criterion 2)', ()
   it('the pack still reports a bash shebang under the posix dialect', () => {
     const source = '#!/usr/bin/env bash\nset -eu\necho ok\n';
     expect(summarize(lintWithPack('posix-portable', source).messages).map((m) => m.ruleId)).toEqual(
-      ['sh/compat/shebang-matches-dialect'],
+      ['sh/shebang-matches-dialect'],
     );
   });
 });

@@ -24,7 +24,7 @@ import type { ConfigObject, Plugin, RulesConfig } from '@eslint/core';
  * The rules `sh/bash-3.2` enables: every version-gated `compat/*` rule, all at
  * `error`, keyed as a user writes them (`sh/<rule-name>`). Each reports a
  * feature that Bash 3.2 lacks and names the portable alternative.
- * `compat/shebang-matches-dialect` is not a version gate and belongs to the
+ * `shebang-matches-dialect` is not a version gate and belongs to the
  * presets whose catalog row names it. The POSIX-only gates
  * (`compat/no-double-bracket`, `compat/no-let`, `compat/no-source`) are not
  * version gates either: every Bash has those features, so they could never

@@ -115,7 +115,7 @@ export default defineConfig([{ files: ['**/*.sh', 'bin/?*'], extends: [sh.config
 
 - **`sh.configs.recommended`** enables the rules that assume no project conventions:
   `sh/require-strict-mode`, `sh/require-shebang`, `sh/no-eval`, `sh/no-unchecked-cd` and
-  `sh/compat/shebang-matches-dialect` at `error`, and
+  `sh/shebang-matches-dialect` at `error`, and
   `sh/no-secret-flags` and `sh/quote-expansions` at `warn`.
 - **`sh.configs['agent-authored']`** is for scripts that are machine-written and human-reviewed.
   It enables every `recommended` rule plus the contract rules, all at `error`:
@@ -130,7 +130,7 @@ export default defineConfig([{ files: ['**/*.sh', 'bin/?*'], extends: [sh.config
   `[[`, `let` and `source`, but not `local`, `echo -e` or the others it leaves to shellcheck, so a
   clean run does not prove a script runs under every POSIX `sh`. It sets
   `languageOptions: { dialect: 'posix' }` and enables the `compat/*` rules and
-  `sh/compat/shebang-matches-dialect` at `error`, and `sh/require-strict-mode` with `set -eu`.
+  `sh/shebang-matches-dialect` at `error`, and `sh/require-strict-mode` with `set -eu`.
   Compose them after `recommended`:
   `extends: [sh.configs.recommended, sh.configs['posix-portable']]`. See
   [version compatibility](https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-plugin/docs/compat.md).

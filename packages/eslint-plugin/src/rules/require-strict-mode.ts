@@ -176,8 +176,10 @@ function shebangOptionChanges(text: string): readonly SetOptionChange[] {
  * Whether `stmt` is a plain, foreground, top-level `set` command, and if so
  * the option changes its arguments make (read through `sourceCode`, so a
  * non-static argument ends the reading).
+ *
+ * @internal
  */
-function setStatementChanges(
+export function setStatementChanges(
   stmt: ShellNodeOf<'Stmt'>,
   sourceCode: ShellSourceCode,
 ): readonly SetOptionChange[] {

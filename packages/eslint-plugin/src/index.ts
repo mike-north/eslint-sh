@@ -24,6 +24,7 @@ export type {
   ShellComment,
   ShellFile,
   ShellNode,
+  ShellNodeField,
   ShellNodeMap,
   ShellNodeOf,
   ShellNodeType,
@@ -45,14 +46,21 @@ export { resolveDeclarationConvention } from './rules/resolve-declaration-conven
 export type { DeclarationConventionBindingContext } from './rules/resolve-declaration-convention.js';
 export { defineShellRule } from './rules/define-shell-rule.js';
 export type {
+  ShellListener,
   ShellRule,
   ShellRuleContext,
   ShellRuleMeta,
   ShellRuleSpec,
   ShellRuleVisitor,
+  ShellTypedListeners,
 } from './rules/define-shell-rule.js';
 export { createWrapperRule } from './rules/create-wrapper-rule.js';
-export type { WrapperRuleConfig, WrapperRuleSubcommands } from './rules/create-wrapper-rule.js';
+export type {
+  WrapperRuleConfig,
+  WrapperRuleLocalInvocation,
+  WrapperRuleLocalOperand,
+  WrapperRuleSubcommands,
+} from './rules/create-wrapper-rule.js';
 export type { WrapperSpec } from 'sh-ast/analyze';
 
 /* eslint-disable @api-extractor-tools/public-on-non-exported -- `plugin` is exported below as
