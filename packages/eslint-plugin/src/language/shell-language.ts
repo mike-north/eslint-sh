@@ -11,6 +11,7 @@ import {
 } from 'sh-ast';
 import type { File, FileError, Language, OkParseResult, ParseResult } from '@eslint/core';
 import { nonShellFileError } from './non-shell-file-guard.js';
+import { findParseDepthViolation, type ParseDepthViolation } from './parse-depth-guard.js';
 import { matchesSelectorClass as matchesShellSelectorClass } from './selector-classes.js';
 import { ShellSourceCode } from './shell-source-code.js';
 import { SourceCoordinates } from './source-coordinates.js';
@@ -48,8 +49,37 @@ function stripPositionPrefix(message: string, filename: string): string {
   return message.replace(new RegExp(`^${escaped}:(?:\\d+|\\?):(?:\\d+|\\?):\\s*`), '');
 }
 
+/**
+ * The fatal message for text {@link findParseDepthViolation} refused, at the
+ * position where the limit was first exceeded.
+ */
+function depthViolationError(violation: ParseDepthViolation, source: string): FileError {
+  const { line, column } = new SourceCoordinates(source).atIndex(violation.index);
+  const message =
+    violation.kind === 'nesting'
+      ? `This file nests too deeply for the shell parser: its estimated nesting depth passes ${String(violation.limit)} here. eslint-sh refuses to parse it rather than risk exhausting the parser's call stack. Reduce the nesting, for example by moving inner parts into functions or variables.`
+      : `This file has more than ${String(violation.limit)} consecutive comment lines, counting from the first comment line of the run to here. The shell parser recurses once per line in such a run, so eslint-sh refuses to parse it rather than risk exhausting the parser's call stack. Break the run with a statement, such as \`:\` on its own line, or split the file.`;
+  return { message, line, column };
+}
+
+/**
+ * Whether `error` is V8's stack overflow, which the WASM parser can still hit
+ * on input the depth guards did not predict.
+ */
+function isStackOverflow(error: unknown): boolean {
+  return error instanceof RangeError && error.message.includes('Maximum call stack size exceeded');
+}
+
 /** Preserve actual syntax positions while converting byte offsets into this source's UTF-16 diagnostics. */
 function toFileError(error: unknown, source: string): FileError {
+  if (isStackOverflow(error)) {
+    return {
+      message:
+        'This file nests too deeply for the shell parser: it ran out of call stack while parsing (Maximum call stack size exceeded). Reduce the nesting, for example by moving inner parts into functions or variables.',
+      line: 1,
+      column: 1,
+    };
+  }
   if (error instanceof ParseError || error instanceof LangError) {
     const filename =
       typeof error.Filename === 'string'
@@ -151,6 +181,13 @@ export class ShellLanguage implements Language {
 
     const text = file.body as string;
     const dialect: ShellDialect = context.languageOptions.dialect ?? 'bash';
+
+    // sh-ast's own depth guard misses some forms (issue #220); refuse those
+    // before the text reaches the parser at all.
+    const violation = findParseDepthViolation(text);
+    if (violation !== undefined) {
+      return { ok: false, errors: [depthViolationError(violation, text)] };
+    }
 
     try {
       const parsed = parseWithPositionsSync(text, {
