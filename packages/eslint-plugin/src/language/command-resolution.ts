@@ -15,7 +15,7 @@ import type {
   ResolveArgv0Options,
   WordResolution,
 } from 'sh-ast/analyze';
-import { syntaxForNode, viewForSyntax } from './syntax-view.js';
+import { syntaxForNode, viewForSyntax, withoutCrlfCarriageReturn } from './syntax-view.js';
 import type { ShellFile, ShellNode } from './syntax-view.js';
 
 /**
@@ -122,8 +122,26 @@ export function buildCommandSiteIndex(file: ShellFile): CommandSiteIndex {
   if (syntax?.Type !== 'File') {
     throw new TypeError('expected a parsed shell File from this language adapter');
   }
-  const sites = Object.freeze(enumerateCommands(syntax).map(freezeCommandSite));
+  const sites = Object.freeze(
+    enumerateCommands(syntax).map((site) => freezeCommandSite(withLfArgv(site))),
+  );
   return { sites, byNode: new Map(sites.map((site) => [site.node, site])) };
+}
+
+/**
+ * `site` with each argv word resolved as its LF equivalent (see
+ * `withoutCrlfCarriageReturn`): on CRLF input, a static word that ends its
+ * line otherwise carries the terminator's `\r` (`ls\r`). Normalizing argv
+ * here, once, reaches every consumer, because `resolveArgv0` reads wrapper
+ * chains from `site.argv` and `getCommandName` reads `site.argv0`.
+ */
+function withLfArgv(site: CommandSite): CommandSite {
+  const words = site.node.Args ?? [];
+  const argv = site.argv.map((resolution, index) =>
+    withoutCrlfCarriageReturn(words[index] ?? null, resolution),
+  );
+  if (argv.every((resolution, index) => resolution === site.argv[index])) return site;
+  return { ...site, argv0: argv[0], argv };
 }
 
 /**

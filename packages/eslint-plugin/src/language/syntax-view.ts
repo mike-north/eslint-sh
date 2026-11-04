@@ -7,6 +7,7 @@
  */
 import { SYNTAX_INTERFACES, SYNTAX_SCHEMA } from 'sh-ast';
 import type { File, Node as SyntaxNode, PositionSnapshot, SyntaxPos } from 'sh-ast';
+import type { WordResolution } from 'sh-ast/analyze';
 import { SourceCoordinates } from './source-coordinates.js';
 import type { ISourceCoordinate } from './source-coordinates.js';
 
@@ -208,6 +209,56 @@ function sourceText(value: unknown): string {
   throw new TypeError('shell text view expected a Go string');
 }
 
+/**
+ * Parser nodes whose view span was shortened by {@link endsBeforeCrlfNewline}.
+ * Keyed by the raw syntax record, which is what word-resolution results are
+ * computed from, so a resolver can tell that a trailing `\r` in its text is
+ * the line terminator's and not the word's (see {@link withoutCrlfCarriageReturn}).
+ */
+const crlfTrimmedViews = new WeakSet<SyntaxNode>();
+
+/**
+ * Whether `span` ends just after the `\r` of a `\r\n` line terminator.
+ *
+ * The parser treats only `\n` as a line break, so on CRLF input it keeps the
+ * `\r` before it as an ordinary character of whatever is last on the line: an
+ * unbraced parameter expansion or a word-final literal includes it in both its
+ * bounds and its value (`ls $z\r\n` puts `$z` at `[3,6]`). sh-ast reports that
+ * faithfully and leaves adaptation to the consumer. The lint view is that
+ * consumer's surface, and a CRLF file must lint like its LF equivalent, so the
+ * view ends such a node before the `\r`: messages never print it, and a fix or
+ * suggestion that rewrites the node's range never moves it (`ls "$z"\r\n`,
+ * not `ls "$z\r"\n`). A node whose text continues past the line break (a
+ * quoted string or here-doc body spanning lines) never ends there, so this
+ * touches only nodes the line terminator cuts off. A span made only of the
+ * `\r` itself is left alone, so no real node becomes empty.
+ */
+function endsBeforeCrlfNewline(source: string, span: IViewSpan): boolean {
+  const end = span.end.index;
+  return end - span.start.index > 1 && source[end - 1] === '\r' && source[end] === '\n';
+}
+
+/**
+ * `resolution` as its LF equivalent: when `word` is a parser `Word` whose view
+ * was ended before a CRLF `\r` (see {@link endsBeforeCrlfNewline}), a static
+ * text loses that one trailing `\r`, so `ls\r\n` names the command `ls`, the
+ * same as on LF input. Any other resolution is returned unchanged; a word
+ * whose own text ends in `\r` (`$'\r'`) is not followed directly by a
+ * terminator `\r` and keeps it.
+ * @internal
+ */
+export function withoutCrlfCarriageReturn(
+  word: SyntaxNode | null,
+  resolution: WordResolution,
+): WordResolution {
+  if (word === null || !crlfTrimmedViews.has(word) || !resolution.static) {
+    return resolution;
+  }
+  return resolution.text.endsWith('\r')
+    ? { static: true, text: resolution.text.slice(0, -1) }
+    : resolution;
+}
+
 /** Source spans are derived observations, kept independent of raw position state. */
 interface IViewSpan {
   readonly start: ISourceCoordinate;
@@ -252,6 +303,8 @@ export function adaptSyntaxFile(
     const realNode = isSyntaxNode(raw);
     // eslint-disable-next-line @api-extractor-tools/forgotten-export -- This span belongs only to the private projection closure, not the exported signature.
     let span: IViewSpan = fallback;
+    // Whether this node's span lost a CRLF carriage return (see `endsBeforeCrlfNewline`).
+    let trimmedCarriageReturn = false;
     if (realNode) {
       const observed = positions.get(raw);
       if (observed === undefined) {
@@ -261,6 +314,11 @@ export function adaptSyntaxFile(
         start: position(observed.Pos, fallback.start),
         end: position(observed.End, fallback.end),
       };
+      if (endsBeforeCrlfNewline(source, span)) {
+        span = { start: span.start, end: coordinates.atIndex(span.end.index - 1) };
+        trimmedCarriageReturn = true;
+        crlfTrimmedViews.add(raw);
+      }
     }
     // Schema fields first, in schema order, then `type`, `range` and `loc`.
     const view: Record<string, unknown> = {};
@@ -295,7 +353,11 @@ export function adaptSyntaxFile(
           view[field.key] = include(project(value, span));
         }
       } else {
-        view[field.key] = field.kind === 'text' ? sourceText(value) : value;
+        const text = field.kind === 'text' ? sourceText(value) : value;
+        view[field.key] =
+          trimmedCarriageReturn && typeof text === 'string' && text.endsWith('\r')
+            ? text.slice(0, -1)
+            : text;
       }
     }
     if (!realNode && childStart !== Number.POSITIVE_INFINITY) {
