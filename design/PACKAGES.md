@@ -175,7 +175,9 @@ Same `sh-ast` parser, non-lint jobs. ESLint's fix model is text-range patches; w
 // we already ship the WASM, delegation would add a prettier dependency for no capability,
 // and print options then version-lock to our pinned mvdan/sh. Document parity/differences
 // with prettier-plugin-sh in the README instead.
-export function format(text: string, options?: PrintOptions): string;
+// FormatOptions = sh-ast's PrintOptions plus the parse `Variant` and `Filename`. A syntax error
+// throws FormatSyntaxError (UTF-16 offset/line/column); formatting never returns partial output.
+export function format(text: string, options?: FormatOptions): string;
 
 // Command/dependency harvest — the library behind command-usage rules, exposed directly
 // because CI systems want the inventory itself, not lint findings about it.
