@@ -14,6 +14,7 @@ import {
   walkShell,
 } from './syntax-view.js';
 import type { ShellFile as ShFile, ShellNode as ShNode, ShellComment } from './syntax-view.js';
+import { SourceCoordinates } from './source-coordinates.js';
 import type {
   Directive as IDirective,
   DirectiveType,
@@ -427,6 +428,9 @@ export class ShellSourceCode extends TextSourceCodeBase<{
   /** The configured `languageOptions.shellVersion`, if the config supplied one. */
   readonly #shellVersion: string | undefined;
 
+  /** This file's coordinate index; see `#textCoordinates`. */
+  #ownCoordinates: SourceCoordinates | undefined;
+
   /**
    * Every command site in this file, from one `enumerateCommands` call over
    * the original syntax, built the first time a command helper needs it and
@@ -476,6 +480,60 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    */
   get shellVersion(): string | undefined {
     return this.#shellVersion;
+  }
+
+  /**
+   * The one-based location of a UTF-16 `index` in this file's text, where
+   * `index` may be anywhere from 0 to `text.length`. CRLF counts as one line
+   * break.
+   *
+   * Overrides the base class, which measures every index from the root
+   * node's own start and so assumes the root spans the whole text. A shell
+   * file's root starts at its first statement or comment, so the base answer
+   * was shifted by any leading blank lines or indentation.
+   *
+   * @throws TypeError when `index` is not a number.
+   * @throws RangeError when `index` is not an integer from 0 to `text.length`.
+   */
+  override getLocFromIndex(index: number): { line: number; column: number } {
+    if (typeof index !== 'number') throw new TypeError('Expected `index` to be a number.');
+    const { line, column } = this.#textCoordinates().atIndex(index);
+    return { line, column };
+  }
+
+  /**
+   * The UTF-16 index of a one-based `loc` in this file's text: the inverse of
+   * {@link ShellSourceCode.getLocFromIndex}. The column may name any position
+   * on its line up to and including the line break.
+   *
+   * Overrides the base class for the same reason as `getLocFromIndex`.
+   *
+   * @throws TypeError when `loc` is not an object with numeric `line` and `column`.
+   * @throws RangeError when `loc` is not inside the text.
+   */
+  override getIndexFromLoc(loc: { line: number; column: number }): number {
+    if (
+      typeof loc !== 'object' ||
+      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- callers may be untyped JavaScript
+      loc === null ||
+      typeof loc.line !== 'number' ||
+      typeof loc.column !== 'number'
+    ) {
+      throw new TypeError(
+        'Expected `loc` to be an object with numeric `line` and `column` properties.',
+      );
+    }
+    return this.#textCoordinates().indexAt(loc.line, loc.column);
+  }
+
+  /**
+   * The coordinate index of this file's text: the one the language built while
+   * parsing, or, for a source code constructed directly, one built from the
+   * text on first use.
+   */
+  #textCoordinates(): SourceCoordinates {
+    this.#ownCoordinates ??= projectedCoordinates(this.ast) ?? new SourceCoordinates(this.text);
+    return this.#ownCoordinates;
   }
 
   /**

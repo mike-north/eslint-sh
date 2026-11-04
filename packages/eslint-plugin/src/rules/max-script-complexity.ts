@@ -154,9 +154,7 @@ export const maxScriptComplexity = createRule<
         if (maxFunctions === 0 || functionCount <= maxFunctions) {
           return;
         }
-        // Line 1 in full. Built directly rather than through
-        // `getLocFromIndex`: the root node starts at the first statement, not
-        // necessarily at 1:1 (same approach as `require-shebang`).
+        // Line 1 in full, from the line's own length (as in `require-shebang`).
         const firstLine = sourceCode.lines[0] ?? '';
         context.report({
           loc: {
