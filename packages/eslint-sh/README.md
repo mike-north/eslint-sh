@@ -268,8 +268,7 @@ from what the plugin actually does.
   ```
 
 - **Setting `shellVersion` doesn't change anything.** `shellVersion` has no effect on parsing,
-  and only the version-gated `compat/*` rules read it (`sh/compat/no-associative-arrays`,
-  `sh/compat/no-mapfile`). No preset enables them yet, so enable the ones you want,
+  and only the version-gated `compat/*` rules read it (`sh/compat/no-associative-arrays`, `sh/compat/no-case-modification`, `sh/compat/no-coproc`, `sh/compat/no-declare-g`, `sh/compat/no-lastpipe-semantics`, `sh/compat/no-mapfile` and `sh/compat/no-negative-array-index`). No preset enables them yet, so enable the ones you want,
   for example `'sh/compat/no-mapfile': 'error'`. See
   [version compatibility](https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-plugin/docs/compat.md).
 - **`# eslint-disable-next-line ...` comments don't seem to do anything.** First check that the

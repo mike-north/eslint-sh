@@ -14,9 +14,16 @@ target.
 | Rule | Feature | Bash | POSIX sh |
 | ---- | ------- | ---- | -------- |
 | [`sh/compat/no-associative-arrays`](./rules/compat/no-associative-arrays.md) | `declare -A`, `typeset -A` | 4.0 | no |
+| [`sh/compat/no-case-modification`](./rules/compat/no-case-modification.md) | `${v^}`, `${v^^}`, `${v,}`, `${v,,}` | 4.0 | no |
+| [`sh/compat/no-coproc`](./rules/compat/no-coproc.md) | `coproc` | 4.0 | no |
+| [`sh/compat/no-declare-g`](./rules/compat/no-declare-g.md) | `declare -g`, `typeset -g` | 4.2 | no |
+| [`sh/compat/no-lastpipe-semantics`](./rules/compat/no-lastpipe-semantics.md) | `shopt -s lastpipe` | 4.2 | no |
 | [`sh/compat/no-mapfile`](./rules/compat/no-mapfile.md) | `mapfile`, `readarray` | 4.0 | no |
+| [`sh/compat/no-negative-array-index`](./rules/compat/no-negative-array-index.md) | `${arr[-1]}`, `arr[-1]=x` | 4.3 | no |
 
-The Bash column is the oldest Bash release that has the feature. No preset enables these rules
+The Bash column is the oldest Bash release that has the feature, taken from the Bash release notes
+([NEWS](https://tiswww.case.edu/php/chet/bash/NEWS)). Bash 4.2 NEWS already lets a negative array subscript be read;
+4.3 NEWS adds assigning and unsetting, and the table uses 4.3, the first release where every use works. No preset enables these rules
 yet; enable them yourself.
 
 ## Setting the target
@@ -36,6 +43,7 @@ export default defineConfig({
   rules: {
     'sh/compat/no-associative-arrays': 'error',
     'sh/compat/no-mapfile': 'error',
+    // …and the other rules in the table above.
   },
 });
 ```
