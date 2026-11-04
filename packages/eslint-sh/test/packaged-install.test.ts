@@ -9,8 +9,9 @@
  * This is a real pipeline: `pnpm pack` both packages (which rewrites the umbrella's
  * `workspace:*` dependency to the plugin's version), `pnpm install` the umbrella tarball into a
  * fresh project with hoisting disabled, then run a consumer module in that project with Node.
- * The plugin tarball is supplied through `overrides`, so the install uses the plugin built from
- * this checkout rather than a published copy, without the project depending on it directly.
+ * The plugin tarball, and that of `@eslint-sh/ast-services`, which the plugin depends on, are
+ * supplied through `overrides`, so the install uses the packages built from this checkout rather
+ * than published copies, without the project depending on them directly.
  *
  * @see https://pnpm.io/settings#hoist — `hoist: false` keeps undeclared packages unreachable
  * @see https://pnpm.io/settings#publichoistpattern — an empty pattern hoists nothing to the root
@@ -27,6 +28,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 const umbrellaDir = join(dirname(fileURLToPath(import.meta.url)), '..');
 const pluginDir = join(umbrellaDir, '..', 'eslint-plugin');
+const astServicesDir = join(umbrellaDir, '..', 'ast-services');
 const workspaceRoot = join(umbrellaDir, '..', '..');
 
 interface PnpmPackResult {
@@ -104,6 +106,7 @@ describe('packaged install: only eslint-sh, under pnpm strict layout (issue #111
 
     const pluginTarball = pnpmPack(pluginDir, packsDir);
     const umbrellaTarball = pnpmPack(umbrellaDir, packsDir);
+    const astServicesTarball = pnpmPack(astServicesDir, packsDir);
 
     writeFileSync(
       join(projectDir, 'package.json'),
@@ -122,6 +125,7 @@ describe('packaged install: only eslint-sh, under pnpm strict layout (issue #111
         'publicHoistPattern: []',
         'overrides:',
         `  '@eslint-sh/eslint-plugin': ${JSON.stringify(`file:${pluginTarball}`)}`,
+        `  '@eslint-sh/ast-services': ${JSON.stringify(`file:${astServicesTarball}`)}`,
         workspaceReleaseAgeExclusions(),
       ].join('\n'),
     );

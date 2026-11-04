@@ -33,6 +33,16 @@ const DIALECT_VARIANTS: Readonly<Record<ShellDialect, number>> = {
   zsh: LangZsh,
 };
 
+/**
+ * Returns the `sh-ast` parse variant a `dialect` label selects. Parsing and the
+ * command harvest both read it here, so a file is harvested under the very
+ * dialect it was parsed with.
+ * @internal
+ */
+export function variantForDialect(dialect: ShellDialect): number {
+  return DIALECT_VARIANTS[dialect];
+}
+
 /** ESLint declares mutable visitor arrays; give it its own copy of the shared consumer relationships. */
 const mutableShellVisitorKeys: Record<string, string[]> = Object.fromEntries(
   Object.entries(shellVisitorKeys).map(([type, keys]) => [type, [...keys]]),
@@ -154,7 +164,7 @@ export class ShellLanguage implements Language {
 
     try {
       const parsed = parseWithPositionsSync(text, {
-        Variant: DIALECT_VARIANTS[dialect],
+        Variant: variantForDialect(dialect),
         Filename: file.path,
         KeepComments: true,
       });

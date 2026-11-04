@@ -4,10 +4,38 @@
 
 ```ts
 
+import type { Argv0UnresolvedReason } from 'sh-ast/analyze';
+import type { CallExpr } from 'sh-ast';
+import type { CommandSite } from 'sh-ast/analyze';
+import type { File as File_2 } from 'sh-ast';
 import type { LangError } from 'sh-ast';
 import type { ParseError } from 'sh-ast';
 import { ParseOptions } from 'sh-ast';
 import { PrintOptions } from 'sh-ast';
+import type { Word } from 'sh-ast';
+import type { WordResolutionReason } from 'sh-ast/analyze';
+import type { WrapperSpec } from 'sh-ast/analyze';
+
+// @public
+export type CommandUsage = StaticCommandUsage | DynamicCommandUsage;
+
+// @public
+export interface CommandUsageBase {
+    readonly argv0Chain: readonly string[];
+    readonly node: Word | CallExpr;
+    readonly site: CommandSite;
+    readonly viaWrapper?: string;
+}
+
+// @public
+export function defaultHarvestWrappers(variant?: number | bigint): WrapperSpec[];
+
+// @public
+export interface DynamicCommandUsage extends CommandUsageBase {
+    readonly dynamic: true;
+    readonly name: null;
+    readonly reason: WordResolutionReason | Argv0UnresolvedReason;
+}
 
 // @public
 export function format(text: string, options?: FormatOptions): string;
@@ -25,6 +53,29 @@ export class FormatSyntaxError extends Error {
     readonly filename: string | undefined;
     readonly line: number;
     readonly offset: number;
+}
+
+// @public
+export function harvestCommands(text: string, options?: HarvestCommandsOptions): CommandUsage[];
+
+// @public
+export interface HarvestCommandsOptions extends HarvestFileOptions {
+    readonly Filename?: ParseOptions['Filename'];
+}
+
+// @public
+export function harvestFileCommands(file: File_2, options?: HarvestFileOptions): CommandUsage[];
+
+// @public
+export interface HarvestFileOptions {
+    readonly transparentWrappers?: readonly WrapperSpec[];
+    readonly Variant?: ParseOptions['Variant'];
+}
+
+// @public
+export interface StaticCommandUsage extends CommandUsageBase {
+    readonly dynamic: false;
+    readonly name: string;
 }
 
 // (No @packageDocumentation comment for this package)

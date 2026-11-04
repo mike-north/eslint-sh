@@ -180,15 +180,30 @@ Same `sh-ast` parser, non-lint jobs. ESLint's fix model is text-range patches; w
 export function format(text: string, options?: FormatOptions): string;
 
 // Command/dependency harvest — the library behind command-usage rules, exposed directly
-// because CI systems want the inventory itself, not lint findings about it.
-export interface CommandUsage {
-  name: string;
-  node: ShNode;
-  dynamic: boolean;
-  viaWrapper?: string;
-  argv0Chain: string[];
+// because CI systems want the inventory itself, not lint findings about it. One usage per use
+// (repeats included, tree order), every word of each invocation's wrapper chain, minus the
+// dialect's builtins and the file's functions. A dynamic word is a nameless usage (name: null)
+// that ends its chain. The plugin's no-undeclared-commands / no-unused-declarations consume
+// harvestFileCommands over the parse they lint (dropping dynamic usages, keeping first uses), so
+// the dependency runs plugin → ast-services → sh-ast and ast-services never imports ESLint.
+// The field set below is documented as stable in the package README.
+export type CommandUsage =
+  | { dynamic: false; name: string; /* …CommandUsageBase */ }
+  | { dynamic: true; name: null; reason: WordResolutionReason | Argv0UnresolvedReason };
+interface CommandUsageBase {
+  node: Word | CallExpr; // sh-ast's own record (UTF-8 byte positions via nodePos/nodeEnd)
+  site: CommandSite; // sh-ast/analyze's invocation, with argv and context
+  viaWrapper?: string; // the wrapper word directly in front; absent for an invocation's first word
+  argv0Chain: string[]; // static chain words, outermost first, through this usage
 }
-export function harvestCommands(text: string, options?: ParseOptions): CommandUsage[];
+// Variant selects parse dialect, builtins and default wrappers; transparentWrappers replaces
+// defaultHarvestWrappers(Variant) (sh-ast's defaults, plus bats `run` under LangBats).
+export function harvestCommands(
+  text: string,
+  options?: { Variant?; Filename?; transparentWrappers?: WrapperSpec[] },
+): CommandUsage[];
+export function harvestFileCommands(file: File, options?: { Variant?; transparentWrappers? }): CommandUsage[];
+export function defaultHarvestWrappers(variant?: number | bigint): WrapperSpec[];
 
 // Codemod primitives — AST-aware rewrites returning text edits (never reprints).
 export interface TextEdit {

@@ -1,38 +1,26 @@
 /**
- * The command harvest: which external commands a shell file depends on.
+ * The command harvest in lint-view terms: which external commands a linted
+ * shell file depends on, each with its first use as nodes a rule can report.
  *
  * "Usage" here is the definition the declaration-convention rules compare
  * declarations against: every command name the file statically runs, minus
  * the shell's builtins and minus functions the file defines itself, following
  * transparent wrappers so that `sudo curl …` uses both `sudo` and `curl`.
  *
- * Every fact comes from `sh-ast/analyze` through the `ShellSourceCode`
- * helpers. `getCommandSites` supplies every command in the file, wherever it
- * is nested (function bodies, `$(…)` in arguments, assignment values,
- * redirect targets, loop lists, case subjects, …), and each site's
- * `resolveInvokedCommand` supplies the wrapper chain. Whether a word is
- * static is the analysis answer (`WordResolution.static`), never decided
- * here.
- *
- * Out of scope, by design:
- *
- * - Dynamic command words (`"$cmd" x`, `sudo "$prog"`, `$(pick) x`). They
- *   name no knowable command; `no-dynamic-invocation` reports them. Static
- *   wrappers in front of a dynamic word (`sudo` in `sudo "$prog"`) are still
- *   used.
- * - Commands inside strings that another program runs (`bash -c '…'`,
- *   `env -S '…'`). Those are text, not syntax.
- *
- * This module is internal. It is shaped to move, unchanged, into a public
- * analysis-services package later; until then rules in this package use it.
+ * The harvest itself is `@eslint-sh/ast-services`' `harvestFileCommands`, the
+ * one implementation CI inventories also use. This module runs it over the
+ * very parse ESLint is linting and only re-expresses its answer: it drops
+ * dynamic usages (they name no knowable command; `no-dynamic-invocation`
+ * reports them), keeps each name's first use, and maps the parser records it
+ * returns to the lint view's nodes and command sites.
  */
-import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
+import { harvestFileCommands } from '@eslint-sh/ast-services';
 import type { WrapperSpec } from 'sh-ast/analyze';
 import type { ShellCommandSite } from '../language/command-resolution.js';
+import { variantForDialect } from '../language/shell-language.js';
 import type { ShellSourceCode } from '../language/shell-source-code.js';
-import { isShellNode, walkShell } from '../language/syntax-view.js';
+import { syntaxForNode, viewForSyntax } from '../language/syntax-view.js';
 import type { ShellNode } from '../language/syntax-view.js';
-import { builtinsForDialect } from './builtins/index.js';
 
 /**
  * Options for {@link harvestCommands}.
@@ -41,10 +29,11 @@ import { builtinsForDialect } from './builtins/index.js';
  */
 export interface HarvestCommandsOptions {
   /**
-   * The transparent-wrapper table to follow, forwarded to
-   * `resolveInvokedCommand` unchanged. It **replaces** `sh-ast/analyze`'s
-   * `DEFAULT_TRANSPARENT_WRAPPERS` (spread the defaults in to extend them).
-   * Defaults to `DEFAULT_TRANSPARENT_WRAPPERS`.
+   * The transparent-wrapper table to follow, forwarded to the shared harvest
+   * unchanged. It **replaces** the default table (spread the defaults in to
+   * extend them). Defaults to the shared harvest's `defaultHarvestWrappers`
+   * for the file's dialect: `sh-ast/analyze`'s `DEFAULT_TRANSPARENT_WRAPPERS`,
+   * plus bats' `run` under `bats`.
    */
   readonly transparentWrappers?: readonly WrapperSpec[];
 }
@@ -69,37 +58,6 @@ export interface HarvestedCommand {
 }
 
 /**
- * The names of every function the file defines, anywhere in it (top level,
- * nested in another function, inside a conditional, …). Position does not
- * matter: a call that precedes the definition, or that is only reached
- * through it, still runs the function and not an external command. zsh's
- * `function a b { … }` defines every listed name.
- */
-function definedFunctionNames(sourceCode: ShellSourceCode): ReadonlySet<string> {
-  const names = new Set<string>();
-  const addName = (lit: unknown): void => {
-    if (isShellNode(lit) && typeof lit.value === 'string') names.add(lit.value);
-  };
-  walkShell(sourceCode.ast, (node) => {
-    if (node.type !== 'FuncDecl') return;
-    addName(node.name);
-    if (Array.isArray(node.names)) node.names.forEach(addName);
-  });
-  return names;
-}
-
-/**
- * The `Word` node in `site`'s command at argv position `index`. argv and the
- * `CallExpr`'s `args` list the same words in the same order, so a position
- * from `chainIndices` selects the syntax word directly.
- */
-function wordNodeAt(site: ShellCommandSite, index: number): ShellNode {
-  const args: unknown = site.node.args;
-  const arg: unknown = Array.isArray(args) ? args[index] : undefined;
-  return isShellNode(arg) ? arg : site.node;
-}
-
-/**
  * Returns every external command `sourceCode` runs, keyed by name, each with
  * its first use. The map iterates in first-use (source) order.
  *
@@ -115,25 +73,39 @@ function wordNodeAt(site: ShellCommandSite, index: number): ShellNode {
  * real commands.
  * @throws `ShAnalyzeInvalidWrapperSpecError` (from `sh-ast/analyze`) when
  * `options.transparentWrappers` contains a malformed entry.
+ * @throws Error when the shared harvest reports a parser node that has no
+ * view in this file, which would mean the two disagree about the parse.
  * @internal
  */
 export function harvestCommands(
   sourceCode: ShellSourceCode,
   options: HarvestCommandsOptions = {},
 ): ReadonlyMap<string, HarvestedCommand> {
-  const transparentWrappers = options.transparentWrappers ?? DEFAULT_TRANSPARENT_WRAPPERS;
-  const builtins = builtinsForDialect(sourceCode.dialect);
-  const functions = definedFunctionNames(sourceCode);
-  const harvested = new Map<string, HarvestedCommand>();
+  const file = sourceCode.ast;
+  const syntax = syntaxForNode(file);
+  if (syntax?.Type !== 'File') {
+    throw new TypeError('expected a parsed shell File from this language adapter');
+  }
+  const usages = harvestFileCommands(syntax, {
+    Variant: variantForDialect(sourceCode.dialect),
+    ...(options.transparentWrappers === undefined
+      ? {}
+      : { transparentWrappers: options.transparentWrappers }),
+  });
+  const sitesByNode = new Map(sourceCode.getCommandSites().map((site) => [site.node, site]));
+  /** Maps a parser record the harvest returned to its node in this file's lint view. */
+  const viewOf = (node: Parameters<typeof viewForSyntax>[1]): ShellNode => {
+    const view = viewForSyntax(file, node);
+    if (view === undefined) throw new Error('harvested node has no view in this file');
+    return view;
+  };
 
-  for (const site of sourceCode.getCommandSites()) {
-    const { chain, chainIndices } = site.resolveInvokedCommand({ transparentWrappers });
-    for (const [position, word] of chain.entries()) {
-      if (!word.static) continue;
-      const name = word.text;
-      if (harvested.has(name) || builtins.has(name) || functions.has(name)) continue;
-      harvested.set(name, { name, node: wordNodeAt(site, chainIndices[position]), site });
-    }
+  const harvested = new Map<string, HarvestedCommand>();
+  for (const usage of usages) {
+    if (usage.dynamic || harvested.has(usage.name)) continue;
+    const site = sitesByNode.get(viewOf(usage.site.node));
+    if (site === undefined) throw new Error('harvested command has no site in this file');
+    harvested.set(usage.name, { name: usage.name, node: viewOf(usage.node), site });
   }
   return harvested;
 }

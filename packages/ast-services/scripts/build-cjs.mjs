@@ -3,12 +3,12 @@
  *
  * The package source is authored once, as ESM. A second compile with a CommonJS `module`
  * setting is not possible under `NodeNext` for a `"type": "module"` package, so each emitted
- * ESM file is transpiled to CommonJS under `dist/cjs/`, where a nested `package.json` marks
- * `.js` files as CommonJS. Relative specifiers keep their `.js` extension and so resolve
- * within that directory.
+ * ESM file, at any depth, is transpiled to CommonJS at the same relative path under
+ * `dist/cjs/`, where a nested `package.json` marks `.js` files as CommonJS. Relative
+ * specifiers keep their `.js` extension and so resolve within that tree.
  */
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 
@@ -19,15 +19,16 @@ const cjsDir = join(esmDir, 'cjs');
 mkdirSync(cjsDir, { recursive: true });
 writeFileSync(join(cjsDir, 'package.json'), '{ "type": "commonjs" }\n');
 
-for (const entry of readdirSync(esmDir, { withFileTypes: true })) {
-  if (!entry.isFile() || !entry.name.endsWith('.js')) continue;
-  const { outputText } = ts.transpileModule(readFileSync(join(esmDir, entry.name), 'utf8'), {
+for (const file of readdirSync(esmDir, { recursive: true, encoding: 'utf8' })) {
+  if (!file.endsWith('.js') || file.split(sep)[0] === 'cjs') continue;
+  const { outputText } = ts.transpileModule(readFileSync(join(esmDir, file), 'utf8'), {
     compilerOptions: {
       module: ts.ModuleKind.CommonJS,
       target: ts.ScriptTarget.ES2022,
       esModuleInterop: false,
     },
-    fileName: entry.name,
+    fileName: file,
   });
-  writeFileSync(join(cjsDir, entry.name), outputText);
+  mkdirSync(dirname(join(cjsDir, file)), { recursive: true });
+  writeFileSync(join(cjsDir, file), outputText);
 }

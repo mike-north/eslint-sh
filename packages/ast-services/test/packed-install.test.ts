@@ -1,6 +1,7 @@
 /**
- * Packed-install test for criterion 7 of https://github.com/mike-north/eslint-sh/issues/180:
- * `format` runs from the published tarball in both an ESM and a CommonJS consumer, and a
+ * Packed-install test for criterion 7 of https://github.com/mike-north/eslint-sh/issues/180 and
+ * criterion 6 of https://github.com/mike-north/eslint-sh/issues/181: `format` and
+ * `harvestCommands` run from the published tarball in both an ESM and a CommonJS consumer, and a
  * TypeScript consumer resolves the matching declarations through each `exports` condition.
  *
  * This is a real pipeline: `pnpm pack` the package, `pnpm install` the tarball into a fresh
@@ -27,10 +28,14 @@ const workspaceRoot = join(packageDir, '..', '..');
 
 /**
  * Each consumer formats the same hand-checked input and reports the result, the error class a
- * syntax error produces, and that error's position.
+ * syntax error produces, and that error's position. It also harvests one hand-checked script
+ * and reports each usage's schema fields and the types of its syntax records.
  */
 const REPORT = `{
   formatted: format('if true;then\\n  echo   "日本語"  # c\\nfi\\n'),
+  harvested: harvestCommands('sudo -u x curl -s "$u" | jq .\\n"$tool" x\\n').map(
+    ({ node, site, ...fields }) => ({ ...fields, node: node.Type, command: site.node.Type }),
+  ),
   errorName: syntaxError.name,
   errorIsInstance: syntaxError instanceof FormatSyntaxError,
   errorLine: syntaxError.line,
@@ -46,32 +51,68 @@ const SYNTAX_ERROR = `(() => {
     throw new Error('no error thrown');
   })()`;
 
-const ESM_CONSUMER = `import { format, FormatSyntaxError } from '@eslint-sh/ast-services';
+const ESM_CONSUMER = `import { format, FormatSyntaxError, harvestCommands } from '@eslint-sh/ast-services';
 const syntaxError = ${SYNTAX_ERROR};
 console.log(JSON.stringify(${REPORT}));
 `;
 
-const CJS_CONSUMER = `const { format, FormatSyntaxError } = require('@eslint-sh/ast-services');
+const CJS_CONSUMER = `const { format, FormatSyntaxError, harvestCommands } = require('@eslint-sh/ast-services');
 const syntaxError = ${SYNTAX_ERROR};
 console.log(JSON.stringify(${REPORT}));
 `;
 
 /** Type-only consumers: one per module system, each using a value and a type from the package. */
-const ESM_TYPES = `import { format, FormatSyntaxError, type FormatOptions } from '@eslint-sh/ast-services';
+const ESM_TYPES = `import {
+  format,
+  FormatSyntaxError,
+  harvestCommands,
+  type CommandUsage,
+  type FormatOptions,
+} from '@eslint-sh/ast-services';
 export const options: FormatOptions = { Indent: 2, Variant: 2, Filename: 'a.sh' };
 export const text: string = format('echo hi', options);
 export const line: number = new Error() instanceof FormatSyntaxError ? 1 : 0;
+export const names: (string | null)[] = harvestCommands('jq .', { Variant: 2 }).map((u) => u.name);
+export function chain(usage: CommandUsage): readonly string[] {
+  return usage.dynamic ? usage.argv0Chain : [...usage.argv0Chain, usage.name];
+}
 `;
 
 const CJS_TYPES = `import services = require('@eslint-sh/ast-services');
 export const options: services.FormatOptions = { SwitchCaseIndent: true };
 export const text: string = services.format('echo hi', options);
 export const code: 'ESLINT_SH_FORMAT_SYNTAX' | undefined = undefined as services.FormatSyntaxError['code'] | undefined;
+declare const file: Parameters<typeof services.harvestFileCommands>[0];
+export const usages: services.CommandUsage[] = services.harvestFileCommands(file, {
+  transparentWrappers: services.defaultHarvestWrappers(),
+});
+export const reason: string | undefined = usages[0]?.dynamic ? usages[0].reason : undefined;
 `;
 
 /** The expected report: formatted by hand with mvdan/sh's rules (tab indent, one space). */
 const EXPECTED_REPORT = {
   formatted: 'if true; then\n\techo "日本語" # c\nfi\n',
+  // Read off the script: the pipeline's two invocations, then the dynamic `"$tool"` on line 2.
+  harvested: [
+    { dynamic: false, name: 'sudo', argv0Chain: ['sudo'], node: 'Word', command: 'CallExpr' },
+    {
+      dynamic: false,
+      name: 'curl',
+      viaWrapper: 'sudo',
+      argv0Chain: ['sudo', 'curl'],
+      node: 'Word',
+      command: 'CallExpr',
+    },
+    { dynamic: false, name: 'jq', argv0Chain: ['jq'], node: 'Word', command: 'CallExpr' },
+    {
+      dynamic: true,
+      name: null,
+      reason: 'expansion',
+      argv0Chain: [],
+      node: 'Word',
+      command: 'CallExpr',
+    },
+  ],
   errorName: 'FormatSyntaxError',
   errorIsInstance: true,
   errorLine: 2,
@@ -138,7 +179,7 @@ function typeCheck(projectDir: string, file: string): { status: number | null; o
 let scratchDir: string;
 let projectDir: string;
 
-describe('packed install (issue #180, criterion 7)', () => {
+describe('packed install (issue #180 criterion 7, issue #181 criterion 6)', () => {
   beforeAll(() => {
     scratchDir = mkdtempSync(join(tmpdir(), 'ast-services-install-'));
     const packsDir = join(scratchDir, 'packs');
@@ -174,11 +215,11 @@ describe('packed install (issue #180, criterion 7)', () => {
     }
   });
 
-  it('formats from an ESM consumer', () => {
+  it('formats and harvests from an ESM consumer', () => {
     expect(runConsumer(projectDir, 'consumer.mjs')).toEqual(EXPECTED_REPORT);
   });
 
-  it('formats from a CommonJS consumer', () => {
+  it('formats and harvests from a CommonJS consumer', () => {
     expect(runConsumer(projectDir, 'consumer.cjs')).toEqual(EXPECTED_REPORT);
   });
 

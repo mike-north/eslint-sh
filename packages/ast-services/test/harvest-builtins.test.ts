@@ -1,5 +1,6 @@
 /**
- * Dialect-aware builtin data for the command harvest (issue #97 criterion 2).
+ * Dialect-aware builtin data for the command harvest (issue #97 criterion 2), keyed by the
+ * `sh-ast` parse variant since it moved to this package (issue #181).
  *
  * Expected memberships come from the cited standards, not from the lists
  * under test: `cd`, `echo`, `test`, `[`, `printf` and `read` are builtins in
@@ -13,16 +14,14 @@
  * @see https://pubs.opengroup.org/onlinepubs/9699919799/utilities/V3_chap02.html#tag_18_09_01_01 — XCU §2.9.1.1 Command Search and Execution
  * @see https://bats-core.readthedocs.io/en/stable/writing-tests.html
  */
+import { LangBash, LangBats, LangMirBSDKorn, LangPOSIX, LangZsh } from 'sh-ast';
 import { describe, expect, it } from 'vitest';
-import { builtinsForDialect } from '../../src/command-harvest/builtins/index.js';
-import {
-  POSIX_REGULAR_BUILTINS,
-  POSIX_SPECIAL_BUILTINS,
-} from '../../src/command-harvest/builtins/posix.js';
+import { builtinsForVariant } from '../src/harvest/builtins/index.js';
+import { POSIX_REGULAR_BUILTINS, POSIX_SPECIAL_BUILTINS } from '../src/harvest/builtins/posix.js';
 
-describe('builtinsForDialect', () => {
-  const bash = builtinsForDialect('bash');
-  const posix = builtinsForDialect('posix');
+describe('builtinsForVariant', () => {
+  const bash = builtinsForVariant(LangBash);
+  const posix = builtinsForVariant(LangPOSIX);
 
   it.each(['cd', 'echo', 'test', '[', 'printf', 'read'])(
     'criterion 2: %s is a builtin for both bash and posix',
@@ -104,7 +103,7 @@ describe('builtinsForDialect', () => {
   });
 
   it('bats files use every bash builtin', () => {
-    const bats = builtinsForDialect('bats');
+    const bats = builtinsForVariant(LangBats);
     for (const name of bash) expect(bats.has(name)).toBe(true);
   });
 
@@ -118,7 +117,7 @@ describe('builtinsForDialect', () => {
     'bats_require_minimum_version',
     'bats_test_function',
   ])('bats-core helper %s is provided under bats only', (name) => {
-    expect(builtinsForDialect('bats').has(name)).toBe(true);
+    expect(builtinsForVariant(LangBats).has(name)).toBe(true);
     expect(bash.has(name)).toBe(false);
     expect(posix.has(name)).toBe(false);
   });
@@ -126,11 +125,22 @@ describe('builtinsForDialect', () => {
   it.each(['setup', 'teardown', 'setup_file', 'assert_success'])(
     '%s is not a bats-core helper: a test file or a separate library defines it',
     (name) => {
-      expect(builtinsForDialect('bats').has(name)).toBe(false);
+      expect(builtinsForVariant(LangBats).has(name)).toBe(false);
     },
   );
 
-  it.each(['mksh', 'zsh'] as const)('%s falls back to the posix list', (dialect) => {
-    expect(builtinsForDialect(dialect)).toBe(posix);
+  it.each([
+    ['mksh', LangMirBSDKorn],
+    ['zsh', LangZsh],
+  ])('%s falls back to the posix list', (_label, variant) => {
+    expect(builtinsForVariant(variant)).toBe(posix);
+  });
+
+  it('accepts a bigint variant', () => {
+    expect(builtinsForVariant(BigInt(LangBash))).toBe(bash);
+  });
+
+  it('rejects LangAuto (32), which names no single dialect', () => {
+    expect(() => builtinsForVariant(32)).toThrow(RangeError);
   });
 });

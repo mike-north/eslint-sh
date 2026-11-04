@@ -8,26 +8,20 @@
  * same inputs: the file's dialect and the rule's `transparentWrappers`
  * option names.
  */
-import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
+import { defaultHarvestWrappers } from '@eslint-sh/ast-services';
 import type { WrapperSpec } from 'sh-ast/analyze';
+import { variantForDialect } from '../language/shell-language.js';
 import type { ShellDialect } from '../language/shell-language-options.js';
-import { BATS_RUN_WRAPPER } from './builtins/bats.js';
-
-/**
- * Wrappers a dialect's runtime provides beyond sh-ast's defaults: bats' `run`
- * for `bats` files.
- */
-const DIALECT_WRAPPERS: Readonly<Partial<Record<ShellDialect, readonly WrapperSpec[]>>> = {
-  bats: [BATS_RUN_WRAPPER],
-};
 
 /**
  * Returns the transparent-wrapper table for harvesting a `dialect` file
  * with the given configured wrapper names, in this order:
  *
- * 1. `sh-ast/analyze`'s `DEFAULT_TRANSPARENT_WRAPPERS` (`sudo`, `env`, …);
- * 2. the dialect's own wrappers (`run` under `bats`);
- * 3. one name-only entry per configured name. A name-only entry recognizes
+ * 1. the shared harvest's default for the dialect (`defaultHarvestWrappers`
+ *    from `@eslint-sh/ast-services`): `sh-ast/analyze`'s
+ *    `DEFAULT_TRANSPARENT_WRAPPERS` (`sudo`, `env`, …), then `run` under
+ *    `bats`;
+ * 2. one name-only entry per configured name. A name-only entry recognizes
  *    no flags, so `with-retry -n 3 curl` stops at `-n` rather than guessing
  *    past it.
  *
@@ -40,8 +34,7 @@ export function harvestWrapperTable(
   wrapperNames: readonly string[],
 ): readonly WrapperSpec[] {
   return [
-    ...DEFAULT_TRANSPARENT_WRAPPERS,
-    ...(DIALECT_WRAPPERS[dialect] ?? []),
+    ...defaultHarvestWrappers(variantForDialect(dialect)),
     ...wrapperNames.map((name): WrapperSpec => ({ names: [name] })),
   ];
 }

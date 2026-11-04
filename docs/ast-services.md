@@ -49,6 +49,19 @@ Description
 </th></tr></thead>
 <tbody><tr><td>
 
+[defaultHarvestWrappers(variant)](./ast-services.defaultharvestwrappers.md)
+
+
+</td><td>
+
+Returns the wrapper table `harvestCommands` uses for `variant` when `transparentWrappers` is not given: `sh-ast/analyze`<!-- -->'s `DEFAULT_TRANSPARENT_WRAPPERS` (`sudo`<!-- -->, `env`<!-- -->, `nohup`<!-- -->, …), followed under `LangBats` by bats' `run`<!-- -->, so that `run curl x` uses `curl`<!-- -->.
+
+It is exported so a caller can extend the default instead of replacing it: `transparentWrappers: [...defaultHarvestWrappers(LangBats), { names: ['with-retry'] }]`<!-- -->.
+
+
+</td></tr>
+<tr><td>
+
 [format(text, options)](./ast-services.format.md)
 
 
@@ -57,6 +70,108 @@ Description
 Formats shell source into the canonical text of mvdan/sh's printer (the `shfmt` style).
 
 The text is parsed and printed through `sh-ast`<!-- -->, so the result is determined by the AST alone: layout, blank-line runs and `\r\n` line endings in the input do not survive, while comments and here-document bodies do. Formatting is idempotent.
+
+
+</td></tr>
+<tr><td>
+
+[harvestCommands(text, options)](./ast-services.harvestcommands.md)
+
+
+</td><td>
+
+Parses shell source and returns every command use in it; see [harvestFileCommands()](./ast-services.harvestfilecommands.md) for exactly what is and is not a usage. Needs no ESLint: the only runtime dependency is `sh-ast`<!-- -->.
+
+
+</td></tr>
+<tr><td>
+
+[harvestFileCommands(file, options)](./ast-services.harvestfilecommands.md)
+
+
+</td><td>
+
+Returns every command use in an already-parsed `sh-ast` file, in tree order: invocations as `enumerateCommands` lists them (source order, with an invocation before the commands nested in its own words, so `$(pick) x` yields the outer word, then `pick`<!-- -->), and within one invocation its wrapper chain outermost first. A command used three times appears three times.
+
+For each invocation, every word of its wrapper chain is a usage (the wrappers and the effective command), except:
+
+- builtins of the `Variant` dialect (`cd`<!-- -->, `echo`<!-- -->, `local` under bash; bats  helpers such as `run` under `LangBats`<!-- -->); - functions the file defines anywhere.
+
+A word that cannot be named statically is a [DynamicCommandUsage](./ast-services.dynamiccommandusage.md)<!-- -->; it ends its chain, since resolution never guesses through it. A static wrapper in front of it is still a [StaticCommandUsage](./ast-services.staticcommandusage.md)<!-- -->.
+
+Commands inside strings that another program runs (`bash -c '…'`<!-- -->) are text, not syntax, and are not harvested.
+
+
+</td></tr>
+</tbody></table>
+
+## Interfaces
+
+<table><thead><tr><th>
+
+Interface
+
+
+</th><th>
+
+Description
+
+
+</th></tr></thead>
+<tbody><tr><td>
+
+[CommandUsageBase](./ast-services.commandusagebase.md)
+
+
+</td><td>
+
+The fields every [CommandUsage](./ast-services.commandusage.md) carries, static or dynamic.
+
+
+</td></tr>
+<tr><td>
+
+[DynamicCommandUsage](./ast-services.dynamiccommandusage.md)
+
+
+</td><td>
+
+A place where the file runs a command that cannot be named statically: `"$cmd" x`<!-- -->, the `"$prog"` in `sudo "$prog"`<!-- -->, `$(pick) x`<!-- -->, or a wrapper flag that resolution does not guess past (`sudo -D /tmp rm`<!-- -->, `env -S '…'`<!-- -->).
+
+
+</td></tr>
+<tr><td>
+
+[HarvestCommandsOptions](./ast-services.harvestcommandsoptions.md)
+
+
+</td><td>
+
+Options for [harvestCommands()](./ast-services.harvestcommands.md)<!-- -->: [HarvestFileOptions](./ast-services.harvestfileoptions.md) plus the `Filename` that `sh-ast` puts in syntax-error messages.
+
+`Variant` also selects the parse dialect. The other parse options are not exposed: `RecoverErrors` and `StopAt` would harvest a repaired or truncated file, and comments never affect which commands run.
+
+
+</td></tr>
+<tr><td>
+
+[HarvestFileOptions](./ast-services.harvestfileoptions.md)
+
+
+</td><td>
+
+Options for [harvestFileCommands()](./ast-services.harvestfilecommands.md)<!-- -->: the dialect of the parsed file and the wrapper table to follow.
+
+
+</td></tr>
+<tr><td>
+
+[StaticCommandUsage](./ast-services.staticcommandusage.md)
+
+
+</td><td>
+
+A usage whose command name is known statically.
 
 
 </td></tr>
@@ -76,6 +191,17 @@ Description
 
 </th></tr></thead>
 <tbody><tr><td>
+
+[CommandUsage](./ast-services.commandusage.md)
+
+
+</td><td>
+
+One use of a command in a shell file: either a [StaticCommandUsage](./ast-services.staticcommandusage.md) or a [DynamicCommandUsage](./ast-services.dynamiccommandusage.md)<!-- -->, told apart by `dynamic`<!-- -->.
+
+
+</td></tr>
+<tr><td>
 
 [FormatOptions](./ast-services.formatoptions.md)
 

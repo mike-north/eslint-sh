@@ -7,7 +7,7 @@
  * installed only `@eslint-sh/eslint-plugin` (no separate `sh-ast` install).
  *
  * This is a real subprocess pipeline, not a hand-built approximation of
- * one: `npm pack` the real tarball, `npm init -y` + `npm install` it (plus
+ * one: pack the real tarball (`workspace-pack.ts`), `npm init -y` + `npm install` it (plus
  * `eslint`) into a fresh temp directory, copy both example files out of the
  * *installed* package verbatim (exactly as the tutorial instructs), and run
  * the real `eslint` CLI binary against fixture scripts.
@@ -41,9 +41,9 @@
  * @see https://nodejs.org/api/packages.html#subpath-exports — how the subpaths resolve
  */
 import { execFileSync, spawnSync } from 'node:child_process';
-import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -51,15 +51,10 @@ import {
   readCandidateReceipt,
   resolveCandidatePackage,
 } from './candidate/receipt.js';
+import { packPluginWithWorkspaceDependencies } from './workspace-pack.js';
 
-/** Package under test; the temporary installation must consume its actual packed distribution. */
-const packageDir = join(dirname(fileURLToPath(import.meta.url)), '..');
 /** Explicit configuration distinguishes candidate acceptance from the ordinary registry baseline. */
 const candidateReceiptPath = process.env.SH_AST_CANDIDATE_RECEIPT;
-
-interface NpmPackEntry {
-  readonly filename: string;
-}
 
 let projectDir: string;
 
@@ -93,6 +88,8 @@ console.log(
 );
 `;
 let tarballAbsPath: string;
+/** Private directory for the tarballs, so concurrently running test files never share a `.tgz` path. */
+let packDir: string;
 
 /**
  * Runs a real `eslint <file>` in `projectDir` using the project's own
@@ -111,41 +108,33 @@ function runEslint(fixture: string): { status: number | null; output: string } {
 describe('packaged-install smoke test: the custom-rule tutorial in a real npm init -y project', () => {
   beforeAll(() => {
     const candidate = candidateReceiptPath ? readCandidateReceipt(candidateReceiptPath) : undefined;
-    // Real `npm pack` (not --dry-run): produces the actual tarball a
-    // consumer would `npm install`, including `docs/` per `files` in
-    // package.json. `--ignore-scripts` skips `prepack` (`api-extractor
-    // run`) so its own banner output doesn't precede the JSON payload this
-    // parses — this test cares about the packed *runtime* JS/docs files,
-    // not regenerating `dist/*.d.ts` (see `packed-artifact.test.ts`).
-    const stdout = execFileSync('npm', ['pack', '--json', '--ignore-scripts'], {
-      cwd: packageDir,
-      encoding: 'utf8',
-    });
-    const jsonStart = stdout.indexOf('[');
-    if (jsonStart === -1) {
-      throw new Error(`npm pack --json produced no JSON array:\n${stdout}`);
-    }
-    const [packed] = JSON.parse(stdout.slice(jsonStart)) as [NpmPackEntry, ...NpmPackEntry[]];
-    tarballAbsPath = join(packageDir, packed.filename);
+    // A real pack (not --dry-run): the actual tarball a consumer would
+    // install, including `docs/` per `files` in package.json, plus the
+    // tarballs of the workspace packages it depends on (see `workspace-pack.ts`).
+    packDir = mkdtempSync(join(tmpdir(), 'eslint-sh-packaged-install-tarballs-'));
+    const packed = packPluginWithWorkspaceDependencies(packDir);
+    tarballAbsPath = packed.tarball;
 
     // A fresh, default `npm init -y` project: CommonJS, no "type": "module".
     projectDir = mkdtempSync(join(tmpdir(), 'eslint-sh-packaged-install-'));
     execFileSync('npm', ['init', '-y'], { cwd: projectDir, encoding: 'utf8' });
 
-    // Override the plugin's transitive dependency without adding a direct sh-ast
-    // dependency: the tutorial still proves resolveWord is reachable via the plugin.
-    // The receipt has already verified these tarball bytes before npm consumes them.
-    if (candidate) {
-      writeFileSync(
-        join(projectDir, 'package.json'),
-        JSON.stringify({
-          name: 'eslint-sh-candidate-fixture',
-          version: '1.0.0',
-          private: true,
-          overrides: { 'sh-ast': `file:${candidate.tarballPath}` },
-        }),
-      );
-    }
+    // Supply the plugin's workspace dependencies, and in candidate mode its
+    // transitive sh-ast, through overrides rather than direct dependencies: the
+    // tutorial still proves resolveWord is reachable via the plugin. The receipt
+    // has already verified the candidate's tarball bytes before npm consumes them.
+    const manifestPath = join(projectDir, 'package.json');
+    const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as Record<string, unknown>;
+    writeFileSync(
+      manifestPath,
+      JSON.stringify({
+        ...manifest,
+        overrides: {
+          ...packed.overrides,
+          ...(candidate ? { 'sh-ast': `file:${candidate.tarballPath}` } : {}),
+        },
+      }),
+    );
 
     // Install eslint (the tutorial's peer dependency) and the real,
     // packed @eslint-sh/eslint-plugin tarball — nothing else. In
@@ -187,8 +176,8 @@ describe('packaged-install smoke test: the custom-rule tutorial in a real npm in
   }, 180_000);
 
   afterAll(() => {
-    if (tarballAbsPath) {
-      rmSync(tarballAbsPath, { force: true });
+    if (packDir) {
+      rmSync(packDir, { recursive: true, force: true });
     }
     if (projectDir) {
       rmSync(projectDir, { recursive: true, force: true });

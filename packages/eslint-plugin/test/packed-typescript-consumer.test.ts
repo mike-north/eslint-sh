@@ -8,7 +8,8 @@
  *   - criterion 1 (`tsc --noEmit` on a consumer importing the root, `/syntax` and
  *     `/syntax/analyze` and using a type from each) → the `it` below, driven by `CONSUMER_SOURCE`.
  *   - criterion 2 (runs against the packed tarball) → `beforeAll` installs the tarball produced by
- *     a real `npm pack` into a fresh project; the consumer resolves only through that install.
+ *     a real pack (`workspace-pack.ts`) into a fresh project; the consumer resolves only through
+ *     that install.
  *   - criterion 3 (fails when the rollup is broken) → the consumer names every type through the
  *     rollups, so deleting a re-export from `src/` and rebuilding the api-extractor output makes
  *     `tsc` report TS2305/TS2694; and a broken `exports[...].types` target fails the resolution
@@ -20,7 +21,7 @@
  * resolution tests therefore read `tsc --explainFiles` and require each entry point to land on its
  * `eslint-plugin*.d.ts` rollup.
  *
- * `--ignore-scripts` skips `prepack`; the rollups are produced beforehand by `check:api-report`,
+ * Packing skips `prepack`; the rollups are produced beforehand by `check:api-report`,
  * which the Nx `test` target depends on.
  *
  * @see https://www.typescriptlang.org/tsconfig/#moduleResolution — `nodenext` honours `exports`
@@ -33,6 +34,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { packPluginWithWorkspaceDependencies } from './workspace-pack.js';
 
 const packageDir = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -117,20 +119,7 @@ function loadedFiles(explainFilesOutput: string): string[] {
 describe('the packed tarball type-checks for a TypeScript consumer (issue #163)', () => {
   beforeAll(() => {
     packDir = mkdtempSync(join(tmpdir(), 'eslint-sh-packed-types-tarball-'));
-    const stdout = execFileSync(
-      'npm',
-      ['pack', '--json', '--ignore-scripts', '--pack-destination', packDir],
-      {
-        cwd: packageDir,
-        encoding: 'utf8',
-      },
-    );
-    const jsonStart = stdout.indexOf('[');
-    if (jsonStart === -1) {
-      throw new Error(`npm pack --json produced no JSON array:\n${stdout}`);
-    }
-    const [packed] = JSON.parse(stdout.slice(jsonStart)) as [{ filename: string }];
-    const tarballAbsPath = join(packDir, packed.filename);
+    const packed = packPluginWithWorkspaceDependencies(packDir);
 
     projectDir = mkdtempSync(join(tmpdir(), 'eslint-sh-packed-types-'));
     writeFileSync(
@@ -140,9 +129,10 @@ describe('the packed tarball type-checks for a TypeScript consumer (issue #163)'
         version: '1.0.0',
         private: true,
         type: 'module',
+        overrides: packed.overrides,
       }),
     );
-    execFileSync('npm', ['install', '--no-audit', '--no-fund', 'eslint@^10', tarballAbsPath], {
+    execFileSync('npm', ['install', '--no-audit', '--no-fund', 'eslint@^10', packed.tarball], {
       cwd: projectDir,
       encoding: 'utf8',
     });

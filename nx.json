@@ -20,7 +20,7 @@
       "cache": true
     },
     "test": {
-      "dependsOn": ["check:api-report"],
+      "dependsOn": ["check:api-report", "^check:api-report"],
       "cache": true
     }
   }

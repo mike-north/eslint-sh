@@ -10,7 +10,6 @@
  */
 import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
 import { describe, expect, it } from 'vitest';
-import { BATS_RUN_WRAPPER } from '../../src/command-harvest/builtins/bats.js';
 import { harvestCommands } from '../../src/command-harvest/harvest-commands.js';
 import { harvestWrapperTable } from '../../src/command-harvest/wrapper-table.js';
 import { sourceCodeFor } from '../declaration-convention-harness.js';
@@ -37,10 +36,13 @@ describe('harvestWrapperTable', () => {
   });
 
   it('adds bats run between the defaults and the configured names for bats files', () => {
-    expect(harvestWrapperTable('bats', ['with-retry'])).toEqual([
+    const table = harvestWrapperTable('bats', ['with-retry']);
+    expect(table.slice(0, DEFAULT_TRANSPARENT_WRAPPERS.length)).toEqual([
       ...DEFAULT_TRANSPARENT_WRAPPERS,
-      BATS_RUN_WRAPPER,
-      { names: ['with-retry'] },
+    ]);
+    expect(table.slice(DEFAULT_TRANSPARENT_WRAPPERS.length).map(({ names }) => names)).toEqual([
+      ['run'],
+      ['with-retry'],
     ]);
   });
 
