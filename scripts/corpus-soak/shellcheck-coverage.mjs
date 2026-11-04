@@ -214,7 +214,13 @@ function runShellcheck(shellcheck, cwd, file, timeout) {
           reject(new Error(`shellcheck failed in ${cwd}: ${stderr || error.message}`));
           return;
         }
-        resolve(JSON.parse(stdout).comments);
+        try {
+          resolve(JSON.parse(stdout).comments);
+        } catch (parseError) {
+          reject(
+            new Error(`shellcheck output for ${cwd}/${file} is not JSON: ${parseError.message}`),
+          );
+        }
       },
     );
   });
@@ -283,8 +289,10 @@ async function main() {
     }
   }
 
-  const comments = reused?.comments ?? [];
-  const timedOut = reused?.timedOut ?? [];
+  // A reused run may cover more projects than `--project` selects now.
+  const selected = new Set(projects.flatMap((p) => p.paths));
+  const comments = (reused?.comments ?? []).filter((c) => selected.has(c.path));
+  const timedOut = (reused?.timedOut ?? []).filter((p) => selected.has(p));
   if (reused) tasks.length = 0;
   let done = 0;
   await Promise.all(

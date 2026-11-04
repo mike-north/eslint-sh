@@ -9,7 +9,7 @@ docs. It is meant to decide which rules to build next. No rule was changed.
 ```sh
 NX_SKIP_NX_CACHE=true pnpm build
 pnpm soak:corpus -- --corpus "$CORPUS" --out "$SOAK"
-pnpm soak:shellcheck-coverage -- --corpus "$CORPUS" --results "$SOAK/results.json" --out "$COV"
+pnpm soak:shellcheck-coverage -- --corpus "$CORPUS" --results "$SOAK/results.json" --out "$COV" --timeout 60
 ```
 
 `shellcheck` must be on `PATH`, or passed with `--shellcheck PATH`. One way to install it without
