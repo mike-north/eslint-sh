@@ -15,7 +15,7 @@
  */
 import { LangPOSIX, PrintError } from 'sh-ast';
 import { describe, expect, it } from 'vitest';
-import { format, FormatSyntaxError } from '../src/index.js';
+import { format, FormatSyntaxError, type FormatOptions } from '../src/index.js';
 
 /** Runs `format` and returns the error it throws, failing the test if it returns text. */
 function formatError(text: string, options?: Parameters<typeof format>[1]): unknown {
@@ -141,6 +141,78 @@ describe('idempotence', () => {
     const once = format('case $x in\na) a   |\n b ;;\nesac\n', options);
     expect(once).toBe('case $x in\n    a) a \\\n        | b ;;\nesac\n');
     expect(format(once, options)).toBe(once);
+  });
+});
+
+describe('idempotence across printer options', () => {
+  /** Inputs spanning heredocs, comments, multibyte text, CRLF, pipelines, functions and loops. */
+  const sources = [
+    '# top\n\nfoo   # trailing\n\n\n# mid\nbar()   {   # c\n  echo x   # d\n}\n',
+    'cat <<-EOF\n\t  a   b\n\tEOF\necho   "日本語"   # 😀\n',
+    'x=1 y=2   cmd   >out  2>&1\nfoo |\n  bar |\n baz\nif a;then b;fi\n',
+    'cat <<EOF\r\nx\r\nEOF\r\necho a   &&\r\n echo b\r\n',
+    'f(){ echo a; }; for i in 1 2; do echo $i; done; while true; do :; done',
+    'case $x in\n a)  echo a ;;\n *) echo b\n;;\nesac\n',
+  ];
+
+  /** Every printer option on its own, plus combinations. `KeepPadding` is tested separately. */
+  const optionSets: readonly FormatOptions[] = [
+    {},
+    { BinaryNextLine: true },
+    { SwitchCaseIndent: true },
+    { SpaceRedirects: true },
+    { FunctionNextLine: true },
+    { Minify: true },
+    { SingleLine: true },
+    { Indent: 2 },
+    { Indent: 4 },
+    { Indent: 8 },
+    {
+      Indent: 2,
+      BinaryNextLine: true,
+      SwitchCaseIndent: true,
+      SpaceRedirects: true,
+      FunctionNextLine: true,
+    },
+    { Indent: 4, SingleLine: true, SwitchCaseIndent: true },
+    { Minify: true, SpaceRedirects: true, BinaryNextLine: true },
+  ];
+
+  it.each(optionSets)('format(format(x, %o), %o) equals format(x, %o)', (options) => {
+    for (const source of sources) {
+      const once = format(source, options);
+      expect(format(once, options)).toBe(once);
+    }
+  });
+
+  it('is not idempotent with KeepPadding, which upstream documents as flawed', () => {
+    // mvdan/sh's printer keeps `echo x   # d` at two spaces on the first pass and at one on the
+    // second. This records the upstream behavior; `format` does not work around it.
+    const source = '# top\n\nfoo   # trailing\n\n\n# mid\nbar()   {   # c\n  echo x   # d\n}\n';
+    const options = { KeepPadding: true } as const;
+    const once = format(source, options);
+    expect(once).toBe('# top\n\nfoo   # trailing\n\n# mid\nbar()   {   # c\n\techo x  # d\n}\n');
+    expect(format(once, options)).toBe(
+      '# top\n\nfoo   # trailing\n\n# mid\nbar()   {   # c\n\techo x # d\n}\n',
+    );
+  });
+
+  it('KeepPadding settles after a second pass for a case clause', () => {
+    const options = { KeepPadding: true } as const;
+    const once = format('case $x in\n *) echo b\n;;\nesac\n', options);
+    expect(once).toBe('case $x in\n*)\n\techo  b\n\t;;\nesac\n');
+    expect(format(once, options)).toBe('case $x in\n*)\n\techo b\n\t;;\nesac\n');
+  });
+
+  it('prints SingleLine text that is not valid shell when a case is followed by a statement', () => {
+    // Upstream omits the `;` after `esac`, so the output does not re-parse. This records that
+    // upstream behavior (and should be revisited when sh-ast's pinned mvdan/sh changes);
+    // `format` does not work around it.
+    const once = format('case $x in\n a) echo a ;;\nesac\nif a;then b;fi\n', {
+      SingleLine: true,
+    });
+    expect(once).toBe('case $x in a) echo a ;; esac if a; then b; fi\n');
+    expect(formatError(once)).toBeInstanceOf(FormatSyntaxError);
   });
 });
 

@@ -34,7 +34,7 @@ format('if true;then\n    echo   hi # greet\nfi');
 - Indentation, spacing and runs of blank lines are normalized (a single blank line is kept).
 - Comments and here-document bodies are kept verbatim; `\r\n` line endings come out as `\n`.
 - The result ends in a newline. An empty input formats to `"\n"`.
-- Formatting is idempotent: `format(format(x)) === format(x)`.
+- Formatting is idempotent, `format(format(x)) === format(x)`, for every option except the two listed under [Known exceptions](#known-exceptions).
 
 ### Options
 
@@ -65,6 +65,15 @@ Not exposed, on purpose: `RecoverErrors` would let malformed input through as a 
 and `StopAt` would silently drop the rest of the file. Both would break the rule that `format`
 never loses or invents code. `KeepComments` is always on (a `Minify` print omits comments by
 definition).
+
+### Known exceptions
+
+Both come from the upstream printer. `format` reports its output as is and does not work around them.
+
+- **`KeepPadding: true` is not idempotent.** The printer keeps padding "best-effort", so a second pass can change spacing the first kept. For example `echo x   # d` inside a function body prints as `echo x  # d`, and formatting that prints `echo x # d`; `echo  b` in a `case` body shrinks the same way. Upstream deprecates the option and plans to remove it.
+- **`SingleLine: true` can print invalid shell.** A statement after a `case` is joined without a `;`, so `case $x in a) :;; esac` followed by `if a; then b; fi` prints `case $x in a) : ;; esac if a; then b; fi`, which does not parse. `format` does not re-parse its output, so it returns that text. Check `SingleLine` output on your scripts before relying on it.
+
+Idempotence was checked for every other printer option alone and in combinations (`Indent` 2, 4 and 8, `BinaryNextLine`, `SwitchCaseIndent`, `SpaceRedirects`, `FunctionNextLine`, `Minify`) on sources with here-documents, comments, multibyte text and CRLF.
 
 ### Errors
 

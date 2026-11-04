@@ -15,7 +15,7 @@
  * @see https://nodejs.org/api/modules.html#loading-ecmascript-modules-using-require — CJS loading ESM
  */
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -180,6 +180,23 @@ describe('packed install (issue #180, criterion 7)', () => {
 
   it('formats from a CommonJS consumer', () => {
     expect(runConsumer(projectDir, 'consumer.cjs')).toEqual(EXPECTED_REPORT);
+  });
+
+  it('ships no source maps, since the sources they point at are not packed', () => {
+    const packageRoot = join(projectDir, 'node_modules', '@eslint-sh', 'ast-services');
+    const files = readdirSync(join(packageRoot, 'dist'), { recursive: true, encoding: 'utf8' });
+    expect(files.filter((file) => file.endsWith('.map'))).toEqual([]);
+    const entry = readFileSync(join(packageRoot, 'dist', 'index.js'), 'utf8');
+    expect(entry).not.toContain('sourceMappingURL');
+  });
+
+  it('exposes ./package.json through exports', () => {
+    const resolved = createRequire(join(projectDir, 'consumer.cjs')).resolve(
+      '@eslint-sh/ast-services/package.json',
+    );
+    expect((JSON.parse(readFileSync(resolved, 'utf8')) as { name: string }).name).toBe(
+      '@eslint-sh/ast-services',
+    );
   });
 
   it('resolves declarations for an ESM TypeScript consumer', () => {
