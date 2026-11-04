@@ -17,13 +17,27 @@
  * `rules: {}` and remains usable for consumer-supplied rules.
  */
 import type { RuleDefinition } from '@eslint/core';
+import { noAppendAllRedirect } from './compat/no-append-all-redirect.js';
 import { noAssociativeArrays } from './compat/no-associative-arrays.js';
+import { noCaseAttributes } from './compat/no-case-attributes.js';
+import { noCaseFallthrough } from './compat/no-case-fallthrough.js';
 import { noCaseModification } from './compat/no-case-modification.js';
 import { noCoproc } from './compat/no-coproc.js';
 import { noDeclareG } from './compat/no-declare-g.js';
+import { noEpochVariables } from './compat/no-epoch-variables.js';
+import { noFdVariable } from './compat/no-fd-variable.js';
+import { noGlobstar } from './compat/no-globstar.js';
 import { noLastpipeSemantics } from './compat/no-lastpipe-semantics.js';
 import { noMapfile } from './compat/no-mapfile.js';
+import { noNameref } from './compat/no-nameref.js';
 import { noNegativeArrayIndex } from './compat/no-negative-array-index.js';
+import { noNounsetEmptyArray } from './compat/no-nounset-empty-array.js';
+import { noParameterTransformation } from './compat/no-parameter-transformation.js';
+import { noPipeAll } from './compat/no-pipe-all.js';
+import { noPrintfTimeFormat } from './compat/no-printf-time-format.js';
+import { noTestV } from './compat/no-test-v.js';
+import { noUnicodeEscape } from './compat/no-unicode-escape.js';
+import { noWaitN } from './compat/no-wait-n.js';
 import { maxScriptComplexity } from './max-script-complexity.js';
 import { noDynamicInvocation } from './no-dynamic-invocation.js';
 import { noEval } from './no-eval.js';
@@ -47,13 +61,27 @@ import { shebangMatchesDialect } from './shebang-matches-dialect.js';
  * @internal
  */
 export const rules: Record<string, RuleDefinition> = {
+  'compat/no-append-all-redirect': noAppendAllRedirect,
   'compat/no-associative-arrays': noAssociativeArrays,
+  'compat/no-case-attributes': noCaseAttributes,
+  'compat/no-case-fallthrough': noCaseFallthrough,
   'compat/no-case-modification': noCaseModification,
   'compat/no-coproc': noCoproc,
   'compat/no-declare-g': noDeclareG,
+  'compat/no-epoch-variables': noEpochVariables,
+  'compat/no-fd-variable': noFdVariable,
+  'compat/no-globstar': noGlobstar,
   'compat/no-lastpipe-semantics': noLastpipeSemantics,
   'compat/no-mapfile': noMapfile,
+  'compat/no-nameref': noNameref,
   'compat/no-negative-array-index': noNegativeArrayIndex,
+  'compat/no-nounset-empty-array': noNounsetEmptyArray,
+  'compat/no-parameter-transformation': noParameterTransformation,
+  'compat/no-pipe-all': noPipeAll,
+  'compat/no-printf-time-format': noPrintfTimeFormat,
+  'compat/no-test-v': noTestV,
+  'compat/no-unicode-escape': noUnicodeEscape,
+  'compat/no-wait-n': noWaitN,
   'max-script-complexity': maxScriptComplexity,
   'no-dynamic-invocation': noDynamicInvocation,
   'no-eval': noEval,

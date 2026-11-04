@@ -1,0 +1,6 @@
+---
+'@eslint-sh/eslint-plugin': minor
+'eslint-sh': minor
+---
+
+Add fourteen version-compat rules for Bash features that had no gate, each boundary checked against Bash 3.2 to 5.3 and dash built from source: `sh/compat/no-nameref` (`declare -n`, `local -n`; Bash 4.3), `sh/compat/no-parameter-transformation` (`${v@Q}` and the other 4.4 operators; `@U`, `@u`, `@L`, `@K` from 5.1; `@k` from 5.2), `sh/compat/no-test-v` (`[[ -v x ]]`, `test -v x`; 4.2), `sh/compat/no-printf-time-format` (`printf '%(fmt)T'`; 4.2), `sh/compat/no-wait-n` (4.3), `sh/compat/no-epoch-variables` (`$EPOCHSECONDS`, `$EPOCHREALTIME`; 5.0), `sh/compat/no-globstar` (4.0), `sh/compat/no-append-all-redirect` (`&>>`; 4.0; suggests `>> file 2>&1`), `sh/compat/no-pipe-all` (`|&`; 4.0; suggests `2>&1 |`), `sh/compat/no-case-fallthrough` (`;&`, `;;&`; 4.0), `sh/compat/no-case-attributes` (`declare -l`, `declare -u`; 4.0), `sh/compat/no-nounset-empty-array` (`"${a[@]}"` under `set -u`; 4.4; suggests `${a[@]+"${a[@]}"}`), `sh/compat/no-fd-variable` (`exec {fd}>file`; 4.1) and `sh/compat/no-unicode-escape` (`\u` escapes in `$'…'`; 4.2, or 4.3 for U+0080 to U+00FF). The `bash-3.2` and `posix-portable` presets enable all of them at `error`, so a project on either preset gets new findings. See `docs/compat.md`.
