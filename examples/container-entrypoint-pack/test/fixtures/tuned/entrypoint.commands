@@ -1,0 +1,5 @@
+doas
+setcap
+systemctl
+chown
+app

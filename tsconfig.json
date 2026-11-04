@@ -4,6 +4,7 @@
     { "path": "packages/ast-services" },
     { "path": "packages/eslint-plugin" },
     { "path": "packages/eslint-sh" },
+    { "path": "examples/container-entrypoint-pack" },
     { "path": "examples/third-party-pack" }
   ]
 }
