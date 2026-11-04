@@ -432,16 +432,16 @@ from what the plugin actually does.
   export default defineConfig([{ files: ['**/*.sh'], extends: [sh.configs.recommended] }]);
   ```
 
-- **`Parsing error: This file nests too deeply for the shell parser` or `… more than 10000
-consecutive comment lines …`.** eslint-sh refuses to hand the shell parser a file that could
-  exhaust its call stack. The first message means the file's estimated nesting depth passes 150
-  at the reported position. Command substitutions, `${…}` expansions, subshells, brace groups,
-  `if`/`while`/`for`/`case` bodies, pipelines and long arithmetic chains such as `a?1:b?2:…` all
-  count. The estimate errs on the high side, but hand-written scripts stay far below it. Reduce
-  the nesting, for example by moving inner parts into functions or variables. The second means
-  more than 10,000 comment lines in a row (blank lines included), since the parser recurses once
-  per line in such a run. Put a statement such as `:` on its own line somewhere in the run, or
-  split the file.
+- **`Parsing error: This file nests too deeply for the shell parser` or `… more than 10000 consecutive comment lines …`.**
+  eslint-sh refuses to hand the shell parser a file that could exhaust its call stack. The first
+  message means the file's estimated nesting depth passes 150 at the reported position. Command
+  substitutions, `${…}` expansions, subshells, brace groups, `if`/`while`/`for`/`case` bodies,
+  pipelines and long arithmetic chains such as `a?1:b?2:…` all count. The estimate errs on the high
+  side, but hand-written scripts stay far below it. Reduce the nesting, for example by moving inner
+  parts into functions or variables. The second means more than 10,000 comment lines in a row,
+  since the parser recurses once per comment line in such a run. Blank lines between the comments
+  are not counted, but they do not end the run either. Put a statement such as `:` on its own line
+  somewhere in the run, or split the file.
 - **Setting `shellVersion` doesn't change anything.** `shellVersion` has no effect on parsing,
   and only the version-gated `compat/*` rules read it (`sh/compat/no-associative-arrays`, `sh/compat/no-case-modification`, `sh/compat/no-coproc`, `sh/compat/no-declare-g`, `sh/compat/no-lastpipe-semantics`, `sh/compat/no-mapfile` and `sh/compat/no-negative-array-index`). The `bash-3.2` and `posix-portable` presets enable them; to pick rules yourself,
   enable the ones you want, for example `'sh/compat/no-mapfile': 'error'`. See

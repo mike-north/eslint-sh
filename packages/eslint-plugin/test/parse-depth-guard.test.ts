@@ -29,7 +29,7 @@ const NESTING_MESSAGE =
   "Parsing error: This file nests too deeply for the shell parser: its estimated nesting depth passes 150 here. eslint-sh refuses to parse it rather than risk exhausting the parser's call stack. Reduce the nesting, for example by moving inner parts into functions or variables.";
 
 const COMMENT_RUN_MESSAGE =
-  "Parsing error: This file has more than 10000 consecutive comment lines, counting from the first comment line of the run to here. The shell parser recurses once per line in such a run, so eslint-sh refuses to parse it rather than risk exhausting the parser's call stack. Break the run with a statement, such as `:` on its own line, or split the file.";
+  "Parsing error: This file has more than 10000 consecutive comment lines, counting from the first comment line of the run to here. Blank lines between them do not end the run. The shell parser recurses once per comment line in such a run, so eslint-sh refuses to parse it rather than risk exhausting the parser's call stack. Break the run with a statement, such as `:` on its own line, or split the file.";
 
 /** Lints `code` as `x.sh` with every rule on. */
 function lintAll(code: string): Linter.LintMessage[] {

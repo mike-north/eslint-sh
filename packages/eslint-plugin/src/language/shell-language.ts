@@ -58,7 +58,7 @@ function depthViolationError(violation: ParseDepthViolation, source: string): Fi
   const message =
     violation.kind === 'nesting'
       ? `This file nests too deeply for the shell parser: its estimated nesting depth passes ${String(violation.limit)} here. eslint-sh refuses to parse it rather than risk exhausting the parser's call stack. Reduce the nesting, for example by moving inner parts into functions or variables.`
-      : `This file has more than ${String(violation.limit)} consecutive comment lines, counting from the first comment line of the run to here. The shell parser recurses once per line in such a run, so eslint-sh refuses to parse it rather than risk exhausting the parser's call stack. Break the run with a statement, such as \`:\` on its own line, or split the file.`;
+      : `This file has more than ${String(violation.limit)} consecutive comment lines, counting from the first comment line of the run to here. Blank lines between them do not end the run. The shell parser recurses once per comment line in such a run, so eslint-sh refuses to parse it rather than risk exhausting the parser's call stack. Break the run with a statement, such as \`:\` on its own line, or split the file.`;
   return { message, line, column };
 }
 
