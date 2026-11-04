@@ -79,6 +79,13 @@ describe('eslint-sh umbrella configs (https://github.com/mike-north/eslint-sh/is
     expect(shFromUmbrella.configs.recommended).toBe(shFromPlugin.configs.recommended);
   });
 
+  it.each(['bash-3.2', 'posix-portable'] as const)(
+    "exposes configs['%s'] by reference equality with the plugin's (issue #154)",
+    (name) => {
+      expect(shFromUmbrella.configs[name]).toBe(shFromPlugin.configs[name]);
+    },
+  );
+
   it("exposes configs['agent-authored'] by reference equality with the plugin's (https://github.com/mike-north/eslint-sh/issues/101, criterion 6)", () => {
     expect(shFromUmbrella.configs['agent-authored']).toBe(shFromPlugin.configs['agent-authored']);
   });

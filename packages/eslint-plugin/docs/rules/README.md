@@ -2,20 +2,22 @@
 
 eslint-sh enforces shell script conventions and contracts. Run shellcheck alongside it for
 general shell correctness checks. Start with `sh.configs.recommended`; use
-`sh.configs['agent-authored']` for machine-written scripts that people review. Both presets
-include the shell language and plugin registration; extend them under your own `files` globs.
+`sh.configs['agent-authored']` for machine-written scripts that people review, and
+`sh.configs['bash-3.2']` or `sh.configs['posix-portable']` for a Bash 3.2 or POSIX `sh`
+deployment target. Every preset includes the shell language and plugin registration; extend them
+under your own `files` globs. See [running eslint-sh beside shellcheck](../shellcheck.md).
 See the [canonical quickstart](https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-sh/README.md).
 
 | Rule | Configs | Autofix | Suggestions | Purpose |
 | ---- | ------- | ------- | ----------- | ------- |
-| [`sh/compat/no-associative-arrays`](./compat/no-associative-arrays.md) | none | No | No | Disallow `declare -A` / `typeset -A` when the target shell lacks associative arrays. |
-| [`sh/compat/no-case-modification`](./compat/no-case-modification.md) | none | No | No | Disallow `${v^^}`, `${v,,}` and variants when the target shell lacks them, pointing at `tr`. |
-| [`sh/compat/no-coproc`](./compat/no-coproc.md) | none | No | No | Disallow `coproc` when the target shell lacks it. |
-| [`sh/compat/no-declare-g`](./compat/no-declare-g.md) | none | No | No | Disallow `declare -g` / `typeset -g` when the target shell lacks the option. |
-| [`sh/compat/no-lastpipe-semantics`](./compat/no-lastpipe-semantics.md) | none | No | No | Disallow `shopt -s lastpipe` when the target shell lacks the option. |
-| [`sh/compat/no-mapfile`](./compat/no-mapfile.md) | none | No | Yes | Disallow `mapfile` / `readarray` when the target shell lacks them, suggesting a read loop. |
-| [`sh/compat/no-negative-array-index`](./compat/no-negative-array-index.md) | none | No | Yes | Disallow negative array subscripts when the target shell lacks them, suggesting a length-based index. |
-| [`sh/compat/shebang-matches-dialect`](./compat/shebang-matches-dialect.md) | `recommended`, `agent-authored` | No | No | Require the shebang to name the same kind of shell (bash or POSIX) as `languageOptions.dialect`. |
+| [`sh/compat/no-associative-arrays`](./compat/no-associative-arrays.md) | `bash-3.2`, `posix-portable` | No | No | Disallow `declare -A` / `typeset -A` when the target shell lacks associative arrays. |
+| [`sh/compat/no-case-modification`](./compat/no-case-modification.md) | `bash-3.2`, `posix-portable` | No | No | Disallow `${v^^}`, `${v,,}` and variants when the target shell lacks them, pointing at `tr`. |
+| [`sh/compat/no-coproc`](./compat/no-coproc.md) | `bash-3.2`, `posix-portable` | No | No | Disallow `coproc` when the target shell lacks it. |
+| [`sh/compat/no-declare-g`](./compat/no-declare-g.md) | `bash-3.2`, `posix-portable` | No | No | Disallow `declare -g` / `typeset -g` when the target shell lacks the option. |
+| [`sh/compat/no-lastpipe-semantics`](./compat/no-lastpipe-semantics.md) | `bash-3.2`, `posix-portable` | No | No | Disallow `shopt -s lastpipe` when the target shell lacks the option. |
+| [`sh/compat/no-mapfile`](./compat/no-mapfile.md) | `bash-3.2`, `posix-portable` | No | Yes | Disallow `mapfile` / `readarray` when the target shell lacks them, suggesting a read loop. |
+| [`sh/compat/no-negative-array-index`](./compat/no-negative-array-index.md) | `bash-3.2`, `posix-portable` | No | Yes | Disallow negative array subscripts when the target shell lacks them, suggesting a length-based index. |
+| [`sh/compat/shebang-matches-dialect`](./compat/shebang-matches-dialect.md) | `recommended`, `agent-authored`, `posix-portable` | No | No | Require the shebang to name the same kind of shell (bash or POSIX) as `languageOptions.dialect`. |
 | [`sh/max-script-complexity`](./max-script-complexity.md) | `agent-authored` | No | No | Cap a script's function count, nesting depth and statement count. |
 | [`sh/no-dynamic-invocation`](./no-dynamic-invocation.md) | `agent-authored` | No | No | Require each executed command to be statically identifiable, including through wrappers. |
 | [`sh/no-eval`](./no-eval.md) | `recommended`, `agent-authored` | No | No | Disallow `eval` and sourcing a path that is not a static literal. |
@@ -28,7 +30,7 @@ See the [canonical quickstart](https://github.com/mike-north/eslint-sh/blob/main
 | [`sh/quote-expansions`](./quote-expansions.md) | `recommended`, `agent-authored` | No | Yes | Require double quotes around expansions in words the shell splits and globs. |
 | [`sh/require-network-wrapper`](./require-network-wrapper.md) | `agent-authored` | No | No | Require network commands to run through your configured wrapper. |
 | [`sh/require-shebang`](./require-shebang.md) | `recommended`, `agent-authored` | Yes (missing shebang only) | No | Require a recognized shell interpreter on line 1. |
-| [`sh/require-strict-mode`](./require-strict-mode.md) | `recommended`, `agent-authored` | Yes (when insertion satisfies the rule) | No | Require strict-mode options near the start of the script. |
+| [`sh/require-strict-mode`](./require-strict-mode.md) | `recommended`, `agent-authored`, `posix-portable` (as `set -eu`) | Yes (when insertion satisfies the rule) | No | Require strict-mode options near the start of the script. |
 | [`sh/require-tty-guard`](./require-tty-guard.md) | `agent-authored` | No | Yes | Require `read`, `select` and configured interactive commands to be guarded by a TTY test or supplied input. |
 
 `recommended` enables `no-secret-flags` and `quote-expansions` at `warn` and its other rules at
@@ -41,8 +43,11 @@ fixing because only the script's author knows whether the splitting was intended
 
 The version-gated `compat/*` rules (`compat/no-associative-arrays`, `compat/no-case-modification`, `compat/no-coproc`, `compat/no-declare-g`, `compat/no-lastpipe-semantics`, `compat/no-mapfile`, `compat/no-negative-array-index`) report
 shell features that your target shell lacks, as set by `languageOptions.shellVersion` and
-`dialect`. They report nothing when `shellVersion` is unset, and no preset enables them yet;
-see [version compatibility](../compat.md).
+`dialect`. They report nothing when `shellVersion` is unset, so the `bash-3.2` preset sets it to `3.2`
+and the `posix-portable` preset sets `dialect: "posix"`; each enables all of them.
+See [version compatibility](../compat.md). `posix-portable` also enables
+`compat/shebang-matches-dialect` and `require-strict-mode` (as `set -eu`).
+To run these rules beside shellcheck, see [shellcheck](../shellcheck.md).
 
 `no-undeclared-commands` and `no-unused-declarations` report nothing until you bind
 `settings.sh.declarationConvention` (see [declaration conventions](../declaration-conventions.md)).

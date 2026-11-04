@@ -1,6 +1,8 @@
 /** Exposes the ESLint language, source view, and rule-author helpers as one plugin boundary. */
 import type { ConfigObject, Plugin } from '@eslint/core';
 import { createAgentAuthoredConfig } from './configs/agent-authored.js';
+import { createBash32Config } from './configs/bash-3-2.js';
+import { createPosixPortableConfig } from './configs/posix-portable.js';
 import { createRecommendedConfig } from './configs/recommended.js';
 import { ShellLanguage } from './language/shell-language.js';
 import { rules } from './rules/index.js';
@@ -53,8 +55,14 @@ export type { WrapperSpec } from 'sh-ast/analyze';
  * describes preset membership and available autofixes.
  * `configs['agent-authored']` is the strict `sh/agent-authored` preset for
  * machine-written, human-reviewed scripts:
- * every `recommended` rule plus the contract rules, all at `error`. Every
- * shipped config is a single object of this files-less shape.
+ * every `recommended` rule plus the contract rules, all at `error`.
+ * `configs['bash-3.2']` and `configs['posix-portable']` are deployment-target
+ * packs: the first sets `languageOptions.shellVersion: "3.2"` and enables
+ * every version-gated `compat/*` rule; the second sets
+ * `languageOptions.dialect: "posix"`, enables the `compat/*` rules and the
+ * shebang/dialect check, and requires `set -eu`. Every shipped config is a
+ * single object with no `files`; the two packs also carry `languageOptions`,
+ * because the target they name is their meaning.
  *
  * Re-exported, unchanged, as the default export of the `eslint-sh` umbrella
  * package: importing this package or the umbrella package both yield the
@@ -74,11 +82,18 @@ const plugin = {
   rules,
   // Filled in below: each shipped config registers this very object under
   // `plugins.sh`, so the plugin must exist before its configs can.
-  configs: {} as { recommended: ConfigObject; 'agent-authored': ConfigObject },
+  configs: {} as {
+    recommended: ConfigObject;
+    'agent-authored': ConfigObject;
+    'bash-3.2': ConfigObject;
+    'posix-portable': ConfigObject;
+  },
 } satisfies Plugin;
 /* eslint-enable @api-extractor-tools/public-on-non-exported */
 
 plugin.configs.recommended = createRecommendedConfig(plugin);
 plugin.configs['agent-authored'] = createAgentAuthoredConfig(plugin);
+plugin.configs['bash-3.2'] = createBash32Config(plugin);
+plugin.configs['posix-portable'] = createPosixPortableConfig(plugin);
 
 export default plugin;

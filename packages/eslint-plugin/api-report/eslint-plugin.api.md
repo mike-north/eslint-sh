@@ -77,6 +77,8 @@ const plugin: {
     configs: {
         recommended: ConfigObject;
         "agent-authored": ConfigObject;
+        "bash-3.2": ConfigObject;
+        "posix-portable": ConfigObject;
     };
 };
 export default plugin;

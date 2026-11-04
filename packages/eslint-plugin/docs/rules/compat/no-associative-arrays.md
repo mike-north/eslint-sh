@@ -5,7 +5,7 @@ them: Bash older than 4.0, including the Bash 3.2 that macOS ships as `/bin/bash
 
 | Configs | Fixable     | Languages |
 | ------- | ----------- | --------- |
-| none    | not fixable | `sh/sh`   |
+| `bash-3.2`, `posix-portable` | not fixable | `sh/sh`   |
 
 ## Rule details
 

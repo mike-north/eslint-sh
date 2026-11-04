@@ -6,15 +6,18 @@ shared presets, and custom rules over a typed shell AST.
 This is the canonical quickstart for the `eslint-sh` / `@eslint-sh/eslint-plugin` project — start
 here regardless of which of the two packages you install.
 
-Eleven built-in rules ship in two presets: `configs.recommended` and
-`configs['agent-authored']` (see [Presets](#presets)). Browse the
+Built-in rules ship in four presets: `configs.recommended`, `configs['agent-authored']`
+and the deployment-target packs `configs['bash-3.2']` and `configs['posix-portable']` (see
+[Presets](#presets)). Browse the
 [rules index](https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-plugin/docs/rules/README.md)
 for each rule's purpose, preset membership, and autofix availability.
 
 **Run both eslint-sh and shellcheck.** shellcheck catches shell correctness problems such as
 quoting and word-splitting mistakes. eslint-sh enforces your project's policy: strict mode,
 command declarations, network wrappers, and other conventions. It complements shellcheck; it
-does not aim to reproduce shellcheck's diagnostic catalog. See the
+does not aim to reproduce shellcheck's diagnostic catalog. See
+[running eslint-sh beside shellcheck](https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-plugin/docs/shellcheck.md)
+for who owns what, and the
 [design rationale](https://github.com/mike-north/eslint-sh/blob/main/design/README.md#eslint-sh-and-shellcheck).
 
 ## Installation
@@ -92,6 +95,15 @@ export default defineConfig([{ files: ['**/*.sh', 'bin/?*'], extends: [sh.config
   `sh/no-unused-declarations`, `sh/require-network-wrapper`, `sh/require-tty-guard` and `sh/max-script-complexity`
   (which caps function count, nesting depth and statement count).
   `sh/no-secret-flags` and `sh/quote-expansions` are `error` here too.
+- **`sh.configs['bash-3.2']`** is for scripts that must run on the Bash 3.2 macOS ships as
+  `/bin/bash`. It sets `languageOptions: { dialect: 'bash', shellVersion: '3.2' }` and enables every
+  version-gated `compat/*` rule at `error`.
+- **`sh.configs['posix-portable']`** is for scripts that must run under any POSIX `sh`. It sets
+  `languageOptions: { dialect: 'posix' }` and enables the `compat/*` rules and
+  `sh/compat/shebang-matches-dialect` at `error`, and `sh/require-strict-mode` with `set -eu`.
+  Compose them after `recommended`:
+  `extends: [sh.configs.recommended, sh.configs['posix-portable']]`. See
+  [version compatibility](https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-plugin/docs/compat.md).
 
 Three `agent-authored` rules report nothing until you configure them. `sh/no-undeclared-commands`
 and `sh/no-unused-declarations` need a declaration convention bound in
@@ -268,8 +280,8 @@ from what the plugin actually does.
   ```
 
 - **Setting `shellVersion` doesn't change anything.** `shellVersion` has no effect on parsing,
-  and only the version-gated `compat/*` rules read it (`sh/compat/no-associative-arrays`, `sh/compat/no-case-modification`, `sh/compat/no-coproc`, `sh/compat/no-declare-g`, `sh/compat/no-lastpipe-semantics`, `sh/compat/no-mapfile` and `sh/compat/no-negative-array-index`). No preset enables them yet, so enable the ones you want,
-  for example `'sh/compat/no-mapfile': 'error'`. See
+  and only the version-gated `compat/*` rules read it (`sh/compat/no-associative-arrays`, `sh/compat/no-case-modification`, `sh/compat/no-coproc`, `sh/compat/no-declare-g`, `sh/compat/no-lastpipe-semantics`, `sh/compat/no-mapfile` and `sh/compat/no-negative-array-index`). The `bash-3.2` and `posix-portable` presets enable them; to pick rules yourself,
+  enable the ones you want, for example `'sh/compat/no-mapfile': 'error'`. See
   [version compatibility](https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-plugin/docs/compat.md).
 - **`# eslint-disable-next-line ...` comments don't seem to do anything.** First check that the
   rule is enabled, through a preset or your `rules` config. For example,

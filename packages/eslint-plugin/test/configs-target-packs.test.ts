@@ -1,0 +1,186 @@
+/**
+ * Rule membership, shape and behavior of the deployment-target presets
+ * `bash-3.2` and `posix-portable` (https://github.com/mike-north/eslint-sh/issues/154).
+ *
+ * Every expected value is written by hand from the issue and the catalog:
+ *
+ * - criterion 1: `bash-3.2` is `languageOptions.shellVersion: '3.2'` plus
+ *   every `compat/*` version gate (the seven rules in `docs/compat.md`);
+ *   `posix-portable` is `dialect: 'posix'` plus the same gates, the
+ *   shebang/dialect check, and `require-strict-mode` set to `set -eu`. The
+ *   catalog-driven column check lives in `configs-rules-catalog.test.ts`.
+ * - criterion 2: the posix pack and `require-strict-mode` do not fight. A
+ *   `#!/bin/sh` script with `set -eu` is clean, and a script without it gets
+ *   exactly one strict-mode error whose autofix (`set -eu`, no `pipefail`)
+ *   leaves the file clean under the same pack.
+ *
+ * Fixtures run through the `Linter` with the pack extended from a user entry
+ * that carries `files`, as a user's config does.
+ *
+ * @see ../docs/compat.md
+ * @see ../../../design/RULES.md — the `require-strict-mode` and compat pack entries
+ */
+import { Linter } from 'eslint';
+import { defineConfig } from 'eslint/config';
+import { describe, expect, it } from 'vitest';
+import sh from '../src/index.js';
+
+const text = String.raw;
+
+const COMPAT_GATES = [
+  'sh/compat/no-associative-arrays',
+  'sh/compat/no-case-modification',
+  'sh/compat/no-coproc',
+  'sh/compat/no-declare-g',
+  'sh/compat/no-lastpipe-semantics',
+  'sh/compat/no-mapfile',
+  'sh/compat/no-negative-array-index',
+];
+
+describe("sh.configs['bash-3.2'] membership and shape (criterion 1)", () => {
+  const pack = sh.configs['bash-3.2'];
+
+  it('enables exactly the seven compat version gates, all at error', () => {
+    expect(pack.rules).toEqual(Object.fromEntries(COMPAT_GATES.map((rule) => [rule, 'error'])));
+  });
+
+  it('targets Bash 3.2 and nothing else through languageOptions', () => {
+    expect(pack.languageOptions).toEqual({ dialect: 'bash', shellVersion: '3.2' });
+  });
+
+  it('is a files-less single object that registers this plugin and selects sh/sh', () => {
+    expect(Array.isArray(pack)).toBe(false);
+    expect(Object.keys(pack).sort()).toEqual([
+      'language',
+      'languageOptions',
+      'name',
+      'plugins',
+      'rules',
+    ]);
+    expect(pack.name).toBe('sh/bash-3.2');
+    expect(pack.language).toBe('sh/sh');
+    expect(pack.plugins?.sh).toBe(sh);
+  });
+});
+
+describe("sh.configs['posix-portable'] membership and shape (criterion 1)", () => {
+  const pack = sh.configs['posix-portable'];
+
+  it('enables the compat gates and shebang check at error, and strict mode as set -eu', () => {
+    expect(pack.rules).toEqual({
+      'sh/require-strict-mode': ['error', { mode: 'set -eu' }],
+      'sh/compat/shebang-matches-dialect': 'error',
+      ...Object.fromEntries(COMPAT_GATES.map((rule) => [rule, 'error'])),
+    });
+  });
+
+  it('selects the posix dialect and sets no shellVersion', () => {
+    expect(pack.languageOptions).toEqual({ dialect: 'posix' });
+  });
+
+  it('is a files-less single object that registers this plugin and selects sh/sh', () => {
+    expect(Array.isArray(pack)).toBe(false);
+    expect(Object.keys(pack).sort()).toEqual([
+      'language',
+      'languageOptions',
+      'name',
+      'plugins',
+      'rules',
+    ]);
+    expect(pack.name).toBe('sh/posix-portable');
+    expect(pack.language).toBe('sh/sh');
+    expect(pack.plugins?.sh).toBe(sh);
+  });
+
+  it('does not share its rules record with another preset', () => {
+    expect(pack.rules).not.toBe(sh.configs['bash-3.2'].rules);
+    expect(pack.rules).not.toBe(sh.configs.recommended.rules);
+  });
+});
+
+/** Lints `source` as `script.sh` under `recommended` extended by `pack`, applying fixes. */
+function lintWithPack(pack: 'bash-3.2' | 'posix-portable', source: string) {
+  const config = defineConfig([
+    { files: ['**/*.sh'], extends: [sh.configs.recommended, sh.configs[pack]] },
+  ]);
+  const linter = new Linter();
+  return {
+    messages: linter.verify(source, config, { filename: 'script.sh' }),
+    fixed: linter.verifyAndFix(source, config, { filename: 'script.sh' }),
+  };
+}
+
+/** The fields a finding is asserted on. */
+function summarize(messages: readonly Linter.LintMessage[]) {
+  return messages.map(({ ruleId, severity, line, column }) => ({
+    ruleId,
+    severity,
+    line,
+    column,
+  }));
+}
+
+describe('bash-3.2 end to end', () => {
+  it('reports mapfile, an associative array and ${v,,} in a Bash 3.2 script', () => {
+    const source = [
+      '#!/usr/bin/env bash',
+      'set -euo pipefail',
+      'mapfile -t lines < input.txt',
+      'declare -A seen',
+      'name=ABC',
+      'echo "${name,,}"',
+      '',
+    ].join('\n');
+    expect(summarize(lintWithPack('bash-3.2', source).messages).map((m) => m.ruleId)).toEqual([
+      'sh/compat/no-mapfile',
+      'sh/compat/no-associative-arrays',
+      'sh/compat/no-case-modification',
+    ]);
+  });
+
+  it('is silent on a script that sticks to Bash 3.2 features', () => {
+    const source = text`#!/usr/bin/env bash
+set -euo pipefail
+while IFS= read -r line; do
+  echo "$line"
+done < input.txt
+`;
+    expect(lintWithPack('bash-3.2', source).messages).toEqual([]);
+  });
+});
+
+describe('posix-portable and require-strict-mode do not fight (criterion 2)', () => {
+  it('a #!/bin/sh script with set -eu is clean', () => {
+    const source = '#!/bin/sh\nset -eu\necho ok\n';
+    expect(lintWithPack('posix-portable', source).messages).toEqual([]);
+  });
+
+  it('a script without strict mode gets one error that asks for set -eu, not pipefail', () => {
+    const { messages } = lintWithPack('posix-portable', '#!/bin/sh\necho ok\n');
+    expect(summarize(messages)).toEqual([
+      { ruleId: 'sh/require-strict-mode', severity: 2, line: 1, column: 1 },
+    ]);
+    expect(messages[0]?.message).toContain('set -eu');
+    expect(messages[0]?.message).not.toContain('pipefail');
+  });
+
+  it('the autofix inserts set -eu after the shebang and the result lints clean under the pack', () => {
+    const { fixed } = lintWithPack('posix-portable', '#!/bin/sh\necho ok\n');
+    expect(fixed.output).toBe('#!/bin/sh\nset -eu\necho ok\n');
+    expect(fixed.messages).toEqual([]);
+  });
+
+  it('a bash-ism in a strict #!/bin/sh script is reported by the compat gate alone', () => {
+    const source = '#!/bin/sh\nset -eu\nmapfile -t lines < input.txt\n';
+    expect(summarize(lintWithPack('posix-portable', source).messages)).toEqual([
+      { ruleId: 'sh/compat/no-mapfile', severity: 2, line: 3, column: 1 },
+    ]);
+  });
+
+  it('the pack still reports a bash shebang under the posix dialect', () => {
+    const source = '#!/usr/bin/env bash\nset -eu\necho ok\n';
+    expect(summarize(lintWithPack('posix-portable', source).messages).map((m) => m.ruleId)).toEqual(
+      ['sh/compat/shebang-matches-dialect'],
+    );
+  });
+});

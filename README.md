@@ -8,7 +8,8 @@ shared presets, and custom rules over a typed shell AST.
 Install the [`eslint-sh`](./packages/eslint-sh/README.md) package — its README is the canonical
 quickstart for this project (installation, config example, the `languageOptions` reference, the
 rules and shellcheck positioning, and troubleshooting), and applies whether you end up depending on
-`eslint-sh` or the underlying `@eslint-sh/eslint-plugin` package directly.
+`eslint-sh` or the underlying `@eslint-sh/eslint-plugin` package directly. To run it beside
+shellcheck, see [`docs/shellcheck.md`](./packages/eslint-plugin/docs/shellcheck.md).
 
 ## Project structure
 

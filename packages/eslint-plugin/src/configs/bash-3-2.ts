@@ -1,0 +1,56 @@
+/**
+ * The `sh/bash-3.2` shared config: the preset for scripts that must run on the
+ * Bash 3.2 that macOS ships as `/bin/bash`.
+ *
+ * The parser accepts every construct its grammar knows whatever target is
+ * configured, so a Bash 3.2 target is enforced only by the `compat/*` rules.
+ * This preset names that target once (`languageOptions.shellVersion: '3.2'`)
+ * and turns on every version-gated rule that reads it, so a project states its
+ * deployment target as a config choice instead of enumerating rules.
+ *
+ * It follows the shape contract in `./recommended.ts`, with one deliberate
+ * extension: it carries `languageOptions`, because the target version is the
+ * preset's whole meaning and a pack that left it to the user would enable
+ * rules that report nothing. It still carries no `files` or `ignores`, so it
+ * inherits the user's globs, and it composes with the other presets through
+ * `extends: [sh.configs.recommended, sh.configs['bash-3.2']]`.
+ *
+ * Rule membership follows the **Configs** column of the rule catalog (rows
+ * marked `3.2`), which a test checks against this module.
+ */
+import type { ConfigObject, Plugin, RulesConfig } from '@eslint/core';
+
+/**
+ * The rules `sh/bash-3.2` enables: every version-gated `compat/*` rule, all at
+ * `error`, keyed as a user writes them (`sh/<rule-name>`). Each reports a
+ * feature that Bash 3.2 lacks and names the portable alternative.
+ * `compat/shebang-matches-dialect` is not a version gate and belongs to the
+ * presets whose catalog row names it.
+ *
+ * @internal
+ */
+const bash32Rules: Readonly<RulesConfig> = {
+  'sh/compat/no-associative-arrays': 'error',
+  'sh/compat/no-case-modification': 'error',
+  'sh/compat/no-coproc': 'error',
+  'sh/compat/no-declare-g': 'error',
+  'sh/compat/no-lastpipe-semantics': 'error',
+  'sh/compat/no-mapfile': 'error',
+  'sh/compat/no-negative-array-index': 'error',
+};
+
+/**
+ * Builds the `sh/bash-3.2` config bound to `plugin`, which must be this
+ * package's default export (the preset registers it under `plugins.sh`).
+ *
+ * @internal
+ */
+export function createBash32Config(plugin: Plugin): ConfigObject {
+  return {
+    name: 'sh/bash-3.2',
+    plugins: { sh: plugin },
+    language: 'sh/sh',
+    languageOptions: { dialect: 'bash', shellVersion: '3.2' },
+    rules: { ...bash32Rules },
+  };
+}

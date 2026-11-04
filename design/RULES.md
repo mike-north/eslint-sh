@@ -10,7 +10,7 @@ Config membership: R = `recommended`, A = `agent-authored` (superset of R plus c
 
 | Rule | Configs | Fix | One-liner |
 |---|---|---|---|
-| `require-strict-mode` | R, A | fix | `set -euo pipefail` (`set -eu` under `posix`; configurable) present near the top |
+| `require-strict-mode` | R, A, P | fix | `set -euo pipefail` (`set -eu` under `posix`; configurable) present near the top |
 | `require-shebang` | R, A | fix | first line is a recognized shebang matching the configured dialect |
 | `quote-expansions` | R, A | suggest | unquoted `$var`/`$(...)` in list contexts |
 | `no-dynamic-invocation` | A | — | argv[0] must be statically enumerable |

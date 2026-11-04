@@ -4,7 +4,7 @@ Require the shebang to name the same kind of shell, bash or POSIX, as `languageO
 
 | Configs                         | Fixable     | Languages |
 | ------------------------------- | ----------- | --------- |
-| `recommended`, `agent-authored` | not fixable | `sh/sh`   |
+| `recommended`, `agent-authored`, `posix-portable` | not fixable | `sh/sh`   |
 
 ## Rule details
 

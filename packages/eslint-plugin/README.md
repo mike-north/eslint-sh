@@ -15,7 +15,7 @@ this package directly.
 
 `ShellLanguage`/`ShellSourceCode` core, plus the six launch esquery selector classes — see the
 [selector cookbook](./docs/selectors.md) (shipped with this package) for ready-made selector
-recipes. Two shared configs ship, each supplying `plugins: { sh }` and `language: 'sh/sh'`:
+recipes. Four shared configs ship, each supplying `plugins: { sh }` and `language: 'sh/sh'`:
 `configs.recommended` enables the convention-free rules (`sh/require-strict-mode`,
 `sh/require-shebang`, `sh/no-eval`, `sh/no-unchecked-cd`, `sh/compat/shebang-matches-dialect` at `error`; `sh/no-secret-flags`, `sh/quote-expansions` at `warn`), and
 `configs['agent-authored']` adds the contract rules (`sh/no-dynamic-invocation`,
@@ -24,9 +24,11 @@ recipes. Two shared configs ship, each supplying `plugins: { sh }` and `language
 `sh/max-script-complexity`, with every rule at `error`. Its convention and wrapper rules report nothing until you bind a declaration
 convention or a wrapper. The [rules index](./docs/rules/README.md) lists all twenty-two built-in rules,
 their presets, and
-autofix availability. The version-gated rules `sh/compat/no-associative-arrays`, `sh/compat/no-case-modification`, `sh/compat/no-coproc`, `sh/compat/no-declare-g`, `sh/compat/no-lastpipe-semantics`, `sh/compat/no-mapfile` and `sh/compat/no-negative-array-index`, which no preset enables yet, report features your target shell version
-lacks; see [version compatibility](./docs/compat.md). Run shellcheck alongside eslint-sh: shellcheck catches shell correctness
-problems; eslint-sh enforces project policy (see the
+autofix availability. The version-gated rules `sh/compat/no-associative-arrays`, `sh/compat/no-case-modification`, `sh/compat/no-coproc`, `sh/compat/no-declare-g`, `sh/compat/no-lastpipe-semantics`, `sh/compat/no-mapfile` and `sh/compat/no-negative-array-index`, report features your target shell version
+lacks; `configs['bash-3.2']` (`shellVersion: '3.2'`) and `configs['posix-portable']` (`dialect: 'posix'`, with
+`sh/require-strict-mode` as `set -eu`) enable them for those targets; see [version compatibility](./docs/compat.md). Run shellcheck alongside eslint-sh: shellcheck catches shell correctness
+problems; eslint-sh enforces project policy. [Running eslint-sh beside shellcheck](./docs/shellcheck.md)
+covers who owns what and the rules that overlap it deliberately (see also the
 [design rationale](https://github.com/mike-north/eslint-sh/blob/main/design/README.md#eslint-sh-and-shellcheck)).
 
 Disable directives / inline config are implemented and live: all four
@@ -38,9 +40,9 @@ directives suppress built-in rules and your own custom rules alike: for a rule y
 ## Public API
 
 - `plugin` (default export) — `{ meta: { name, version, namespace: "sh" }, languages: { sh:
-ShellLanguage }, rules, configs: { recommended, 'agent-authored' } }`. `meta.version` always
+ShellLanguage }, rules, configs: { recommended, 'agent-authored', 'bash-3.2', 'posix-portable' } }`. `meta.version` always
   matches this package's `package.json`. Each config is a single config object with no `files`
-  key; extend it under your own `files`:
+  key (`bash-3.2` and `posix-portable` also set `languageOptions`); extend it under your own `files`:
   `defineConfig({ files: ['**/*.sh'], extends: [sh.configs.recommended] })`.
 - `ShellLanguage` — the `@eslint/core` `Language` implementation: `fileType: "text"`,
   `lineStart`/`columnStart: 1`, `nodeTypeKey: "type"`, the consumer's schema-derived `visitorKeys`,

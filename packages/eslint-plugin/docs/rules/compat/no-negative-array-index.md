@@ -6,7 +6,7 @@ whose target shell lacks them: Bash older than 4.3, including the Bash 3.2 that 
 
 | Configs | Fixable | Languages |
 | ------- | ------- | --------- |
-| none    | suggestions | `sh/sh`   |
+| `bash-3.2`, `posix-portable` | suggestions | `sh/sh`   |
 
 ## Rule details
 
