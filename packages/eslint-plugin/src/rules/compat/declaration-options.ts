@@ -54,25 +54,36 @@ interface OptionCandidate {
   readonly word: ShellNode | undefined;
 }
 
+/** What {@link findFlagOption} found: the matching option word and every option word of the command. */
+interface FlagOptionMatch {
+  /** The node to report: the first option word carrying the flag. */
+  readonly report: ShellNode;
+  /** The text of every option word before the first operand, in order (`['-g', '-A']`). */
+  readonly options: readonly string[];
+}
+
 /**
  * Finds the option word carrying `flag` among a declaration command's
- * arguments (the words after the command name), or `undefined`. Option
- * processing stops at the first operand, at `--`, and at a word that is not
- * static, because what follows it may not be an option.
+ * arguments (the words after the command name), together with all of the
+ * command's option words, or `undefined` when no option word carries it.
+ * Option processing stops at the first operand, at `--`, and at a word that
+ * is not static, because what follows it may not be an option.
  */
 function findFlagOption(
   sourceCode: ShellSourceCode,
   flagPattern: RegExp,
   args: readonly OptionCandidate[],
-): ShellNode | undefined {
-  for (const { report, word } of args) {
-    if (word === undefined) return undefined;
+): FlagOptionMatch | undefined {
+  let report: ShellNode | undefined;
+  const options: string[] = [];
+  for (const { report: node, word } of args) {
+    if (word === undefined) break;
     const text = sourceCode.resolveWordText(word);
-    if (text === null || text === '--') return undefined;
-    if (flagPattern.test(text)) return report;
-    if (!/^[-+]./u.test(text)) return undefined;
+    if (text === null || text === '--' || !/^[-+]./u.test(text)) break;
+    options.push(text);
+    if (report === undefined && flagPattern.test(text)) report = node;
   }
-  return undefined;
+  return report === undefined ? undefined : { report, options };
 }
 
 /**
@@ -88,7 +99,7 @@ function declClauseArgs(node: ShellNodeOf<'DeclClause'>): OptionCandidate[] {
 }
 
 /**
- * Builds the listeners that call `report(optionWord, command)` for each
+ * Builds the listeners that call `report(optionWord, command, optionWords)` for each
  * `declare` / `typeset` (or each of `commands`) whose option cluster contains
  * `flag`: one letter, or a character class such as `[lu]` for either of two.
  *
@@ -97,7 +108,7 @@ function declClauseArgs(node: ShellNodeOf<'DeclClause'>): OptionCandidate[] {
 export function declarationFlagVisitor(
   sourceCode: ShellSourceCode,
   flag: string,
-  report: (option: ShellNode, command: string) => void,
+  report: (option: ShellNode, command: string, options: readonly string[]) => void,
   commands: ReadonlySet<string> = DECLARATION_COMMANDS,
 ): ShellRuleVisitor {
   const flagPattern = new RegExp(`^-[a-zA-Z]*${flag}[a-zA-Z]*$`, 'u');
@@ -106,7 +117,7 @@ export function declarationFlagVisitor(
       const command = node.variant?.value;
       if (command === undefined || !commands.has(command)) return;
       const option = findFlagOption(sourceCode, flagPattern, declClauseArgs(node));
-      if (option !== undefined) report(option, command);
+      if (option !== undefined) report(option.report, command, option.options);
     },
     CallExpr(node) {
       const invoked = sourceCode.resolveInvokedCommand(node, {
@@ -120,7 +131,7 @@ export function declarationFlagVisitor(
         .slice((invoked.chainIndices.at(-1) ?? 0) + 1)
         .map((word) => ({ report: word, word }));
       const option = findFlagOption(sourceCode, flagPattern, operands);
-      if (option !== undefined) report(option, command);
+      if (option !== undefined) report(option.report, command, option.options);
     },
   };
 }

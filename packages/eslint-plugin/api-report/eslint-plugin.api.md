@@ -350,8 +350,20 @@ export interface WrapperRuleConfig {
         readonly url?: string;
         readonly description?: string;
     };
+    readonly localInvocations?: Readonly<Record<string, WrapperRuleLocalInvocation>>;
     readonly subcommands?: Readonly<Record<string, WrapperRuleSubcommands>>;
     readonly wrapper: string | WrapperSpec;
+}
+
+// @public
+export interface WrapperRuleLocalInvocation {
+    readonly argLists?: readonly (readonly string[])[];
+    readonly localOperand?: WrapperRuleLocalOperand;
+}
+
+// @public
+export interface WrapperRuleLocalOperand extends Pick<WrapperSpec, 'noArgFlags' | 'argFlags'> {
+    readonly localPrefixes: readonly string[];
 }
 
 // @public

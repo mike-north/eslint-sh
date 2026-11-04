@@ -67,7 +67,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { availableParallelism, tmpdir } from 'node:os';
-import { dirname, extname, join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
@@ -79,6 +79,7 @@ import {
   idempotenceViolations,
   syntaxAccepts,
 } from './fix-checks.mjs';
+import { selectFiles } from './select-files.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(here, '..', '..');
@@ -86,69 +87,6 @@ const pluginDir = join(repoRoot, 'packages', 'eslint-plugin');
 
 /** The wrapper name bound for `require-network-wrapper`; any name works, since the corpus uses none. */
 const SOAK_WRAPPER = 'with-retry';
-
-/** Shell interpreters whose scripts are read with `dialect: "posix"`. */
-const POSIX_SHELLS = new Set(['sh', 'dash', 'ash']);
-/** Interpreters this soak selects; zsh, ksh and fish scripts are out of scope. */
-const SELECTED_SHELLS = new Set([...POSIX_SHELLS, 'bash', 'bats']);
-/** Extensions selected without a shebang. */
-const SHELL_EXTENSIONS = new Set(['.sh', '.bash', '.bats']);
-
-/** The interpreter a script's shebang names (`#!/usr/bin/env bash` → `bash`), or undefined. */
-function shebangShell(text) {
-  const match = /^#![ \t]*(\S+)(?:[ \t]+(\S+))?/u.exec(text);
-  if (!match) return undefined;
-  const [, interp, arg] = match;
-  const base = interp.slice(interp.lastIndexOf('/') + 1);
-  if (base === 'env') return arg?.startsWith('-') ? undefined : arg;
-  return base;
-}
-
-/**
- * A file's dialect, chosen the way a correctly configured project would: the
- * shebang's shell when there is one, else the extension (`.bats` → `bats`),
- * else eslint-sh's default, `bash`.
- */
-function dialectFor(path, text) {
-  const shell = shebangShell(text);
-  if (shell === 'bats' || extname(path) === '.bats') return 'bats';
-  if (shell !== undefined && POSIX_SHELLS.has(shell)) return 'posix';
-  return 'bash';
-}
-
-/**
- * The shell files of a checked-out project: tracked files with a shell
- * extension, or extensionless files whose shebang names a selected shell.
- * A file whose shebang names any other interpreter is skipped even with a
- * `.sh` extension. Binary files and files over 512 KiB (generated output)
- * are skipped too.
- */
-function selectFiles(dir) {
-  const tracked = execFileSync('git', ['-C', dir, 'ls-files', '-z'], {
-    encoding: 'utf8',
-    maxBuffer: 1 << 28,
-  })
-    .split('\0')
-    .filter(Boolean);
-  const files = [];
-  for (const rel of tracked) {
-    const ext = extname(rel);
-    if (ext !== '' && !SHELL_EXTENSIONS.has(ext)) continue;
-    let buf;
-    try {
-      buf = readFileSync(join(dir, rel));
-    } catch {
-      continue; // a symlink to a directory, or a dangling link
-    }
-    if (buf.length > 512 * 1024 || buf.includes(0)) continue;
-    const text = buf.toString('utf8');
-    const shell = shebangShell(text);
-    if (shell !== undefined && !SELECTED_SHELLS.has(shell)) continue;
-    if (ext === '' && shell === undefined) continue;
-    files.push({ rel, dialect: dialectFor(rel, text) });
-  }
-  return files;
-}
 
 /**
  * Brings `project` to exactly its pinned commit in `corpusDir/<name>`, with a
@@ -204,6 +142,13 @@ function editsOf(message) {
  */
 const RUNTIME_FAILURE =
   /memory access out of bounds|reading 'exports'|unreachable|Go program has already exited/u;
+
+/**
+ * The language's marker for a parse failure that is not a syntax error (a
+ * parser runtime or bridge failure). The summary counts these apart from the
+ * syntax errors they are otherwise listed with.
+ */
+const NOT_A_SYNTAX_ERROR = /eslint-sh parser runtime failure/u;
 
 /** Thrown inside a worker when the parser runtime has failed; see `RUNTIME_FAILURE`. */
 class RuntimeFailure extends Error {}
@@ -875,6 +820,9 @@ async function main() {
     `files: ${results.files} from ${projects.length} projects`,
     `parse failures (in scope): ${results.parseFailures.filter((p) => p.inScope).length}`,
     `parse failures (all runs): ${results.parseFailures.length}`,
+    `  of which parser runtime failures, not syntax errors (all runs): ${
+      results.parseFailures.filter((p) => NOT_A_SYNTAX_ERROR.test(p.message)).length
+    }`,
     `crashes: ${results.crashes.length}`,
     `fixes checked: ${results.fixesChecked}, suggestions checked: ${results.suggestionsChecked}`,
     `fix-safety failures: ${results.fixFailures.length}`,
