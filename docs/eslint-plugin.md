@@ -343,6 +343,30 @@ What a "must be run through a wrapper" rule enforces. Passed to [createWrapperRu
 </td></tr>
 <tr><td>
 
+[WrapperRuleLocalInvocation](./eslint-plugin.wrapperrulelocalinvocation.md)
+
+
+</td><td>
+
+Ways to invoke one listed command that only act locally, so the policy has nothing to guard. An invocation matching either field is not reported.
+
+
+</td></tr>
+<tr><td>
+
+[WrapperRuleLocalOperand](./eslint-plugin.wrapperrulelocaloperand.md)
+
+
+</td><td>
+
+Names the operand of a listed command whose value decides whether the invocation can leave the machine, such as the source of `git clone`<!-- -->.
+
+The flags describe the options that may precede the operand, with the same meaning as [WrapperRuleSubcommands](./eslint-plugin.wrapperrulesubcommands.md)<!-- -->'s: `noArgFlags` take no value and `argFlags` take one (as `--depth 1`<!-- -->, or `--depth=1` in one word). The operand is the first word after them, or after a `--`<!-- -->. A flag that is not declared leaves the operand unknown, and an unknown operand is never taken as local.
+
+
+</td></tr>
+<tr><td>
+
 [WrapperRuleSubcommands](./eslint-plugin.wrapperrulesubcommands.md)
 
 

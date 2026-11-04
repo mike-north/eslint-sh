@@ -205,6 +205,13 @@ function editsOf(message) {
 const RUNTIME_FAILURE =
   /memory access out of bounds|reading 'exports'|unreachable|Go program has already exited/u;
 
+/**
+ * The language's marker for a parse failure that is not a syntax error (a
+ * parser runtime or bridge failure). The summary counts these apart from the
+ * syntax errors they are otherwise listed with.
+ */
+const NOT_A_SYNTAX_ERROR = /eslint-sh parser runtime failure/u;
+
 /** Thrown inside a worker when the parser runtime has failed; see `RUNTIME_FAILURE`. */
 class RuntimeFailure extends Error {}
 
@@ -875,6 +882,9 @@ async function main() {
     `files: ${results.files} from ${projects.length} projects`,
     `parse failures (in scope): ${results.parseFailures.filter((p) => p.inScope).length}`,
     `parse failures (all runs): ${results.parseFailures.length}`,
+    `  of which parser runtime failures, not syntax errors (all runs): ${
+      results.parseFailures.filter((p) => NOT_A_SYNTAX_ERROR.test(p.message)).length
+    }`,
     `crashes: ${results.crashes.length}`,
     `fixes checked: ${results.fixesChecked}, suggestions checked: ${results.suggestionsChecked}`,
     `fix-safety failures: ${results.fixFailures.length}`,

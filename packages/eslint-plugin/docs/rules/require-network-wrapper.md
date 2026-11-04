@@ -31,6 +31,25 @@ as `curl`. A wrapper run by path is the wrapper it names: `/usr/local/bin/retry 
 options before the subcommand are skipped, so `git -C dir fetch` is reported as `git fetch`, and
 `git status` is not reported.
 
+Invocations that only act locally are not reported: `curl --version`, `curl --help`,
+`curl --help all`, `wget --version` and `wget --help`, and their short forms `-V` and `-h`
+(`curl -h all`). The argument list must be exactly that, so `curl --version https://example.com`
+still reports. `git clone` is not reported when its source is a literal local path (`./x`, `../x`,
+`/x`) or a `file://` URL, after any of git clone's own options (`git clone --depth 1 ./x`). Only
+the source decides: a dynamic destination (`git clone ./x "$dest"`) does not matter, but a dynamic
+source (`git clone "$src"`), a remote URL, and a clone option the rule does not know leave the
+clone reported. So do `--recurse-submodules`, `--recursive` and `--remote-submodules` (a local
+repository's `.gitmodules` can point at a remote URL, which those options fetch) and
+`--bundle-uri` (it fetches from its URL, `--bundle-uri=URL` or `--bundle-uri URL`, whatever the
+source is). `--no-recurse-submodules` and an attached or separate option value such as `-j4` or
+`-j 4` do not change that the source is local. A rule pack binds
+the same kind of exemptions in [`createWrapperRule`](../wrapper-rules.md) with
+`localInvocations`; the factory itself names no command.
+
+A call to a function the file defines is not reported, even when the function is defined after the
+call, because it runs the function and not the network client. A real invocation inside the
+function (`command curl x`) is reported.
+
 The rule never guesses. A dynamic command word (`"$client" x`), an option your wrapper does not
 declare (`retry -n 3 curl x` when `retry` is configured as a plain name), and a dynamic git
 subcommand (`git "$op"`) leave the command unknown, and nothing is reported. Command strings run
@@ -70,6 +89,7 @@ It does not depend on `languageOptions`.
 With `{ wrapper: 'retry' }`:
 
 <!-- example: {"options": {"wrapper": "retry"}, "findings": 6} -->
+
 ```sh
 curl -fsSL https://example.com/install.sh   # curl is not wrapped
 retry echo start; curl x                    # retry wraps echo, not curl
@@ -79,11 +99,20 @@ git -C repo fetch                           # reported as `git fetch`
 body="$(wget -qO- https://example.com)"     # commands inside $(…) are checked
 ```
 
+An in-file function does not hide the real call inside it:
+
+<!-- example: {"options": {"wrapper": "retry"}, "findings": 1} -->
+
+```sh
+curl() { command curl "$@"; }               # `command curl` runs the external curl
+```
+
 ### Correct
 
 With `{ wrapper: 'retry' }`:
 
 <!-- example: {"options": {"wrapper": "retry"}} -->
+
 ```sh
 retry curl -fsSL https://example.com/install.sh
 retry sudo rsync -a src/ host:dst/   # retry encloses sudo, which runs rsync
@@ -91,6 +120,9 @@ retry sudo rsync -a src/ host:dst/   # retry encloses sudo, which runs rsync
 git status                           # not a network subcommand
 body="$(retry wget -qO- https://example.com)"
 echo curl                            # an argument, not a command
+curl --version                       # prints a version, touches no network
+git clone ./vendor/lib copy          # a local source
+wget() { :; }; wget x                # a function the file defines, not the client
 ```
 
 ## When not to use it

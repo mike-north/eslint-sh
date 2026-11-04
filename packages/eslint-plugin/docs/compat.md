@@ -9,6 +9,17 @@ you configure: Bash mode parses `declare -A` and `mapfile` even with `shellVersi
 POSIX mode parses `declare -A` as an ordinary command. Only the `compat/*` rules enforce the
 target.
 
+A `compat/*` finding stays reported when the code is behind a runtime version guard
+(`if (( BASH_VERSINFO[0] >= 4 )); then …`): the rules do not follow control flow. Silence a guarded
+use with a disable comment on the line before it:
+
+```sh
+if (( BASH_VERSINFO[0] >= 4 )); then
+  # eslint-disable-next-line sh/compat/no-mapfile
+  mapfile -t lines < file
+fi
+```
+
 ## Rules
 
 | Rule | Feature | Bash | POSIX sh |
