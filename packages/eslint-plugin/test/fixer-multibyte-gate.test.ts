@@ -89,6 +89,12 @@ const FIXTURES: readonly Fixture[] = [
     suggestions: ['echo 🎉; cd "/tmp/日本" || exit; echo é\n'],
   },
   {
+    rule: 'no-masked-exit-status',
+    name: 'splits a declaration whose value is multibyte, among emoji and CJK text',
+    code: 'echo "🎉 é"\nf() {\n  local x="你好$(cmd)"\n}\necho "日本"\n',
+    suggestions: ['echo "🎉 é"\nf() {\n  local x\n  x="你好$(cmd)"\n}\necho "日本"\n'],
+  },
+  {
     rule: 'compat/no-negative-array-index',
     name: 'rewrites a negative index among emoji and CJK text',
     code: 'echo "🎉 日本 é ${arr[-1]} 你好 🎉"\n',

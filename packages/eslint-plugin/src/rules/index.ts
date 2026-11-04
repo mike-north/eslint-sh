@@ -44,6 +44,7 @@ import { noWaitN } from './compat/no-wait-n.js';
 import { maxScriptComplexity } from './max-script-complexity.js';
 import { noDynamicInvocation } from './no-dynamic-invocation.js';
 import { noEval } from './no-eval.js';
+import { noMaskedExitStatus } from './no-masked-exit-status.js';
 import { noSecretEnvReads } from './no-secret-env-reads.js';
 import { noSecretFlags } from './no-secret-flags.js';
 import { noUncheckedCd } from './no-unchecked-cd.js';
@@ -91,6 +92,7 @@ export const rules: Record<string, RuleDefinition> = {
   'max-script-complexity': maxScriptComplexity,
   'no-dynamic-invocation': noDynamicInvocation,
   'no-eval': noEval,
+  'no-masked-exit-status': noMaskedExitStatus,
   'no-secret-env-reads': noSecretEnvReads,
   'no-secret-flags': noSecretFlags,
   'no-unchecked-cd': noUncheckedCd,

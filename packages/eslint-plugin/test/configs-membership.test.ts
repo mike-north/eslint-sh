@@ -47,6 +47,7 @@ const EXPECTED_AGENT_AUTHORED_RULES = {
   'sh/no-unused-declarations': 'error',
   'sh/require-network-wrapper': 'error',
   'sh/prefer-local': 'error',
+  'sh/no-masked-exit-status': 'error',
   'sh/max-script-complexity': 'error',
   'sh/require-tty-guard': 'error',
 };
@@ -68,6 +69,7 @@ describe('sh.configs.recommended membership (criterion 1)', () => {
     const rules = sh.configs.recommended.rules ?? {};
     for (const contractRule of [
       'sh/no-dynamic-invocation',
+      'sh/no-masked-exit-status',
       'sh/no-undeclared-commands',
       'sh/no-unused-declarations',
       'sh/require-network-wrapper',
