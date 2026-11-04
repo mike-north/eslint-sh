@@ -14,11 +14,17 @@ jobs:
         with:
           node-version-file: '.nvmrc'
           cache: pnpm
-      # The README workflow test requires actionlint on CI; the version is pinned in both the
-      # script URL and its argument.
+      # The README workflow test requires actionlint on CI. The tarball is pinned by version and
+      # verified against the SHA-256 listed in the release's actionlint_1.7.12_checksums.txt
+      # (https://github.com/rhysd/actionlint/releases/tag/v1.7.12) before it is unpacked.
       - name: Install actionlint
         run: |
-          bash <(curl -sSfL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.12/scripts/download-actionlint.bash) 1.7.12 "$RUNNER_TEMP/actionlint"
+          version=1.7.12
+          archive="actionlint_${version}_linux_amd64.tar.gz"
+          curl -sSfL -o "$RUNNER_TEMP/$archive" "https://github.com/rhysd/actionlint/releases/download/v${version}/${archive}"
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $RUNNER_TEMP/$archive" | sha256sum --check
+          mkdir -p "$RUNNER_TEMP/actionlint"
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP/actionlint" actionlint
           echo "$RUNNER_TEMP/actionlint" >> "$GITHUB_PATH"
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
