@@ -40,8 +40,14 @@ const SHELL_LANGUAGE_ID = 'sh/sh';
  * purpose: method parameters are checked bivariantly, which lets a listener
  * for one node type sit alongside the union-typed listener every other
  * selector key gets (see {@link ShellRuleVisitor}) without a type error.
+ *
+ * Exported so a helper that builds listeners for several rules can name the
+ * type it returns; `node` is the matched node and `parent` its parent
+ * (`undefined` for the root `File`).
+ *
+ * @public
  */
-type ShellListener<Node extends ShellNode> = {
+export type ShellListener<Node extends ShellNode = ShellNode> = {
   listener(node: Node, parent: ShellNode | undefined): void;
 }['listener'];
 
@@ -51,8 +57,12 @@ type ShellListener<Node extends ShellNode> = {
  * unambiguous in both forms (`CallExpr`, `CallExpr:exit`), so a listener
  * needs no `node.type` guard. Wildcard (`*`, `*:exit`) and attribute or
  * class selectors name no single type and fall under the index signature.
+ *
+ * Exported because {@link ShellRuleVisitor} extends it.
+ *
+ * @public
  */
-type ShellTypedListeners = {
+export type ShellTypedListeners = {
   [Type in ShellNodeType as Type | `${Type}:exit`]?: ShellListener<ShellNodeOf<Type>>;
 };
 
@@ -76,7 +86,7 @@ type ShellTypedListeners = {
  * @public
  */
 export interface ShellRuleVisitor extends ShellTypedListeners {
-  [selector: string]: ShellListener<ShellNode> | undefined;
+  [selector: string]: ShellListener | undefined;
 }
 /* eslint-enable @typescript-eslint/consistent-indexed-object-style */
 
