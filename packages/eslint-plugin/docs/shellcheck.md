@@ -19,9 +19,14 @@ They are independent commands with independent exit codes. Run them side by side
 your editor:
 
 ```sh
-shellcheck scripts/*.sh
-eslint 'scripts/**/*.sh'
+shellcheck bin/* scripts/*.sh
+npx eslint . --max-warnings 0
 ```
+
+`eslint .` lints the files your config's `files` patterns select, including extensionless
+scripts when the config lists `bin/?*`. A CLI glob such as `'scripts/**/*.sh'` would skip them.
+For a complete GitHub Actions job, exit codes, a pre-commit hook and editor setup, see the
+[`eslint-sh` README](https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-sh/README.md#continuous-integration).
 
 Give them the same target shell, since each reads its own configuration. shellcheck takes it
 from the shebang or a `# shellcheck shell=…` directive; eslint-sh takes it from

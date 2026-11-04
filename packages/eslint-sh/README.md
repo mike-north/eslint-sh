@@ -134,6 +134,120 @@ export default defineConfig([
 | `shellVersion`    | A numeric `MAJOR` or `MAJOR.MINOR` string, e.g. `"5"` or `"3.2"`        | unset      | The Bash version your scripts must run on. It has no effect on parsing; the `compat/*` rules read it to report features that version lacks. Unset means the newest version. See [version compatibility](https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-plugin/docs/compat.md).                                                                          |
 | `directivePrefix` | Lowercase, hyphen-separated words, e.g. `"eslint"` or `"shellcheck-sh"` | `"eslint"` | The prefix directive/inline-config comments must start with — e.g. the default recognizes `# eslint-disable-next-line ...`.                                                                                                                                                                                                                                                |
 
+## Continuous integration
+
+Lint with the same command you run locally, `eslint .`, against the config from
+[Usage](#usage). The config's `files` list decides which scripts are linted, including
+extensionless ones such as `bin/deploy`. Listing paths on the command line does not replace it:
+ESLint only lints a file the config's `files` patterns match. Here is a complete GitHub Actions
+job:
+
+```yaml
+name: Lint shell scripts
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  lint-shell:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: eslint-sh
+        run: npx eslint . --max-warnings 0
+      - name: shellcheck
+        run: shellcheck bin/* scripts/*.sh
+```
+
+It assumes `eslint` and `eslint-sh` are in your `devDependencies` with a committed
+`package-lock.json`; use your package manager's frozen install (`pnpm install --frozen-lockfile`)
+otherwise. `ubuntu-latest` runners ship with shellcheck. Change the `shellcheck` paths to your
+script locations. The step is separate because shellcheck is a different tool with its own exit
+code; see [running eslint-sh beside shellcheck](https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-plugin/docs/shellcheck.md).
+
+Exit codes of `eslint`:
+
+| Exit code | Meaning                                                                                                                        |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `0`       | No errors. Warnings alone (`sh/quote-expansions` and `sh/no-secret-flags` under `recommended`) do not fail the job.            |
+| `1`       | At least one error, or more warnings than `--max-warnings` allows (`ESLint found too many warnings (maximum: 0).`).            |
+| `2`       | ESLint could not run: for example a CLI pattern that matches no files, or an invalid config. Treat it as a failed job as well. |
+
+`--max-warnings 0` in the job above makes warnings fail it. Drop the flag if you want warnings
+reported but not blocking.
+
+**Pre-commit hook.** To lint only the shell files in a commit, including extensionless ones,
+select the staged paths with git and pass them to ESLint. Save this as `.git/hooks/pre-commit`
+(or run it from your hook manager) and make it executable:
+
+```sh
+#!/bin/sh
+files=$(git diff --cached --name-only --diff-filter=ACM -- '*.sh' '*.bash' 'bin/*')
+[ -z "$files" ] && exit 0
+exec npx eslint --max-warnings 0 --no-warn-ignored $files
+```
+
+The pathspec `'bin/*'` selects extensionless scripts that a `*.sh` pattern would miss; match it
+to the `files` patterns in your config. `--no-warn-ignored` keeps a staged file that your config
+does not cover from failing the hook as an "ignored file" warning. This form does not handle
+file names that contain spaces.
+
+## Editor setup
+
+Editors that run ESLint through its language server, such as the VS Code ESLint extension, run
+the `eslint` installed in your project. They read the same `eslint.config.mjs` as the command
+line, so the plugin and the `files` patterns from [Usage](#usage) apply with no editor-specific
+configuration of eslint-sh. Install `eslint` and `eslint-sh` in the project, not globally.
+
+**VS Code.** What the
+[ESLint extension's documentation](https://github.com/microsoft/vscode-eslint#readme) says, which
+has not been tried against eslint-sh in an editor (see "What was and was not verified" below):
+
+- The extension only activates for the language ids in its `eslint.probe` list by default
+  (JavaScript, TypeScript, HTML, Markdown, JSON and similar, but not `shellscript`). Enforce
+  validation of shell files by listing the language id in `eslint.validate`.
+- Fix on save is the `source.fixAll.eslint` code action.
+
+```json
+{
+  "eslint.validate": ["shellscript"],
+  "editor.codeActionsOnSave": {
+    "source.fixAll.eslint": "explicit"
+  }
+}
+```
+
+Put it in `.vscode/settings.json` to share it with your team. VS Code gives a file with a
+`#!/usr/bin/env bash` first line the `shellscript` language id, but an extensionless file with no
+shebang gets `plaintext` and is not validated. Only fixes that eslint-sh rules provide are
+applied, such as inserting a missing shebang and strict mode. ESLint 10 only reads flat config
+files, so no `eslint.useFlatConfig` setting is needed.
+
+**What was and was not verified.**
+
+- Verified: the command-line behavior this section relies on (the `files` patterns, extensionless
+  scripts, and the exit codes above), by running them from the packed tarballs. See the pull
+  request that added this section.
+- Not verified: everything about VS Code. No editor session was driven, and the ESLint extension
+  was not installed. The settings above come from the extension's documentation only, and the
+  extension version tested is therefore none.
+
+Before relying on this setup, check by hand in VS Code with the ESLint extension:
+
+1. Open a `.sh` file and a shebang-less `bin/` script in a project with `eslint-sh` installed.
+   Do diagnostics from eslint-sh rules (for example `sh/require-shebang`) appear in the Problems
+   panel with and without `eslint.validate`? If they appear without it, the setting is not needed.
+2. Does the extension's output channel ("ESLint") report any error loading the plugin or config?
+3. Remove the shebang from a `.sh` file and save. Is it inserted along with strict mode, once
+   `source.fixAll.eslint` is enabled?
+4. Does an extensionless script with a shebang, such as `bin/deploy`, get diagnostics? What does
+   VS Code show as its language in the status bar?
+
 ## Troubleshooting
 
 Every worked example below (config, script, and error output) is extracted straight out of this
