@@ -190,14 +190,20 @@ export interface CommandUsage {
 }
 export function harvestCommands(text: string, options?: ParseOptions): CommandUsage[];
 
-// Codemod primitives — AST-aware rewrites returning text edits (never reprints).
+// Codemod primitives — AST-aware edits applied as text patches (never reprints).
+// Node ranges are UTF-16 (byte offsets are converted against the input text). Edits are placed by
+// position, not call order: adjacent edits both apply; inserts at one position keep call order;
+// an insert at a replaced node's start precedes the replacement. Overlaps throw EditOverlapError
+// from apply(); a node from another parse (or a structuredClone) throws ForeignNodeError at the
+// call. The result is not re-parsed. A word ending a CRLF line is edited without its "\r", and a here-document body without its
+// closing delimiter. A non-node argument throws InvalidNodeError.
 export interface TextEdit {
   range: [number, number];
   text: string;
 }
 export function createEditor(
   text: string,
-  options?: ParseOptions,
+  options?: ParseOptions, // KeepComments defaults to true
 ): {
   ast: ShFile;
   replaceNode(node: ShNode, newText: string): void;
