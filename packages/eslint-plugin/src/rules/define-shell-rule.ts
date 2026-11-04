@@ -22,7 +22,7 @@
  * third-party rule gets is the one the built-in rules are tested against.
  */
 import type { RuleContext, RuleDefinition, RulesMeta } from '@eslint/core';
-import type { ShellLanguageOptions } from '../language/shell-language-options.js';
+import type { NormalizedShellLanguageOptions } from '../language/shell-language-options.js';
 import type { ShellSourceCode } from '../language/shell-source-code.js';
 import type { ShellNode, ShellNodeOf, ShellNodeType } from '../language/syntax-view.js';
 
@@ -84,9 +84,14 @@ export interface ShellRuleVisitor extends ShellTypedListeners {
  * The `context` a shell rule's `create()` receives: ESLint's rule context
  * specialized to the shell language, so `context.sourceCode` is
  * {@link ShellSourceCode}, `context.languageOptions` is
- * {@link ShellLanguageOptions}, `context.options` is `RuleOptions`, and
- * `context.report` takes {@link ShellNode}s and only the `MessageIds` the
+ * {@link NormalizedShellLanguageOptions}, `context.options` is `RuleOptions`,
+ * and `context.report` takes {@link ShellNode}s and only the `MessageIds` the
  * rule declares. Name it when a helper outside `create()` needs the context.
+ *
+ * `context.languageOptions` is the object `ShellLanguage.normalizeLanguageOptions`
+ * returned, not the user's config input, so `dialect` is always set (`"bash"`
+ * by default) and needs no fallback. `context.sourceCode.dialect` carries that
+ * same normalized value; read whichever is closer to hand.
  *
  * @public
  */
@@ -94,7 +99,7 @@ export type ShellRuleContext<
   RuleOptions extends unknown[] = [],
   MessageIds extends string = string,
 > = RuleContext<{
-  LangOptions: ShellLanguageOptions;
+  LangOptions: NormalizedShellLanguageOptions;
   Code: ShellSourceCode;
   RuleOptions: RuleOptions;
   Node: ShellNode;
@@ -153,7 +158,7 @@ export type ShellRule<
   MessageIds extends string = string,
 > = Omit<
   RuleDefinition<{
-    LangOptions: ShellLanguageOptions;
+    LangOptions: NormalizedShellLanguageOptions;
     Code: ShellSourceCode;
     RuleOptions: RuleOptions;
     Visitor: ShellRuleVisitor;
