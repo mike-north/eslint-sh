@@ -81,31 +81,19 @@ function pnpmPack(packageDir: string, destination: string): string {
 }
 
 /**
- * The CommonJS flat-config forms the READMEs' "CommonJS config" sections document (the
- * `require(...).default` and named-export `require` shapes), run by the CommonJS consumer tests below. `PLUGIN_PACKAGE` stands for the package the config requires, so one text covers
- * both `eslint-sh` and `@eslint-sh/eslint-plugin`. A package with no `"type": "module"` treats
- * `eslint.config.js` as CommonJS, and `eslint.config.cjs` is CommonJS in any package.
+ * The first `js` fence of a README's "CommonJS config" section: the snippet users are told to
+ * save as `eslint.config.js` or `eslint.config.cjs`. It is run exactly as printed, so the docs
+ * cannot drift from what the packed packages do. `packageDir` is the package whose README is read.
  */
-const CJS_RECOMMENDED_CONFIG = `const { defineConfig } = require('eslint/config');
-const sh = require('PLUGIN_PACKAGE').default;
-
-module.exports = defineConfig([{ files: ['**/*.sh'], extends: [sh.configs.recommended] }]);
-`;
-
-/** Same, plus the named export `commentPragma`, which `require` exposes as a plain property. */
-const CJS_NAMED_EXPORT_CONFIG = `const { defineConfig } = require('eslint/config');
-const sh = require('PLUGIN_PACKAGE').default;
-const { commentPragma } = require('PLUGIN_PACKAGE');
-
-module.exports = defineConfig([
-  {
-    files: ['**/*.sh'],
-    extends: [sh.configs.recommended],
-    settings: { sh: { declarationConvention: commentPragma } },
-    rules: { 'sh/no-undeclared-commands': 'error' },
-  },
-]);
-`;
+function readmeCommonJsConfig(packageDir: string): string {
+  const readme = readFileSync(join(packageDir, 'README.md'), 'utf8');
+  const section = /^#{2,3} CommonJS config\n([\s\S]*?)(?=^## )/m.exec(readme)?.[1] ?? '';
+  const snippet = /```js\n([\s\S]*?)\n```/.exec(section)?.[1];
+  if (snippet === undefined) {
+    throw new Error(`${packageDir}/README.md has no "CommonJS config" js snippet`);
+  }
+  return `${snippet}\n`;
+}
 
 /** Lacks strict mode, so `sh/require-strict-mode` from `configs.recommended` must report. */
 const NO_STRICT_MODE_SCRIPT = '#!/usr/bin/env bash\necho hi\n';
@@ -131,12 +119,12 @@ function configSlug(packageName: string): string {
 
 /**
  * Where one CommonJS case lives: its own directory under the project, holding a real
- * `eslint.config.<ext>` and the script to lint, so ESLint's own config discovery finds the file
+ * `eslint.config.<ext>` (the README snippet) and the scripts to lint, so ESLint's own config discovery finds the file
  * exactly as it does for a user. The directory has no `package.json` of its own, so the project's
  * (typeless, hence CommonJS) one governs how `eslint.config.js` is loaded.
  */
-function caseDir(project: string, pkg: string, kind: string, ext: string): string {
-  return join(project, 'cases', configSlug(pkg), kind, ext);
+function caseDir(project: string, pkg: string, ext: string): string {
+  return join(project, 'cases', configSlug(pkg), ext);
 }
 
 /**
@@ -261,6 +249,7 @@ describe('packaged install: only eslint-sh, under pnpm strict layout (issue #111
  */
 describe('packaged install: CommonJS flat config (issue #209)', () => {
   const PACKAGES = ['eslint-sh', '@eslint-sh/eslint-plugin'] as const;
+  const PACKAGE_DIRS = { 'eslint-sh': umbrellaDir, '@eslint-sh/eslint-plugin': pluginDir };
   let cjsScratch: string;
   let cjsProject: string;
 
@@ -302,20 +291,13 @@ describe('packaged install: CommonJS flat config (issue #209)', () => {
       ].join('\n'),
     );
     for (const pkg of PACKAGES) {
+      const snippet = readmeCommonJsConfig(PACKAGE_DIRS[pkg]);
       for (const ext of ['js', 'cjs']) {
-        const cases = [
-          ['recommended', CJS_RECOMMENDED_CONFIG, 'no-strict.sh', NO_STRICT_MODE_SCRIPT],
-          ['named', CJS_NAMED_EXPORT_CONFIG, 'undeclared.sh', UNDECLARED_CURL_SCRIPT],
-        ] as const;
-        for (const [kind, config, scriptName, script] of cases) {
-          const dir = caseDir(cjsProject, pkg, kind, ext);
-          mkdirSync(dir, { recursive: true });
-          writeFileSync(
-            join(dir, `eslint.config.${ext}`),
-            config.replaceAll('PLUGIN_PACKAGE', pkg),
-          );
-          writeFileSync(join(dir, scriptName), script);
-        }
+        const dir = caseDir(cjsProject, pkg, ext);
+        mkdirSync(dir, { recursive: true });
+        writeFileSync(join(dir, `eslint.config.${ext}`), snippet);
+        writeFileSync(join(dir, 'no-strict.sh'), NO_STRICT_MODE_SCRIPT);
+        writeFileSync(join(dir, 'undeclared.sh'), UNDECLARED_CURL_SCRIPT);
       }
     }
 
@@ -335,7 +317,7 @@ describe('packaged install: CommonJS flat config (issue #209)', () => {
     it.each(['js', 'cjs'])(
       'require(...).default.configs.recommended works in a discovered eslint.config.%s',
       (ext) => {
-        const dir = caseDir(cjsProject, pkg, 'recommended', ext);
+        const dir = caseDir(cjsProject, pkg, ext);
         const messages = lintIn(cjsProject, dir, 'no-strict.sh');
         expect(messages.map((m) => m.ruleId)).toEqual(['sh/require-strict-mode']);
       },
@@ -344,7 +326,7 @@ describe('packaged install: CommonJS flat config (issue #209)', () => {
     it.each(['js', 'cjs'])(
       'the named export commentPragma is a plain require() property in a discovered eslint.config.%s',
       (ext) => {
-        const dir = caseDir(cjsProject, pkg, 'named', ext);
+        const dir = caseDir(cjsProject, pkg, ext);
         const messages = lintIn(cjsProject, dir, 'undeclared.sh');
         expect(messages.map((m) => m.ruleId)).toEqual(['sh/no-undeclared-commands']);
         expect(messages[0]?.message).toContain('curl');

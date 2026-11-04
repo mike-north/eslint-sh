@@ -40,22 +40,25 @@ directives suppress built-in rules and your own custom rules alike: for a rule y
 ## CommonJS config
 
 In a package without `"type": "module"` (the ESLint default), `eslint.config.js` is CommonJS, as
-is `eslint.config.cjs` in any package. `@eslint-sh/eslint-plugin` is ESM-only, so `require('@eslint-sh/eslint-plugin')` returns the module
-namespace and the plugin object is its `.default`. Named exports such as `commentPragma` are
-ordinary properties of the `require` result. Without `.default`, `sh.configs` is `undefined` and
-ESLint fails with `Cannot read properties of undefined (reading 'recommended')`.
+is `eslint.config.cjs` in any package. `@eslint-sh/eslint-plugin` is ESM-only, so
+`require('@eslint-sh/eslint-plugin')` returns the module namespace and the plugin object is its
+`.default`. Named exports such as `commentPragma` are ordinary properties of the `require` result.
+Without `.default`, `sh.configs` is `undefined` and ESLint fails with
+`Cannot read properties of undefined (reading 'recommended')`.
 
 ```js
 // eslint.config.js (CommonJS package) or eslint.config.cjs
 const { defineConfig } = require('eslint/config');
 const sh = require('@eslint-sh/eslint-plugin').default;
-const { commentPragma } = require('@eslint-sh/eslint-plugin'); // named exports need no `.default`
+// Named exports need no `.default`.
+const { commentPragma } = require('@eslint-sh/eslint-plugin');
 
 module.exports = defineConfig([
   {
     files: ['**/*.sh'],
     extends: [sh.configs.recommended],
     settings: { sh: { declarationConvention: commentPragma } },
+    rules: { 'sh/no-undeclared-commands': 'error' },
   },
 ]);
 ```

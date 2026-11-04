@@ -79,22 +79,24 @@ when targeting POSIX shell, or set a `shellVersion` hint or custom `directivePre
 ### CommonJS config
 
 In a package without `"type": "module"` (the ESLint default), `eslint.config.js` is CommonJS, as
-is `eslint.config.cjs` in any package. `eslint-sh` is ESM-only, so `require('eslint-sh')` returns the module
-namespace and the plugin object is its `.default`. Named exports such as `commentPragma` are
-ordinary properties of the `require` result. Without `.default`, `sh.configs` is `undefined` and
-ESLint fails with `Cannot read properties of undefined (reading 'recommended')`.
+is `eslint.config.cjs` in any package. `eslint-sh` is ESM-only, so `require('eslint-sh')` returns
+the module namespace and the plugin object is its `.default`. Named exports such as
+`commentPragma` are ordinary properties of the `require` result. Without `.default`, `sh.configs`
+is `undefined` and ESLint fails with `Cannot read properties of undefined (reading 'recommended')`.
 
 ```js
 // eslint.config.js (CommonJS package) or eslint.config.cjs
 const { defineConfig } = require('eslint/config');
 const sh = require('eslint-sh').default;
-const { commentPragma } = require('eslint-sh'); // named exports need no `.default`
+// Named exports need no `.default`.
+const { commentPragma } = require('eslint-sh');
 
 module.exports = defineConfig([
   {
     files: ['**/*.sh'],
     extends: [sh.configs.recommended],
     settings: { sh: { declarationConvention: commentPragma } },
+    rules: { 'sh/no-undeclared-commands': 'error' },
   },
 ]);
 ```
