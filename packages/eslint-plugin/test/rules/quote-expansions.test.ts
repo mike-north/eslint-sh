@@ -92,6 +92,18 @@ describe('sh/quote-expansions', () => {
         languageOptions: BASH,
       },
       {
+        // Corpus soak (issue #183): rustup-init.sh. Under posix the parser
+        // leaves `local` a plain command, so the operand is an argument word.
+        name: 'criterion 2 (exemption: assignment): local x=$y under the posix dialect',
+        code: 'f() { local x=$3; }\n',
+        languageOptions: { dialect: 'posix' },
+      },
+      {
+        name: 'criterion 2 (exemption: assignment): export, readonly and local values under the posix dialect',
+        code: 'export a=$x\nreadonly b=$(c) d=x$e\nf() { local g=${h:-$i}; }\n',
+        languageOptions: { dialect: 'posix' },
+      },
+      {
         name: 'criterion 2 (exemption: assignment): declare x=$y',
         code: 'declare x=$y\n',
         languageOptions: BASH,
@@ -212,6 +224,18 @@ describe('sh/quote-expansions', () => {
         code: 'f() { local $names; }\n',
         languageOptions: BASH,
         errors: [unquoted('$names', 1, 13, 19, 'f() { local "$names"; }\n')],
+      },
+      {
+        name: 'criterion 1 (command argument): a bare local operand still reports under the posix dialect',
+        code: 'f() { local $names; }\n',
+        languageOptions: { dialect: 'posix' },
+        errors: [unquoted('$names', 1, 13, 19, 'f() { local "$names"; }\n')],
+      },
+      {
+        name: 'criterion 1 (command argument): a NAME=value argument of an ordinary command reports under the posix dialect',
+        code: 'make CC=$cc\n',
+        languageOptions: { dialect: 'posix' },
+        errors: [unquoted('$cc', 1, 9, 12, 'make CC="$cc"\n')],
       },
       {
         name: 'criterion 1 (command argument): a bare export operand is an argument',

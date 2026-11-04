@@ -1,0 +1,110 @@
+{
+  "description": "Real-world shell corpus for the eslint-sh soak (issue #183). Each project is fetched read-only at the pinned commit by soak.mjs; nothing from these projects is committed to this repository.",
+  "projects": [
+    {
+      "name": "git",
+      "url": "https://github.com/git/git.git",
+      "commit": "750f5de7dfe9a4062f95088212b063f189d50e91"
+    },
+    {
+      "name": "oss-fuzz",
+      "url": "https://github.com/google/oss-fuzz.git",
+      "commit": "a380569f8dfef6d142d233725391a6168b41b639"
+    },
+    {
+      "name": "acme.sh",
+      "url": "https://github.com/acmesh-official/acme.sh.git",
+      "commit": "37d064f7b580055d3f2ddf9a9c960f754f3694d6"
+    },
+    {
+      "name": "nvm",
+      "url": "https://github.com/nvm-sh/nvm.git",
+      "commit": "699c8986710b3bdd5a9780576adc7f3ab6a377e1"
+    },
+    {
+      "name": "bats-core",
+      "url": "https://github.com/bats-core/bats-core.git",
+      "commit": "48d8d75a836fb322cf98bd305e2db5a84c1be419"
+    },
+    {
+      "name": "pyenv",
+      "url": "https://github.com/pyenv/pyenv.git",
+      "commit": "68a076e0a8bdbf91dc978c021392366a2d7d1bc7"
+    },
+    {
+      "name": "rbenv",
+      "url": "https://github.com/rbenv/rbenv.git",
+      "commit": "07e9b1e297a5977298c6aadc9971ae0e9eb7f0dc"
+    },
+    {
+      "name": "bash-it",
+      "url": "https://github.com/Bash-it/bash-it.git",
+      "commit": "72ea9e285fe1828977d1cd2bc596b901bcc57440"
+    },
+    {
+      "name": "oh-my-bash",
+      "url": "https://github.com/ohmybash/oh-my-bash.git",
+      "commit": "94c2977eda06f230aafa9628fcd869123f01896b"
+    },
+    {
+      "name": "dokku",
+      "url": "https://github.com/dokku/dokku.git",
+      "commit": "110d509db1ba68dab7efa2c1504febfb829b3875"
+    },
+    {
+      "name": "brew",
+      "url": "https://github.com/Homebrew/brew.git",
+      "commit": "86e082cb082ab7914d8ffd29685f9ccbdbbbcdbd"
+    },
+    {
+      "name": "moby",
+      "url": "https://github.com/moby/moby.git",
+      "commit": "a82d77b3c647bf316fa11d76cbde4d7fa3d2c1d8"
+    },
+    {
+      "name": "kubernetes",
+      "url": "https://github.com/kubernetes/kubernetes.git",
+      "commit": "19ba403c46d83d5adbb915d4f01ea8bda9935c0a"
+    },
+    {
+      "name": "n",
+      "url": "https://github.com/tj/n.git",
+      "commit": "f2fa928b6abc85c35455a929246330729e0febc3"
+    },
+    {
+      "name": "docker-install",
+      "url": "https://github.com/docker/docker-install.git",
+      "commit": "ada7a567e59b3935bd601bb21e422da50e80e376"
+    },
+    {
+      "name": "rustup",
+      "url": "https://github.com/rust-lang/rustup.git",
+      "commit": "0b5e80144f85d70dc92d08e27bcccd4610db757e"
+    },
+    {
+      "name": "shunit2",
+      "url": "https://github.com/kward/shunit2.git",
+      "commit": "f39734a3dd56495c2fee1d4b0925bb31082e36d2"
+    },
+    {
+      "name": "tpm",
+      "url": "https://github.com/tmux-plugins/tpm.git",
+      "commit": "e261deb1b47614eed3400089ce7197dc68acc4eb"
+    },
+    {
+      "name": "dehydrated",
+      "url": "https://github.com/dehydrated-io/dehydrated.git",
+      "commit": "48866b0e85b474e3971d6425a14212608c355c1c"
+    },
+    {
+      "name": "pi-hole",
+      "url": "https://github.com/pi-hole/pi-hole.git",
+      "commit": "f503a65d3a07cb71fd931389f1d3babf718249aa"
+    },
+    {
+      "name": "podman",
+      "url": "https://github.com/containers/podman.git",
+      "commit": "8d0ed12cce9f078ab7a7441b81028564fdd8a851"
+    }
+  ]
+}
