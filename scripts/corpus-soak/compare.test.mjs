@@ -395,3 +395,136 @@ test('a finding without fix and suggestions fields is rejected', () => {
     /integer "suggestions"/,
   );
 });
+
+/** The shells a `--fix-checks` run records. */
+const SHELLS = {
+  bash: { path: '/usr/bin/bash', realPath: '/usr/bin/bash', sha256: 'aa', version: 'GNU bash 5.2' },
+  sh: { path: '/usr/bin/sh', realPath: '/usr/bin/dash', sha256: 'bb', version: 'dash 0.5.12' },
+};
+
+/** A results value from a `--fix-checks` run, with the given overrides. */
+const checked = (overrides = {}) =>
+  results({
+    shells: SHELLS,
+    shellFailures: [],
+    idempotenceFailures: [],
+    conflictFailures: [],
+    ...overrides,
+  });
+
+const shellFailure = (path, line = 3, extra = {}) => ({
+  run: 'recommended',
+  path,
+  shell: 'bash',
+  ruleId: 'sh/quote-expansions',
+  kind: 'suggestion',
+  line,
+  column: 5,
+  edit: { range: [0, 1], text: '"' },
+  error: `/usr/bin/bash: line ${line}: syntax error near unexpected token \`)'\``,
+  ...extra,
+});
+
+test('nine real-shell rejections do not compare equal to a clean run', () => {
+  const dirty = checked({
+    shellFailures: Array.from({ length: 9 }, (_, i) => shellFailure(`proj/f${i}.sh`)),
+  });
+  const comparison = compareResults(checked(), dirty);
+  assert.equal(comparison.equal, false);
+  const group = comparison.groups.find((g) => g.category === 'shellFailures');
+  assert.equal(group.added.length, 9);
+  assert.match(formatReport(comparison), /real-shell rejections for sh\/quote-expansions: \+9 -0/);
+  assert.match(
+    formatReport(comparison),
+    /proj\/f0\.sh:3 bash rejects the suggestion: .*syntax error/,
+  );
+});
+
+test('idempotence and conflict violations are compared, with their rules', () => {
+  const before = checked();
+  const after = checked({
+    idempotenceFailures: [
+      {
+        run: 'agent-authored',
+        path: 'proj/a.sh',
+        kind: 'changed-on-second-pass',
+        rules: ['sh/prefer-local'],
+      },
+      {
+        run: 'agent-authored',
+        path: 'proj/a.sh',
+        kind: 'unsettled-fixable-finding',
+        ruleId: 'sh/prefer-local',
+        line: 4,
+        column: 3,
+      },
+    ],
+    conflictFailures: [
+      {
+        run: 'recommended',
+        path: 'proj/b.sh',
+        kind: 'duplicated-text',
+        rules: ['sh/require-shebang', 'sh/require-strict-mode'],
+        range: [0, 0],
+      },
+    ],
+  });
+  const report = formatReport(compareResults(before, after));
+  assert.match(report, /idempotence violations: \+2 -0/);
+  assert.match(report, /proj\/a\.sh:\? changed-on-second-pass \(sh\/prefer-local\)/);
+  assert.match(report, /conflicting-fix violations: \+1 -0/);
+  assert.match(report, /duplicated-text \(sh\/require-shebang, sh\/require-strict-mode\) at 0-0/);
+});
+
+test('a failure present in both runs is not a difference', () => {
+  const failures = { shellFailures: [shellFailure('proj/a.sh')] };
+  assert.equal(compareResults(checked(failures), checked(failures)).equal, true);
+});
+
+test('a run without the fix checks equals one that predates them', () => {
+  const old = results();
+  const unchecked = results({
+    shells: null,
+    shellFailures: [],
+    idempotenceFailures: [],
+    conflictFailures: [],
+  });
+  assert.equal(compareResults(old, unchecked).equal, true);
+  assert.equal(compareResults(unchecked, old).equal, true);
+});
+
+test('a run with the checks that found nothing differs from one without, and says why', () => {
+  const comparison = compareResults(results(), checked());
+  assert.equal(comparison.equal, false);
+  assert.match(
+    formatReport(comparison),
+    /fix checks differ:\n {2}fix checks \(--fix-checks\) ran only in the second run/,
+  );
+  const reverse = compareResults(checked(), results());
+  assert.match(formatReport(reverse), /ran only in the first run/);
+});
+
+test('failures are not compared when only one run made the checks', () => {
+  const dirty = checked({ shellFailures: [shellFailure('proj/a.sh')] });
+  const comparison = compareResults(results(), dirty);
+  assert.equal(comparison.groups.length, 0);
+  assert.equal(comparison.checks.length, 1);
+});
+
+test('a different shell between two checked runs is reported', () => {
+  const other = checked({
+    shells: { ...SHELLS, sh: { ...SHELLS.sh, sha256: 'cc', version: 'dash 0.5.13' } },
+  });
+  const comparison = compareResults(checked(), other);
+  assert.equal(comparison.equal, false);
+  assert.match(
+    comparison.checks[0],
+    /^sh shell differs: \/usr\/bin\/dash dash 0\.5\.12 bb → \/usr\/bin\/dash dash 0\.5\.13 cc$/,
+  );
+});
+
+test('a checked run whose failure lists are missing is rejected', () => {
+  const broken = checked();
+  delete broken.conflictFailures;
+  assert.throws(() => validateResults(broken, 'broken'), /"conflictFailures".*must be an array/);
+});
