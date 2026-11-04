@@ -125,7 +125,11 @@ function assertDeclarationConvention(
  *
  * @example
  * ```ts
- * import { defineShellRule, resolveDeclarationConvention } from '@eslint-sh/eslint-plugin';
+ * import {
+ *   defineShellRule,
+ *   readDeclaredCommands,
+ *   resolveDeclarationConvention,
+ * } from '@eslint-sh/eslint-plugin';
  *
  * export const maxDeclaredCommands = defineShellRule({
  *   meta: { schema: [], messages: { tooMany: 'Declare at most 5 commands.' } },
@@ -134,7 +138,8 @@ function assertDeclarationConvention(
  *     if (convention === null) return {};
  *     return {
  *       File(node) {
- *         if (convention.declaredCommands(context.sourceCode).length > 5) {
+ *         // Validated declarations for the file `context` is linting.
+ *         if (readDeclaredCommands(convention, context).length > 5) {
  *           context.report({ node, messageId: 'tooMany' });
  *         }
  *       },

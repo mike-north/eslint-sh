@@ -171,7 +171,7 @@ export const conventionConsumer = defineShellRule({
     if (resolved === null) return {};
     return {
       File(node) {
-        if (resolved.declaredCommands(context.sourceCode).length === 0) {
+        if (resolved.declaredCommands(context.sourceCode, context).length === 0) {
           context.report({ node, messageId: 'none' });
         }
       },

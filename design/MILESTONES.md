@@ -32,4 +32,4 @@ The real-world corpus soak with a compare mode (`scripts/corpus-soak`) and the m
 
 ## Standing quality gates (every milestone)
 
-Any change to any rule's findings on unchanged input is at least a minor release. Multibyte fixtures run against every fixer. The kitchen-sink golden test blocks mvdan/sh bumps until tables regenerate. No consumer-specific concept ever appears in this repo — reviewers check for it explicitly.
+Any change to any rule's findings on unchanged input is at least a minor release. Multibyte fixtures run against every fixer: a test enumerates every rule in the registry that declares `fixable` or `hasSuggestions` and fails if it has no fixture with non-ASCII text on both sides of the fix site and a hand-written expected output. Autofixes are also checked against real shells, for stability under a second `--fix`, and for overlapping fixes by the corpus soak's `--fix-checks` mode. The kitchen-sink golden test blocks mvdan/sh bumps until tables regenerate. No consumer-specific concept ever appears in this repo — reviewers check for it explicitly.
