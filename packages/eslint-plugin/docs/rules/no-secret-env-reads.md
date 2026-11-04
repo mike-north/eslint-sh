@@ -77,6 +77,7 @@ The rule matches parameter expansions only. These reads are not reported:
 
 ### Incorrect
 
+<!-- example: {"findings": 3} -->
 ```sh
 echo "$API_KEY"                      # expands the secret into argv and output
 curl -H "Authorization: $AUTH_TOKEN" https://x   # argv is world-readable
@@ -93,6 +94,7 @@ echo "$cache_key"                    # not matched by the default pattern
 
 With `allowedSinks: ['vault']`:
 
+<!-- example: {"options": {"allowedSinks": ["vault"]}} -->
 ```sh
 vault login "$VAULT_TOKEN"          # an allowed sink
 ```

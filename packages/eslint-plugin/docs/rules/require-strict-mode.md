@@ -50,7 +50,20 @@ How the rule reads the file:
 The report is placed at line 1, column 1 and lists the required options that are not on.
 
 **Autofix.** The fix inserts the prologue on its own line right after the shebang, or at line 1 when
-the file has no shebang. It uses the file's own line ending, so a CRLF file stays CRLF. The fix is
+the file has no shebang:
+
+<!-- transform: {"kind": "fix"} -->
+
+```sh
+#!/bin/bash
+cd "$1"
+# becomes
+#!/bin/bash
+set -euo pipefail
+cd "$1"
+```
+
+It uses the file's own line ending, so a CRLF file stays CRLF. The fix is
 offered only when inserting the prologue would satisfy the rule. For example, `set -e` followed by
 `set +e` in the window is reported with no fix, because the `set +e` would turn `errexit` off
 again. Decide what that `set +e` is for, then edit the file by hand.
@@ -93,6 +106,24 @@ This rule takes one options object:
     letter is attached to that cluster with `o`, and any others follow as `-o <name>`. So
     `["errexit", "nounset", "pipefail"]` inserts `set -euo pipefail` and `["errexit", "nounset"]`
     inserts `set -eu`.
+
+    <!-- transform: {"kind": "fix", "options": {"mode": ["errexit", "nounset", "pipefail"]}} -->
+
+    ```sh
+    echo hi
+    # becomes
+    set -euo pipefail
+    echo hi
+    ```
+
+    <!-- transform: {"kind": "fix", "options": {"mode": ["errexit", "nounset"]}} -->
+
+    ```sh
+    echo hi
+    # becomes
+    set -eu
+    echo hi
+    ```
 - `withinStatements` (integer ≥ 1, default `5`): how many top-level statements from the top of the
   file the prologue may take to appear.
 - `allowShebangOnly` (`boolean`, default `false`): when `true`, options passed to the shell on the
@@ -141,6 +172,7 @@ For POSIX `sh` scripts that only run on shells with `pipefail` support, and shou
 
 ### Incorrect
 
+<!-- example: {"findings": 1, "messageIds": ["missingStrictMode"]} -->
 ```sh
 #!/bin/bash
 # reported: no strict-mode options are turned on
@@ -148,12 +180,14 @@ cd "$1"
 rm -rf build
 ```
 
+<!-- example: {"findings": 1, "messageIds": ["missingStrictMode"]} -->
 ```sh
 #!/bin/bash
 # reported: pipefail is not turned on
 set -eu
 ```
 
+<!-- example: {"findings": 1, "messageIds": ["missingStrictMode"]} -->
 ```sh
 #!/bin/bash
 # reported: the set +e in the window turns errexit off again (no autofix)
@@ -161,6 +195,7 @@ set -euo pipefail
 set +e
 ```
 
+<!-- example: {"findings": 1, "messageIds": ["missingStrictMode"]} -->
 ```sh
 #!/bin/bash
 # reported: a set inside a function doesn't apply to the script's top level
@@ -192,6 +227,7 @@ grep -q pattern file
 set -e
 ```
 
+<!-- example: {"dialect": "posix"} -->
 ```sh
 #!/bin/sh
 # with languageOptions: { dialect: 'posix' } and no configured mode

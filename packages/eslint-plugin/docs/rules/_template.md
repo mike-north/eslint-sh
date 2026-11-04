@@ -6,6 +6,26 @@
   every `<...>` placeholder, and delete these comments. The rule's `meta.docs.url`
   already points at that path. A test fails if a registered rule has no page here,
   or a page here has no registered rule; this template is the only exception.
+
+  Examples are executed. Every `sh` fence under `### Incorrect` must make this rule report
+  at least one finding, and every one under `### Correct` must report none, when linted with
+  only this rule enabled through the built plugin. A fence that needs options, a dialect or
+  a declaration convention says so in an HTML comment on the line above it. The comment is
+  the opening "angle bracket, bang, two hyphens", the word `example:`, a JSON object such as
+  `{"options": {"maxNesting": 2}, "dialect": "bash"}`, then the usual closing. See any
+  existing page, e.g. `max-script-complexity.md`, for the exact spelling.
+
+  Keys: `options` (the rule's options value), `dialect`, `shellVersion`, `convention`
+  (`"commentPragma"`) and `filename`. Under `### Incorrect` you may also state what the prose
+  claims exactly: `findings` (a count), `messageIds` (in report order), `output` (the source
+  after autofix) and `suggestionOutputs`. A typo in the annotation fails the test.
+
+  A before/after pair shown elsewhere on the page (a suggestion or autofix result) goes in a
+  fence with a `# becomes` line between the two, under a comment spelled like the one above
+  but with `transform:` and a `"kind"` of `"suggestion"` or `"fix"` (see `quote-expansions.md`).
+
+  The first table's `Configs` and `Fixable` cells are checked against the presets and the
+  rule's `meta`: start `Fixable` with `not fixable`, `suggestions` or `autofix`.
 -->
 
 <One sentence: what the rule reports, phrased as the policy it enforces.>

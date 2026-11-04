@@ -55,6 +55,7 @@ This rule has no options. Set the target through `languageOptions`:
 
 With `shellVersion: "3.2"`:
 
+<!-- example: {"dialect": "bash", "shellVersion": "3.2", "findings": 4} -->
 ```sh
 declare -A ports            # associative arrays need Bash 4.0
 typeset -A ports            # the same declaration through typeset
@@ -66,6 +67,7 @@ builtin declare -A ports    # reached through the builtin wrapper
 
 With `shellVersion: "3.2"`:
 
+<!-- example: {"dialect": "bash", "shellVersion": "3.2"} -->
 ```sh
 # Keep the mapping as JSON and look keys up with jq.
 port=$(jq -r --arg k "$service" '.[$k]' ports.json)
@@ -75,6 +77,7 @@ declare -a hosts            # indexed arrays exist in Bash 3.2
 
 With `shellVersion: "4.0"` or newer, or with no `shellVersion`:
 
+<!-- example: {"dialect": "bash", "shellVersion": "4.0"} -->
 ```sh
 declare -A ports
 ```

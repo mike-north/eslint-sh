@@ -82,6 +82,9 @@ Each preset is a single config object that supplies `plugins: { sh }` and `langu
 has no `files` key. Extend it from an entry that lists your shell scripts:
 
 ```js
+import { defineConfig } from 'eslint/config';
+import sh from 'eslint-sh';
+
 export default defineConfig([{ files: ['**/*.sh', 'bin/?*'], extends: [sh.configs.recommended] }]);
 ```
 
@@ -110,6 +113,7 @@ and `sh/no-unused-declarations` need a declaration convention bound in
 `settings.sh.declarationConvention`, and `sh/require-network-wrapper` needs a `wrapper` option:
 
 ```js
+import { defineConfig } from 'eslint/config';
 import sh, { commentPragma } from 'eslint-sh';
 
 export default defineConfig([

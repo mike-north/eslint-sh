@@ -34,6 +34,15 @@ tracked in order, so a later `set +e` undoes an earlier `set -e`, and a `set -e`
 window does not count. Set `ignoreWhenErrexit` to `false` to report anyway.
 
 **Suggestion.** The editor suggestion appends ` || exit` after the command and its redirections.
+
+<!-- transform: {"kind": "suggestion"} -->
+
+```sh
+cd "$build" > /dev/null
+# becomes
+cd "$build" > /dev/null || exit
+```
+
 It is not offered where appending would change the meaning: when the `cd` is already part of an
 `&&`/`||` list or a pipeline, negated, in the background, or followed by a here-document.
 
@@ -58,6 +67,7 @@ The rule does not depend on `languageOptions`.
 
 ### Incorrect
 
+<!-- example: {"findings": 5} -->
 ```sh
 cd "$build"                 # a failure goes unnoticed
 rm -rf ./*                  # ...and this runs in the wrong directory
@@ -83,8 +93,12 @@ if cd "$build"; then make; fi
 while ! cd "$build"; do sleep 1; done
 
 ( cd "$dir" || exit; make )
+```
 
-set -euo pipefail           # with errexit in the prologue, a bare cd is fine
+With `errexit` in the prologue (the first five top-level statements), a bare `cd` is fine:
+
+```sh
+set -euo pipefail
 cd "$build"
 ```
 

@@ -60,18 +60,21 @@ This rule has no options.
 
 ### Incorrect
 
+<!-- example: {"dialect": "bash", "messageIds": ["posixShebangBashDialect"], "findings": 1} -->
 ```sh
 #!/bin/sh
 # dialect: 'bash' (the default): posixShebangBashDialect
 echo "hello"
 ```
 
+<!-- example: {"dialect": "bash", "messageIds": ["posixShebangBashDialect"], "findings": 1} -->
 ```sh
 #!/usr/bin/env dash
 # dialect: 'bash': posixShebangBashDialect
 echo "hello"
 ```
 
+<!-- example: {"dialect": "posix", "messageIds": ["bashShebangPosixDialect"], "findings": 1} -->
 ```sh
 #!/usr/bin/env bash
 # dialect: 'posix': bashShebangPosixDialect
@@ -80,12 +83,14 @@ echo "hello"
 
 ### Correct
 
+<!-- example: {"dialect": "bash"} -->
 ```sh
 #!/usr/bin/env bash
 # dialect: 'bash'
 echo "hello"
 ```
 
+<!-- example: {"dialect": "posix"} -->
 ```sh
 #!/bin/sh
 # dialect: 'posix'
