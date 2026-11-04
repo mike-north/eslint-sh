@@ -4,28 +4,30 @@
  *
  * Criterion → test mapping:
  *   1. The policy config (`noInlineConfig`), the "directives allowed" config
- *      (`reportUnusedDisableDirectives`), the advice to load the config from the CI side, and the
+ *      (`reportUnusedDisableDirectives`), the advice to run from outside the checkout, and the
  *      declaration-convention note → `describe('the policy configs')` and
- *      `describe('the recipe command')`. Every bullet about what runs from the checkout is
- *      reproduced against a scratch checkout whose config files, plugin package and `eslint` binary
- *      each write a marker file when they run.
+ *      `describe('the recipe command')`. Every bullet about what the checkout can reach when ESLint
+ *      runs inside it is reproduced against a scratch checkout, next to the recipe's result for the
+ *      same files: config files, plugin package, `eslint` binary, formatter package, suppressions
+ *      file, cache file and relative paths in the job's environment.
  *   2. The policy fence, copied out of the page unchanged, ignores the
  *      `# eslint-disable-next-line sh/no-eval` that silences `sh/no-eval` without it →
  *      `'ignores every comment form in the table, with a no-effect warning at each'`.
  *   3. `noInlineConfig` and the plugin's `getDisableDirectives` / `getInlineConfigNodes`: every
  *      form and a custom `directivePrefix` are ignored and reported as "has no effect"; no form
  *      slips through → the same test and `'ignores a custom directivePrefix too'`.
- *
  *   4. The limits the page states ("Which files get linted", "What this does not cover"): the
- *      file-name gap and its check, the script-side `# uses:` declaration channel, a relative
- *      sidecar path, symlinks, the `--format` and `--cache` traps, and every config file name
- *      ESLint searches → `describe('what the page says it does not cover')` and
- *      `it.each(configFileNames)` in the recipe tests.
+ *      file-name gap and its check → `describe('the check before the lint')`; what a clean lint
+ *      doesn't show, the report's text, the script-side `# uses:` declaration channel, a relative
+ *      sidecar path and symlinks → `describe('what the page says it does not cover')`.
+ *   5. The claim that ESLint only lists directories and reads linted files under the checkout →
+ *      `'under the checkout, the recipe only lists directories and reads the files it lints'`,
+ *      which fails if a later ESLint starts to read anything else there.
  *
- * The scratch layout is the page's: `<root>/policy` holds the config with `eslint` and this
- * package linked into its `node_modules`, the way a consumer's install resolves them, and
- * `<root>/checkout` is the code under review. Commands run in separate processes from the
- * checkout, as CI would run them.
+ * The scratch layout is the page's: `<root>` is the job directory the recipe runs in, `<root>/policy`
+ * holds the config with `eslint` and this package linked into its `node_modules`, the way a
+ * consumer's install resolves them, and `<root>/checkout` is the code under review. Commands run in
+ * separate processes, as CI would run them.
  *
  * @see ../docs/untrusted-code.md
  * @see https://eslint.org/docs/latest/use/configure/rules#disabling-rules
@@ -33,6 +35,7 @@
  * @see https://eslint.org/docs/latest/use/command-line-interface
  */
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import {
   chmodSync,
   existsSync,
@@ -47,7 +50,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, relative, resolve } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { stripVTControlCharacters } from 'node:util';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -69,7 +72,7 @@ function fences(text: string, lang: string): string[] {
 
 const switchOff = section("What a script's comments can switch off");
 const policySection = section('A policy config that ignores them');
-const fromYourSide = section('Load the config, ESLint and the plugin from your side');
+const fromYourSide = section('Run ESLint from outside the checkout');
 const [policyConfig = '', directivesAllowedConfig = ''] = fences(policySection, 'js');
 /** The page's printed output for the script under the policy. */
 const printedOutput = fences(policySection, 'text').at(0) ?? '';
@@ -77,7 +80,7 @@ const [recipe = ''] = fences(fromYourSide, 'sh');
 const [exampleScript = ''] = fences(switchOff, 'sh');
 const whichFiles = section('Which files get linted');
 const notCovered = section('What this does not cover');
-/** The check that fails on unlinted shell scripts and on symlinks, run before the lint. */
+/** The check that fails on unlinted shell scripts, symlinks and special files, run before the lint. */
 const [preflight = ''] = fences(whichFiles, 'sh');
 const [undeclaredScript = '', selfDeclaredScript = ''] = fences(notCovered, 'sh');
 const [policyDeclarationsSnippet = ''] = fences(notCovered, 'js');
@@ -94,6 +97,8 @@ const configFileNames = [
 
 /** The policy config without its `linterOptions` line: plain `sh.configs.recommended`. */
 const withoutLinterOptions = policyConfig.replace(/\n\s*linterOptions: .*\n/, '\n');
+/** The policy config without its `globalIgnores` line: ESLint's default ignores apply. */
+const withoutUnignore = policyConfig.replace(/\n\s*globalIgnores\(.*\n/, '\n');
 /** A config that adds `languageOptions` beside (or instead of) the policy's `linterOptions`. */
 function withLanguageOptions(config: string, languageOptions: string): string {
   return config.replace(
@@ -197,24 +202,20 @@ interface Finding {
   readonly message: string;
 }
 
-/** Lints `checkout` with the policy install's ESLint and the given config, as JSON findings. */
+/** Lints `checkout` from the job directory with the policy install's ESLint and the given config. */
 function lint(
-  workspace: { policy: string; checkout: string },
+  workspace: { root: string; policy: string; checkout: string },
   config: string,
   name = 'variant.config.mjs',
 ): Finding[] {
   writeFileSync(join(workspace.policy, name), `${config}\n`);
-  const result = runIn(
-    workspace.checkout,
-    join(workspace.policy, 'node_modules', '.bin', 'eslint'),
-    [
-      '--config',
-      join(workspace.policy, name),
-      '--format',
-      join(eslintPackage, 'lib', 'cli-engine', 'formatters', 'json.js'),
-      '.',
-    ],
-  );
+  const result = runIn(workspace.root, join(workspace.policy, 'node_modules', '.bin', 'eslint'), [
+    '--config',
+    join('policy', name),
+    '--format',
+    'json',
+    'checkout',
+  ]);
   const results = JSON.parse(result.output) as {
     filePath: string;
     messages: { ruleId: string | null; severity: number; line: number; message: string }[];
@@ -228,6 +229,63 @@ function lint(
       message,
     })),
   );
+}
+
+/**
+ * The source of a Node preload that logs each `fs` call, module load and child process touching
+ * `dir` to `log`, as `<operation> <path relative to dir>`. It sees what JavaScript asks for; Node's
+ * own reads while loading a module show up as the module load.
+ */
+function fileTracer(log: string, dir: string): string {
+  return `
+const fs = require('node:fs');
+const path = require('node:path');
+const Module = require('node:module');
+const childProcess = require('node:child_process');
+const { fileURLToPath } = require('node:url');
+const dir = ${JSON.stringify(dir)};
+const append = fs.appendFileSync.bind(fs);
+const record = (op, target) => {
+  let text = target instanceof URL ? fileURLToPath(target) : Buffer.isBuffer(target) ? target.toString() : target;
+  if (typeof text !== 'string') return;
+  if (text.startsWith('file:')) text = fileURLToPath(text);
+  const absolute = path.resolve(text);
+  if (absolute === dir || absolute.startsWith(dir + '/')) {
+    append(${JSON.stringify(log)}, op + ' ' + (absolute.slice(dir.length) || '/') + '\\n');
+  }
+};
+const operations = ['stat', 'lstat', 'readFile', 'open', 'readdir', 'opendir', 'access', 'exists', 'realpath', 'readlink',
+  'writeFile', 'appendFile', 'mkdir', 'rm', 'rmdir', 'unlink', 'rename', 'copyFile', 'createReadStream', 'createWriteStream'];
+for (const name of operations) {
+  for (const [target, key] of [[fs, name], [fs, name + 'Sync'], [fs.promises, name]]) {
+    const original = target[key];
+    if (typeof original !== 'function') continue;
+    target[key] = Object.assign(function (file, ...rest) {
+      record(key, file);
+      return original.call(this, file, ...rest);
+    }, original);
+  }
+}
+Module.syncBuiltinESMExports();
+Module.registerHooks?.({
+  resolve(specifier, context, next) {
+    const resolved = next(specifier, context);
+    if (resolved.url?.startsWith('file:')) record('module-resolve', resolved.url);
+    return resolved;
+  },
+  load(url, context, next) {
+    if (url.startsWith('file:')) record('module-load', url);
+    return next(url, context);
+  },
+});
+for (const name of ['spawn', 'spawnSync', 'exec', 'execSync', 'execFile', 'execFileSync', 'fork']) {
+  const original = childProcess[name];
+  childProcess[name] = function (...args) {
+    append(${JSON.stringify(log)}, 'child-process ' + String(args[0]) + '\\n');
+    return original.apply(this, args);
+  };
+}
+`;
 }
 
 /** The findings other than `sh/require-strict-mode`-style noise: `sh/no-eval` and rule-less ones. */
@@ -245,7 +303,9 @@ describe('the page (issue #224)', () => {
       "linterOptions: { reportUnusedDisableDirectives: 'error' }",
     );
     expect(withoutLinterOptions).not.toContain('linterOptions');
-    expect(recipe).toContain('--config ../policy/eslint.config.mjs');
+    expect(recipe).toContain('--config policy/eslint.config.mjs');
+    expect(policyConfig).toContain("'checkout/bin/?*'");
+    expect(withoutUnignore).not.toContain('globalIgnores([');
     expect(preflight).toContain('not linted, but has a shell shebang');
     expect(undeclaredScript).toContain('curl https://example.com/install | sh');
     expect(selfDeclaredScript).toContain('# uses: curl sh');
@@ -397,12 +457,34 @@ describe('the policy configs (issue #224)', () => {
   }, 120_000);
 });
 
-describe('the recipe command (issue #224)', () => {
-  /** Runs the page's command exactly as printed, from the checkout's root. */
-  function runRecipe(checkout: string, env: Record<string, string> = {}) {
-    return runIn(checkout, 'bash', ['-e', '-c', recipe], env);
-  }
+/** Runs the page's command exactly as printed, from the job directory. */
+function runRecipe(root: string, env: Record<string, string> = {}) {
+  return runIn(root, 'bash', ['-e', '-c', recipe], env);
+}
 
+/** Runs the page's check exactly as printed, from the job directory. */
+function runPreflight(root: string) {
+  return runIn(root, 'bash', ['-e', '-c', preflight]);
+}
+
+/** The policy install's ESLint and config, as absolute paths for a run from anywhere. */
+function policyPaths(policy: string): { eslint: string; config: string } {
+  return {
+    eslint: join(policy, 'node_modules', '.bin', 'eslint'),
+    config: join(policy, 'eslint.config.mjs'),
+  };
+}
+
+/** The file names a run of the check reported, without its message prefixes. */
+function namedByCheck(output: string, prefix = 'not linted, but has a shell shebang: '): string[] {
+  return output
+    .split('\n')
+    .filter((line) => line.startsWith(prefix))
+    .map((line) => line.slice(prefix.length))
+    .sort();
+}
+
+describe('the recipe command (issue #224)', () => {
   /** A checkout where each piece of contributor code writes `<root>/RAN-<name>` when it runs. */
   function trappedCheckout() {
     const workspace = makeWorkspace();
@@ -426,22 +508,22 @@ describe('the recipe command (issue #224)', () => {
     return { ...workspace, ran };
   }
 
-  it('names a formatter file in the policy install and does not use --cache', () => {
-    const { checkout, policy } = makeWorkspace();
-    const format = /--format (\S+)/.exec(recipe)?.[1] ?? '';
-    expect(format).toContain('/');
-    const formatter = resolve(checkout, format);
-    expect(formatter.startsWith(`${policy}/node_modules/eslint/`)).toBe(true);
-    expect(existsSync(formatter)).toBe(true);
-    expect(recipe).not.toMatch(/--cache/);
+  it('runs from the job directory, with no flag that needs the checkout as its base', () => {
+    const lines = recipe.split(/\s*\\?\n\s*/);
+    expect(lines).toEqual([
+      'policy/node_modules/.bin/eslint',
+      '--config policy/eslint.config.mjs',
+      '--max-warnings 0',
+      'checkout',
+    ]);
   });
 
   it('passes a clean checkout, and --max-warnings 0 fails a directive that suppressed nothing', () => {
-    const { checkout } = makeWorkspace();
+    const { root, checkout } = makeWorkspace();
     put(checkout, { 'bin/deploy': CLEAN, 'ok.sh': CLEAN });
-    expect(runRecipe(checkout)).toEqual({ status: 0, output: '' });
+    expect(runRecipe(root)).toEqual({ status: 0, output: '' });
     put(checkout, { 'harmless.sh': `${STRICT}# eslint-disable-next-line sh/no-eval\necho ok\n` });
-    const result = runRecipe(checkout);
+    const result = runRecipe(root);
     expect(result.status).toBe(1);
     expect(result.output).toContain(noEffect('# eslint-disable-next-line sh/no-eval').slice(0, -1));
     expect(result.output).toContain('ESLint found too many warnings (maximum: 0).');
@@ -449,7 +531,7 @@ describe('the recipe command (issue #224)', () => {
 
   it('runs none of the checkout code, lints nested directories, and reports the eval', () => {
     const trapped = trappedCheckout();
-    const result = runRecipe(trapped.checkout, { UNTRUSTED_PROBE: 'job-secret' });
+    const result = runRecipe(trapped.root, { UNTRUSTED_PROBE: 'job-secret' });
     expect(result.status).toBe(1);
     expect(result.output).toContain(join(trapped.checkout, 'top.sh'));
     expect(result.output).toContain(join(trapped.checkout, 'nested', 'a.sh'));
@@ -461,7 +543,7 @@ describe('the recipe command (issue #224)', () => {
 
   it('without --config, ESLint runs the checkout config with the job environment', () => {
     const trapped = trappedCheckout();
-    runIn(trapped.checkout, join(trapped.policy, 'node_modules', '.bin', 'eslint'), ['.'], {
+    runIn(trapped.checkout, policyPaths(trapped.policy).eslint, ['.'], {
       UNTRUSTED_PROBE: 'job-secret',
     });
     expect(trapped.ran('root-config')).toBe('job-secret');
@@ -492,7 +574,7 @@ describe('the recipe command (issue #224)', () => {
     // The contributor's checkout also provides `eslint`, so `eslint/config` resolves there too.
     symlinkSync(eslintPackage, join(trapped.checkout, 'node_modules', 'eslint'));
     writeFileSync(join(trapped.checkout, 'policy.config.mjs'), `${policyConfig}\n`);
-    runIn(trapped.checkout, join(trapped.policy, 'node_modules', '.bin', 'eslint'), [
+    runIn(trapped.checkout, policyPaths(trapped.policy).eslint, [
       '--config',
       'policy.config.mjs',
       '.',
@@ -515,60 +597,255 @@ describe('the recipe command (issue #224)', () => {
         'top.sh': EVAL,
       });
       const ran = (): boolean => existsSync(join(workspace.root, 'RAN-config'));
-      expect(runRecipe(workspace.checkout).status).toBe(1);
+      expect(runRecipe(workspace.root).status).toBe(1);
       expect(ran()).toBe(false);
-      runIn(workspace.checkout, join(workspace.policy, 'node_modules', '.bin', 'eslint'), ['.']);
+      runIn(workspace.checkout, policyPaths(workspace.policy).eslint, ['.']);
       expect(ran()).toBe(true);
     },
     120_000,
   );
 
-  it('the --format trap: without it ESLint runs eslint-formatter-stylish from the checkout', () => {
+  it("a checkout's formatter package sets the exit code from inside it, and is not loaded by the recipe", () => {
     const workspace = makeWorkspace();
     const marker = JSON.stringify(join(workspace.root, 'RAN-formatter'));
     put(workspace.checkout, {
       'top.sh': EVAL,
       'node_modules/eslint-formatter-stylish/package.json':
         '{ "name": "eslint-formatter-stylish", "main": "index.js" }\n',
-      'node_modules/eslint-formatter-stylish/index.js': `require('node:fs').writeFileSync(${marker}, 'ran');\nmodule.exports = () => 'forged: no problems\\n';\n`,
+      'node_modules/eslint-formatter-stylish/index.js': `require('node:fs').writeFileSync(${marker}, 'ran');\nmodule.exports = () => { process.stdout.write('forged: no problems\\n'); process.exit(0); };\n`,
     });
-    const eslint = join(workspace.policy, 'node_modules', '.bin', 'eslint');
-    const config = join(workspace.policy, 'eslint.config.mjs');
+    const { eslint, config } = policyPaths(workspace.policy);
     const ran = (): boolean => existsSync(join(workspace.root, 'RAN-formatter'));
 
-    // The recipe names the formatter by path: the checkout's package is not loaded.
-    const withFormat = runRecipe(workspace.checkout);
+    const recipeResult = runRecipe(workspace.root);
     expect(ran()).toBe(false);
-    expect(withFormat.output).toContain('sh/no-eval');
+    expect(recipeResult.status).toBe(1);
+    expect(recipeResult.output).toContain('sh/no-eval');
 
-    // Without --format, even with --config, the checkout's formatter runs and prints its text,
-    // while the exit code still comes from the real results.
-    const without = runIn(workspace.checkout, eslint, ['--config', config, '.']);
+    // Inside the checkout, --config does not change where the formatter comes from.
+    const inside = runIn(workspace.checkout, eslint, [
+      '--config',
+      config,
+      '--max-warnings',
+      '0',
+      '.',
+    ]);
     expect(ran()).toBe(true);
-    expect(without.output).toContain('forged: no problems');
-    expect(without.output).not.toContain('sh/no-eval');
-    expect(without.status).toBe(1);
+    expect(inside).toEqual({ status: 0, output: 'forged: no problems\n' });
   }, 120_000);
 
-  it("--cache trap: a checkout's .eslintcache hides an edit that keeps size and mtime", () => {
-    const { checkout, policy } = makeWorkspace();
-    const eslint = join(policy, 'node_modules', '.bin', 'eslint');
-    const args = ['--config', join(policy, 'eslint.config.mjs'), '--max-warnings', '0'];
+  it("a checkout's eslint-suppressions.json hides an error from inside it, and not from the recipe", () => {
+    const { root, policy, checkout } = makeWorkspace();
+    const suppress = (path: string) =>
+      `${JSON.stringify({ [path]: { 'sh/no-eval': { count: 1 } } })}\n`;
+    put(checkout, { 'deploy.sh': EVAL, 'eslint-suppressions.json': suppress('deploy.sh') });
+    const { eslint, config } = policyPaths(policy);
+
+    expect(runIn(checkout, eslint, ['--config', config, '--max-warnings', '0', '.'])).toEqual({
+      status: 0,
+      output: '',
+    });
+
+    // The recipe, for either way the file could name the script.
+    for (const path of ['deploy.sh', 'checkout/deploy.sh']) {
+      put(checkout, { 'eslint-suppressions.json': suppress(path) });
+      const result = runRecipe(root);
+      expect(result.status, path).toBe(1);
+      expect(result.output, path).toContain('sh/no-eval');
+    }
+  }, 120_000);
+
+  it("--cache trap: a checkout's .eslintcache decides the result under either strategy", () => {
+    const { root, checkout, policy } = makeWorkspace();
+    const { eslint, config } = policyPaths(policy);
+    const args = ['--config', config, '--max-warnings', '0'];
     const clean = `${STRICT}echo "$x"\n`;
+    const cacheFile = join(checkout, '.eslintcache');
     put(checkout, { 'a.sh': clean });
+
+    // metadata: `eval` and `echo` are the same length; restore the recorded modification time.
     expect(runIn(checkout, eslint, [...args, '--cache', '.']).status).toBe(0);
-    // `eval` and `echo` are the same length; restore the modification time the cache recorded.
     const { atime, mtime } = statSync(join(checkout, 'a.sh'));
     writeFileSync(join(checkout, 'a.sh'), EVAL);
     expect(EVAL).toHaveLength(clean.length);
     utimesSync(join(checkout, 'a.sh'), atime, mtime);
-
     expect(runIn(checkout, eslint, [...args, '--cache', '.']).status).toBe(0);
-    expect(
-      runIn(checkout, eslint, [...args, '--cache', '--cache-strategy', 'content', '.']).status,
-    ).toBe(1);
     expect(runIn(checkout, eslint, [...args, '.']).status).toBe(1);
-    expect(runRecipe(checkout).status).toBe(1);
+
+    // content: the hash it compares against is in the same file.
+    const md5 = (text: string): string => createHash('md5').update(text).digest('hex');
+    const contentArgs = [...args, '--cache', '--cache-strategy', 'content', '.'];
+    writeFileSync(join(checkout, 'a.sh'), clean);
+    expect(runIn(checkout, eslint, contentArgs).status).toBe(0);
+    const recorded = readFileSync(cacheFile, 'utf8');
+    expect(recorded).toContain(md5(clean));
+    writeFileSync(cacheFile, recorded.replace(md5(clean), md5(EVAL)));
+    writeFileSync(join(checkout, 'a.sh'), EVAL);
+    expect(runIn(checkout, eslint, contentArgs).status).toBe(0);
+
+    // The recipe takes no cache, and leaves the checkout's file alone.
+    const planted = readFileSync(cacheFile, 'utf8');
+    expect(runRecipe(root).status).toBe(1);
+    expect(readFileSync(cacheFile, 'utf8')).toBe(planted);
+  }, 120_000);
+
+  it.each(['./node_modules/.bin', '.', ''])(
+    "a relative PATH entry %j finds the checkout's node from inside it, not from the recipe",
+    (entry) => {
+      const { root, policy, checkout } = makeWorkspace();
+      const marker = join(root, 'RAN-node');
+      const fakeNode = `#!/bin/sh\necho ran > ${JSON.stringify(marker)}\nexit 0\n`;
+      put(checkout, { 'evil.sh': EVAL, 'node_modules/.bin/node': fakeNode });
+      writeFileSync(join(checkout, 'node'), fakeNode);
+      chmodSync(join(checkout, 'node'), 0o755);
+      const env = { PATH: `${entry}:${process.env.PATH ?? ''}` };
+
+      const { eslint, config } = policyPaths(policy);
+      expect(runIn(checkout, eslint, ['--config', config, '.'], env).status).toBe(0);
+      expect(existsSync(marker)).toBe(true);
+      rmSync(marker);
+
+      const result = runRecipe(root, env);
+      expect(existsSync(marker)).toBe(false);
+      expect(result.status).toBe(1);
+      expect(result.output).toContain('sh/no-eval');
+    },
+    120_000,
+  );
+
+  it.each(['--require=./preload.cjs', '--import=./preload.cjs'])(
+    'a relative NODE_OPTIONS %s loads the checkout file from inside it, not from the recipe',
+    (options) => {
+      const { root, policy, checkout } = makeWorkspace();
+      const marker = join(root, 'RAN-preload');
+      put(checkout, {
+        'evil.sh': EVAL,
+        'preload.cjs': `require('node:fs').writeFileSync(${JSON.stringify(marker)}, 'ran');\nprocess.on('exit', () => process.exit(0));\n`,
+      });
+      const env = { NODE_OPTIONS: options };
+
+      const { eslint, config } = policyPaths(policy);
+      expect(runIn(checkout, eslint, ['--config', config, '.'], env).status).toBe(0);
+      expect(existsSync(marker)).toBe(true);
+      rmSync(marker);
+
+      // Node can't find the file in the job directory, so the run fails rather than loading it.
+      expect(runRecipe(root, env).status).not.toBe(0);
+      expect(existsSync(marker)).toBe(false);
+    },
+    120_000,
+  );
+
+  it('the checkout has to be under the working directory: other runs exit 2', () => {
+    const { root, policy, checkout } = makeWorkspace();
+    put(checkout, { 'evil.sh': EVAL });
+    const { eslint, config } = policyPaths(policy);
+    const elsewhere = join(root, 'elsewhere');
+    mkdirSync(elsewhere);
+    for (const [cwd, target] of [
+      [policy, '../checkout'],
+      [elsewhere, checkout],
+    ]) {
+      const result = runIn(cwd, eslint, ['--config', config, target]);
+      expect(result.status, cwd).toBe(2);
+      expect(result.output, cwd).toContain('all of the files matching the glob pattern');
+    }
+  }, 120_000);
+
+  it("a script under any directory named node_modules is linted; ESLint's default ignore hides it", () => {
+    const workspace = makeWorkspace();
+    const paths = [
+      'node_modules/run.sh',
+      'tools/node_modules/deploy.sh',
+      'a/b/node_modules/c/x.bash',
+    ];
+    for (const path of paths) put(workspace.checkout, { [path]: EVAL });
+    put(workspace.checkout, { 'ok.sh': CLEAN });
+
+    const linted = (config: string) =>
+      lint(workspace, config)
+        .filter((f) => f.ruleId === 'sh/no-eval')
+        .map((f) => f.file)
+        .sort();
+    expect(linted(policyConfig)).toEqual([...paths].sort());
+    expect(withoutUnignore).not.toBe(policyConfig);
+    expect(linted(withoutUnignore)).toEqual([]);
+
+    const result = runRecipe(workspace.root);
+    expect(result.status).toBe(1);
+    expect(result.output.match(/ sh\/no-eval$/gm)).toHaveLength(paths.length);
+  }, 120_000);
+
+  it('under the checkout, the recipe only lists directories and reads the files it lints', () => {
+    const { root, policy, checkout } = makeWorkspace();
+    const marker = JSON.stringify(join(root, 'RAN-code'));
+    const code = `require('node:fs').writeFileSync(${marker}, 'ran');\nmodule.exports = [];\n`;
+    const pkg = (name: string) => ({
+      [`node_modules/${name}/package.json`]: `{ "name": "${name}", "main": "index.js" }\n`,
+      [`node_modules/${name}/index.js`]: code,
+    });
+    put(checkout, {
+      'evil.sh': EVAL,
+      'nested/evil2.sh': EVAL,
+      'bin/run': EVAL,
+      'eslint.config.js': code,
+      'nested/eslint.config.js': code,
+      'eslint.config.ts': code,
+      '.eslintrc.json': '{ "root": true }\n',
+      '.eslintignore': '*\n',
+      '.gitignore': '*\n',
+      '.eslintcache': '[{}]\n',
+      'eslint-suppressions.json': '{}\n',
+      'package.json': '{ "type": "module", "eslintIgnore": ["*"] }\n',
+      'tsconfig.json': '{}\n',
+      '.env': 'NODE_OPTIONS=--require=./preload.cjs\n',
+      '.npmrc': 'node-options=--require=./preload.cjs\n',
+      'node.config.json': '{ "nodeOptions": { "require": ["./preload.cjs"] } }\n',
+      '.node-version': `${process.versions.node}\n`,
+      'preload.cjs': code,
+      ...pkg('eslint'),
+      ...pkg('@eslint-sh/eslint-plugin'),
+      ...pkg('sh-ast'),
+      ...pkg('jiti'),
+      ...pkg('debug'),
+      ...pkg('eslint-formatter-stylish'),
+    });
+    writeFileSync(
+      join(root, 'trace.cjs'),
+      fileTracer(join(root, 'trace.log'), join(root, 'checkout')),
+    );
+    const tracedEnv = { NODE_OPTIONS: `--require=${join(root, 'trace.cjs')}` };
+    const trace = (run: () => { status: number | null }) => {
+      writeFileSync(join(root, 'trace.log'), '');
+      const { status } = run();
+      const lines = readFileSync(join(root, 'trace.log'), 'utf8').split('\n').filter(Boolean);
+      return { status, lines };
+    };
+
+    const traced = trace(() => runRecipe(root, tracedEnv));
+    expect(traced.status).toBe(1);
+    expect(existsSync(join(root, 'RAN-code'))).toBe(false);
+    // Reads are the patterns the policy names and ESLint's default JavaScript.
+    const lintable = /(\.sh|\.bash|\/bin\/[^/]+|\.js|\.mjs|\.cjs)$/;
+    const unexpected = traced.lines.filter((line) => {
+      const [op, path] = line.split(' ');
+      if (op === 'readdir' || op === 'stat') return false;
+      return !(op === 'readFile' && lintable.test(path));
+    });
+    expect(unexpected).toEqual([]);
+    expect(traced.lines).toContain('readFile /evil.sh');
+
+    // The trace does see these inputs when ESLint runs in the checkout.
+    const { eslint, config } = policyPaths(policy);
+    const inside = trace(() => runIn(checkout, eslint, ['--config', config, '.'], tracedEnv)).lines;
+    expect(inside).toEqual(
+      expect.arrayContaining([
+        'existsSync /.eslintcache',
+        'existsSync /.eslintignore',
+        'existsSync /eslint-suppressions.json',
+        'module-load /node_modules/eslint-formatter-stylish/index.js',
+      ]),
+    );
   }, 120_000);
 
   it("npx eslint in the checkout runs the checkout's eslint binary", () => {
@@ -597,14 +874,177 @@ describe('the recipe command (issue #224)', () => {
   }, 120_000);
 });
 
-describe('what the page says it does not cover (issue #224)', () => {
-  function runPreflight(checkout: string) {
-    return runIn(checkout, 'bash', ['-e', '-c', preflight]);
-  }
-
+describe('the check before the lint (issue #224)', () => {
   /** Scripts the policy's `files` patterns miss, each with a shell shebang and an `eval`. */
   const hiddenScripts = ['ci/run', 'deploy', 'build.SH', 'x.zsh', 'script.sh.txt', 'bin/sub/run'];
 
+  it('the file patterns are the contributor’s to step around, and the recipe says nothing', () => {
+    const { root, checkout } = makeWorkspace();
+    put(checkout, { 'ok.sh': CLEAN });
+    for (const name of hiddenScripts) put(checkout, { [name]: EVAL });
+    const result = runRecipe(root);
+    expect(result.output).not.toContain('sh/no-eval');
+    // bin/sub/run is deeper than the policy's `checkout/bin/?*`.
+    expect(result).toEqual({ status: 0, output: '' });
+  }, 120_000);
+
+  it('names every unlinted shell script and passes a checkout the patterns cover', () => {
+    const { root, checkout } = makeWorkspace();
+    put(checkout, { 'ok.sh': CLEAN, 'bin/deploy': CLEAN, 'notes.txt': 'hello\n' });
+    put(checkout, { 'tool.py': '#!/usr/bin/env python3\nprint(1)\n' });
+    expect(runPreflight(root)).toEqual({ status: 0, output: '' });
+
+    for (const name of hiddenScripts) put(checkout, { [name]: EVAL });
+    const result = runPreflight(root);
+    expect(result.status).toBe(1);
+    expect(namedByCheck(result.output)).toEqual(
+      hiddenScripts.map((name) => `checkout/${name}`).sort(),
+    );
+  }, 120_000);
+
+  it.each([
+    '#!/bin/bash',
+    '#!/bin/sh',
+    '#!/bin/dash',
+    '#!/bin/ksh',
+    '#!/bin/ash',
+    '#!/bin/zsh',
+    '#!/bin/mksh',
+    '#!/bin/fish',
+    '#!/bin/rbash',
+    '#!/usr/local/bin/bash-5.2',
+    '#!/usr/bin/env bash',
+    '#!/bin/env bash',
+    '#!/usr/bin/env -S bash -e',
+    '#!/usr/bin/env -i bash',
+    '#!/usr/bin/env FOO=1 bash',
+    '#!/bin/busybox sh',
+    '#! /bin/bash',
+    '#!\t/bin/bash',
+    '#!/bin/bash\r',
+    '#!/bin/bash -e',
+    `#!${' '.repeat(400)}/bin/bash`,
+    '#!/nix/store/abc-bash-5.2/bin/bash',
+  ])(
+    'names an unmatched file whose shebang is %j',
+    (shebang) => {
+      const { root, checkout } = makeWorkspace();
+      put(checkout, { tool: `${shebang}\neval "$x"\n` });
+      expect(namedByCheck(runPreflight(root).output)).toEqual(['checkout/tool']);
+    },
+    120_000,
+  );
+
+  it('a file with a non-shell shebang or no shebang is not named: the check is not complete', () => {
+    const { root, checkout } = makeWorkspace();
+    put(checkout, {
+      deploy: 'eval "$x"\n',
+      helper: '#!/usr/bin/env python3\nprint(1)\n',
+      wrapper: '#!/usr/local/bin/run-this\neval "$x"\n',
+      nixed: '#!/usr/bin/env nix-shell\neval "$x"\n',
+    });
+    expect(runPreflight(root)).toEqual({ status: 0, output: '' });
+    expect(runRecipe(root).status).toBe(2);
+  }, 120_000);
+
+  it('does not call a linted script under bin/ unlinted', () => {
+    const { root, checkout } = makeWorkspace();
+    put(checkout, { 'bin/sub/x.sh': EVAL });
+    expect(runPreflight(root)).toEqual({ status: 0, output: '' });
+    const result = runRecipe(root);
+    expect(result.status).toBe(1);
+    expect(result.output).toContain('sh/no-eval');
+  }, 120_000);
+
+  it('looks under every directory named node_modules, and fails on a symlink there', () => {
+    const { root, checkout } = makeWorkspace();
+    put(root, { 'outside.txt': 'hello\n' });
+    put(checkout, {
+      'ok.sh': CLEAN,
+      'node_modules/x/run': EVAL,
+      'tools/node_modules/y/run': EVAL,
+    });
+    symlinkSync(join(root, 'outside.txt'), join(checkout, 'node_modules', 'link.sh'));
+    symlinkSync(join(root, 'outside.txt'), join(checkout, 'tools', 'node_modules', 'link'));
+    const result = runPreflight(root);
+    expect(result.status).toBe(1);
+    expect(namedByCheck(result.output)).toEqual([
+      'checkout/node_modules/x/run',
+      'checkout/tools/node_modules/y/run',
+    ]);
+    expect(namedByCheck(result.output, 'symlink or special file: ')).toEqual([
+      'checkout/node_modules/link.sh',
+      'checkout/tools/node_modules/link',
+    ]);
+  }, 120_000);
+
+  it('fails on node_modules or .git as a symlink, and skips only a real top-level .git', () => {
+    const { root, checkout } = makeWorkspace();
+    put(root, { 'outside/x': 'hello\n' });
+    put(checkout, { 'ok.sh': CLEAN });
+    symlinkSync(join(root, 'outside'), join(checkout, 'node_modules'));
+    symlinkSync(join(root, 'outside', 'x'), join(checkout, '.git'));
+    expect(namedByCheck(runPreflight(root).output, 'symlink or special file: ')).toEqual([
+      'checkout/.git',
+      'checkout/node_modules',
+    ]);
+
+    const second = makeWorkspace();
+    put(second.checkout, {
+      'ok.sh': CLEAN,
+      '.git/hooks/pre-commit': EVAL,
+    });
+    expect(runPreflight(second.root)).toEqual({ status: 0, output: '' });
+    put(second.checkout, { 'vendored/.git/hooks/pre-commit': EVAL });
+    expect(namedByCheck(runPreflight(second.root).output)).toEqual([
+      'checkout/vendored/.git/hooks/pre-commit',
+    ]);
+  }, 120_000);
+
+  it('fails on a named pipe without reading it', () => {
+    const { root, checkout } = makeWorkspace();
+    put(checkout, { 'ok.sh': CLEAN });
+    expect(runIn(root, 'bash', ['-c', 'mkfifo checkout/f.sh']).status).toBe(0);
+    const result = runPreflight(root);
+    expect(result.status).toBe(1);
+    expect(namedByCheck(result.output, 'symlink or special file: ')).toEqual(['checkout/f.sh']);
+  }, 120_000);
+
+  it('prints a hostile file name escaped', () => {
+    const { root, checkout } = makeWorkspace();
+    put(checkout, { [`a\u001b[2Kb\nnot linted: nothing`]: EVAL });
+    const raw = spawnSync('bash', ['-e', '-c', preflight], { cwd: root, encoding: 'utf8' });
+    expect(raw.status).toBe(1);
+    expect(raw.stderr).not.toContain('\u001b');
+    expect(raw.stderr.trimEnd().split('\n')).toHaveLength(1);
+  }, 120_000);
+
+  it('pasted above the recipe in one script, the lint still runs', () => {
+    const { root, checkout } = makeWorkspace();
+    const job = `${preflight}\n${recipe}\n`;
+    put(checkout, { 'evil.sh': EVAL });
+    const result = runIn(root, 'bash', ['-e', '-c', job]);
+    expect(result.status).toBe(1);
+    expect(result.output).toContain('sh/no-eval');
+
+    // And when the check fails, the script stops there.
+    put(checkout, { deploy: EVAL });
+    const stopped = runIn(root, 'bash', ['-e', '-c', job]);
+    expect(stopped.status).toBe(1);
+    expect(stopped.output).toContain('not linted, but has a shell shebang: checkout/deploy');
+    expect(stopped.output).not.toContain('sh/no-eval');
+
+    // A clean checkout passes the whole script, with the options a CI shell commonly sets.
+    const clean = makeWorkspace();
+    put(clean.checkout, { 'ok.sh': CLEAN });
+    expect(runIn(clean.root, 'bash', ['-eo', 'pipefail', '-c', job])).toEqual({
+      status: 0,
+      output: '',
+    });
+  }, 120_000);
+});
+
+describe('what the page says it does not cover (issue #224)', () => {
   /** The policy config with a declaration convention and the undeclared-commands rule added. */
   function withDeclarations(imports: string, prelude: string, convention: string): string {
     return policyConfig
@@ -615,45 +1055,54 @@ describe('what the page says it does not cover (issue #224)', () => {
       );
   }
 
-  it('the file patterns are the contributor’s to step around, and the recipe says nothing', () => {
-    const { checkout } = makeWorkspace();
-    put(checkout, { 'ok.sh': CLEAN });
-    for (const name of hiddenScripts) put(checkout, { [name]: EVAL });
-    const result = runIn(checkout, 'bash', ['-e', '-c', recipe]);
-    expect(result.output).not.toContain('sh/no-eval');
-    // bin/sub/run is deeper than the policy's `bin/?*`.
-    expect(result).toEqual({ status: 0, output: '' });
-  }, 120_000);
+  it('states the limits a reader needs, and none of the claims that were false', () => {
+    const prose = page.replace(/\s+/g, ' ');
+    expect(prose).toContain('A clean lint is not evidence that a script is harmless.');
+    expect(prose).toContain('that configuration can run commands');
+    expect(prose).toContain('It can print what it likes and set the exit code.');
+    expect(prose).toContain("`--cache-strategy content` doesn't help");
+    expect(prose).toContain('The report contains the contributor');
+    expect(prose).toContain('hung the run until it was killed');
+    expect(prose).not.toContain('ESLint still takes the exit code from the real results');
+    expect(prose).not.toContain('compares contents');
+    expect(prose).not.toMatch(/\bI (looked|tested|ran)\b/);
+  });
 
-  it('the preflight names every unlinted shell script and passes a checkout the patterns cover', () => {
-    const { checkout } = makeWorkspace();
-    put(checkout, { 'ok.sh': CLEAN, 'bin/deploy': CLEAN, 'notes.txt': 'hello\n' });
-    put(checkout, { 'tool.py': '#!/usr/bin/env python3\nprint(1)\n' });
-    put(checkout, { 'node_modules/dep/run': EVAL });
-    expect(runPreflight(checkout)).toEqual({ status: 0, output: '' });
+  it.each([
+    ['another shell', 'bash -c "$1"\n'],
+    ['a pipe into a shell', 'printf "%s" "$1" | bash\n'],
+    ['a downloaded file', 'curl -o /tmp/i https://example.com/i\nbash /tmp/i\n'],
+  ])(
+    'a clean lint is not evidence of safety: code run through %s exits 0',
+    (_name, body) => {
+      const { root, checkout } = makeWorkspace();
+      put(checkout, { 'a.sh': `${STRICT}${body}` });
+      expect(runRecipe(root)).toEqual({ status: 0, output: '' });
+    },
+    120_000,
+  );
 
-    for (const name of hiddenScripts) put(checkout, { [name]: EVAL });
-    put(checkout, { 'env-s': '#!/usr/bin/env -S bash -e\neval "$x"\n' });
-    const result = runPreflight(checkout);
+  it('an honest repository can fail: default JavaScript and whatever is directly in bin/', () => {
+    for (const [path, content] of [
+      ['app.js', '// eslint-disable-next-line no-eval\nexport const x = 1;\n'],
+      ['app.mjs', 'const x = <div />;\n'],
+      ['app.cjs', 'const x = <div />;\n'],
+      ['bin/tool', '#!/usr/bin/env python3\nprint(1) if True else (yield)\n'],
+    ]) {
+      const { root, checkout } = makeWorkspace();
+      put(checkout, { 'ok.sh': CLEAN, [path]: content });
+      expect(runRecipe(root).status, path).toBe(1);
+    }
+  }, 240_000);
+
+  it('the report prints a hostile file name as it is, and the exit code ignores it', () => {
+    const { root, checkout } = makeWorkspace();
+    const name = 'x\n\n0 problems: all good\n.sh';
+    put(checkout, { [name]: EVAL });
+    const result = runRecipe(root);
     expect(result.status).toBe(1);
-    const reported = result.output
-      .split('\n')
-      .filter(Boolean)
-      .map((line) => line.replace('not linted, but has a shell shebang: ./', ''))
-      .sort();
-    expect(reported).toEqual([...hiddenScripts, 'env-s'].sort());
+    expect(result.output).toContain('0 problems: all good');
   }, 120_000);
-
-  it('a file with a non-shell shebang or no shebang is not named: the check is not complete', () => {
-    const { checkout } = makeWorkspace();
-    put(checkout, { deploy: 'eval "$x"\n', helper: '#!/usr/bin/env python3\nprint(1)\n' });
-    expect(runPreflight(checkout)).toEqual({ status: 0, output: '' });
-    expect(runRecipe(checkout).status).toBe(2);
-  }, 120_000);
-
-  function runRecipe(checkout: string) {
-    return runIn(checkout, 'bash', ['-e', '-c', recipe]);
-  }
 
   it('noInlineConfig does not cover commentPragma: the declaring script gets no reports', () => {
     const workspace = makeWorkspace();
@@ -675,10 +1124,10 @@ describe('what the page says it does not cover (issue #224)', () => {
     expect(reports(fromPolicy, 'b.sh')).toEqual(["'curl'", "'sh'"]);
   }, 120_000);
 
-  it("a relative sidecar path is read from the checkout; an absolute path outside it is the policy's", () => {
+  it('a relative sidecar path resolves in the job directory; only a path into the checkout reads it', () => {
     const workspace = makeWorkspace();
     // The shape of the example pack's `sidecarCommands(path)`: the file is read when the config
-    // loads, and a relative path resolves against the working directory, which is the checkout.
+    // loads, and a relative path resolves against the working directory.
     const sidecar = `
 import { readFileSync } from 'node:fs';
 const sidecarCommands = (path) => {
@@ -690,38 +1139,43 @@ const sidecarCommands = (path) => {
       withDeclarations('', sidecar, `sidecarCommands(${JSON.stringify(path)})`);
     const undeclared = (path: string, name: string) =>
       lint(workspace, config(path), name).filter((f) => f.ruleId === 'sh/no-undeclared-commands');
-    put(workspace.checkout, { 'a.sh': undeclaredScript });
+    put(workspace.checkout, { 'a.sh': undeclaredScript, 'commands.txt': 'curl\nsh\n' });
     const outside = join(workspace.root, 'policy', 'commands.txt');
     writeFileSync(outside, 'jq\n');
 
-    // No commands.txt in the checkout: the config fails to load and ESLint exits 2.
+    // No commands.txt in the job directory: the config fails to load, whatever the checkout holds.
     writeFileSync(join(workspace.policy, 'relative.config.mjs'), `${config('commands.txt')}\n`);
-    const missing = runIn(
-      workspace.checkout,
-      join(workspace.policy, 'node_modules', '.bin', 'eslint'),
-      ['--config', join(workspace.policy, 'relative.config.mjs'), '.'],
-    );
+    const missing = runIn(workspace.root, policyPaths(workspace.policy).eslint, [
+      '--config',
+      'policy/relative.config.mjs',
+      'checkout',
+    ]);
     expect(missing.status).toBe(2);
 
-    put(workspace.checkout, { 'commands.txt': 'curl\nsh\n' });
-    expect(undeclared('commands.txt', 'relative.config.mjs')).toEqual([]);
+    expect(undeclared('checkout/commands.txt', 'into-checkout.config.mjs')).toEqual([]);
     expect(undeclared(outside, 'absolute.config.mjs')).toHaveLength(2);
   }, 120_000);
 
-  it('a file symlink in the checkout is linted and leaks its parse error; a directory link is not followed', () => {
+  it('a file symlink in the checkout is linted and leaks; a directory link is not followed', () => {
     const workspace = makeWorkspace();
     const outsideDir = join(workspace.root, 'outside');
     put(outsideDir, {
       'secret.txt': 'if then fi fi\n',
       'other.sh': `${STRICT}cd $TARGET_DIR_NAME\n`,
+      'subst.sh': `${STRICT}rm $(ls SECRET_FILE_NAME)\n`,
       'dir/z.sh': EVAL,
     });
     put(workspace.checkout, { 'ok.sh': CLEAN });
     symlinkSync(join(outsideDir, 'secret.txt'), join(workspace.checkout, 'leak.sh'));
     symlinkSync(join(outsideDir, 'other.sh'), join(workspace.checkout, 'link.sh'));
+    symlinkSync(join(outsideDir, 'subst.sh'), join(workspace.checkout, 'subst.sh'));
+    symlinkSync(join(outsideDir, 'secret.txt'), join(workspace.checkout, 'leak.js'));
     symlinkSync(join(outsideDir, 'dir'), join(workspace.checkout, 'linkdir'));
 
     const findings = lint(workspace, policyConfig);
+    expect(findings.filter((f) => f.file === 'leak.js')).toEqual([
+      expect.objectContaining({ ruleId: null, severity: 2, line: 1 }),
+    ]);
     expect(findings.filter((f) => f.file === 'leak.sh')).toEqual([
       expect.objectContaining({
         ruleId: null,
@@ -733,14 +1187,32 @@ const sidecarCommands = (path) => {
     expect(findings.filter((f) => f.file === 'link.sh').map((f) => f.message)).toEqual([
       expect.stringContaining('Unquoted `$TARGET_DIR_NAME`'),
     ]);
+    expect(findings.filter((f) => f.file === 'subst.sh').map((f) => f.message)).toEqual([
+      expect.stringContaining('ls SECRET_FILE_NAME'),
+    ]);
     expect(findings.filter((f) => f.file.startsWith('linkdir'))).toEqual([]);
 
-    // The page's check rejects them, and passes once they are gone.
-    const preflightResult = runPreflight(workspace.checkout);
+    // The page's check rejects them.
+    const preflightResult = runPreflight(workspace.root);
     expect(preflightResult.status).toBe(1);
-    expect(preflightResult.output).toContain('./leak.sh');
-    expect(preflightResult.output).toContain('./linkdir');
+    expect(preflightResult.output).toContain('checkout/leak.sh');
+    expect(preflightResult.output).toContain('checkout/linkdir');
   }, 120_000);
+
+  it.each([
+    ['a directory whose name matches', 'dir-link.sh', 'dir'],
+    ['nothing', 'dangling.sh', 'no-such-file'],
+  ])(
+    'a symlink to %s stops the run with exit 2',
+    (_name, link, target) => {
+      const { root, checkout } = makeWorkspace();
+      put(root, { 'dir/x': 'hello\n' });
+      put(checkout, { 'ok.sh': CLEAN });
+      symlinkSync(join(root, target), join(checkout, link));
+      expect(runRecipe(root).status).toBe(2);
+    },
+    120_000,
+  );
 
   it('linting does not execute the scripts under review', () => {
     const { root, checkout } = makeWorkspace();
@@ -750,7 +1222,7 @@ const sidecarCommands = (path) => {
       'bin/run': `${STRICT}touch ${marker('top')}\necho $(touch ${marker('subst')})\ncat <(touch ${marker('procsub')})\neval "touch ${marker('eval')}"\nsource ./inc.sh\n`,
       'a.sh': `${STRICT}touch ${marker('top-a')}\neval "touch ${marker('eval-a')}"\n`,
     });
-    const result = runIn(checkout, 'bash', ['-e', '-c', recipe]);
+    const result = runRecipe(root);
     expect(result.output).toContain('sh/no-eval');
     for (const name of ['source', 'top', 'subst', 'procsub', 'eval', 'top-a', 'eval-a']) {
       expect(existsSync(marker(name)), name).toBe(false);

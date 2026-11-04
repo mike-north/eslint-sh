@@ -245,8 +245,7 @@ which is right for your own repository. When CI lints contributions from people 
 policy, a script can switch rules off with `# eslint-disable` comments, and the checkout's
 `eslint.config.mjs` is code the contributor wrote. See
 [linting code you don't control](https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-plugin/docs/untrusted-code.md)
-for a config that ignores those comments and a command that loads the config, ESLint and the
-plugin from your side instead.
+for a config that ignores those comments and a command that runs ESLint from outside the checkout.
 
 ## Editor setup
 
