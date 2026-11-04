@@ -7,8 +7,9 @@
 import type { Argv0UnresolvedReason } from 'sh-ast/analyze';
 import type { CallExpr } from 'sh-ast';
 import type { CommandSite } from 'sh-ast/analyze';
-import type { File as File_2 } from 'sh-ast';
+import { File as File_2 } from 'sh-ast';
 import type { LangError } from 'sh-ast';
+import { Node } from 'sh-ast';
 import type { ParseError } from 'sh-ast';
 import { ParseOptions } from 'sh-ast';
 import { PrintOptions } from 'sh-ast';
@@ -28,6 +29,9 @@ export interface CommandUsageBase {
 }
 
 // @public
+export function createEditor(text: string, options?: ParseOptions): Editor;
+
+// @public
 export function defaultHarvestWrappers(variant?: number | bigint): WrapperSpec[];
 
 // @public
@@ -35,6 +39,29 @@ export interface DynamicCommandUsage extends CommandUsageBase {
     readonly dynamic: true;
     readonly name: null;
     readonly reason: WordResolutionReason | Argv0UnresolvedReason;
+}
+
+// @public
+export interface Editor {
+    apply(): string;
+    readonly ast: File_2;
+    insertBefore(node: Node, text: string): void;
+    replaceNode(node: Node, newText: string): void;
+}
+
+// @public
+export class EditOverlapError extends Error {
+    constructor(first: TextEdit, second: TextEdit);
+    readonly code = "ESLINT_SH_EDIT_OVERLAP";
+    readonly first: TextEdit;
+    readonly second: TextEdit;
+}
+
+// @public
+export class ForeignNodeError extends Error {
+    constructor(node: Node);
+    readonly code = "ESLINT_SH_EDIT_FOREIGN_NODE";
+    readonly node: Node;
 }
 
 // @public
@@ -73,9 +100,22 @@ export interface HarvestFileOptions {
 }
 
 // @public
+export class InvalidNodeError extends Error {
+    constructor(received: unknown);
+    readonly code = "ESLINT_SH_EDIT_INVALID_NODE";
+    readonly received: unknown;
+}
+
+// @public
 export interface StaticCommandUsage extends CommandUsageBase {
     readonly dynamic: false;
     readonly name: string;
+}
+
+// @public
+export interface TextEdit {
+    range: [number, number];
+    text: string;
 }
 
 // (No @packageDocumentation comment for this package)
