@@ -28,7 +28,7 @@ test('the gate table has exactly the features this test knows', () => {
     'utf8',
   );
   const union = /export type CompatFeature =([^;]*);/.exec(source)?.[1] ?? '';
-  const features = [...union.matchAll(/'([A-Za-z]+)'/g)].map((m) => m[1]).sort();
+  const features = [...union.matchAll(/'([A-Za-z][A-Za-z0-9]*)'/g)].map((m) => m[1]).sort();
   assert.deepEqual(features, [
     'appendAllRedirect',
     'associativeArrays',
