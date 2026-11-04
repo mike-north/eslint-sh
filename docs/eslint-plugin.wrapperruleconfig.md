@@ -79,6 +79,27 @@ _(Optional)_ The rule's `meta.docs` fields a rule pack owns. `url` defaults to t
 </td></tr>
 <tr><td>
 
+[localInvocations?](./eslint-plugin.wrapperruleconfig.localinvocations.md)
+
+
+</td><td>
+
+`readonly`
+
+
+</td><td>
+
+Readonly&lt;Record&lt;string, [WrapperRuleLocalInvocation](./eslint-plugin.wrapperrulelocalinvocation.md)<!-- -->&gt;&gt;
+
+
+</td><td>
+
+_(Optional)_ Invocations of a listed command that only act locally and so are not reported, keyed by the command as the rule's message names it: the listed name (`curl`<!-- -->), or the name with its subcommand (`git clone`<!-- -->).
+
+
+</td></tr>
+<tr><td>
+
 [subcommands?](./eslint-plugin.wrapperruleconfig.subcommands.md)
 
 
