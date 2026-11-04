@@ -412,6 +412,8 @@ declares `jq`<!-- -->, `curl`<!-- -->, and `git`<!-- -->. The header is the run 
 
 Its `removeDeclaration` hook deletes one name and the whitespace that separated it, or the whole pragma line (with its `\n` or `\r\n`<!-- -->) when that name was the line's last.
 
+Its `declarationHint` hook tells a person exactly what to add: the line `# uses: curl`<!-- -->, on a line below the shebang, or as the first line of the file when there is no shebang. A name a pragma cannot express (one with whitespace, or starting with `#`<!-- -->) gets no hint.
+
 Bind it with `settings: { sh: { declarationConvention: commentPragma } }`<!-- -->.
 
 

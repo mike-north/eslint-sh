@@ -47,6 +47,7 @@ export function createWrapperRule(config: WrapperRuleConfig): ShellRule<[], 'unw
 
 // @public
 export interface DeclarationConvention {
+    declarationHint?(command: string, sourceCode: ShellSourceCode, file: LintedFile): string | null;
     declaredCommands(sourceCode: ShellSourceCode, file: LintedFile): DeclaredCommand[];
     removeDeclaration?(sourceCode: ShellSourceCode, declared: ScriptDeclaredCommand, fixer: RuleTextEditor): RuleTextEdit | RuleTextEdit[] | null;
 }

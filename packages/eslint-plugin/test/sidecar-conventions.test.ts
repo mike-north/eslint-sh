@@ -159,7 +159,7 @@ const fixtureFindings: Record<string, Seen[]> = {
     {
       ruleId: 'sh/no-undeclared-commands',
       message:
-        "'ls' is used but not declared. Declare it with the project's declaration convention so the script's dependencies are stated up front.",
+        "'ls' is used but not declared. Declare it with the project's declaration convention.",
       line: 2,
       column: 1,
       endLine: 2,

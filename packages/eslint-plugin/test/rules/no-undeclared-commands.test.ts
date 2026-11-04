@@ -24,11 +24,26 @@ import { runShellRuleTests } from '../rule-tester.js';
 /** Shared settings binding the reference convention. */
 const withPragma = { sh: { declarationConvention: commentPragma } };
 
-/** One `undeclaredCommand` report for `command` on `line`, columns `[column, endColumn)`. */
-function undeclared(command: string, line: number, column: number, endColumn: number) {
+/** Where `commentPragma`'s hint says to add a pragma line in a file without a shebang. */
+const FIRST_LINE = 'as the first line of the file';
+/** …and in a file that starts with a shebang. */
+const BELOW_SHEBANG = 'on a line below the shebang';
+
+/**
+ * One `undeclaredCommand` report for `command` on `line`, columns
+ * `[column, endColumn)`, with `commentPragma`'s hint to add the pragma `where`.
+ * The exact full message text is pinned separately, in the "message" block.
+ */
+function undeclared(
+  command: string,
+  line: number,
+  column: number,
+  endColumn: number,
+  where: string = FIRST_LINE,
+) {
   return {
     messageId: 'undeclaredCommand',
-    data: { command },
+    data: { command, howToDeclare: `Add \`# uses: ${command}\` ${where}.` },
     line,
     column,
     endLine: line,
@@ -157,14 +172,14 @@ describe('sh/no-undeclared-commands', () => {
         code: '#!/usr/bin/env bats\n@test "fetch" {\n  run curl x\n}\n',
         settings: withPragma,
         languageOptions: { dialect: 'bats' },
-        errors: [undeclared('curl', 3, 7, 11)],
+        errors: [undeclared('curl', 3, 7, 11, BELOW_SHEBANG)],
       },
       {
         name: 'bats: run with its own options still reports the command it runs',
         code: '#!/usr/bin/env bats\n@test "fails" {\n  run ! jq -e .\n}\n',
         settings: withPragma,
         languageOptions: { dialect: 'bats' },
-        errors: [undeclared('jq', 3, 9, 11)],
+        errors: [undeclared('jq', 3, 9, 11, BELOW_SHEBANG)],
       },
       {
         name: 'bats: run is a command outside the bats dialect',
@@ -202,5 +217,125 @@ describe('sh/no-undeclared-commands', () => {
         ),
       ).toThrow(/settings\.sh\.declarationConvention/u);
     });
+  });
+
+  /**
+   * Issue #283: the report says how to declare the command, in the
+   * convention's own syntax. Expected messages are written out in full.
+   */
+  describe('message', () => {
+    /** Lints `code` with only this rule and `settings.sh.declarationConvention` = `convention`. */
+    function lint(code: string, convention: unknown = commentPragma, dialect?: string) {
+      return new Linter().verify(
+        code,
+        {
+          files: ['**/*.sh'],
+          plugins: { sh: shPlugin },
+          language: 'sh/sh',
+          ...(dialect ? { languageOptions: { dialect } } : {}),
+          settings: { sh: { declarationConvention: convention } },
+          rules: { 'sh/no-undeclared-commands': 'error' },
+        },
+        { filename: 'script.sh' },
+      );
+    }
+
+    const messages = (code: string, convention?: unknown) =>
+      lint(code, convention).map((m) => m.message);
+
+    it('without a shebang, says to add the pragma as the first line', () => {
+      expect(messages('curl -fsS x\n')).toEqual([
+        "'curl' is used but not declared. Add `# uses: curl` as the first line of the file.",
+      ]);
+    });
+
+    it('with a shebang, says to add the pragma below it', () => {
+      expect(messages('#!/usr/bin/env bash\nset -eu\ncurl -fsS x\n')).toEqual([
+        "'curl' is used but not declared. Add `# uses: curl` on a line below the shebang.",
+      ]);
+    });
+
+    it('names each command in its own hint', () => {
+      expect(messages('#!/bin/sh\n# uses: jq\ngit pull\njq . f\nmake\n')).toEqual([
+        "'git' is used but not declared. Add `# uses: git` on a line below the shebang.",
+        "'make' is used but not declared. Add `# uses: make` on a line below the shebang.",
+      ]);
+    });
+
+    it('a name a pragma cannot express gets the generic sentence', () => {
+      // A quoted command word with a space: `# uses: my tool` would declare two names.
+      expect(messages("'my tool' x\n")).toEqual([
+        "'my tool' is used but not declared. Declare it with the project's declaration convention.",
+      ]);
+    });
+
+    it('a convention without the hook gets the generic sentence', () => {
+      const plain = { declaredCommands: () => [] };
+      expect(messages('curl x\n', plain)).toEqual([
+        "'curl' is used but not declared. Declare it with the project's declaration convention.",
+      ]);
+    });
+
+    it("a custom convention's hint is used verbatim", () => {
+      const manifest = {
+        declaredCommands: () => [],
+        declarationHint: (command: string) => `Add "${command}" to deps.txt.`,
+      };
+      expect(messages('curl x\n', manifest)).toEqual([
+        '\'curl\' is used but not declared. Add "curl" to deps.txt.',
+      ]);
+    });
+
+    it('a hint that is not null or a single-line string stops linting with a named error', () => {
+      for (const bad of ['', 'two\nlines', 42]) {
+        const broken = { declaredCommands: () => [], declarationHint: () => bad };
+        expect(() => lint('curl x\n', broken)).toThrow(
+          /Invalid declaration convention: `declarationHint` must return null or a non-empty single-line string/u,
+        );
+      }
+    });
+
+    it('a declarationHint that is not a function is rejected where the convention is bound', () => {
+      const broken = { declaredCommands: () => [], declarationHint: 'add it' };
+      expect(() => lint('curl x\n', broken)).toThrow(
+        /Invalid settings\.sh\.declarationConvention: its optional `declarationHint` hook must be a function when present, but got string\./u,
+      );
+    });
+
+    /**
+     * Follows a report's hint literally: inserts the backquoted text as a new
+     * line where the hint says, as a person would by hand.
+     */
+    function followHint(code: string, message: string): string {
+      const match =
+        /Add `([^`]+)` (on a line below the shebang|as the first line of the file)\.$/u.exec(
+          message,
+        );
+      if (!match) throw new Error(`no copyable hint in: ${message}`);
+      const [, line, where] = match;
+      if (where === 'as the first line of the file') return `${line}\n${code}`;
+      const firstNewline = code.indexOf('\n');
+      return `${code.slice(0, firstNewline + 1)}${line}\n${code.slice(firstNewline + 1)}`;
+    }
+
+    for (const [name, code, dialect] of [
+      ['no shebang, no header', 'curl -fsS x | jq .\n'],
+      ['shebang only', '#!/usr/bin/env bash\ncurl -fsS x | jq .\n'],
+      [
+        'shebang, comments and an existing pragma',
+        '#!/usr/bin/env bash\n# Fetch the data.\n# uses: tar\n\nset -euo pipefail\ntar -x\ncurl -fsS x | jq .\n',
+      ],
+      ['CRLF line endings', '#!/bin/sh\r\ncurl x\r\n'],
+      ['bats', '#!/usr/bin/env bats\n@test "x" {\n  run curl x\n}\n', 'bats'],
+    ] as const) {
+      it(`following each hint literally clears every finding: ${name}`, () => {
+        let current: string = code;
+        let findings = lint(current, commentPragma, dialect);
+        expect(findings.length).toBeGreaterThan(0);
+        for (const { message } of findings) current = followHint(current, message);
+        findings = lint(current, commentPragma, dialect);
+        expect(findings).toEqual([]);
+      });
+    }
   });
 });
