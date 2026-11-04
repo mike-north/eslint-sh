@@ -5,19 +5,24 @@
  * inline rule that offers a suggestion rather than an automatic fix.
  *
  * `RuleTester` needs two settings to run shell rules: the plugin registered
- * under `plugins`, and `language: 'sh/sh'`. Without them the tester parses
- * every case as JavaScript, so shell code fails with a parse error.
+ * under `plugins`, and `language: 'sh/sh'`. Leaving either out
+ * makes `RuleTester` throw a configuration error before it checks any case;
+ * the tutorial quotes both messages.
  *
  * Run it with `node no-backticks-rule-tester.mjs`. `RuleTester` uses
  * `describe`/`it` when the test runner defines them, and otherwise throws on
  * the first failing case, so a quiet exit means every case passed.
- * `test/custom-rule-tutorial.test.ts` runs this exact file.
+ *
+ * This file and `./no-backticks-rule.mjs` ship in the `@eslint-sh/eslint-plugin`
+ * package only (`docs/examples/`); the umbrella `eslint-sh` package does not
+ * include them. To import from the umbrella instead, change the plugin import
+ * below and the one in `./no-backticks-rule.mjs` to `eslint-sh`.
  *
  * @see ../custom-rule-tutorial.md — the tutorial this example backs
  * @see https://eslint.org/docs/latest/integrate/nodejs-api#ruletester
  */
 import { RuleTester } from 'eslint';
-import sh, { defineShellRule } from '@eslint-sh/eslint-plugin'; // or the umbrella: import sh from 'eslint-sh'
+import sh, { defineShellRule } from '@eslint-sh/eslint-plugin';
 import noBackticks from './no-backticks-rule.mjs';
 
 const tester = new RuleTester({
