@@ -115,9 +115,8 @@ export interface ShellCommandSite {
  * @throws `ShAnalyzeMaxDepthError` (from `sh-ast/analyze`) when the file's
  * nesting exceeds analysis's recursion guard. It propagates unchanged: a
  * partial index would silently omit real commands, so callers fail closed.
- * @internal
  */
-export function buildCommandSiteIndex(file: ShellFile): CommandSiteIndex {
+function buildCommandSiteIndex(file: ShellFile): CommandSiteIndex {
   const syntax = syntaxForNode(file);
   if (syntax?.Type !== 'File') {
     throw new TypeError('expected a parsed shell File from this language adapter');
