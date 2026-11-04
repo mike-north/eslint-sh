@@ -52,7 +52,12 @@ export type {
   ShellRuleVisitor,
 } from './rules/define-shell-rule.js';
 export { createWrapperRule } from './rules/create-wrapper-rule.js';
-export type { WrapperRuleConfig, WrapperRuleSubcommands } from './rules/create-wrapper-rule.js';
+export type {
+  WrapperRuleConfig,
+  WrapperRuleLocalInvocation,
+  WrapperRuleLocalOperand,
+  WrapperRuleSubcommands,
+} from './rules/create-wrapper-rule.js';
 export type { WrapperSpec } from 'sh-ast/analyze';
 
 /* eslint-disable @api-extractor-tools/public-on-non-exported -- `plugin` is exported below as
