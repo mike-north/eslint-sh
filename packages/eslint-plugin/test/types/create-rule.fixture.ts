@@ -98,7 +98,7 @@ export const typedContext = createRule<[], 'found'>({
         const viewParent: ShellNode | undefined = parent;
         const kind: string = viewNode.type;
         const span: readonly [number, number] = viewNode.range;
-        // Passing the annotated bindings to a call counts them as used without executing anything.
+        // Passing the annotated bindings to a call counts them as used; the call runs and its result is discarded.
         void Array.of<unknown>(sourceCode.getText(viewNode), viewParent, kind, span);
         context.report({ node, messageId: 'found' });
         // @ts-expect-error -- message ids are inferred from meta.messages; an unknown id must not compile.
