@@ -24,7 +24,8 @@ once per file**, under its own message, and is skipped when set to `0`.
   because the limit bounds the script's overall size. That includes top-level statements, those in
   function bodies and in nested compound commands, and the statements in condition and header
   lists: in `if a; then :; fi` the `if`, the `a` and the `:` are three statements, and likewise the
-  `a` in `while a; do …`. The operands of `&&`, `||` and `|` are not counted separately, so one
+  `a` in `while a; do …`. Statements inside command substitutions `$(…)` count too: in
+  `x=$(echo a; echo b)` the assignment and the two `echo` statements are three statements. The operands of `&&`, `||` and `|` are not counted separately, so one
   pipeline or and-or list is one statement, and a function declaration is one statement plus those
   in its body. Reported at the first statement past the limit.
 

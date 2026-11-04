@@ -22,6 +22,8 @@ interface WrapperRuleConfig {
   readonly wrapper: string | WrapperSpec;
   /** Listed commands that count only with some subcommands, keyed by command name. */
   readonly subcommands?: Readonly<Record<string, WrapperRuleSubcommands>>;
+  /** Invocations that only act locally and are not reported, keyed by the command as the message names it. */
+  readonly localInvocations?: Readonly<Record<string, WrapperRuleLocalInvocation>>;
   /** Overrides the rule's meta.docs.url and meta.docs.description. */
   readonly docs?: { readonly url?: string; readonly description?: string };
 }
@@ -31,6 +33,15 @@ interface WrapperRuleSubcommands
   extends Pick<WrapperSpec, 'noArgFlags' | 'argFlags' | 'stopsChainFlags'> {
   /** The subcommands that make an invocation count. */
   readonly names: readonly string[];
+}
+
+interface WrapperRuleLocalInvocation {
+  /** Complete argument lists (after the command and its subcommand) that are local. */
+  readonly argLists?: readonly (readonly string[])[];
+  /** Local when the first operand is a static word starting with one of `localPrefixes`. */
+  readonly localOperand?: Pick<WrapperSpec, 'noArgFlags' | 'argFlags'> & {
+    readonly localPrefixes: readonly string[];
+  };
 }
 
 function createWrapperRule(config: WrapperRuleConfig): RuleDefinition;
@@ -49,7 +60,8 @@ The returned rule:
 
 `createWrapperRule` throws a `TypeError` when the config is malformed: no `commands` array, an
 empty wrapper name, a `WrapperSpec` with no `names`, a subcommand entry with no `names`, or a
-`docs.url` or `docs.description` that is not a non-empty string.
+`docs.url` or `docs.description` that is not a non-empty string, or a malformed `localInvocations`
+entry.
 
 ## Example: a rule pack
 
@@ -143,6 +155,39 @@ The rule reports only what it can determine from the source:
   its subcommand (`git "$op"`), the subcommand is unknown, and nothing is reported.
 - Command strings run by another shell (`bash -c 'curl x'`) are text, not commands, and are not
   checked.
+
+### Functions the file defines
+
+A call to a function the file defines is not reported, wherever the function is defined (its
+definition may come after the call). `curl() { retry command curl "$@"; }` followed by `curl x`
+runs the function, not the external `curl`. This matches how
+[`sh/no-undeclared-commands`](./rules/README.md) treats in-file functions. Only the command word
+itself is looked up as a function. A real invocation inside the function (`command curl x`), a
+call behind another wrapper (`sudo curl x`), and a call by path (`/usr/bin/curl x`) run the
+external command and are still reported.
+
+### Local-only invocations
+
+Some invocations of a listed command never leave the machine. `localInvocations` names them,
+keyed by the command as the message names it (`curl`, or `git clone` for a command with a
+subcommand), so the factory itself knows no command:
+
+- `argLists` are complete argument lists that are local. They match exactly:
+  `{ curl: { argLists: [['--version'], ['--help']] } }` allows `curl --version` and `curl --help`
+  but still reports `curl --version https://example.com`, which makes the request.
+- `localOperand` makes the invocation local when its first operand, found after the declared
+  `noArgFlags` and `argFlags` (a `--` ends the options), is a static word starting with one of
+  `localPrefixes`. `{ 'git clone': { localOperand: { localPrefixes: ['./', '../', '/', 'file://'] } } }`
+  allows `git clone ./x` and `git clone --depth 1 /srv/x.git`. Only the operand decides: words
+  after it (`git clone ./x "$dest"`), and the value of a declared option (`--depth "$n"`), may be
+  dynamic. An operand that is dynamic, or that follows an option the entry does not declare, is
+  not known to be local and is reported. The whole argument list up to a literal `--` is read, not
+  only up to the operand, because options may follow operands (`git clone ./x --recurse-submodules`):
+  an option the entry does not declare anywhere before `--` makes the invocation not local, and
+  words after `--` are operands. Leave an option out of the entry when it can make the
+  command reach elsewhere (`--recurse-submodules`).
+
+Anything that is not provably local is reported.
 
 ### Commands run by path
 
