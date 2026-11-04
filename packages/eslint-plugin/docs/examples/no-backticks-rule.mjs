@@ -1,7 +1,7 @@
 /**
  * The "printed fix" custom rule from the custom-rule tutorial
  * (`../custom-rule-tutorial.md`, step 8). Plain, directly-runnable
- * JavaScript; `test/custom-rule-tutorial.test.ts` imports this exact file and
+ * JavaScript; this package's test suite imports this exact file and
  * asserts the tutorial's code fence matches it byte-for-byte.
  *
  * It reports backtick command substitution (`` `date` ``) and fixes it to

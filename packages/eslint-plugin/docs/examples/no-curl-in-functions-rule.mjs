@@ -1,7 +1,7 @@
 /**
  * The "every command in the file" custom rule from the custom-rule tutorial
  * (`../custom-rule-tutorial.md`, step 5). Plain, directly-runnable
- * JavaScript; `test/custom-rule-tutorial.test.ts` imports this exact file and
+ * JavaScript; this package's test suite imports this exact file and
  * asserts the tutorial's code fence matches it byte-for-byte.
  *
  * It reports `curl` run anywhere inside a shell function, including through a

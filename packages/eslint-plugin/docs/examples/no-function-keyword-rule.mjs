@@ -1,7 +1,7 @@
 /**
  * The "position-based text edit" custom rule from the custom-rule tutorial
  * (`../custom-rule-tutorial.md`, step 9). Plain, directly-runnable
- * JavaScript; `test/custom-rule-tutorial.test.ts` imports this exact file and
+ * JavaScript; this package's test suite imports this exact file and
  * asserts the tutorial's code fence matches it byte-for-byte.
  *
  * It reports the bash-only `function name {` form and fixes it to the
