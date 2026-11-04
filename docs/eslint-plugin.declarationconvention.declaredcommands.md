@@ -4,12 +4,12 @@
 
 ## DeclarationConvention.declaredCommands() method
 
-Returns every command `sourceCode` declares, in source order. A name declared twice appears twice, each with its own range.
+Returns every command the linted file declares, in source order. A name declared twice appears twice, each with its own source. `file` names the file being linted, for a convention whose declarations live beside it; a convention that reads only `sourceCode` can leave it out.
 
 **Signature:**
 
 ```typescript
-declaredCommands(sourceCode: ShellSourceCode): DeclaredCommand[];
+declaredCommands(sourceCode: ShellSourceCode, file: LintedFile): DeclaredCommand[];
 ```
 
 ## Parameters
@@ -38,6 +38,20 @@ sourceCode
 </td><td>
 
 [ShellSourceCode](./eslint-plugin.shellsourcecode.md)
+
+
+</td><td>
+
+
+</td></tr>
+<tr><td>
+
+file
+
+
+</td><td>
+
+[LintedFile](./eslint-plugin.lintedfile.md)
 
 
 </td><td>
