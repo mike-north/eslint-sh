@@ -36,11 +36,22 @@ positions, which the shell does not split or glob:
 - arithmetic: `$(( ))`, `(( ))`, `let`, and array indexes;
 - the special parameters that always expand to one word without glob characters (`$#`, `$?`,
   `$$`, `$!`, `$-`), and length expansions such as `${#name}`;
+- under `dialect: "bash"` and `dialect: "bats"`, the Bash variables that always hold an integer:
+  `$RANDOM`, `$SECONDS`, `$LINENO`, `$PPID`, `$UID`, `$EUID`, `$OPTIND`, and `$BASH_SUBSHELL`;
 - here-document delimiters and bodies;
 - expansions already inside double quotes, and an expansion nested inside another parameter
   expansion (`${a:-$b}` is judged as the outer expansion).
 
-`"$@"` is clean. Unquoted `$@`, `$*`, and `${arr[@]}` report.
+`"$@"` is clean. Unquoted `$@`, `$*`, and `${arr[@]}` report. An indirect expansion such as
+`${!#}` (the last positional parameter) reports, because its value is arbitrary text.
+
+The Bash integer variables are exempt only as a bare reference (`$RANDOM`, `${RANDOM}`); an
+operator that substitutes other text (`${RANDOM/1/ }`) reports. Bash keeps each of them an integer
+however a script assigns it, and each exists in every Bash from 3.2. They still report under
+`dialect: "posix"`, where a shell such as dash treats them as ordinary variables. `$BASHPID`,
+`$EPOCHSECONDS`, and `$SRANDOM` are not exempt: a Bash older than 4.0, 5.0, or 5.1 leaves them
+unset, and an unset unquoted variable expands to no word at all. A script that unsets one of these
+variables, or declares it `local`, removes its integer behavior; the rule does not detect that.
 
 The rule decides from where the expansion is written, not from what it holds at run time. It does
 no dataflow analysis, so `n=3; seq $n` reports even though `$n` can never split.
@@ -113,6 +124,7 @@ for f in "${files[@]}"; do :; done
 x=$y                      # assignment values are not split
 case $x in $pat) ;; esac  # case words and patterns are not split
 echo $(( n + 1 )) $# $?   # arithmetic and single-word specials
+sleep $RANDOM             # a Bash integer variable (dialect: bash)
 cat <<EOF
 $x is not split inside a here-document body
 EOF

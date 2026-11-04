@@ -12,7 +12,10 @@
  * - **Guarded by a test.** The command is lexically inside the `then`/`else`
  *   body of an `if` whose condition contains a TTY test, or it is the right
  *   side of an `&&` whose left side contains one. A TTY test is `[ -t 0 ]`,
- *   `test -t 0` or `[[ -t 0 ]]`; only file descriptor `0` counts. A guard
+ *   `test -t 0` or `[[ -t 0 ]]`; only file descriptor `0` counts. A test
+ *   that stdin is a pipe (`[ -p /dev/stdin ]`, `test -p /dev/fd/0`,
+ *   `[[ -p /dev/stdin ]]`) guards the same way: the guarded `read` then runs
+ *   only when its input comes from a pipe, never a terminal. A guard
  *   anywhere else (an earlier statement, a calling function, a `||` exit, a
  *   `while` condition) is not seen.
  * - **Input supplied explicitly.** The command, or any enclosing statement
@@ -69,6 +72,14 @@ const REDIRECT_INPUT_OPS: ReadonlySet<number> = new Set([
 const DUP_INPUT = 67;
 /** The `-t` unary test operator (`sh-ast`'s `TsFdTerm`). */
 const TS_FD_TERM = 123;
+/** The `-p` unary test operator (`sh-ast`'s `TsNmPipe`). */
+const TS_NAMED_PIPE = 110;
+
+/**
+ * The paths that name the shell's own standard input, so that a `-p` test of
+ * one asks whether stdin is a pipe.
+ */
+const STDIN_PATHS: ReadonlySet<string | null> = new Set(['/dev/stdin', '/dev/fd/0']);
 
 /**
  * Read options that consume an argument, so the next word is not a variable
@@ -82,19 +93,27 @@ function textOf(sourceCode: ShellSourceCode, node: ShellNode | undefined): strin
 }
 
 /**
- * Whether `call` is a `[ … -t 0 … ]` or `test … -t 0 …` command. `-t 0` must
- * appear as two adjacent static words.
+ * Whether `call` is a `[ … ]` or `test …` command that tests what stdin is:
+ * `-t 0` (a terminal) or `-p /dev/stdin` (a pipe). The operator and its
+ * operand must appear as two adjacent static words.
  */
 function isCommandTtyTest(call: ShellNodeOf<'CallExpr'>, sourceCode: ShellSourceCode): boolean {
   const name = sourceCode.getCommandName(call);
   if (name !== '[' && name !== 'test') return false;
   const words = call.args.map((word) => textOf(sourceCode, word));
-  return words.some((word, i) => word === '-t' && words[i + 1] === '0');
+  return words.some(
+    (word, i) =>
+      (word === '-t' && words[i + 1] === '0') || (word === '-p' && STDIN_PATHS.has(words[i + 1])),
+  );
 }
 
-/** Whether `test` is a `[[ -t 0 ]]` unary test. */
+/** Whether `test` is a `[[ -t 0 ]]` or `[[ -p /dev/stdin ]]` unary test. */
 function isClauseTtyTest(test: ShellNodeOf<'UnaryTest'>, sourceCode: ShellSourceCode): boolean {
-  return test.op === TS_FD_TERM && textOf(sourceCode, test.x) === '0';
+  const operand = textOf(sourceCode, test.x);
+  return (
+    (test.op === TS_FD_TERM && operand === '0') ||
+    (test.op === TS_NAMED_PIPE && STDIN_PATHS.has(operand))
+  );
 }
 
 /** Whether `inner` lies within `outer`, by source range. */

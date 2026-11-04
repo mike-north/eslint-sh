@@ -26,6 +26,11 @@ A TTY test is `[ -t 0 ]`, `test -t 0` or `[[ -t 0 ]]`. Only file descriptor `0` 
 test may sit anywhere in the condition: `[ ! -t 0 ]` is also recognized as a TTY test, because
 the rule does not interpret negation.
 
+A test that stdin is a pipe guards the same way: `[ -p /dev/stdin ]`, `test -p /dev/stdin` or
+`[[ -p /dev/stdin ]]`, with `/dev/fd/0` accepted for `/dev/stdin`. A `read` guarded by it runs
+only when its input comes from a pipe, never from a terminal. A `-p` test of any other path, such
+as `[ -p /dev/stdout ]`, is not a guard.
+
 A command has its input supplied explicitly, and is not reported, when:
 
 - it, or any statement that encloses it, redirects fd 0 from a file, here-document or

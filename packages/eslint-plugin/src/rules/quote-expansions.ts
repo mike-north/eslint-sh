@@ -22,8 +22,10 @@
  *   part inside double quotes, and an expansion nested inside another
  *   parameter expansion (`${a:-$b}`, judged as the outer one).
  * - **Exempt expansions**: the specials that always expand to one word with no
- *   glob characters (`$#`, `$?`, `$$`, `$!`, `$-`) and length expansions
- *   (`${#var}`).
+ *   glob characters (`$#`, `$?`, `$$`, `$!`, `$-`), length expansions
+ *   (`${#var}`), and, under the `bash` and `bats` dialects, the Bash
+ *   variables that always hold an integer (`$RANDOM`, `$SECONDS`, `$LINENO`,
+ *   `$PPID`, `$UID`, `$EUID`, `$OPTIND`, `$BASH_SUBSHELL`).
  *
  * - **zsh**: under `dialect: "zsh"`, parameter expansions are not reported,
  *   because zsh neither splits nor globs an unquoted parameter by default.
@@ -60,22 +62,55 @@ export type QuoteExpansionsMessageId = 'unquotedExpansion' | 'wrapInQuotes';
  */
 const SINGLE_WORD_SPECIALS: ReadonlySet<string> = new Set(['#', '?', '$', '!', '-']);
 
+/**
+ * Bash variables that always expand to a decimal integer, so an unquoted
+ * reference is one word with no glob characters, like the specials above.
+ * Bash keeps them integers: assigning text to `RANDOM`, `SECONDS` or `OPTIND`
+ * evaluates it arithmetically, `LINENO` and `BASH_SUBSHELL` ignore
+ * assignments, and `PPID`, `UID` and `EUID` are read-only. Each exists in
+ * every Bash from 3.2, the oldest target eslint-sh supports.
+ *
+ * Left out on purpose: `BASHPID` (Bash 4.0), `EPOCHSECONDS` (5.0) and
+ * `SRANDOM` (5.1), which an older Bash leaves unset, so an unquoted reference
+ * there expands to no word at all; `EPOCHREALTIME`, whose decimal separator
+ * follows the locale; and variables a script or the environment may set to
+ * any text (`COLUMNS`, `SHLVL`). The list does not apply outside Bash: in a
+ * POSIX shell such as dash these are ordinary variables.
+ */
+const BASH_INTEGER_VARIABLES: ReadonlySet<string> = new Set([
+  'RANDOM',
+  'SECONDS',
+  'LINENO',
+  'PPID',
+  'UID',
+  'EUID',
+  'OPTIND',
+  'BASH_SUBSHELL',
+]);
+
+/** The dialects whose scripts run under Bash, where {@link BASH_INTEGER_VARIABLES} holds. */
+const BASH_DIALECTS: ReadonlySet<string> = new Set(['bash', 'bats']);
+
 /** Redirection operators that introduce a here-document (`<<`, `<<-`). */
 const HEREDOC_OPERATORS: ReadonlySet<unknown> = new Set([Hdoc, DashHdoc]);
 
 /**
  * Whether the parameter expansion `node` always yields one word: a length
- * expansion (`${#var}`, `${#arr[@]}`), or a bare single-word special
- * (`$?`, `${#}`) with no operator that could substitute other text.
+ * expansion (`${#var}`, `${#arr[@]}`), or a bare reference with no operator
+ * that could substitute other text to a single-word special (`$?`, `${#}`)
+ * or, when `bashIntegers` is set, to a Bash integer variable (`$RANDOM`).
+ * Indirection disqualifies a reference: `${!#}` expands the last positional
+ * parameter, whose value is arbitrary text, not the argument count.
  */
-function isSingleWordParamExp(node: ShellNodeOf<'ParamExp'>): boolean {
+function isSingleWordParamExp(node: ShellNodeOf<'ParamExp'>, bashIntegers: boolean): boolean {
   if (node.length) {
     return true;
   }
   const name = node.param?.value;
   return (
     name !== undefined &&
-    SINGLE_WORD_SPECIALS.has(name) &&
+    (SINGLE_WORD_SPECIALS.has(name) || (bashIntegers && BASH_INTEGER_VARIABLES.has(name))) &&
+    !node.excl &&
     node.exp === undefined &&
     node.repl === undefined &&
     node.slice === undefined &&
@@ -180,6 +215,7 @@ export const quoteExpansions = createRule<[], QuoteExpansionsMessageId>({
     // zsh splits command substitutions but not parameters (absent
     // `SH_WORD_SPLIT`/`GLOB_SUBST`), so only `CmdSubst` is checked there.
     const checkParamExp = sourceCode.dialect !== 'zsh';
+    const bashIntegers = BASH_DIALECTS.has(sourceCode.dialect);
 
     /**
      * Reports `node` (a `ParamExp` or `CmdSubst`) when it is a direct,
@@ -191,7 +227,7 @@ export const quoteExpansions = createRule<[], QuoteExpansionsMessageId>({
       if (word?.type !== 'Word' || !isSplitWord(word, sourceCode.getParent(word))) {
         return;
       }
-      if (node.type === 'ParamExp' && isSingleWordParamExp(node)) {
+      if (node.type === 'ParamExp' && isSingleWordParamExp(node, bashIntegers)) {
         return;
       }
       const expansion = sourceCode.text.slice(node.range[0], node.range[1]);

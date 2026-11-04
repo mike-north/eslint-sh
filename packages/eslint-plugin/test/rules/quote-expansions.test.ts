@@ -148,6 +148,16 @@ describe('sh/quote-expansions', () => {
         languageOptions: BASH,
       },
       {
+        name: 'exemption (Bash integer variables): each always expands to one integer word under bash',
+        code: 'echo $RANDOM $SECONDS $LINENO $PPID $UID $EUID $OPTIND $BASH_SUBSHELL\nsleep ${RANDOM}\n',
+        languageOptions: BASH,
+      },
+      {
+        name: 'exemption (Bash integer variables): bats files run under bash too',
+        code: 'echo $RANDOM\n[ $SECONDS -lt 10 ]\n',
+        languageOptions: { dialect: 'bats' },
+      },
+      {
         name: 'criterion 2 (exemption: here-doc): an unquoted-delimiter here-doc body',
         code: 'cat <<EOF\n$x $(date)\nEOF\n',
       },
@@ -208,6 +218,34 @@ describe('sh/quote-expansions', () => {
         name: 'criterion 1 (command argument): a positional parameter is not a single-word special',
         code: 'cp $1 dest\n',
         errors: [unquoted('$1', 1, 4, 6, 'cp "$1" dest\n')],
+      },
+      {
+        name: 'Bash integer variables: under the posix dialect $RANDOM is an ordinary variable and reports',
+        code: 'echo $RANDOM\n',
+        languageOptions: { dialect: 'posix' },
+        errors: [unquoted('$RANDOM', 1, 6, 13, 'echo "$RANDOM"\n')],
+      },
+      {
+        name: 'Bash integer variables: variables an older Bash leaves unset still report',
+        code: 'echo $BASHPID $SRANDOM $EPOCHSECONDS\n',
+        languageOptions: BASH,
+        errors: [
+          unquoted('$BASHPID', 1, 6, 14, 'echo "$BASHPID" $SRANDOM $EPOCHSECONDS\n'),
+          unquoted('$SRANDOM', 1, 15, 23, 'echo $BASHPID "$SRANDOM" $EPOCHSECONDS\n'),
+          unquoted('$EPOCHSECONDS', 1, 24, 37, 'echo $BASHPID $SRANDOM "$EPOCHSECONDS"\n'),
+        ],
+      },
+      {
+        name: 'Bash integer variables: an operator that substitutes other text still reports',
+        code: 'echo ${RANDOM/1/ }\n',
+        languageOptions: BASH,
+        errors: [unquoted('${RANDOM/1/ }', 1, 6, 19, 'echo "${RANDOM/1/ }"\n')],
+      },
+      {
+        name: 'indirection: ${!#} expands the last positional parameter, not the argument count',
+        code: 'echo ${!#}\n',
+        languageOptions: BASH,
+        errors: [unquoted('${!#}', 1, 6, 11, 'echo "${!#}"\n')],
       },
       {
         name: 'criterion 1 (command argument): the command word itself splits too',
