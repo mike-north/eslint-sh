@@ -51,7 +51,7 @@ export function describeStatement(node: ShellNode): string | undefined {
   return `${name}${String(background)}${String(negated)}${String(redirectCount)}`;
 }
 
-/** A `switch` over `type` narrows each case, and a missing case is visible as `never`. @internal */
+/** A `switch` over `type` narrows the node within each case. @internal */
 export function describeKind(node: ShellNode): string {
   switch (node.type) {
     case 'Lit':
