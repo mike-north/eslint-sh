@@ -40,6 +40,7 @@ import { DashHdoc, Hdoc } from 'sh-ast/analyze';
 import { isShellNode } from '../language/syntax-view.js';
 import type { ShellNode } from '../language/syntax-view.js';
 import { createRule } from './create-rule.js';
+import { messageExcerpt } from '../language/line-breaks.js';
 
 /** The registry name of this rule (`sh/quote-expansions` in a user's config). */
 const RULE_NAME = 'quote-expansions';
@@ -85,14 +86,57 @@ function isSingleWordParamExp(node: ShellNode): boolean {
 }
 
 /**
+ * The declaration utilities whose `NAME=value` operands are assignments. Under
+ * `dialect: "bash"` the parser gives them a declaration node with `Assign`
+ * children; under `dialect: "posix"` it leaves them as ordinary commands, so
+ * the same operand arrives as a plain argument word and is recognized by
+ * {@link isAssignmentOperand} instead.
+ */
+const DECLARATION_UTILITIES: ReadonlySet<string> = new Set([
+  'export',
+  'readonly',
+  'local',
+  'declare',
+  'typeset',
+]);
+
+/** The literal start of an assignment operand: a variable name and `=`. */
+const ASSIGNMENT_PREFIX = /^[A-Za-z_][A-Za-z0-9_]*=/u;
+
+/**
+ * Whether `word`, an argument of the plain command `callExpr`, is the
+ * `NAME=value` operand of a declaration utility written directly as the
+ * command (`local x=$y` parsed as a plain command). Its value is assigned, not
+ * split, exactly as in the declaration node the bash dialect produces; a bare
+ * operand (`local $names`) is not an assignment and still reports.
+ */
+function isAssignmentOperand(word: ShellNode, callExpr: ShellNode): boolean {
+  const args = callExpr.args as readonly ShellNode[];
+  if (args.indexOf(word) < 1) {
+    return false;
+  }
+  const command = (args[0].parts as readonly ShellNode[])[0];
+  const [first] = word.parts as readonly ShellNode[];
+  return (
+    (args[0].parts as readonly ShellNode[]).length === 1 &&
+    command.type === 'Lit' &&
+    DECLARATION_UTILITIES.has(command.value as string) &&
+    first.type === 'Lit' &&
+    ASSIGNMENT_PREFIX.test(first.value as string)
+  );
+}
+
+/**
  * Whether `word`, a `Word` node whose parent is `parent`, is in a position the
  * shell word-splits and pathname-expands. This is the complete list of such
  * positions; anything not named here is exempt.
  */
 function isSplitWord(word: ShellNode, parent: ShellNode | undefined): boolean {
   switch (parent?.type) {
-    // Command words and arguments; also each element of a `for`/`select` list.
+    // Command words and arguments, except a declaration utility's assignment
+    // operand; also each element of a `for`/`select` list.
     case 'CallExpr':
+      return !isAssignmentOperand(word, parent);
     case 'WordIter':
       return true;
     // A plain array literal element (`arr=($x)`). A keyed element
@@ -159,12 +203,12 @@ export const quoteExpansions = createRule<[], QuoteExpansionsMessageId>({
       context.report({
         node,
         messageId: 'unquotedExpansion',
-        data: { expansion },
+        data: { expansion: messageExcerpt(expansion) },
         suggest: quotable
           ? [
               {
                 messageId: 'wrapInQuotes',
-                data: { expansion },
+                data: { expansion: messageExcerpt(expansion) },
                 fix: (fixer) => fixer.replaceText(node, `"${expansion}"`),
               },
             ]

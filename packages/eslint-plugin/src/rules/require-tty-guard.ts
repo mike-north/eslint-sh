@@ -29,6 +29,7 @@
 import type { ShellNode } from '../language/syntax-view.js';
 import type { ShellSourceCode } from '../language/shell-source-code.js';
 import { createRule } from './create-rule.js';
+import { lineBreakOf } from '../language/line-breaks.js';
 
 /** Registry name of this rule. */
 const RULE_NAME = 'require-tty-guard';
@@ -281,8 +282,9 @@ export const requireTtyGuard = createRule<[RequireTtyGuardOptions?], RequireTtyG
                       const text = sourceCode.text.slice(stmt.range[0], end);
                       // A multi-line statement may end in a here-document
                       // terminator, which must stay alone on its line.
+                      const eol = lineBreakOf(sourceCode.text);
                       const body = text.includes('\n')
-                        ? `if [ -t 0 ]; then\n${text}\nfi`
+                        ? `if [ -t 0 ]; then${eol}${text}${eol}fi`
                         : `if [ -t 0 ]; then ${text}; fi`;
                       return fixer.replaceTextRange([stmt.range[0], end], body);
                     },

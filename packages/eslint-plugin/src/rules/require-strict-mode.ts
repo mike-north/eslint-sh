@@ -44,6 +44,7 @@ import {
   parseSetArguments,
 } from './set-options.js';
 import type { SetOptionChange } from './set-options.js';
+import { lineBreakOf } from '../language/line-breaks.js';
 
 /**
  * The rule's single options object.
@@ -226,14 +227,6 @@ export function prologueEnabledOptions(
   );
 }
 
-/**
- * The line ending the autofix writes: the file's first line break, so a CRLF
- * file stays CRLF, or `\n` for a single-line file.
- */
-function lineEndingOf(text: string): string {
-  return /\r\n|\n|\r/u.exec(text)?.[0] ?? '\n';
-}
-
 /** Built-in rule `sh/require-strict-mode`. @internal */
 export const requireStrictMode = createRule<[RequireStrictModeOptions], 'missingStrictMode'>({
   name: 'require-strict-mode',
@@ -320,7 +313,7 @@ export const requireStrictMode = createRule<[RequireStrictModeOptions], 'missing
           },
           fix: fixSatisfies
             ? (fixer) => {
-                const eol = lineEndingOf(text);
+                const eol = lineBreakOf(text);
                 if (!text.startsWith('#!'))
                   return fixer.insertTextBeforeRange([0, 0], prologue + eol);
                 const shebangEnd = text.search(/\r\n|\n|\r/u);
