@@ -7,11 +7,13 @@ wiring — `plugins`, `rules`, `language` — needed to run it.
 
 Every rule on this page is built with `defineShellRule`, the plugin's rule-authoring helper (step
 2 explains what it does). Every code block that names a file is the literal, shipped file it
-names, not a paraphrase, and every one is executed in CI: `test/custom-rule-tutorial.test.ts`
-imports the files in [`examples/`](./examples/) directly and runs them through a real `eslint`
-`Linter.verify()`, and it type-checks the TypeScript example in step 10 against this package's
-published declarations. A rule fires on a fixture script and does not fire on a clean one, so this
-tutorial cannot silently drift from working code. All example files ship with this package
+names, not a paraphrase, and every one is executed by this package's own test suite, which imports
+the files in [`examples/`](./examples/) directly and runs them through a real `eslint`
+`Linter.verify()`, and type-checks the TypeScript example in step 10 against the published
+declarations. A rule fires on a fixture script and does not fire on a clean one, so this tutorial
+cannot silently drift from working code. To write the same kind of test for your own rule, see
+[step 11](#11-test-your-rule), whose example [`no-backticks-rule-tester.mjs`](./examples/no-backticks-rule-tester.mjs)
+you can run yourself. All example files ship with this package
 (`docs/examples/`), so you can copy them into your own project as-is. The JavaScript examples use
 the `.mjs` extension deliberately: they are ES modules (`import`/`export`), and a default
 `npm init -y` project is CommonJS, so a plain `.js` extension would make Node — and ESLint's own
@@ -36,7 +38,7 @@ selector-first ESLint rule.
  * The complete "flag `rm -rf`" custom rule from the custom-rule tutorial
  * (`../custom-rule-tutorial.md`). Plain, directly-runnable JavaScript (no
  * compile step) — this file *is* the tutorial's rule-module code fence,
- * copy-paste-verbatim; `test/custom-rule-tutorial.test.ts` imports this
+ * copy-paste-verbatim; this package's test suite imports this
  * exact file (not a reconstruction) and asserts the markdown fence matches
  * it byte-for-byte, so the two can't silently drift.
  *
@@ -167,7 +169,7 @@ A few things worth calling out:
 // eslint.config.mjs
 //
 // The custom-rule tutorial's exact flat-config wiring
-// (`../custom-rule-tutorial.md`, step 3). `test/custom-rule-tutorial.test.ts`
+// (`../custom-rule-tutorial.md`, step 3). This package's test suite
 // imports this file's default export directly and runs it through a real
 // `eslint` `Linter.verify()` — not a reconstruction of this shape — so the
 // documented wiring is genuinely tested.
@@ -211,7 +213,7 @@ rm -rf "$BUILD_DIR"
 the rule reports once, at the `CallExpr`'s location, with the message text from
 `meta.messages.rmRf`. Given a clean script with no `rm` invocation combining recursive and force
 short flags, the rule produces no messages at all — both cases are asserted in
-`test/custom-rule-tutorial.test.ts` against a real `eslint` `Linter.verify()` run (not a hand-built approximation of one), using the real
+this package's test suite against a real `eslint` `Linter.verify()` run (not a hand-built approximation of one), using the real
 `docs/examples/eslint.config.mjs` shown in step 3.
 
 ## 5. Every command in the file
@@ -241,7 +243,7 @@ An assignment-only statement such as `FOO=1` runs no command and has no entry.
 /**
  * The "every command in the file" custom rule from the custom-rule tutorial
  * (`../custom-rule-tutorial.md`, step 5). Plain, directly-runnable
- * JavaScript; `test/custom-rule-tutorial.test.ts` imports this exact file and
+ * JavaScript; this package's test suite imports this exact file and
  * asserts the tutorial's code fence matches it byte-for-byte.
  *
  * It reports `curl` run anywhere inside a shell function, including through a
@@ -303,7 +305,7 @@ curl -fsSL https://example.com
 ```
 
 it reports once, on line 2: the `curl` in `fetch` runs through `sudo`, and the top-level `curl` is
-outside any function. `test/custom-rule-tutorial.test.ts` runs this case through a real `eslint`
+outside any function. This package's test suite runs this case through a real `eslint`
 `Linter`.
 
 ## 6. Report on an operator
@@ -328,7 +330,7 @@ also runs `C` when `B` fails, and puts the report on the `&&`:
 /**
  * The "report on an operator" custom rule from the custom-rule tutorial
  * (`../custom-rule-tutorial.md`, step 6). Plain, directly-runnable
- * JavaScript; `test/custom-rule-tutorial.test.ts` imports this exact file and
+ * JavaScript; this package's test suite imports this exact file and
  * asserts the tutorial's code fence matches it byte-for-byte.
  *
  * It reports `A && B || C`, which reads like if-then-else but is not: `C`
@@ -395,7 +397,7 @@ Register it the same way as the rule in step 3. For
 ```
 
 it reports once, on line 1 from column 13 to column 15: exactly the `&&`. A plain `A && B` or
-`A || B` is not reported. `test/custom-rule-tutorial.test.ts` runs this case through a real
+`A || B` is not reported. This package's test suite runs this case through a real
 `eslint` `Linter`.
 
 ## 7. Using sh-ast's own operations and types
@@ -443,7 +445,7 @@ into an ESLint fix:
 /**
  * The "printed fix" custom rule from the custom-rule tutorial
  * (`../custom-rule-tutorial.md`, step 8). Plain, directly-runnable
- * JavaScript; `test/custom-rule-tutorial.test.ts` imports this exact file and
+ * JavaScript; this package's test suite imports this exact file and
  * asserts the tutorial's code fence matches it byte-for-byte.
  *
  * It reports backtick command substitution (`` `date` ``) and fixes it to
@@ -516,7 +518,7 @@ now=$(date +%s)
 echo "uid: $(id -u) 🎉"
 ```
 
-leaving every other character of the file as it was. `test/custom-rule-tutorial.test.ts` runs this
+leaving every other character of the file as it was. This package's test suite runs this
 case through a real `eslint` `Linter`.
 
 The printer formats the node it prints; it does not copy the original text. Its output starts at
@@ -574,7 +576,7 @@ portable `name() {` by replacing only the text from `function` through the name:
 /**
  * The "position-based text edit" custom rule from the custom-rule tutorial
  * (`../custom-rule-tutorial.md`, step 9). Plain, directly-runnable
- * JavaScript; `test/custom-rule-tutorial.test.ts` imports this exact file and
+ * JavaScript; this package's test suite imports this exact file and
  * asserts the tutorial's code fence matches it byte-for-byte.
  *
  * It reports the bash-only `function name {` form and fixes it to the
@@ -665,7 +667,7 @@ greet() {
 }
 ```
 
-`test/custom-rule-tutorial.test.ts` runs both versions through a real `eslint` `Linter`, including
+This package's test suite runs both versions through a real `eslint` `Linter`, including
 on a file whose function name and body contain multibyte text.
 
 ## 10. Writing rules in TypeScript
@@ -693,7 +695,7 @@ TypeScript rule needs no `@eslint/core` import and no rule types of its own:
 ```ts
 /**
  * The TypeScript custom rule from the custom-rule tutorial
- * (`../custom-rule-tutorial.md`, step 10). `test/custom-rule-tutorial.test.ts`
+ * (`../custom-rule-tutorial.md`, step 10). This package's test suite
  * asserts the tutorial's code fence matches this file byte-for-byte,
  * type-checks it against the package's published declarations, and runs it
  * through a real `eslint` `Linter`.
@@ -760,3 +762,160 @@ Enable it with its options, the same way as the rule in step 3:
 `'my-rules/no-listed-commands': ['error', { commands: ['telnet'] }]`. For `sudo telnet example.com`
 it reports `` `telnet` is not allowed in this project. ``, because `resolveInvokedCommand()` sees
 through `sudo`.
+
+## 11. Test your rule
+
+ESLint's `RuleTester` runs a rule against `valid` and `invalid` code, and it works with this plugin.
+[`docs/examples/no-backticks-rule-tester.mjs`](./examples/no-backticks-rule-tester.mjs) tests the
+step 8 rule, including its fix, and a second rule that only offers a suggestion:
+
+```mjs
+/**
+ * The "test your rule" example from the custom-rule tutorial
+ * (`../custom-rule-tutorial.md`, step 11). It tests the step 8 rule
+ * (`./no-backticks-rule.mjs`) with ESLint's own `RuleTester`, and a small
+ * inline rule that offers a suggestion rather than an automatic fix.
+ *
+ * `RuleTester` needs two settings to run shell rules: the plugin registered
+ * under `plugins`, and `language: 'sh/sh'`. Without them the tester parses
+ * every case as JavaScript, so shell code fails with a parse error.
+ *
+ * Run it with `node no-backticks-rule-tester.mjs`. `RuleTester` uses
+ * `describe`/`it` when the test runner defines them, and otherwise throws on
+ * the first failing case, so a quiet exit means every case passed.
+ * `test/custom-rule-tutorial.test.ts` runs this exact file.
+ *
+ * @see ../custom-rule-tutorial.md — the tutorial this example backs
+ * @see https://eslint.org/docs/latest/integrate/nodejs-api#ruletester
+ */
+import { RuleTester } from 'eslint';
+import sh, { defineShellRule } from '@eslint-sh/eslint-plugin'; // or the umbrella: import sh from 'eslint-sh'
+import noBackticks from './no-backticks-rule.mjs';
+
+const tester = new RuleTester({
+  plugins: { sh },
+  language: 'sh/sh',
+});
+
+tester.run('no-backticks', noBackticks, {
+  valid: [
+    // An empty file, and a command substitution that already uses `$(…)`.
+    { code: '' },
+    { code: 'now=$(date +%s)\n' },
+  ],
+  invalid: [
+    {
+      code: 'now=`date +%s`\n',
+      // `messageId` checks which message fired; `line` and `column` check where.
+      errors: [{ messageId: 'backticks', line: 1, column: 5 }],
+      // `output` is the file after ESLint applies the fix.
+      output: 'now=$(date +%s)\n',
+    },
+    {
+      // Multibyte text before and inside the substitutions.
+      code: 'echo "héllo `id -u` 🎉" `date`\n',
+      errors: [{ messageId: 'backticks' }, { messageId: 'backticks' }],
+      output: 'echo "héllo $(id -u) 🎉" $(date)\n',
+    },
+  ],
+});
+
+/**
+ * A rule that only suggests: it reports `which` and offers `command -v`, which
+ * the reader chooses to apply. A rule with suggestions declares
+ * `hasSuggestions: true`.
+ */
+const noWhich = defineShellRule({
+  meta: {
+    type: 'suggestion',
+    hasSuggestions: true,
+    docs: { description: 'prefer `command -v` over `which`' },
+    schema: [],
+    messages: {
+      noWhich: '`which` is not portable.',
+      useCommandV: 'Use `command -v` instead.',
+    },
+  },
+  create(context) {
+    return {
+      CallExpr(node) {
+        const [name] = node.args ?? [];
+        if (name === undefined || context.sourceCode.getText(name) !== 'which') {
+          return;
+        }
+        context.report({
+          node: name,
+          messageId: 'noWhich',
+          suggest: [
+            { messageId: 'useCommandV', fix: (fixer) => fixer.replaceText(name, 'command -v') },
+          ],
+        });
+      },
+    };
+  },
+});
+
+tester.run('no-which', noWhich, {
+  valid: [{ code: 'command -v ls\n' }],
+  invalid: [
+    {
+      code: 'which ls\n',
+      // `output: null` asserts that the rule has no automatic fix.
+      output: null,
+      errors: [
+        {
+          messageId: 'noWhich',
+          suggestions: [{ messageId: 'useCommandV', output: 'command -v ls\n' }],
+        },
+      ],
+    },
+  ],
+});
+
+```
+
+Run it with `node no-backticks-rule-tester.mjs` from a folder that has `eslint`, the plugin and the
+example files installed or copied in. `RuleTester` uses `describe` and `it` when your test runner
+defines them (Vitest with `globals: true`, Mocha, Jest), and otherwise runs each case in turn and
+throws on the first failure, so a quiet exit means every case passed. Each `tester.run(name, rule,
+cases)` takes:
+
+- `valid`: code the rule must not report.
+- `invalid`: code the rule must report. `errors` lists each report by `messageId`, and may add
+  `line`, `column` and the other location fields. `output` is the file after ESLint applies the
+  rule's fix, and is how you test a fixer; for a rule with no fix, set `output: null`.
+- `suggestions` inside an error lists the suggestions that report offers, each with its `messageId`
+  and the `output` that applying it produces. A rule with suggestions must declare
+  `meta.hasSuggestions: true`.
+
+Put multibyte text (`é`, `🎉`) in at least one case of a rule that edits text, as the example does:
+ESLint measures fix ranges in string offsets, and a rule that confuses them with bytes passes on
+ASCII and breaks on anything else.
+
+### The two options to get right
+
+`RuleTester` takes the same options as a flat-config entry, and a shell rule needs both of these:
+
+```js
+const tester = new RuleTester({
+  plugins: { sh }, // register the plugin, so `sh/sh` resolves
+  language: 'sh/sh', // parse each case as shell, not JavaScript
+});
+```
+
+Leaving out `language` is the easier mistake: `RuleTester` falls back to JavaScript, and the first
+case fails with
+
+```text
+TypeError: ESLint configuration in rule-tester is invalid: Key "rules": The following rules do not support the language "js/js":
+	- "rule-to-test/no-backticks"
+```
+
+Leaving out `plugins: { sh }` fails with
+
+```text
+TypeError: ESLint configuration in rule-tester is invalid: Key "language": Could not find "sh" in plugin "sh".
+```
+
+Both appear when the test file runs, before any case is checked. A rule built with `defineShellRule`
+declares `meta.languages: ['sh/sh']`, so ESLint refuses to run it under any other language.

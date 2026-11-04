@@ -2,7 +2,7 @@
  * The complete "flag `rm -rf`" custom rule from the custom-rule tutorial
  * (`../custom-rule-tutorial.md`). Plain, directly-runnable JavaScript (no
  * compile step) — this file *is* the tutorial's rule-module code fence,
- * copy-paste-verbatim; `test/custom-rule-tutorial.test.ts` imports this
+ * copy-paste-verbatim; this package's test suite imports this
  * exact file (not a reconstruction) and asserts the markdown fence matches
  * it byte-for-byte, so the two can't silently drift.
  *

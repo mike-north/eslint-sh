@@ -43,6 +43,11 @@
  *     TypeScript example type-checks against the published declarations and
  *     reports what step 10 says
  *     -> `describe('the TypeScript example (step 10)')`.
+ *   - Issue #212: the `RuleTester` example
+ *     (`docs/examples/no-backticks-rule-tester.mjs`) matches its fence, passes in
+ *     a fresh Node process, fails on a wrong fixer or suggestion output, and
+ *     fails as step 11 says without `language` or the plugin
+ *     -> `describe('the RuleTester example (step 11)')`.
  *
  * @see ../docs/custom-rule-tutorial.md — the tutorial this suite backs
  * @see ../docs/examples/no-rm-rf-rule.mjs — the shipped, canonical rule module
@@ -55,6 +60,7 @@
  * @see https://github.com/mike-north/eslint-sh/issues/110
  * @see https://www.shellcheck.net/wiki/SC2015 — `A && B || C` is not if-then-else
  */
+import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -781,5 +787,67 @@ describe('the TypeScript example (step 10)', () => {
         { filename: 'test.sh' },
       ),
     ).toEqual([]);
+  });
+});
+
+describe('the RuleTester example (step 11)', () => {
+  const testerSource = readFileSync(join(examplesDir, 'no-backticks-rule-tester.mjs'), 'utf8');
+
+  /**
+   * Runs `source` as an ES module from the examples directory, so its relative
+   * imports resolve as they do for the shipped file, in a fresh Node process.
+   */
+  function runExample(source: string): { status: number | null; stderr: string } {
+    const { status, stderr } = spawnSync(
+      process.execPath,
+      ['--input-type=module', '--eval', source],
+      { cwd: examplesDir, encoding: 'utf8' },
+    );
+    return { status, stderr };
+  }
+
+  it("the tutorial's RuleTester fence is byte-for-byte identical to the shipped example", () => {
+    expect(fenceAfter('## 11. Test your rule', 'mjs').trimEnd()).toBe(testerSource.trimEnd());
+  });
+
+  it('passes: valid, messageId, fixer output and suggestion cases all hold', () => {
+    expect(runExample(testerSource)).toEqual({ status: 0, stderr: '' });
+  });
+
+  it('really fails when a fixer `output` is wrong', () => {
+    // The fix writes `$(date +%s)`; claim a different file.
+    const wrong = testerSource.replace("output: 'now=$(date +%s)\\n'", "output: 'now=date\\n'");
+    expect(wrong).not.toBe(testerSource);
+    const { status, stderr } = runExample(wrong);
+    expect(status).toBe(1);
+    expect(stderr).toContain('Output is incorrect');
+  });
+
+  it('really fails when a suggestion `output` is wrong', () => {
+    const wrong = testerSource.replace("output: 'command -v ls\\n'", "output: 'which ls\\n'");
+    expect(wrong).not.toBe(testerSource);
+    const { status, stderr } = runExample(wrong);
+    expect(status).toBe(1);
+    expect(stderr).toContain(
+      'Expected the applied suggestion fix to match the test suggestion output',
+    );
+  });
+
+  it('fails the way step 11 says without `language: "sh/sh"`', () => {
+    const without = testerSource.replace("  language: 'sh/sh',\n", '');
+    expect(without).not.toBe(testerSource);
+    const { status, stderr } = runExample(without);
+    expect(status).toBe(1);
+    expect(stderr).toContain('The following rules do not support the language "js/js"');
+    expect(tutorialMarkdown).toContain('do not support the language "js/js":');
+  });
+
+  it('fails the way step 11 says without the plugin registered', () => {
+    const without = testerSource.replace('  plugins: { sh },\n', '');
+    expect(without).not.toBe(testerSource);
+    const { status, stderr } = runExample(without);
+    expect(status).toBe(1);
+    expect(stderr).toContain('Key "language": Could not find "sh" in plugin "sh".');
+    expect(tutorialMarkdown).toContain('Could not find "sh" in plugin "sh".');
   });
 });
