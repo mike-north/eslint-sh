@@ -220,3 +220,19 @@ export const asVisitor: ShellRuleVisitor = typedOnly;
 
 /** A node field's type is nameable: `Stmt.cmd` is optional, so `undefined` is allowed. */
 export const stmtCmd: ShellNodeField<ShellNodeOf<'Stmt'>['cmd']> | undefined = undefined;
+
+// --- context.languageOptions is the normalized shape rules receive ----------
+
+/** `dialect` and `directivePrefix` are always set, so no fallback is needed. @internal */
+export const normalizedLanguageOptions = defineShellRule({
+  meta: { schema: [], messages: { m: 'm' } },
+  create(context) {
+    const dialect: 'bash' | 'posix' | 'mksh' | 'bats' | 'zsh' = context.languageOptions.dialect;
+    const prefix: string = context.languageOptions.directivePrefix;
+    return {
+      Program() {
+        context.sourceCode.text.concat(dialect, prefix);
+      },
+    };
+  },
+});

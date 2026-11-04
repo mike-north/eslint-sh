@@ -584,7 +584,9 @@ A finished shell rule, as [defineShellRule()](./eslint-plugin.defineshellrule.md
 
 </td><td>
 
-The `context` a shell rule's `create()` receives: ESLint's rule context specialized to the shell language, so `context.sourceCode` is [ShellSourceCode](./eslint-plugin.shellsourcecode.md)<!-- -->, `context.languageOptions` is [ShellLanguageOptions](./eslint-plugin.shelllanguageoptions.md)<!-- -->, `context.options` is `RuleOptions`<!-- -->, and `context.report` takes [ShellNode](./eslint-plugin.shellnode.md)<!-- -->s and only the `MessageIds` the rule declares. Name it when a helper outside `create()` needs the context.
+The `context` a shell rule's `create()` receives: ESLint's rule context specialized to the shell language, so `context.sourceCode` is [ShellSourceCode](./eslint-plugin.shellsourcecode.md)<!-- -->, `context.languageOptions` is [NormalizedShellLanguageOptions](./eslint-plugin.normalizedshelllanguageoptions.md)<!-- -->, `context.options` is `RuleOptions`<!-- -->, and `context.report` takes [ShellNode](./eslint-plugin.shellnode.md)<!-- -->s and only the `MessageIds` the rule declares. Name it when a helper outside `create()` needs the context.
+
+`context.languageOptions` is the object `ShellLanguage.normalizeLanguageOptions` returned, not the user's config input, so `dialect` is always set (`"bash"` by default) and needs no fallback. `context.sourceCode.dialect` carries that same normalized value; read whichever is closer to hand.
 
 
 </td></tr>
