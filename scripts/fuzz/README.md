@@ -21,15 +21,15 @@ node scripts/fuzz/fuzz.mjs shrink 4242
 
 ## Files
 
-| File               | What it is                                                                                                              |
-| ------------------ | ----------------------------------------------------------------------------------------------------------------------- |
-| `rng.mjs`          | The seeded random source (sfc32). The same seed always gives the same draws.                                            |
-| `generator.mjs`    | The grammar. `generateProgram(seed)` returns one program and the metadata needed to run it.                             |
-| `sandbox.mjs`      | Runs a program in a real shell, confined (see below).                                                                   |
-| `properties.mjs`   | The properties, checked against the built plugin.                                                                       |
-| `known-issues.mjs` | Failures that belong to a dependency, each with its minimal reproduction. These are reported as known, not as failures. |
-| `fuzz.mjs`         | The runner: parallel runs, `show`, `check` and `shrink`.                                                                |
-| `*.test.mjs`       | Tests of the generator and the property checks, plus the short CI run (`pnpm test:fuzz`).                               |
+| File               | What it is                                                                                                                       |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
+| `rng.mjs`          | The seeded random source (sfc32). The same seed always gives the same draws.                                                     |
+| `generator.mjs`    | The grammar. `generateProgram(seed)` returns one program and the metadata needed to run it.                                      |
+| `sandbox.mjs`      | Runs a program in a real shell, confined (see below).                                                                            |
+| `properties.mjs`   | The properties, checked against the built plugin.                                                                                |
+| `known-issues.mjs` | Failures that belong to a dependency, each with its minimal reproduction. These are reported as known, not as failures.          |
+| `fuzz.mjs`         | The runner: parallel runs, `show`, `check`, `shrink`, and `summarize` (re-reads `--out` files against the current known issues). |
+| `*.test.mjs`       | Tests of the generator and the property checks, plus the short CI run (`pnpm test:fuzz`).                                        |
 
 ## Seeds
 
@@ -143,7 +143,8 @@ These guards back up the generator's own guarantees; they are not the main defen
 ## Known dependency issues
 
 When a failure is a bug in a dependency, it goes in `known-issues.mjs` with a minimal
-reproduction. The entry matches failures as narrowly as the evidence allows. The runner
+reproduction. A matcher sees the failure and the program it came from (regenerated from its
+seed), since some issues show only in the program's text. The entry matches failures as narrowly as the evidence allows. The runner
 then reports those failures as known and still exits zero. Remove an entry once the
 dependency ships its fix.
 

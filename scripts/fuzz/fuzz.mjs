@@ -10,6 +10,7 @@
  *   node scripts/fuzz/fuzz.mjs show SEED
  *   node scripts/fuzz/fuzz.mjs check SEED
  *   node scripts/fuzz/fuzz.mjs shrink SEED [--signature SIGNATURE] [--no-shells]
+ *   node scripts/fuzz/fuzz.mjs summarize RESULTS.json...
  *
  * The default form checks the programs for seeds `seed .. seed+count-1`
  * (default 1 and 1000) on `jobs` worker threads (default: one per CPU),
@@ -23,12 +24,13 @@
  * deletes lines from a seed's program while a failure with the same
  * signature (the first unknown one, unless `--signature` names another)
  * persists, and prints the smallest program found, which is where a
- * regression test starts.
+ * regression test starts. `summarize` merges `--out` files, from one run or
+ * several, and prints their summary against the current known-issue list.
  */
 import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { generateProgram } from './generator.mjs';
 import { knownIssueOf } from './known-issues.mjs';
@@ -128,17 +130,17 @@ async function runSeeds({ seed, count, jobs, runShells }) {
 }
 
 /** The summary printed after a run: totals, then failures grouped by signature. */
-function summarize({ failures, stats, seconds }, { seed, count }) {
-  const lines = [
-    `seeds ${seed}..${seed + count - 1}: ${stats.programs ?? 0} programs in ${seconds.toFixed(0)}s`,
-  ];
+function summarize({ failures, stats, seconds }, label) {
+  const lines = [`seeds ${label}: ${stats.programs ?? 0} programs in ${seconds.toFixed(0)}s`];
   const keys = Object.keys(stats)
     .filter((k) => k !== 'programs')
     .sort();
   lines.push(keys.map((k) => `${k}=${stats[k]}`).join(' '));
+  // Some known-issue matchers read the program, which its seed regenerates.
+  const knownOf = (f) => knownIssueOf(f, generateProgram(f.seed));
   const groups = new Map();
   for (const f of failures) {
-    const known = knownIssueOf(f);
+    const known = knownOf(f);
     const key = `${known ? `known:${known.id}` : 'NEW'} ${f.signature}`;
     if (!groups.has(key)) groups.set(key, { count: 0, seeds: [], detail: f.detail, known });
     const g = groups.get(key);
@@ -146,7 +148,7 @@ function summarize({ failures, stats, seconds }, { seed, count }) {
     if (g.seeds.length < 8 && !g.seeds.includes(f.seed)) g.seeds.push(f.seed);
   }
   const sorted = [...groups].sort(([a], [b]) => a.localeCompare(b));
-  const fresh = failures.filter((f) => !knownIssueOf(f));
+  const fresh = failures.filter((f) => !knownOf(f));
   lines.push(`failures: ${fresh.length} new, ${failures.length - fresh.length} known`);
   for (const [key, g] of sorted) {
     lines.push(`  ${key}  x${g.count}  seeds ${g.seeds.join(', ')}`);
@@ -210,6 +212,24 @@ async function main() {
   });
   const runShells = !args['no-shells'];
 
+  if (command === 'summarize') {
+    // Re-reads `--out` files, possibly from several runs, and summarizes them
+    // with the current known-issue list.
+    const merged = { failures: [], stats: {}, seconds: 0 };
+    const seeds = [];
+    for (const file of positionals) {
+      const part = JSON.parse(readFileSync(file, 'utf8'));
+      merged.failures.push(...part.failures);
+      add(merged.stats, part.stats);
+      merged.seconds += part.seconds;
+      if (part.range) seeds.push(part.range);
+    }
+    const label = seeds.map(([from, to]) => `${from}..${to}`).join(', ') || positionals.join(', ');
+    const { text, fresh } = summarize(merged, label);
+    process.stdout.write(`${text}\n`);
+    process.exitCode = fresh.length > 0 ? 1 : 0;
+    return;
+  }
   if (command === 'show') {
     process.stdout.write(generateProgram(integerArg('SEED', positionals[0], 0)).text);
     return;
@@ -225,15 +245,15 @@ async function main() {
           `seed ${seed}: ${program.dialect}, ${program.lineEnding}, shellVersion ${program.shellVersion ?? '-'}\n`,
         );
         for (const f of failures) {
-          const known = knownIssueOf(f);
+          const known = knownIssueOf(f, program);
           process.stdout.write(
             `${known ? `[known: ${known.id}] ` : ''}${f.signature}\n  ${f.detail}\n`,
           );
         }
-        process.exitCode = failures.some((f) => !knownIssueOf(f)) ? 1 : 0;
+        process.exitCode = failures.some((f) => !knownIssueOf(f, program)) ? 1 : 0;
         return;
       }
-      const target = args.signature ?? failures.find((f) => !knownIssueOf(f))?.signature;
+      const target = args.signature ?? failures.find((f) => !knownIssueOf(f, program))?.signature;
       if (target === undefined) throw new Error(`seed ${seed} has no unknown failure to shrink`);
       if (!failures.some((f) => f.signature === target)) {
         throw new Error(`seed ${seed} has no ${target} failure to shrink`);
@@ -257,9 +277,14 @@ async function main() {
   const count = integerArg('--count', args.count, 1);
   const jobs = Math.min(integerArg('--jobs', args.jobs, 1), count);
   const result = await runSeeds({ seed, count, jobs, runShells });
-  const { text, fresh } = summarize(result, { seed, count });
+  const { text, fresh } = summarize(result, `${seed}..${seed + count - 1}`);
   process.stdout.write(`${text}\n`);
-  if (args.out) writeFileSync(args.out, JSON.stringify(result, null, 1));
+  if (args.out) {
+    writeFileSync(
+      args.out,
+      JSON.stringify({ range: [seed, seed + count - 1], ...result }, null, 1),
+    );
+  }
   process.exitCode = fresh.length > 0 ? 1 : 0;
 }
 

@@ -10,6 +10,9 @@
  * with the same signature still fails. Remove an entry when the dependency
  * ships its fix; the run will then show whether eslint-sh needs changes too.
  */
+/** A comment (a `#` at a word start) whose line ends in a backslash. */
+const COMMENT_ENDING_IN_BACKSLASH = /(?:^|[ \t;])#[^\n]*\\\r?$/mu;
+
 const KNOWN_ISSUES = [
   {
     id: 'sh-ast-heredoc-non-ascii-delimiter',
@@ -36,14 +39,15 @@ const KNOWN_ISSUES = [
       /array element values must be words/u.test(failure.detail),
   },
   {
-    id: 'sh-ast-comment-backslash-after-compound',
+    id: 'sh-ast-comment-backslash-continues-line',
     summary:
-      'sh-ast reads a comment that ends in a backslash after a compound command as a line continuation: the two lines `if :; then :; fi #\\` and `x` fail with "statements must be separated by &, ; or a newline" (likewise after `done` or `}`). Bash and dash end the comment at the newline, as sh-ast does after a simple command.',
-    matches: (failure) =>
+      'sh-ast reads a backslash at the end of a comment as a line continuation, joining the next line onto the commented one: `true #\\` then `false` on the next line parses as the one command `true false` (bash and dash run `false` on its own). It shows as a parse error when the joined text is invalid: `{`, `p #\\`, `}` on three lines fails with "reached EOF without matching `{` with `}`", and after `fi` or `done` with "statements must be separated by &, ; or a newline".',
+    // Any parse failure of a program holding such a comment: what the join
+    // breaks varies, so the message alone cannot identify it.
+    matches: (failure, program) =>
       failure.signature === 'parse|(language)|original' &&
-      /statements must be separated by &, ; or a newline; previous line "[^"]*#[^"]*\\\\(?:\\r)?"$/u.test(
-        failure.detail,
-      ),
+      program !== undefined &&
+      COMMENT_ENDING_IN_BACKSLASH.test(program.text),
   },
   {
     id: 'sh-ast-heredoc-crlf-literal-position',
@@ -57,7 +61,10 @@ const KNOWN_ISSUES = [
   },
 ];
 
-/** The known issue `failure` is an instance of, or undefined. */
-export function knownIssueOf(failure) {
-  return KNOWN_ISSUES.find((issue) => issue.matches(failure));
+/**
+ * The known issue `failure` is an instance of, or undefined. `program` is the
+ * generated program the failure came from, which some matchers need.
+ */
+export function knownIssueOf(failure, program) {
+  return KNOWN_ISSUES.find((issue) => issue.matches(failure, program));
 }

@@ -14,6 +14,7 @@ import {
   lineEndingProblem,
   lineStarts,
 } from './properties.mjs';
+import { knownIssueOf } from './known-issues.mjs';
 
 describe('boundaryProblem', () => {
   it('accepts every index between characters', () => {
@@ -161,5 +162,27 @@ describe('createChecker end to end', () => {
       failures.filter((f) => f.property === 'boundary'),
       [],
     );
+  });
+});
+
+describe('knownIssueOf', () => {
+  const parseFailure = { signature: 'parse|(language)|original', detail: '1:1 Parsing error: x' };
+
+  it('matches the comment-backslash issue only when the program holds such a comment', () => {
+    assert.equal(
+      knownIssueOf(parseFailure, { text: '{\np #\\\n}\n' })?.id,
+      'sh-ast-comment-backslash-continues-line',
+    );
+    assert.equal(
+      knownIssueOf(parseFailure, { text: '{\r\np #\\\r\n}\r\n' })?.id,
+      'sh-ast-comment-backslash-continues-line',
+    );
+    assert.equal(knownIssueOf(parseFailure, { text: 'echo a\\\nb\n' }), undefined);
+    assert.equal(knownIssueOf(parseFailure, { text: 'x="#a\\"\n' }), undefined);
+  });
+
+  it('never treats a failure of another property as a known parse issue', () => {
+    const failure = { ...parseFailure, signature: 'edit-parses|sh/quote-expansions|suggestion' };
+    assert.equal(knownIssueOf(failure, { text: '{\np #\\\n}\n' }), undefined);
   });
 });
