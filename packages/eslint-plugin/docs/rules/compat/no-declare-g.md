@@ -43,6 +43,7 @@ This rule has no options. Set the target through `languageOptions`:
 
 With `shellVersion: "3.2"`:
 
+<!-- example: {"dialect": "bash", "shellVersion": "3.2", "findings": 2} -->
 ```sh
 f() {
   declare -g counter=0
@@ -54,6 +55,7 @@ f() {
 
 With `shellVersion: "3.2"`:
 
+<!-- example: {"dialect": "bash", "shellVersion": "3.2"} -->
 ```sh
 f() {
   counter=0

@@ -43,6 +43,7 @@ This rule has no options. Set the target through `languageOptions`:
 
 With `shellVersion: "3.2"`:
 
+<!-- example: {"dialect": "bash", "shellVersion": "3.2", "findings": 1} -->
 ```sh
 shopt -s lastpipe
 cmd | while read -r line; do total=$line; done
@@ -52,6 +53,7 @@ cmd | while read -r line; do total=$line; done
 
 With `shellVersion: "3.2"`:
 
+<!-- example: {"dialect": "bash", "shellVersion": "3.2"} -->
 ```sh
 while read -r line; do total=$line; done < <(cmd)
 ```
