@@ -12,7 +12,8 @@
  *   pnpm soak:corpus compare BEFORE/results.json AFTER/results.json
  *
  * Exits 0 when the runs match, 1 when anything differs, 2 on a usage or
- * input error.
+ * input error (including a file that is not a soak `results.json`), so that
+ * 1 always means "the runs differ" and nothing else.
  */
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -26,27 +27,68 @@ import { pathToFileURL } from 'node:url';
 const CATEGORIES = {
   findings: {
     label: 'findings',
-    key: (r) => [r.path, r.line, r.column, r.endLine, r.endColumn, r.message],
+    key: (r) => [r.run, r.ruleId, r.path, r.line, r.column, r.endLine, r.endColumn, r.message],
   },
   parseFailures: {
     label: 'parse failures',
-    key: (r) => [r.path, r.inScope, r.line, r.message],
+    key: (r) => [r.run, r.path, r.inScope, r.line, r.message],
   },
   crashes: {
     label: 'crashes',
     // The first line names the failure; the rest is a stack that embeds
     // machine-specific paths and line numbers.
-    key: (r) => [r.path, r.crlf === true, firstLine(r.message)],
+    key: (r) => [r.run, r.path, r.crlf === true, firstLine(r.message)],
   },
   fixFailures: {
     label: 'fix-safety failures',
-    key: (r) => [r.path, r.ruleId, r.kind, r.line, r.column],
+    key: (r) => [r.run, r.ruleId, r.path, r.kind, r.line, r.column],
   },
   crlfMismatches: {
     label: 'CRLF mismatches',
-    key: (r) => [r.path, r.ruleId, r.kind, r.line, r.column, r.message],
+    key: (r) => [r.run, r.ruleId, r.path, r.kind, r.line, r.column, r.message],
   },
 };
+
+/** Thrown when a results value is not shaped like the soak's `results.json`. */
+class ResultsShapeError extends Error {}
+
+/** Whether `value` is a non-null, non-array object. */
+const isObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/**
+ * Checks that `value` has the shape `soak.mjs` writes: a `projects` array of
+ * named, pinned projects and an array of records for every category, each
+ * with the fields its identity reads. A value that fails would otherwise
+ * compare as "equal" (an empty object) or throw an unrelated error, and a
+ * comparison must never report a verdict on input it cannot read. `label`
+ * names the input in the error.
+ */
+export function validateResults(value, label) {
+  const fail = (what) => {
+    throw new ResultsShapeError(`${label}: ${what}`);
+  };
+  if (!isObject(value)) fail('expected a JSON object');
+  if (!Array.isArray(value.projects)) fail('"projects" must be an array');
+  value.projects.forEach((p, i) => {
+    if (!isObject(p) || typeof p.name !== 'string' || typeof p.commit !== 'string') {
+      fail(`"projects[${i}]" must have a string "name" and "commit"`);
+    }
+  });
+  for (const [category, { label: what }] of Object.entries(CATEGORIES)) {
+    const records = value[category];
+    if (!Array.isArray(records)) fail(`"${category}" (${what}) must be an array`);
+    records.forEach((r, i) => {
+      if (!isObject(r)) fail(`"${category}[${i}]" must be an object`);
+      for (const field of ['run', 'path']) {
+        if (typeof r[field] !== 'string') fail(`"${category}[${i}]" needs a string "${field}"`);
+      }
+      const needsRule = category === 'findings' || category === 'fixFailures';
+      if (needsRule && typeof r.ruleId !== 'string') {
+        fail(`"${category}[${i}]" needs a string "ruleId"`);
+      }
+    });
+  }
+}
 
 /** The first line of `text`: the part of an error message that is stable across machines. */
 function firstLine(text) {
@@ -119,6 +161,8 @@ function groupOf(category, record) {
  * `removed` records, ordered by category, config, then rule.
  */
 export function compareResults(before, after) {
+  validateResults(before, 'first results');
+  validateResults(after, 'second results');
   const corpus = [];
   const pins = (r) => new Map((r.projects ?? []).map((p) => [p.name, p]));
   const beforePins = pins(before);
@@ -198,14 +242,21 @@ export function runCompare(argv, stdout = process.stdout, stderr = process.stder
     stderr.write('usage: compare BEFORE/results.json AFTER/results.json\n');
     return 2;
   }
-  let results;
+  let comparison;
   try {
-    results = paths.map((p) => JSON.parse(readFileSync(p, 'utf8')));
+    const [before, after] = paths.map((p) => JSON.parse(readFileSync(p, 'utf8')));
+    comparison = compareResults(before, after);
   } catch (error) {
-    stderr.write(`cannot read results: ${error.message}\n`);
+    // Unreadable input (a filesystem error carries a `code`), invalid JSON or a
+    // wrong shape is an input error; anything else is a bug and should surface.
+    const inputError =
+      error instanceof ResultsShapeError ||
+      error instanceof SyntaxError ||
+      typeof error.code === 'string';
+    if (!inputError) throw error;
+    stderr.write(`cannot compare: ${error.message}\n`);
     return 2;
   }
-  const comparison = compareResults(results[0], results[1]);
   stdout.write(formatReport(comparison));
   return comparison.equal ? 0 : 1;
 }

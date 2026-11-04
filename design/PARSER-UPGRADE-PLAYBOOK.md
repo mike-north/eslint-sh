@@ -15,20 +15,28 @@ The line between them: sh-ast proves the _parser_ is faithful to the new mvdan/s
 
 ## Part 1: in sh-ast
 
-Reference files (read them there, in the version you are upgrading):
+Reference files in [mike-north/sh-ast](https://github.com/mike-north/sh-ast), read in the version you are upgrading:
 
-- [`packages/sh-ast/shim/go.mod`](https://github.com/mike-north/sh-ast/blob/main/packages/sh-ast/shim/go.mod): the mvdan/sh pin and the Go toolchain version the canonical binary is built with.
-- [`tools/gen-visitor-keys/go.mod`](https://github.com/mike-north/sh-ast/blob/main/tools/gen-visitor-keys/go.mod): the generator's matching mvdan/sh pin.
-- [`tools/gen-visitor-keys/README.md`](https://github.com/mike-north/sh-ast/blob/main/tools/gen-visitor-keys/README.md): how the tables are generated.
-- [`.github/workflows/wasm-reproducibility.yml`](https://github.com/mike-north/sh-ast/blob/main/.github/workflows/wasm-reproducibility.yml): the CI that builds the canonical binary and compares a fresh rebuild with the committed one.
+- [`packages/sh-ast/shim/go.mod`](https://github.com/mike-north/sh-ast/blob/main/packages/sh-ast/shim/go.mod) and [`tools/gen-visitor-keys/go.mod`](https://github.com/mike-north/sh-ast/blob/main/tools/gen-visitor-keys/go.mod): the mvdan/sh pin (`mvdan.cc/sh/v3`) and the Go version (`go` directive) of the shim and of the generator. Neither has a `toolchain` line; CI reads the `go` directive through `go-version-file`.
+- [`tools/gen-visitor-keys/README.md`](https://github.com/mike-north/sh-ast/blob/main/tools/gen-visitor-keys/README.md): how the tables are generated and validated.
+- [`.github/workflows/gen-visitor-keys.yml`](https://github.com/mike-north/sh-ast/blob/main/.github/workflows/gen-visitor-keys.yml): the schema drift gate.
+- [`.github/workflows/wasm-reproducibility.yml`](https://github.com/mike-north/sh-ast/blob/main/.github/workflows/wasm-reproducibility.yml): the `rebuild-match` job and the pinned Binaryen version.
 - [`packages/sh-ast/README.md`](https://github.com/mike-north/sh-ast/blob/main/packages/sh-ast/README.md), "Generated model" and "The WASM shim".
+- [`packages/sh-ast/test/kitchen-sink.test.ts`](https://github.com/mike-north/sh-ast/blob/main/packages/sh-ast/test/kitchen-sink.test.ts) and [`packages/sh-ast/test/go-toolchain-floor.test.ts`](https://github.com/mike-north/sh-ast/blob/main/packages/sh-ast/test/go-toolchain-floor.test.ts).
 
-1. **Change both pins together.** Set the new mvdan/sh version in `packages/sh-ast/shim/go.mod` and in `tools/gen-visitor-keys/go.mod`, and run `go mod tidy` in each directory. Passing: both files name the same mvdan/sh version and `go mod tidy` leaves no further diff.
-2. **Change the Go toolchain floor if the upgrade needs it.** The `go` and `toolchain` lines in `packages/sh-ast/shim/go.mod` are the toolchain the canonical binary is built with. A new mvdan/sh may require a newer `go` line; a toolchain-only upgrade changes just these lines. Passing: `go build ./...` succeeds in `packages/sh-ast/shim` with that toolchain, and the workflow in `wasm-reproducibility.yml` builds with the same version.
-3. **Regenerate the tables.** From the sh-ast root run `pnpm run generate:sh-ast-schema`. Passing: the command exits 0 and `git diff` shows only the changes the new mvdan/sh explains (new or renamed node types and fields, new constants). Read that diff: a renamed field is a breaking change for every consumer that reads it.
-4. **Run the kitchen-sink golden test.** From `packages/sh-ast` run `pnpm test`. The kitchen-sink golden test parses a fixture exercising every node type and blocks the bump until the tables match the parser. Passing: the whole suite is green, including the golden test, the Go reflection fidelity tests and the type tests. A failing golden test means a node or field is missing from the tables; fix the tables, never the fixture to match a wrong table.
-5. **Rebuild and match the committed binary.** Build the WASM in CI (Linux/amd64, the pinned Go and Binaryen versions), commit the CI-produced `sh-ast.wasm`, then require the reproducibility workflow to rebuild it and compare byte for byte. Local builds are for experiments only. Passing: the `wasm-reproducibility` job is green on the PR.
-6. **Release sh-ast.** Follow sh-ast's own changeset flow. The release notes must name the exact mvdan/sh version and Go toolchain version. Choose the sh-ast bump from what the diff in step 3 shows: renamed or removed nodes or fields are breaking for sh-ast's own consumers. Passing: the new `sh-ast` version is on the npm registry and `npm view sh-ast version` prints it.
+1. **Change both mvdan/sh pins together.** Set the new version of `mvdan.cc/sh/v3` in `packages/sh-ast/shim/go.mod` and in `tools/gen-visitor-keys/go.mod`, then run `go -C packages/sh-ast/shim mod tidy` and `go -C tools/gen-visitor-keys mod tidy`. Passing: both files name the same version. `gen-visitor-keys.yml` fails the PR if they differ, and you can run its check yourself: `grep -o 'mvdan\.cc/sh/v3 v[0-9.]*' packages/sh-ast/shim/go.mod tools/gen-visitor-keys/go.mod` prints the same version twice.
+2. **Raise the Go floor if the upgrade needs it.** The only Go version in either `go.mod` is the `go` directive, and both must be raised together. A new mvdan/sh may require a newer `go`; a toolchain-only upgrade changes just these two lines (golang/go#80472 is the example: fixed in 1.26.6 and 1.27.0, so a 1.26 pin below `.6` ships a WASM that can abort). `packages/sh-ast/test/go-toolchain-floor.test.ts` fails when either file is below a known-bad floor; extend it when a new Go release fixes a runtime bug that matters. Passing: `go -C packages/sh-ast/shim test ./...` exits 0 with the new Go (this is what CI runs), and `pnpm --filter sh-ast exec vitest run test/go-toolchain-floor.test.ts` is green.
+3. **Regenerate the tables.** From the sh-ast root run `pnpm run generate:sh-ast-schema`, then `go -C tools/gen-visitor-keys test ./...` (the independent fidelity check of the pinned structs). Passing: both exit 0 and `git diff -- packages/sh-ast/generated` shows only changes the new mvdan/sh explains (new or renamed node types and fields, new constants). CI's drift gate, `regenerate-match` in `gen-visitor-keys.yml`, reruns the generation and requires `git diff --exit-code -- packages/sh-ast/generated`, so commit the regenerated files. Read the diff: a renamed or removed field is a breaking change for every consumer that reads it.
+4. **Run the kitchen-sink golden test and the Go tests.** From `packages/sh-ast` run `pnpm test` (vitest and tsd; it includes `test/kitchen-sink.test.ts`), and `go -C packages/sh-ast/shim test ./...` for the Go side, which `pnpm test` does not run. The kitchen-sink test parses fixtures that exercise every parser-reachable upstream node against a list of node types transcribed by hand from the pinned `syntax/nodes.go`, so when the new version adds a node, add it to that list and to the fixtures. Passing: both commands exit 0. A failing kitchen-sink test means a node or field is missing from the tables or the fixtures; fix those, never loosen the test to match a wrong table.
+5. **Rebuild the WASM and match it.** From `packages/sh-ast/shim`, on Linux/amd64 with the Go version from step 2 and the Binaryen release pinned in `wasm-reproducibility.yml` (`BINARYEN_VERSION`, checksum `BINARYEN_SHA256`):
+
+   ```sh
+   GOOS=js GOARCH=wasm go build -buildvcs=false -trimpath -ldflags="-s -w -buildid=" -o /tmp/sh-ast.rebuilt.wasm .
+   wasm-opt -Oz --enable-bulk-memory-opt --enable-nontrapping-float-to-int /tmp/sh-ast.rebuilt.wasm -o sh-ast.wasm
+   ```
+
+   This is the recipe in the sh-ast README ("The WASM shim") and the one `rebuild-match` runs. Commit the resulting `packages/sh-ast/shim/sh-ast.wasm`. Passing: the `rebuild-match` job is green on the PR, meaning a fresh CI rebuild is byte-for-byte equal to the committed binary. A binary built on another OS or architecture, or with another Binaryen, can differ; if `rebuild-match` fails, rebuild with the exact versions above rather than editing the workflow.
+6. **Release sh-ast.** Add a changeset (`pnpm changeset`) that names the exact mvdan/sh and Go versions; sh-ast's rule is that any change to output on unchanged input is at least a minor release, and renamed or removed nodes or fields are breaking. Releases go only through `release.yml` (the changesets action on `main`); never edit or merge the Version PR yourself, that is the sh-ast maintainer's step. Passing: the new version is on the registry, `npm view sh-ast version` prints it, and `npm view sh-ast@<new> dist.tarball` resolves.
 
 ## Part 2: in eslint-sh
 
@@ -62,7 +70,9 @@ Do these on a new branch off `origin/main`, with the published sh-ast, never a l
     - Findings differ on the corpus, or a rule fixture changed: **minor** at least. List the rules affected, say whether findings were added or removed, and name the new mvdan/sh version and Go version the parser tracks.
     - Findings identical and no rule test changed: still a **patch** changeset naming the new mvdan/sh version, so the parser a release tracks stays visible to consumers who pin versions.
     - Never `major` without an issue that authorizes it.
-11. **Open one pull request** against `main` with the compare output pasted in its body, including `the runs match` when that is the result. Do not merge it before a human has read the added and removed findings.
+
+    Passing: `pnpm exec changeset status --since=origin/main` lists every package you changed at the level you chose, under "minor" or "patch" and never under "major", and the changeset text names the mvdan/sh version and, when the compare was not a match, each affected rule.
+11. **Open one pull request** against `main`. Passing: the PR body contains the compare output (or `the runs match`), every `+` and `-` line in it is classified in the body as an improvement, a regression to fix, or an accepted change with the reason, CI is green, and a human has read that classification. Do not merge before that.
 
 ## Refreshing the corpus pins
 
@@ -76,9 +86,10 @@ Refresh when a rule change needs fresher scripts to exercise it, or on a regular
 
 ## Rollback
 
-Prefer rolling forward when the fix is small. To back out:
+Published eslint-sh packages depend on sh-ast by range (`^0.7.0` admits every 0.7.x patch), and a consumer's install resolves that range afresh, so reverting this repo's lockfile does not change what consumers get. Choose by where the upgrade stopped:
 
 - **Before the eslint-sh PR merges:** close it. Nothing shipped.
-- **After merge, before release:** revert the merge commit on `main` (a revert commit, never a force-push) and delete the changeset it added. `sh-ast` stays published; the dependency range returns to the previous version.
-- **After eslint-sh released:** a published npm version cannot be removed. Revert the dependency range in a new commit, add a changeset that restores the previous findings (at least a minor release, since findings change again), and release. Then deprecate the bad release with `npm deprecate` and a message naming the fixed version.
-- **The sh-ast side:** publish a new sh-ast version that restores the previous pins from git history. Do not unpublish; eslint-sh's `^` range already excludes it once the dependency is reverted to the previous minor.
+- **After merge, before release:** revert the merge commit on `main` (a revert commit, never a force-push) and delete the changeset it added. `pnpm-lock.yaml` returns to the previous sh-ast, and `pnpm install --frozen-lockfile` plus the standing gates confirm it.
+- **After an eslint-sh release, a bad sh-ast is a new minor (for example 0.8.0):** the old `^0.7.0` range does not admit it, so a revert of the range is enough. Revert the dependency change in a new commit, add a changeset that restores the previous findings (at least a minor, since findings change again), and release.
+- **After an eslint-sh release, a bad sh-ast is a patch (for example 0.7.1):** `^0.7.0` keeps admitting it. Pin the previous version exactly (`"sh-ast": "0.7.0"`) in `packages/eslint-plugin/package.json` and `packages/ast-services/package.json`, run `pnpm install`, add a changeset, and release; or have the sh-ast maintainer publish a fixed patch and widen back afterwards. A published npm version cannot be unpublished from here.
+- **On the sh-ast side, which only its maintainer can do:** run `npm deprecate sh-ast@<bad> "<reason; use <good>>"` so installs warn, and publish a fixed version that restores the previous pins (`go.mod`, regenerated tables, rebuilt WASM) from git history. After the fixed sh-ast is out, run `npm deprecate` on any eslint-sh release that shipped against the bad one, naming the fixed eslint-sh version.

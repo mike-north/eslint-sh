@@ -4,11 +4,14 @@
  * comparison it feeds is, and these inputs pin its behavior.
  */
 import assert from 'node:assert/strict';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
-import { compareResults, formatReport } from './compare.mjs';
+import { compareResults, formatReport, runCompare, validateResults } from './compare.mjs';
 
 /** A finding of `ruleId` in `path` at `line` under config `run`. */
-const finding = (ruleId, path, line, run = 'recommended') => ({
+const finding = (ruleId, path, line, run = 'recommended', message = `${ruleId} here`) => ({
   run,
   path,
   inScope: true,
@@ -18,7 +21,7 @@ const finding = (ruleId, path, line, run = 'recommended') => ({
   column: 1,
   endLine: line,
   endColumn: 5,
-  message: `${ruleId} here`,
+  message,
   fix: false,
   suggestions: 0,
 });
@@ -147,4 +150,175 @@ test('runs over different pinned corpora are reported as differing', () => {
     'project proj: commit abc → def',
     'project proj: 2 → 3 files',
   ]);
+});
+
+/** A parse failure in `proj/a.sh` with the given overrides. */
+const parseFailure = (overrides = {}) => ({
+  run: 'recommended',
+  path: 'proj/a.sh',
+  inScope: true,
+  line: 4,
+  message: 'unexpected token',
+  ...overrides,
+});
+
+test('a parse failure that moves, changes message, changes scope or changes config differs', () => {
+  const base = results({ parseFailures: [parseFailure()] });
+  for (const change of [
+    { line: 5 },
+    { message: 'unterminated string' },
+    { inScope: false },
+    { run: 'bash-3.2' },
+  ]) {
+    const comparison = compareResults(base, results({ parseFailures: [parseFailure(change)] }));
+    assert.equal(comparison.equal, false, JSON.stringify(change));
+    assert.equal(
+      comparison.groups.reduce((n, g) => n + g.added.length, 0),
+      1,
+    );
+    assert.equal(
+      comparison.groups.reduce((n, g) => n + g.removed.length, 0),
+      1,
+    );
+  }
+});
+
+test('a finding that changes rule is removed under one rule and added under the other', () => {
+  // The same place and message, so only the rule tells the two apart.
+  const before = results({ findings: [finding('sh/no-eval', 'proj/a.sh', 3, 'recommended', 'm')] });
+  const after = results({
+    findings: [finding('sh/prefer-local', 'proj/a.sh', 3, 'recommended', 'm')],
+  });
+  assert.equal(
+    formatReport(compareResults(before, after)),
+    [
+      '[recommended] findings for sh/no-eval: +0 -1',
+      '  - proj/a.sh:3:1 m',
+      '[recommended] findings for sh/prefer-local: +1 -0',
+      '  + proj/a.sh:3:1 m',
+      '',
+    ].join('\n'),
+  );
+});
+
+test('a finding that moves to another config is removed from one and added to the other', () => {
+  const before = results({ findings: [finding('sh/no-eval', 'proj/a.sh', 3, 'recommended')] });
+  const after = results({ findings: [finding('sh/no-eval', 'proj/a.sh', 3, 'bash-3.2')] });
+  assert.equal(
+    formatReport(compareResults(before, after)),
+    [
+      '[bash-3.2] findings for sh/no-eval: +1 -0',
+      '  + proj/a.sh:3:1 sh/no-eval here',
+      '[recommended] findings for sh/no-eval: +0 -1',
+      '  - proj/a.sh:3:1 sh/no-eval here',
+      '',
+    ].join('\n'),
+  );
+});
+
+test('a crash in another config, or in the CRLF copy, is a different crash', () => {
+  const crash = (overrides) => ({
+    run: 'recommended',
+    path: 'proj/a.sh',
+    message: 'boom',
+    ...overrides,
+  });
+  const base = results({ crashes: [crash({})] });
+  assert.equal(
+    compareResults(base, results({ crashes: [crash({ run: 'bash-3.2' })] })).equal,
+    false,
+  );
+  assert.equal(compareResults(base, results({ crashes: [crash({ crlf: true })] })).equal, false);
+});
+
+test('a fix-safety failure that changes rule or edit kind differs', () => {
+  const failure = (overrides) => ({
+    run: 'recommended',
+    path: 'proj/a.sh',
+    ruleId: 'sh/quote-expansions',
+    kind: 'fix',
+    line: 2,
+    column: 3,
+    ...overrides,
+  });
+  const base = results({ fixFailures: [failure({})] });
+  for (const change of [
+    { ruleId: 'sh/prefer-local' },
+    { kind: 'suggestion' },
+    { run: 'bash-3.2' },
+  ]) {
+    assert.equal(compareResults(base, results({ fixFailures: [failure(change)] })).equal, false);
+  }
+});
+
+test('a new CRLF mismatch is reported with its location', () => {
+  const mismatch = {
+    run: 'recommended',
+    path: 'proj/a.sh',
+    kind: 'missing-finding',
+    ruleId: 'sh/no-eval',
+    line: 6,
+    column: 2,
+    message: 'sh/no-eval here',
+  };
+  const comparison = compareResults(results(), results({ crlfMismatches: [mismatch] }));
+  assert.equal(comparison.equal, false);
+  assert.equal(
+    formatReport(comparison),
+    '[recommended] CRLF mismatches: +1 -0\n  + proj/a.sh:6 sh/no-eval here\n',
+  );
+  assert.equal(compareResults(results({ crlfMismatches: [mismatch] }), results()).equal, false);
+});
+
+test('a result that is not shaped like results.json is rejected, not compared', () => {
+  const bad = [
+    [{}, /"projects" must be an array/],
+    [null, /expected a JSON object/],
+    [[], /expected a JSON object/],
+    [{ findings: 'x', projects: 5 }, /"projects" must be an array/],
+    [{ ...results(), findings: 'x' }, /"findings" .* must be an array/],
+    [{ ...results(), crashes: undefined }, /"crashes" .* must be an array/],
+    [{ ...results(), findings: [null] }, /"findings\[0\]" must be an object/],
+    [{ ...results(), parseFailures: [{ run: 'r' }] }, /needs a string "path"/],
+    [{ ...results(), findings: [{ run: 'r', path: 'p' }] }, /needs a string "ruleId"/],
+    [{ ...results(), projects: [{ name: 'p' }] }, /"projects\[0\]"/],
+  ];
+  for (const [value, message] of bad) {
+    assert.throws(() => validateResults(value, 'input'), message);
+    assert.throws(() => compareResults(value, results()), message);
+    assert.throws(() => compareResults(results(), value), message);
+  }
+});
+
+test('the command exits 0 on a match, 1 on a difference and 2 on unusable input', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'soak-compare-'));
+  const write = (name, text) => {
+    const path = join(dir, name);
+    writeFileSync(path, typeof text === 'string' ? text : JSON.stringify(text));
+    return path;
+  };
+  const run = (...paths) => {
+    const out = [];
+    const err = [];
+    const code = runCompare(paths, { write: (s) => out.push(s) }, { write: (s) => err.push(s) });
+    return { code, out: out.join(''), err: err.join('') };
+  };
+  const same = write('same.json', results());
+  const other = write('other.json', results({ findings: [finding('sh/no-eval', 'proj/a.sh', 3)] }));
+
+  assert.deepEqual(run(same, same), { code: 0, out: 'the runs match\n', err: '' });
+  assert.equal(run(same, other).code, 1);
+  for (const unusable of [
+    [write('empty.json', {}), same],
+    [write('null.json', 'null'), same],
+    [write('wrong.json', { findings: 'x', projects: 5 }), same],
+    [write('invalid.json', 'not json'), same],
+    [join(dir, 'missing.json'), same],
+    [same],
+  ]) {
+    const { code, out, err } = run(...unusable);
+    assert.equal(code, 2);
+    assert.equal(out, '');
+    assert.notEqual(err, '');
+  }
 });
