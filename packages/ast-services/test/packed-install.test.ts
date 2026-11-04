@@ -105,27 +105,33 @@ function runConsumer(projectDir: string, file: string): unknown {
   ) as unknown;
 }
 
+/** Writes a strict `nodenext` project that checks one consumer file, and returns its name. */
+function writeTypeProject(projectDir: string, file: string): string {
+  const name = `tsconfig.${file}.json`;
+  writeFileSync(
+    join(projectDir, name),
+    JSON.stringify({
+      compilerOptions: {
+        strict: true,
+        noEmit: true,
+        module: 'nodenext',
+        moduleResolution: 'nodenext',
+        target: 'es2022',
+        types: [],
+      },
+      files: [file],
+    }),
+  );
+  return name;
+}
+
 /** Type-checks one consumer file under `nodenext`, returning tsc's exit status and output. */
 function typeCheck(projectDir: string, file: string): { status: number | null; output: string } {
   const tsc = createRequire(import.meta.url).resolve('typescript/bin/tsc');
-  const result = spawnSync(
-    process.execPath,
-    [
-      tsc,
-      '--noEmit',
-      '--strict',
-      '--module',
-      'nodenext',
-      '--moduleResolution',
-      'nodenext',
-      '--target',
-      'es2022',
-      '--types',
-      '',
-      file,
-    ],
-    { cwd: projectDir, encoding: 'utf8' },
-  );
+  const result = spawnSync(process.execPath, [tsc, '-p', writeTypeProject(projectDir, file)], {
+    cwd: projectDir,
+    encoding: 'utf8',
+  });
   return { status: result.status, output: result.stdout + result.stderr };
 }
 
