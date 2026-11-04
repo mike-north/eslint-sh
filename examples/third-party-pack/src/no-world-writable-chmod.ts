@@ -5,14 +5,24 @@
  * really runs (`resolveInvokedCommand`), instead of tracking wrappers and nesting by hand.
  *
  * Only static mode words are judged; a mode built from an expansion is unknowable and not reported.
+ * Numeric modes of any length and symbolic `+`/`=` clauses for others or all are judged; a clause
+ * with no "who" (`+w`) depends on the umask and is not.
  */
 import { SHELL_LANGUAGE_ID } from './rule-types.js';
 import type { PackRule } from './rule-types.js';
 
-/** Numeric modes whose "other" digit includes the write bit (2, 3, 6, 7). */
-const NUMERIC_WORLD_WRITABLE = /^[0-7]{0,2}[2367]$/u;
-/** Symbolic modes adding write for others or all (`o+w`, `a+rw`, `ugo+w`, `+w` is umask-bound). */
-const SYMBOLIC_WORLD_WRITABLE = /(?:^|,)(?:[ugo]*o[ugo]*|a)\+[rxXst]*w/u;
+/**
+ * Numeric modes whose last ("other") digit includes the write bit (2, 3, 6, 7). Any number of
+ * leading digits is allowed: `0777` and `1777` (sticky) are as writable as `777`, and `0002` is
+ * writable although every digit before the last is zero.
+ */
+const NUMERIC_WORLD_WRITABLE = /^[0-7]*[2367]$/u;
+/**
+ * Symbolic clauses that give write to others or to all: `o+w`, `a+rw`, `ugo+w`, `o=w`, `a=rwx`.
+ * A clause with no "who" (`+w`) is bound by the umask and is deliberately not judged, nor is
+ * `a-w` or `go-w`, which remove write.
+ */
+const SYMBOLIC_WORLD_WRITABLE = /(?:^|,)(?:[ugo]*o[ugo]*|a)[+=][rxXst]*w/u;
 
 function isWorldWritable(mode: string): boolean {
   return NUMERIC_WORLD_WRITABLE.test(mode) || SYMBOLIC_WORLD_WRITABLE.test(mode);

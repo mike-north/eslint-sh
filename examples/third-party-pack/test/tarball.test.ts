@@ -17,12 +17,13 @@
  *     and the stale-declaration fix; shared config → the config module the CLI loads.
  */
 import { execFileSync, spawnSync } from 'node:child_process';
-import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createRealTempDir } from './project-paths.js';
 
 const packDir = join(dirname(fileURLToPath(import.meta.url)), '..');
 const pluginDir = join(packDir, '..', '..', 'packages', 'eslint-plugin');
@@ -111,7 +112,7 @@ function runEslint(
 }
 
 beforeAll(() => {
-  tarballDir = mkdtempSync(join(tmpdir(), 'example-pack-tarball-'));
+  tarballDir = createRealTempDir(tmpdir(), 'example-pack-tarball-');
   const stdout = execFileSync(
     'npm',
     ['pack', '--json', '--ignore-scripts', '--pack-destination', tarballDir],
@@ -122,7 +123,7 @@ beforeAll(() => {
   );
   const [packed] = JSON.parse(stdout.slice(stdout.indexOf('['))) as [{ filename: string }];
 
-  projectDir = mkdtempSync(join(tmpdir(), 'example-pack-project-'));
+  projectDir = createRealTempDir(tmpdir(), 'example-pack-project-');
   writeFileSync(
     join(projectDir, 'package.json'),
     JSON.stringify({ name: 'pack-consumer', version: '1.0.0', private: true, type: 'module' }),
@@ -297,5 +298,22 @@ describe('the pack lints fixtures through the packed plugin and the shared confi
         '',
       ].join('\n'),
     );
+  });
+
+  it('reports chmod modes that grant write to others, whatever their digit count or spelling', () => {
+    const lines = runEslint(['scripts/modes.sh']).byFile['scripts/modes.sh'].messages.filter(
+      (message) => message.ruleId === 'pack/no-world-writable-chmod',
+    );
+
+    // Lines 2-7 of fixtures/modes.sh: 0777, 0002, 1777, a=rwx, o=w, ugo=rw.
+    // Not reported: 0755, 0644, 0020, a=rx, u+w, go-w, +w (umask-bound) and -R 750.
+    expect(lines.map((message) => [message.line, message.message])).toEqual([
+      [2, '`chmod 0777` makes the path writable by everyone.'],
+      [3, '`chmod 0002` makes the path writable by everyone.'],
+      [4, '`chmod 1777` makes the path writable by everyone.'],
+      [5, '`chmod a=rwx` makes the path writable by everyone.'],
+      [6, '`chmod o=w` makes the path writable by everyone.'],
+      [7, '`chmod ugo=rw` makes the path writable by everyone.'],
+    ]);
   });
 });
