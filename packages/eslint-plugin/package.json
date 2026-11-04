@@ -42,10 +42,7 @@
           "{projectRoot}/dist/**/*.js",
           "{projectRoot}/dist/**/*.js.map",
           "{projectRoot}/dist/**/*.d.ts",
-          "{projectRoot}/dist/**/*.d.ts.map",
-          "!{projectRoot}/dist/eslint-plugin.d.ts",
-          "!{projectRoot}/dist/eslint-plugin-syntax.d.ts",
-          "!{projectRoot}/dist/eslint-plugin-syntax-analyze.d.ts"
+          "{projectRoot}/dist/**/*.d.ts.map"
         ]
       },
       "check:api-report": {
@@ -81,7 +78,7 @@
     "access": "public"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && api-extractor run --local --config api-extractor.rollup.json && api-extractor run --local --config syntax/api-extractor.rollup.json && api-extractor run --local --config syntax/analyze/api-extractor.rollup.json",
     "check": "concurrently -n lint,types,api-report \"pnpm run check:lint-ts\" \"pnpm run check:typecheck\" \"pnpm run check:api-report\"",
     "check:api-report": "api-extractor run && api-extractor run --config syntax/api-extractor.json && api-extractor run --config syntax/analyze/api-extractor.json",
     "check:lint-ts": "eslint .",
