@@ -47,8 +47,8 @@ export function createWrapperRule(config: WrapperRuleConfig): ShellRule<[], 'unw
 
 // @public
 export interface DeclarationConvention {
-    declaredCommands(sourceCode: ShellSourceCode): DeclaredCommand[];
-    removeDeclaration?(sourceCode: ShellSourceCode, declared: DeclaredCommand, fixer: RuleTextEditor): RuleTextEdit | RuleTextEdit[] | null;
+    declaredCommands(sourceCode: ShellSourceCode, file: LintedFile): DeclaredCommand[];
+    removeDeclaration?(sourceCode: ShellSourceCode, declared: ScriptDeclaredCommand, fixer: RuleTextEditor): RuleTextEdit | RuleTextEdit[] | null;
 }
 
 // @public
@@ -59,13 +59,37 @@ export interface DeclarationConventionBindingContext {
 }
 
 // @public
-export interface DeclaredCommand {
-    readonly name: string;
-    readonly range: readonly [number, number];
+export interface DeclarationReadContext extends LintedFile {
+    readonly sourceCode: ShellSourceCode;
 }
 
 // @public
+export type DeclaredCommand = ScriptDeclaredCommand | FileDeclaredCommand | DescribedDeclaredCommand;
+
+// @public
 export function defineShellRule<RuleOptions extends unknown[] = [], MessageIds extends string = string>(spec: ShellRuleSpec<RuleOptions, MessageIds>): ShellRule<RuleOptions, MessageIds>;
+
+// @public
+export interface DescribedDeclaredCommand {
+    readonly description: string;
+    readonly kind: 'described';
+    readonly name: string;
+}
+
+// @public
+export interface FileDeclaredCommand {
+    readonly kind: 'file';
+    readonly line?: number;
+    readonly name: string;
+    readonly path: string;
+}
+
+// @public
+export interface LintedFile {
+    readonly cwd: string;
+    readonly filename: string;
+    readonly physicalFilename: string;
+}
 
 // @public
 export interface NormalizedShellLanguageOptions extends Record<string, unknown> {
@@ -99,6 +123,9 @@ const plugin: {
 };
 export default plugin;
 
+// @public
+export function readDeclaredCommands(convention: DeclarationConvention, context: DeclarationReadContext): DeclaredCommand[];
+
 export { ResolveArgv0Options }
 
 // @public
@@ -106,6 +133,13 @@ export function resolveDeclarationConvention(context: DeclarationConventionBindi
 
 // @public
 export function resolveWord(word: ShellNode, options?: ResolveWordOptions): WordResolution;
+
+// @public
+export interface ScriptDeclaredCommand {
+    readonly kind: 'script';
+    readonly name: string;
+    readonly range: readonly [number, number];
+}
 
 // @public
 export interface ShellCommandSite {
@@ -213,7 +247,7 @@ export interface ShellPosition {
 
 // @public
 export type ShellRule<RuleOptions extends unknown[] = [], MessageIds extends string = string> = Omit<RuleDefinition<{
-    LangOptions: ShellLanguageOptions;
+    LangOptions: NormalizedShellLanguageOptions;
     Code: ShellSourceCode;
     RuleOptions: RuleOptions;
     Visitor: ShellRuleVisitor;
@@ -228,7 +262,7 @@ export type ShellRule<RuleOptions extends unknown[] = [], MessageIds extends str
 
 // @public
 export type ShellRuleContext<RuleOptions extends unknown[] = [], MessageIds extends string = string> = RuleContext<{
-    LangOptions: ShellLanguageOptions;
+    LangOptions: NormalizedShellLanguageOptions;
     Code: ShellSourceCode;
     RuleOptions: RuleOptions;
     Node: ShellNode;
@@ -316,8 +350,20 @@ export interface WrapperRuleConfig {
         readonly url?: string;
         readonly description?: string;
     };
+    readonly localInvocations?: Readonly<Record<string, WrapperRuleLocalInvocation>>;
     readonly subcommands?: Readonly<Record<string, WrapperRuleSubcommands>>;
     readonly wrapper: string | WrapperSpec;
+}
+
+// @public
+export interface WrapperRuleLocalInvocation {
+    readonly argLists?: readonly (readonly string[])[];
+    readonly localOperand?: WrapperRuleLocalOperand;
+}
+
+// @public
+export interface WrapperRuleLocalOperand extends Pick<WrapperSpec, 'noArgFlags' | 'argFlags'> {
+    readonly localPrefixes: readonly string[];
 }
 
 // @public

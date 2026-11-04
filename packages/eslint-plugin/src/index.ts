@@ -33,7 +33,13 @@ export type { ShellDialect } from './language/shell-language-options.js';
 export type {
   DeclarationConvention,
   DeclaredCommand,
+  FileDeclaredCommand,
+  LintedFile,
+  DescribedDeclaredCommand,
+  ScriptDeclaredCommand,
 } from './declaration-conventions/declaration-convention.js';
+export { readDeclaredCommands } from './declaration-conventions/read-declared-commands.js';
+export type { DeclarationReadContext } from './declaration-conventions/read-declared-commands.js';
 export { commentPragma } from './declaration-conventions/comment-pragma.js';
 export { resolveDeclarationConvention } from './rules/resolve-declaration-convention.js';
 export type { DeclarationConventionBindingContext } from './rules/resolve-declaration-convention.js';
@@ -46,7 +52,12 @@ export type {
   ShellRuleVisitor,
 } from './rules/define-shell-rule.js';
 export { createWrapperRule } from './rules/create-wrapper-rule.js';
-export type { WrapperRuleConfig, WrapperRuleSubcommands } from './rules/create-wrapper-rule.js';
+export type {
+  WrapperRuleConfig,
+  WrapperRuleLocalInvocation,
+  WrapperRuleLocalOperand,
+  WrapperRuleSubcommands,
+} from './rules/create-wrapper-rule.js';
 export type { WrapperSpec } from 'sh-ast/analyze';
 
 /* eslint-disable @api-extractor-tools/public-on-non-exported -- `plugin` is exported below as

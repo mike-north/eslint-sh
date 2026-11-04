@@ -47,7 +47,7 @@ const reportLanguageOptions = createRule<[], 'seen'>({
         context.report({
           node,
           messageId: 'seen',
-          data: { dialect: String(dialect), shellVersion: String(shellVersion) },
+          data: { dialect, shellVersion: String(shellVersion) },
         });
       },
     };

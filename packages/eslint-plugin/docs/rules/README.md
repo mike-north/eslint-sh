@@ -17,7 +17,6 @@ See the [canonical quickstart](https://github.com/mike-north/eslint-sh/blob/main
 | [`sh/compat/no-lastpipe-semantics`](./compat/no-lastpipe-semantics.md) | `bash-3.2`, `posix-portable` | No | No | Disallow `shopt -s lastpipe` when the target shell lacks the option. |
 | [`sh/compat/no-mapfile`](./compat/no-mapfile.md) | `bash-3.2`, `posix-portable` | No | Yes | Disallow `mapfile` / `readarray` when the target shell lacks them, suggesting a read loop. |
 | [`sh/compat/no-negative-array-index`](./compat/no-negative-array-index.md) | `bash-3.2`, `posix-portable` | No | Yes | Disallow negative array subscripts when the target shell lacks them, suggesting a length-based index. |
-| [`sh/compat/shebang-matches-dialect`](./compat/shebang-matches-dialect.md) | `recommended`, `agent-authored`, `posix-portable` | No | No | Require the shebang to name the same kind of shell (bash or POSIX) as `languageOptions.dialect`. |
 | [`sh/max-script-complexity`](./max-script-complexity.md) | `agent-authored` | No | No | Cap a script's function count, nesting depth and statement count. |
 | [`sh/no-dynamic-invocation`](./no-dynamic-invocation.md) | `agent-authored` | No | No | Require each executed command to be statically identifiable, including through wrappers. |
 | [`sh/no-eval`](./no-eval.md) | `recommended`, `agent-authored` | No | No | Disallow `eval` and sourcing a path that is not a static literal. |
@@ -32,10 +31,10 @@ See the [canonical quickstart](https://github.com/mike-north/eslint-sh/blob/main
 | [`sh/require-shebang`](./require-shebang.md) | `recommended`, `agent-authored` | Yes (missing shebang only) | No | Require a recognized shell interpreter on line 1. |
 | [`sh/require-strict-mode`](./require-strict-mode.md) | `recommended`, `agent-authored`, `posix-portable` (with set -eu) | Yes (when insertion satisfies the rule) | No | Require strict-mode options near the start of the script. |
 | [`sh/require-tty-guard`](./require-tty-guard.md) | `agent-authored` | No | Yes | Require `read`, `select` and configured interactive commands to be guarded by a TTY test or supplied input. |
+| [`sh/shebang-matches-dialect`](./shebang-matches-dialect.md) | `recommended`, `agent-authored`, `posix-portable` | No | No | Require the shebang to name the same kind of shell (bash or POSIX) as `languageOptions.dialect`. |
 
 `recommended` enables `no-secret-flags` and `quote-expansions` at `warn` and its other rules at
-`error`. `agent-authored` enables every rule above except the version-gated `compat/*` rules (every
-`compat/` rule but `compat/shebang-matches-dialect`), all at `error`. `compat/no-mapfile`,
+`error`. `agent-authored` enables every rule above except the version-gated `compat/*` rules, all at `error`. `compat/no-mapfile`,
 `compat/no-negative-array-index`, `no-unchecked-cd`, `quote-expansions` and `require-tty-guard`
 offer editor suggestions, which you apply one at a time from your editor; the Autofix column
 describes edits available through `eslint --fix`. `quote-expansions` suggests quoting instead of
@@ -45,8 +44,10 @@ The version-gated `compat/*` rules (`compat/no-associative-arrays`, `compat/no-c
 shell features that your target shell lacks, as set by `languageOptions.shellVersion` and
 `dialect`. They report nothing when `shellVersion` is unset, so the `bash-3.2` preset sets it to `3.2`
 and the `posix-portable` preset sets `dialect: "posix"`; each enables all of them.
-See [version compatibility](../compat.md). `posix-portable` also enables
-`compat/shebang-matches-dialect` and `require-strict-mode` (as `set -eu`).
+See [version compatibility](../compat.md). `compat/*` means version gates only; `shebang-matches-dialect`
+compares the file with your config whatever the target, so it lives outside that namespace
+(it was `compat/shebang-matches-dialect` before 0.6). `posix-portable` also enables
+`shebang-matches-dialect` and `require-strict-mode` (as `set -eu`).
 To run these rules beside shellcheck, see [shellcheck](../shellcheck.md).
 
 `no-undeclared-commands` and `no-unused-declarations` report nothing until you bind

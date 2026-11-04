@@ -19,15 +19,23 @@ They are independent commands with independent exit codes. Run them side by side
 your editor:
 
 ```sh
-shellcheck scripts/*.sh
-eslint 'scripts/**/*.sh'
+git ls-files -z '*.sh' '*.bash' 'bin/*' | xargs -0 sh -c '[ "$#" -eq 0 ] || exec shellcheck -- "$@"' sh
+npx eslint . --max-warnings 0
 ```
+
+The first command checks every tracked shell script, including extensionless ones under `bin/`,
+and does nothing in a project with no such files. Adapt the pathspecs to where your scripts live.
+
+`eslint .` lints the files your config's `files` patterns select, including extensionless
+scripts when the config lists `bin/?*`. A CLI glob such as `'scripts/**/*.sh'` would skip them.
+For a complete GitHub Actions job, exit codes, a pre-commit hook and editor setup, see the
+[`eslint-sh` README](https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-sh/README.md#continuous-integration).
 
 Give them the same target shell, since each reads its own configuration. shellcheck takes it
 from the shebang or a `# shellcheck shell=…` directive; eslint-sh takes it from
 `languageOptions.dialect` and `languageOptions.shellVersion`. The `bash-3.2` and
 `posix-portable` presets set the latter for you, and
-[`sh/compat/shebang-matches-dialect`](./rules/compat/shebang-matches-dialect.md) reports a
+[`sh/shebang-matches-dialect`](./rules/shebang-matches-dialect.md) reports a
 shebang that disagrees with the configured dialect, so the two tools do not end up advising for
 different shells.
 
@@ -45,7 +53,7 @@ silence the other.
 | `source` of a path shellcheck cannot follow (SC1090, SC1091) | shellcheck | Configure its `source-path`. eslint-sh only objects to a non-literal path as a policy. |
 | Bash-only syntax in a script whose shebang says `sh` (SC3xxx) | shellcheck | It judges the file against its own shebang. |
 | Bash-only features on a specific Bash version, such as the 3.2 macOS ships | eslint-sh | shellcheck cannot be pointed at a Bash version. See [version compatibility](./compat.md). |
-| Whether the shebang agrees with the dialect you lint for | eslint-sh | [`compat/shebang-matches-dialect`](./rules/compat/shebang-matches-dialect.md). |
+| Whether the shebang agrees with the dialect you lint for | eslint-sh | [`shebang-matches-dialect`](./rules/shebang-matches-dialect.md). |
 | A strict-mode prologue every script must start with | eslint-sh | shellcheck only warns about the consequences of lacking one. |
 | Which commands a script may run, and that each is declared | eslint-sh | [`no-dynamic-invocation`](./rules/no-dynamic-invocation.md), [`no-undeclared-commands`](./rules/no-undeclared-commands.md), [`no-unused-declarations`](./rules/no-unused-declarations.md). Needs your declaration convention. |
 | Network commands going through your wrapper | eslint-sh | [`require-network-wrapper`](./rules/require-network-wrapper.md). Needs your wrapper name. |
@@ -67,5 +75,5 @@ reason given, and each rule's page has a "Relationship to shellcheck" section.
 | [`sh/prefer-local`](./rules/prefer-local.md) | SC2155 (a related check) | Requires `local` declarations, and its fix declares the variable on a separate line, which avoids SC2155. |
 | [`sh/compat/no-associative-arrays`](./rules/compat/no-associative-arrays.md), [`no-case-modification`](./rules/compat/no-case-modification.md), [`no-negative-array-index`](./rules/compat/no-negative-array-index.md), [`no-mapfile`](./rules/compat/no-mapfile.md) | SC3044 (`declare -A`, `mapfile`), SC3054 (`${a[-1]}`), SC3059 (case modification) | shellcheck reports these only for scripts it treats as POSIX `sh`. These rules report them for a Bash version you name. |
 | [`sh/compat/no-lastpipe-semantics`](./rules/compat/no-lastpipe-semantics.md) | SC2030, SC2031 | shellcheck explains the subshell effect of lastpipe; the rule reports `shopt -s lastpipe` on a Bash that lacks it. |
-| [`sh/compat/shebang-matches-dialect`](./rules/compat/shebang-matches-dialect.md) | SC3xxx | shellcheck judges the syntax against the shebang. This rule compares the shebang with your configured dialect, a different question. |
+| [`sh/shebang-matches-dialect`](./rules/shebang-matches-dialect.md) | SC3xxx | shellcheck judges the syntax against the shebang. This rule compares the shebang with your configured dialect, a different question. |
 | [`sh/require-strict-mode`](./rules/require-strict-mode.md) | none directly (SC2164, an unchecked `cd`, is one consequence) | shellcheck has no check that requires strict mode. |

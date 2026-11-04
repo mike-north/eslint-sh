@@ -2,20 +2,27 @@
  * The pack's entry point: the rules for container entrypoint scripts, a convention that reads the
  * commands an image provides from a sidecar file, and a factory that wires both into a flat config.
  *
- * The convention reads its file when the config loads, so each image directory needs its own
- * config entry. `entrypointConfig` builds that entry, which keeps the wiring (plugin
- * registration, `language`, the setting, the rule levels) in one place that a consumer repeats per
- * image with only a glob and a file path.
+ * `entrypointConfig` builds one config entry, which keeps the wiring (plugin registration,
+ * `language`, the setting, the rule levels) in one place. Without a `commandsFile`, each script is
+ * checked against its own sidecar, so one entry covers every image; with one, that file applies
+ * to every script the entry matches.
  */
 import shPlugin from '@eslint-sh/eslint-plugin';
 import type { ESLint, Linter } from 'eslint';
 import type { NoRootCommandsOptions } from './no-root-commands.js';
 import { noRootCommands } from './no-root-commands.js';
 import { requireExecHandoff } from './require-exec-handoff.js';
-import { sidecarCommands } from './sidecar-convention.js';
+import { scriptSidecarCommands, sidecarCommands } from './sidecar-convention.js';
 
 export type { NoRootCommandsOptions } from './no-root-commands.js';
-export { parseCommandsList, sidecarCommands } from './sidecar-convention.js';
+export type { SidecarEntry, SidecarFileConvention } from './sidecar-convention.js';
+export {
+  parseCommandsEntries,
+  parseCommandsList,
+  scriptSidecarCommands,
+  sidecarCommands,
+  sidecarPathFor,
+} from './sidecar-convention.js';
 
 /** The pack's plugin: its rules under the namespace consumers register it as (`entrypoint`). */
 const pack = {
@@ -30,8 +37,12 @@ const pack = {
 export interface EntrypointConfigOptions {
   /** Globs of the entrypoint scripts this entry covers, as in any flat-config entry. */
   readonly files: readonly string[];
-  /** The sidecar commands file for these scripts. Absolute, or relative to the working directory (see `sidecarCommands`). */
-  readonly commandsFile: string;
+  /**
+   * One sidecar commands file for all these scripts, absolute or relative to the working directory
+   * (see `sidecarCommands`). Omitted, each script uses its own sidecar next to it (see
+   * `scriptSidecarCommands`).
+   */
+  readonly commandsFile?: string;
   /** Options for `entrypoint/no-root-commands`; omitted for its defaults. */
   readonly rootCommands?: NoRootCommandsOptions;
 }
@@ -42,11 +53,18 @@ export interface EntrypointConfigOptions {
  */
 export function entrypointConfig(options: EntrypointConfigOptions): Linter.Config {
   return {
-    name: `example-container-entrypoint-pack/${options.commandsFile}`,
+    name: `example-container-entrypoint-pack/${options.commandsFile ?? 'per-script sidecars'}`,
     files: [...options.files],
     plugins: { sh: shPlugin, entrypoint: pack },
     language: 'sh/sh',
-    settings: { sh: { declarationConvention: sidecarCommands(options.commandsFile) } },
+    settings: {
+      sh: {
+        declarationConvention:
+          options.commandsFile === undefined
+            ? scriptSidecarCommands()
+            : sidecarCommands(options.commandsFile),
+      },
+    },
     rules: {
       'entrypoint/require-exec-handoff': 'error',
       'entrypoint/no-root-commands': ['error', options.rootCommands ?? {}],

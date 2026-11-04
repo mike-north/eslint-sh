@@ -48,6 +48,17 @@ function stripPositionPrefix(message: string, filename: string): string {
   return message.replace(new RegExp(`^${escaped}:(?:\\d+|\\?):(?:\\d+|\\?):\\s*`), '');
 }
 
+/**
+ * Starts the message of a parse failure that is not a syntax error: the parser
+ * runtime aborted or the bridge to it failed, so nothing is known about the
+ * input. A syntax error never carries it. ESLint itself puts `Parsing error: `
+ * in front of every message a language returns from `parse`; this prefix is
+ * what tells the two kinds apart after that, for users and for tooling such as
+ * the corpus soak.
+ */
+const PARSER_RUNTIME_FAILURE_PREFIX =
+  'eslint-sh parser runtime failure (not a syntax error in this file): ';
+
 /** Preserve actual syntax positions while converting byte offsets into this source's UTF-16 diagnostics. */
 function toFileError(error: unknown, source: string): FileError {
   if (error instanceof ParseError || error instanceof LangError) {
@@ -66,7 +77,8 @@ function toFileError(error: unknown, source: string): FileError {
     };
   }
   // Bridge/input failures carry no asserted syntax position. The fallback is an ESLint presentation policy.
-  return { message: error instanceof Error ? error.message : String(error), line: 1, column: 1 };
+  const detail = error instanceof Error ? error.message : String(error);
+  return { message: `${PARSER_RUNTIME_FAILURE_PREFIX}${detail}`, line: 1, column: 1 };
 }
 
 /**

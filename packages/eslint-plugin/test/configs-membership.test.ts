@@ -29,7 +29,7 @@ const EXPECTED_RECOMMENDED_RULES = {
   'sh/no-eval': 'error',
   'sh/no-secret-flags': 'warn',
   'sh/no-unchecked-cd': 'error',
-  'sh/compat/shebang-matches-dialect': 'error',
+  'sh/shebang-matches-dialect': 'error',
   'sh/quote-expansions': 'warn',
 };
 
@@ -39,7 +39,7 @@ const EXPECTED_AGENT_AUTHORED_RULES = {
   'sh/no-eval': 'error',
   'sh/no-secret-flags': 'error',
   'sh/no-unchecked-cd': 'error',
-  'sh/compat/shebang-matches-dialect': 'error',
+  'sh/shebang-matches-dialect': 'error',
   'sh/quote-expansions': 'error',
   'sh/no-dynamic-invocation': 'error',
   'sh/no-secret-env-reads': 'error',
@@ -52,7 +52,7 @@ const EXPECTED_AGENT_AUTHORED_RULES = {
 };
 
 describe('sh.configs.recommended membership (criterion 1)', () => {
-  it('enables exactly require-strict-mode, require-shebang, no-eval, no-secret-flags, no-unchecked-cd, compat/shebang-matches-dialect and quote-expansions', () => {
+  it('enables exactly require-strict-mode, require-shebang, no-eval, no-secret-flags, no-unchecked-cd, shebang-matches-dialect and quote-expansions', () => {
     expect(sh.configs.recommended.rules).toEqual(EXPECTED_RECOMMENDED_RULES);
   });
 

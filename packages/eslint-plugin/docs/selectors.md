@@ -5,8 +5,8 @@
 classes** against shell ASTs, in addition to matching bare node type names
 (`CallExpr`, `IfClause`, ...). Selector-first rule authoring — writing a rule as a selector string
 rather than a `create()` full of manual type checks — is a headline feature of this plugin; this
-page is a copy-paste cookbook of real selectors, each backed by a passing test (see
-`test/selectors-cookbook.test.ts`) so the examples can't silently rot as the plugin evolves.
+page is a copy-paste cookbook of real selectors, each backed by a passing test in this package's
+test suite so the examples can't silently rot as the plugin evolves.
 
 Looking for a complete, runnable `create()` that uses one of these selectors — the full
 `{ meta, create(context) }` rule module, `context.report`, and the `eslint.config.mjs`

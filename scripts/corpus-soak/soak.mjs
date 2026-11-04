@@ -15,11 +15,29 @@
  * messages, and each of its edits must produce the LF edit's output with
  * CRLF line breaks.
  *
+ * With `--fix-checks` the soak also asks three questions of every edit that a
+ * parser cannot answer about its own output (see `fix-checks.mjs`):
+ *
+ * - A real shell must accept what the fixes produce. Under a `bash` config a
+ *   file that `bash -n` accepts, and under `posix` a file that `sh -n`
+ *   accepts, must still be accepted after each autofix, each suggestion and
+ *   the full `--fix` output; anything newly rejected is reported with the
+ *   rule and the edit. Files the shell already rejects (and `bats` files,
+ *   which no shell reads as written) are counted and skipped. The shells'
+ *   paths and versions are recorded in `results.json`.
+ * - `--fix` must be stable: `--fix` over its own output changes nothing and
+ *   leaves no fixable finding that the first run did not.
+ * - Where several rules edit overlapping or adjacent text, `--fix` must lose
+ *   none of the text the edits leave alone and add no more than they insert.
+ *
+ * Only syntax is checked; the corpus scripts are never executed.
+ *
  * Usage:
  *
  *   node scripts/corpus-soak/soak.mjs [--corpus DIR] [--out DIR] [--sample N]
  *                                     [--jobs N] [--batch-size N] [--no-fetch]
  *                                     [--project NAME]... [--disable-rule ID]...
+ *                                     [--fix-checks] [--bash PATH] [--sh PATH]
  *   node scripts/corpus-soak/soak.mjs compare BEFORE/results.json AFTER/results.json
  *
  * `--corpus` (default `$TMPDIR/eslint-sh-corpus`) holds the clones, outside
@@ -33,23 +51,35 @@
  * clones as they are. `--project` (repeatable) restricts the run to the named
  * manifest projects, for a quick subset. `--disable-rule` (repeatable) turns a
  * rule off in every config, which gives `compare` a known difference to find.
+ * `--bash` and `--sh` name the shells `--fix-checks` asks (default: `bash` and
+ * `sh` on `PATH`).
  *
  * `compare` reads two `results.json` files and reports what differs; see
  * `compare.mjs`. A `results.json` holds only repository-relative paths and the
  * pinned commits, so two runs over the same input compare equal.
  *
- * The process exits non-zero when any crash, fix-safety failure or CRLF
- * mismatch is found, so a re-run doubles as a regression check.
+ * The process exits non-zero when any crash, fix-safety failure, CRLF
+ * mismatch or (with `--fix-checks`) real-shell, idempotence or conflict
+ * failure is found, so a re-run doubles as a regression check.
  */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { availableParallelism, tmpdir } from 'node:os';
-import { dirname, extname, join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
+import {
+  applyEdit,
+  conflictGroups,
+  conflictViolations,
+  describeShell,
+  idempotenceViolations,
+  syntaxAccepts,
+} from './fix-checks.mjs';
+import { selectFiles } from './select-files.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(here, '..', '..');
@@ -57,69 +87,6 @@ const pluginDir = join(repoRoot, 'packages', 'eslint-plugin');
 
 /** The wrapper name bound for `require-network-wrapper`; any name works, since the corpus uses none. */
 const SOAK_WRAPPER = 'with-retry';
-
-/** Shell interpreters whose scripts are read with `dialect: "posix"`. */
-const POSIX_SHELLS = new Set(['sh', 'dash', 'ash']);
-/** Interpreters this soak selects; zsh, ksh and fish scripts are out of scope. */
-const SELECTED_SHELLS = new Set([...POSIX_SHELLS, 'bash', 'bats']);
-/** Extensions selected without a shebang. */
-const SHELL_EXTENSIONS = new Set(['.sh', '.bash', '.bats']);
-
-/** The interpreter a script's shebang names (`#!/usr/bin/env bash` → `bash`), or undefined. */
-function shebangShell(text) {
-  const match = /^#![ \t]*(\S+)(?:[ \t]+(\S+))?/u.exec(text);
-  if (!match) return undefined;
-  const [, interp, arg] = match;
-  const base = interp.slice(interp.lastIndexOf('/') + 1);
-  if (base === 'env') return arg?.startsWith('-') ? undefined : arg;
-  return base;
-}
-
-/**
- * A file's dialect, chosen the way a correctly configured project would: the
- * shebang's shell when there is one, else the extension (`.bats` → `bats`),
- * else eslint-sh's default, `bash`.
- */
-function dialectFor(path, text) {
-  const shell = shebangShell(text);
-  if (shell === 'bats' || extname(path) === '.bats') return 'bats';
-  if (shell !== undefined && POSIX_SHELLS.has(shell)) return 'posix';
-  return 'bash';
-}
-
-/**
- * The shell files of a checked-out project: tracked files with a shell
- * extension, or extensionless files whose shebang names a selected shell.
- * A file whose shebang names any other interpreter is skipped even with a
- * `.sh` extension. Binary files and files over 512 KiB (generated output)
- * are skipped too.
- */
-function selectFiles(dir) {
-  const tracked = execFileSync('git', ['-C', dir, 'ls-files', '-z'], {
-    encoding: 'utf8',
-    maxBuffer: 1 << 28,
-  })
-    .split('\0')
-    .filter(Boolean);
-  const files = [];
-  for (const rel of tracked) {
-    const ext = extname(rel);
-    if (ext !== '' && !SHELL_EXTENSIONS.has(ext)) continue;
-    let buf;
-    try {
-      buf = readFileSync(join(dir, rel));
-    } catch {
-      continue; // a symlink to a directory, or a dangling link
-    }
-    if (buf.length > 512 * 1024 || buf.includes(0)) continue;
-    const text = buf.toString('utf8');
-    const shell = shebangShell(text);
-    if (shell !== undefined && !SELECTED_SHELLS.has(shell)) continue;
-    if (ext === '' && shell === undefined) continue;
-    files.push({ rel, dialect: dialectFor(rel, text) });
-  }
-  return files;
-}
 
 /**
  * Brings `project` to exactly its pinned commit in `corpusDir/<name>`, with a
@@ -150,10 +117,8 @@ function hash(s) {
   return createHash('sha1').update(s).digest('hex');
 }
 
-/** `text` with one ESLint fix (`{ range, text }`) applied. */
-function applyFix(text, fix) {
-  return text.slice(0, fix.range[0]) + fix.text + text.slice(fix.range[1]);
-}
+/** `text` with one ESLint fix (`{ range, text }`) applied (BOM-aware, see `applyEdit`). */
+const applyFix = applyEdit;
 
 /** `text` with every `\n` line break written as `\r\n`. */
 function toCrlf(text) {
@@ -178,6 +143,13 @@ function editsOf(message) {
 const RUNTIME_FAILURE =
   /memory access out of bounds|reading 'exports'|unreachable|Go program has already exited/u;
 
+/**
+ * The language's marker for a parse failure that is not a syntax error (a
+ * parser runtime or bridge failure). The summary counts these apart from the
+ * syntax errors they are otherwise listed with.
+ */
+const NOT_A_SYNTAX_ERROR = /eslint-sh parser runtime failure/u;
+
 /** Thrown inside a worker when the parser runtime has failed; see `RUNTIME_FAILURE`. */
 class RuntimeFailure extends Error {}
 
@@ -190,7 +162,7 @@ function findingKey(m) {
  * Worker side: lints the files in `workerData.files` under every run and
  * posts back one partial result, which the main thread merges.
  */
-async function soakWorker({ corpusDir, files, disabledRules }) {
+async function soakWorker({ corpusDir, files, disabledRules, shells }) {
   // The plugin's own ESLint (the version its peer range is tested against),
   // not the workspace root's, so the soak exercises what consumers install.
   const pluginRequire = createRequire(join(pluginDir, 'package.json'));
@@ -276,9 +248,20 @@ async function soakWorker({ corpusDir, files, disabledRules }) {
     crashes: [],
     fixFailures: [],
     crlfMismatches: [],
+    shellFailures: [],
+    idempotenceFailures: [],
+    conflictFailures: [],
     crlfFiles: 0,
     fixesChecked: 0,
     suggestionsChecked: 0,
+    shellFilesChecked: 0,
+    shellFilesRejected: 0,
+    shellFilesSkippedDialect: 0,
+    shellFixesChecked: 0,
+    shellSuggestionsChecked: 0,
+    shellFixAllChecked: 0,
+    idempotenceChecked: 0,
+    conflictGroupsChecked: 0,
   });
   // `out` collects the file being linted; `commit` moves it into `committed`
   // once the file finishes, so a runtime failure mid-file leaves no trace.
@@ -361,6 +344,128 @@ async function soakWorker({ corpusDir, files, disabledRules }) {
     }
   }
 
+  /**
+   * The real shell that judges a run's output, from the run's dialect: `bash`
+   * for `bash`, `sh` for `posix`. Other dialects (`bats` above all, which no
+   * shell reads as written) have no shell to ask.
+   */
+  function shellFor(dialect) {
+    if (dialect === 'bash') return { name: 'bash', ...shells.bash };
+    if (dialect === 'posix') return { name: 'sh', ...shells.sh };
+    return undefined;
+  }
+
+  /**
+   * Whether `shell` accepts `text`, remembered in `cache.verdicts` for this
+   * file. The verdict is the shell's own: `syntaxAccepts` runs `shell -n`.
+   */
+  function accepted(shell, text, cache) {
+    const key = `${shell.name}\u0000${text}`;
+    let verdict = cache.verdicts.get(key);
+    if (verdict === undefined) {
+      verdict = syntaxAccepts(shell.path, text);
+      cache.verdicts.set(key, verdict);
+    }
+    return verdict;
+  }
+
+  /**
+   * The real-shell check. When the shell accepts the original file, every
+   * autofix, every suggestion (each applied alone) and the full `--fix`
+   * output must be accepted too. A file the shell already rejects is counted
+   * and skipped: a rejection there says nothing about a fix.
+   */
+  function checkWithRealShell(run, path, text, dialect, messages, fixedAll, cache) {
+    if (!messages.some((m) => m.fix || m.suggestions?.length)) return;
+    const shell = shellFor(dialect);
+    if (shell === undefined) {
+      if (!cache.counted.has(`skipped:${dialect}`)) {
+        cache.counted.add(`skipped:${dialect}`);
+        out.shellFilesSkippedDialect++;
+      }
+      return;
+    }
+    // Each file counts once per shell, however many runs reach it.
+    const countOnce = (counter) => {
+      if (cache.counted.has(`${counter}:${shell.name}`)) return;
+      cache.counted.add(`${counter}:${shell.name}`);
+      out[counter]++;
+    };
+    if (!accepted(shell, text, cache).ok) {
+      countOnce('shellFilesRejected');
+      return;
+    }
+    countOnce('shellFilesChecked');
+    const seen = cache.edits;
+    for (const m of messages) {
+      for (const edit of editsOf(m)) {
+        const key = JSON.stringify([shell.name, edit.fix]);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        if (edit.kind === 'fix') out.shellFixesChecked++;
+        else out.shellSuggestionsChecked++;
+        const verdict = accepted(shell, applyFix(text, edit.fix), cache);
+        if (!verdict.ok) {
+          const { ruleId, line, column } = m;
+          out.shellFailures.push({
+            run: run.name,
+            path,
+            shell: shell.name,
+            ruleId,
+            kind: edit.kind,
+            line,
+            column,
+            edit: edit.fix,
+            error: verdict.error,
+          });
+        }
+      }
+    }
+    if (fixedAll?.fixed) {
+      out.shellFixAllChecked++;
+      const verdict = accepted(shell, fixedAll.output, cache);
+      if (!verdict.ok) {
+        out.shellFailures.push({
+          run: run.name,
+          path,
+          shell: shell.name,
+          ruleId: '(all)',
+          kind: 'fix-all',
+          error: verdict.error,
+        });
+      }
+    }
+  }
+
+  /** The idempotence check: `--fix` over `fixedAll`'s output, see `idempotenceViolations`. */
+  function checkIdempotence(run, path, config, fixedAll) {
+    out.idempotenceChecked++;
+    let second;
+    try {
+      second = linter.verifyAndFix(fixedAll.output, config, path);
+    } catch (error) {
+      out.crashes.push({
+        run: run.name,
+        path,
+        message: `verifyAndFix: ${String(error?.stack ?? error)}`,
+      });
+      return;
+    }
+    for (const v of idempotenceViolations(fixedAll, second)) {
+      out.idempotenceFailures.push({ run: run.name, path, ...v });
+    }
+  }
+
+  /** The conflict check over every fix the run offered, see `conflictViolations`. */
+  function checkConflicts(run, path, text, messages, fixedAll) {
+    const edits = messages
+      .filter((m) => m.fix)
+      .map((m) => ({ range: m.fix.range, text: m.fix.text, ruleId: m.ruleId }));
+    const violations = conflictViolations(text, edits, fixedAll.output);
+    out.conflictGroupsChecked += conflictGroups(edits).length;
+    for (const v of violations) out.conflictFailures.push({ run: run.name, path, ...v });
+  }
+
   for (const [index, file] of files.entries()) {
     try {
       soakFile(file);
@@ -390,6 +495,9 @@ async function soakWorker({ corpusDir, files, disabledRules }) {
     // Edits already proven safe on this file: the presets share rules, so the
     // same edit recurs across runs.
     const checkedEdits = new Set();
+    // Real-shell verdicts on this file's texts, per shell: the same edit and
+    // the same `--fix` output recur across runs.
+    const shellCache = { verdicts: new Map(), edits: new Set(), counted: new Set() };
     for (const run of runs) {
       const inScope = run.scope(file);
       const config = configFor(run, file);
@@ -435,15 +543,23 @@ async function soakWorker({ corpusDir, files, disabledRules }) {
         }
       }
       // `eslint --fix`: every fix together, to a fixpoint, must keep it parseable too.
+      let fixedAll;
       if (messages.some((m) => m.fix)) {
         try {
-          const fixed = linter.verifyAndFix(text, config, path);
-          if (fixed.fixed && !parses(fixed.output, dialect)) {
+          fixedAll = linter.verifyAndFix(text, config, path);
+          if (fixedAll.fixed && !parses(fixedAll.output, dialect)) {
             out.fixFailures.push({ run: run.name, path, ruleId: '(all)', kind: 'fix-all' });
           }
         } catch (error) {
           const message = `verifyAndFix: ${String(error?.stack ?? error)}`;
           out.crashes.push({ run: run.name, path, message });
+        }
+      }
+      if (shells !== undefined) {
+        checkWithRealShell(run, path, text, dialect, messages, fixedAll, shellCache);
+        if (fixedAll?.fixed) {
+          checkIdempotence(run, path, config, fixedAll);
+          checkConflicts(run, path, text, messages, fixedAll);
         }
       }
       if (crlfCopy) compareCrlf(run, text, path, config, messages);
@@ -545,6 +661,9 @@ async function main() {
       'batch-size': { type: 'string', default: '100' },
       'no-fetch': { type: 'boolean', default: false },
       project: { type: 'string', multiple: true, default: [] },
+      'fix-checks': { type: 'boolean', default: false },
+      bash: { type: 'string', default: 'bash' },
+      sh: { type: 'string', default: 'sh' },
       'disable-rule': { type: 'string', multiple: true, default: [] },
     },
   });
@@ -555,6 +674,22 @@ async function main() {
   const corpusDir = args.corpus;
   mkdirSync(corpusDir, { recursive: true });
   mkdirSync(args.out, { recursive: true });
+
+  // The shells that judge fixes, identified once so the result names exactly
+  // the programs that were asked.
+  let shells;
+  if (args['fix-checks']) {
+    shells = {
+      bash: describeShell(args.bash),
+      sh: describeShell(args.sh),
+    };
+    for (const [name, shell] of Object.entries(shells)) {
+      if (shell === undefined) throw new Error(`--fix-checks needs ${name}, which is not on PATH`);
+      process.stderr.write(
+        `${name}: ${shell.realPath} (${shell.version}) sha256 ${shell.sha256}\n`,
+      );
+    }
+  }
 
   const projects = [];
   const files = [];
@@ -582,6 +717,18 @@ async function main() {
     crashes: [],
     fixFailures: [],
     crlfMismatches: [],
+    shellFailures: [],
+    idempotenceFailures: [],
+    conflictFailures: [],
+    shellFilesChecked: 0,
+    shellFilesRejected: 0,
+    shellFilesSkippedDialect: 0,
+    shellFixesChecked: 0,
+    shellSuggestionsChecked: 0,
+    shellFixAllChecked: 0,
+    idempotenceChecked: 0,
+    conflictGroupsChecked: 0,
+    shells: shells ?? null,
   };
 
   // Batches go to short-lived workers, `jobs` at a time. When the parser
@@ -600,7 +747,7 @@ async function main() {
   const runBatch = (batch) =>
     new Promise((resolve, reject) => {
       const worker = new Worker(fileURLToPath(import.meta.url), {
-        workerData: { corpusDir, files: batch.files, disabledRules: args['disable-rule'] },
+        workerData: { corpusDir, files: batch.files, disabledRules: args['disable-rule'], shells },
       });
       // Whether this batch's final `done` message arrived; a worker that exits
       // after sending it finished normally.
@@ -647,7 +794,16 @@ async function main() {
     a.run.localeCompare(b.run) ||
     String(a.ruleId ?? '').localeCompare(String(b.ruleId ?? '')) ||
     String(a.message ?? '').localeCompare(String(b.message ?? ''));
-  for (const key of ['findings', 'parseFailures', 'crashes', 'fixFailures', 'crlfMismatches']) {
+  for (const key of [
+    'findings',
+    'parseFailures',
+    'crashes',
+    'fixFailures',
+    'crlfMismatches',
+    'shellFailures',
+    'idempotenceFailures',
+    'conflictFailures',
+  ]) {
     results[key].sort(byPlace);
   }
 
@@ -664,10 +820,23 @@ async function main() {
     `files: ${results.files} from ${projects.length} projects`,
     `parse failures (in scope): ${results.parseFailures.filter((p) => p.inScope).length}`,
     `parse failures (all runs): ${results.parseFailures.length}`,
+    `  of which parser runtime failures, not syntax errors (all runs): ${
+      results.parseFailures.filter((p) => NOT_A_SYNTAX_ERROR.test(p.message)).length
+    }`,
     `crashes: ${results.crashes.length}`,
     `fixes checked: ${results.fixesChecked}, suggestions checked: ${results.suggestionsChecked}`,
     `fix-safety failures: ${results.fixFailures.length}`,
     `CRLF copies: ${results.crlfFiles}, CRLF mismatches: ${results.crlfMismatches.length}`,
+    ...(shells === undefined
+      ? []
+      : [
+          `bash: ${shells.bash.realPath} (${shells.bash.version}) sha256 ${shells.bash.sha256}`,
+          `sh: ${shells.sh.realPath} (${shells.sh.version}) sha256 ${shells.sh.sha256}`,
+          `real shell: ${results.shellFilesChecked} file-shells accepted by their shell and checked, ${results.shellFilesRejected} already rejected and skipped, ${results.shellFilesSkippedDialect} in a dialect no shell reads (bats) and skipped`,
+          `real shell: ${results.shellFixesChecked} autofixes, ${results.shellSuggestionsChecked} suggestions, ${results.shellFixAllChecked} --fix outputs checked; newly rejected: ${results.shellFailures.length}`,
+          `idempotence: ${results.idempotenceChecked} --fix outputs re-fixed; violations: ${results.idempotenceFailures.length}`,
+          `conflicts: ${results.conflictGroupsChecked} overlapping or adjacent fix groups; violations: ${results.conflictFailures.length}`,
+        ]),
     '',
     `| rule | ${runNames.join(' | ')} |`,
     `| --- | ${runNames.map(() => '---').join(' | ')} |`,
@@ -685,7 +854,12 @@ async function main() {
   process.stdout.write(`${summary}\n\nwrote ${args.out}/results.json, samples.json, summary.md\n`);
 
   const failures =
-    results.crashes.length + results.fixFailures.length + results.crlfMismatches.length;
+    results.crashes.length +
+    results.fixFailures.length +
+    results.crlfMismatches.length +
+    results.shellFailures.length +
+    results.idempotenceFailures.length +
+    results.conflictFailures.length;
   process.exitCode = failures > 0 ? 1 : 0;
 }
 
