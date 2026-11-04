@@ -11,7 +11,7 @@ contain, so that a machine-written script stays reviewable in one sitting.
 
 A script that grows past what a reviewer can hold in their head cannot be vouched for, however
 clean each line is. This rule enforces three independent limits. Each limit is reported **at most
-once per file**, under its own message, and is skipped when set to `0`.
+once per file**, under its own message, and is skipped when set to `null`. A limit of `0` is a real limit: more than zero reports.
 
 - **Function count** (`maxFunctions`, default `20`): the number of function declarations in the
   file, at any depth. Reported at the file level (line 1), because no one declaration is to blame.
@@ -33,7 +33,7 @@ decision.
 
 ## Options
 
-An optional object; each field is a non-negative integer, and `0` disables that limit.
+An optional object; each field is a non-negative integer limit, `null` (switches that one limit off) or omitted (takes the default). `0` is a real limit, as in ESLint's `max-depth`, `max-params` and `max-statements`: `maxFunctions: 0` forbids function declarations.
 
 - `maxFunctions` (default `20`): most function declarations allowed.
 - `maxNesting` (default `4`): deepest control-structure nesting allowed.
@@ -43,7 +43,7 @@ An optional object; each field is a non-negative integer, and `0` disables that 
 // eslint.config.js
 {
   rules: {
-    'sh/max-script-complexity': ['error', { maxFunctions: 10, maxNesting: 3, maxStatements: 0 }],
+    'sh/max-script-complexity': ['error', { maxFunctions: 10, maxNesting: 3, maxStatements: null }],
   },
 }
 ```
@@ -97,7 +97,7 @@ run() { # a function's own braces add no depth
 ## When not to use it
 
 When your project does not hold a size policy for scripts, or when a generated script is
-legitimately large. Disable one check by setting its limit to `0` rather than the whole rule.
+legitimately large. Disable one check by setting its limit to `null` rather than the whole rule.
 
 ## Relationship to shellcheck
 
