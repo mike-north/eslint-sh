@@ -19,9 +19,12 @@ They are independent commands with independent exit codes. Run them side by side
 your editor:
 
 ```sh
-shellcheck bin/* scripts/*.sh
+git ls-files -z '*.sh' '*.bash' 'bin/*' | xargs -0 sh -c '[ "$#" -eq 0 ] || exec shellcheck -- "$@"' sh
 npx eslint . --max-warnings 0
 ```
+
+The first command checks every tracked shell script, including extensionless ones under `bin/`,
+and does nothing in a project with no such files. Adapt the pathspecs to where your scripts live.
 
 `eslint .` lints the files your config's `files` patterns select, including extensionless
 scripts when the config lists `bin/?*`. A CLI glob such as `'scripts/**/*.sh'` would skip them.

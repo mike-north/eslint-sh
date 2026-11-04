@@ -153,7 +153,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -161,14 +161,22 @@ jobs:
       - name: eslint-sh
         run: npx eslint . --max-warnings 0
       - name: shellcheck
-        run: shellcheck bin/* scripts/*.sh
+        run: |
+          git ls-files -z '*.sh' '*.bash' 'bin/*' |
+            xargs -0 sh -c '[ "$#" -eq 0 ] || exec shellcheck -- "$@"' sh
 ```
 
 It assumes `eslint` and `eslint-sh` are in your `devDependencies` with a committed
 `package-lock.json`; use your package manager's frozen install (`pnpm install --frozen-lockfile`)
-otherwise. `ubuntu-latest` runners ship with shellcheck. Change the `shellcheck` paths to your
-script locations. The step is separate because shellcheck is a different tool with its own exit
-code; see [running eslint-sh beside shellcheck](https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-plugin/docs/shellcheck.md).
+otherwise. `ubuntu-latest` runners ship with shellcheck. The step is separate because shellcheck
+is a different tool with its own exit code; see
+[running eslint-sh beside shellcheck](https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-plugin/docs/shellcheck.md).
+
+The shellcheck step checks every tracked `*.sh` and `*.bash` file plus everything tracked under
+`bin/`, so it also works in a project that has no `bin/` or `scripts/` folder (it then checks
+nothing and exits 0). Adapt the pathspecs to where your scripts live. shellcheck needs a shebang
+or a `# shellcheck shell=bash` directive to know a file's dialect: an extensionless file without
+either fails with SC2148, so keep non-shell files out of `bin/`.
 
 Exit codes of `eslint`:
 
@@ -187,15 +195,14 @@ select the staged paths with git and pass them to ESLint. Save this as `.git/hoo
 
 ```sh
 #!/bin/sh
-files=$(git diff --cached --name-only --diff-filter=ACM -- '*.sh' '*.bash' 'bin/*')
-[ -z "$files" ] && exit 0
-exec npx eslint --max-warnings 0 --no-warn-ignored $files
+git diff --cached --name-only -z --diff-filter=ACM -- '*.sh' '*.bash' 'bin/*' |
+  xargs -0 sh -c '[ "$#" -eq 0 ] || exec npx eslint --max-warnings 0 --no-warn-ignored -- "$@"' sh
 ```
 
 The pathspec `'bin/*'` selects extensionless scripts that a `*.sh` pattern would miss; match it
 to the `files` patterns in your config. `--no-warn-ignored` keeps a staged file that your config
-does not cover from failing the hook as an "ignored file" warning. This form does not handle
-file names that contain spaces.
+does not cover from failing the hook as an "ignored file" warning. File names are passed
+NUL-separated, so names with spaces work, and the hook does nothing when no shell file is staged.
 
 ## Editor setup
 
@@ -222,17 +229,18 @@ has not been tried against eslint-sh in an editor (see "What was and was not ver
 }
 ```
 
-Put it in `.vscode/settings.json` to share it with your team. VS Code gives a file with a
-`#!/usr/bin/env bash` first line the `shellscript` language id, but an extensionless file with no
-shebang gets `plaintext` and is not validated. Only fixes that eslint-sh rules provide are
-applied, such as inserting a missing shebang and strict mode. ESLint 10 only reads flat config
-files, so no `eslint.useFlatConfig` setting is needed.
+Put it in `.vscode/settings.json` to share it with your team. Two things are expected but not
+confirmed, so check them (items 3 and 4 below) rather than assuming: that fix on save applies
+eslint-sh's autofixes, such as inserting a missing shebang and strict mode, and that the
+`shellscript` language id is what VS Code assigns to your scripts, including extensionless ones.
+The extension's documentation says ESLint v9 and later use flat config files, which is what
+`eslint.config.mjs` is, so `eslint.useFlatConfig` should not be needed; that is also unconfirmed.
 
 **What was and was not verified.**
 
 - Verified: the command-line behavior this section relies on (the `files` patterns, extensionless
-  scripts, and the exit codes above), by running them from the packed tarballs. See the pull
-  request that added this section.
+  scripts, and the exit codes above), by running it from packed tarballs of both packages in a
+  separate project, and by a test in this repository that runs the documented commands.
 - Not verified: everything about VS Code. No editor session was driven, and the ESLint extension
   was not installed. The settings above come from the extension's documentation only, and the
   extension version tested is therefore none.
@@ -246,7 +254,9 @@ Before relying on this setup, check by hand in VS Code with the ESLint extension
 3. Remove the shebang from a `.sh` file and save. Is it inserted along with strict mode, once
    `source.fixAll.eslint` is enabled?
 4. Does an extensionless script with a shebang, such as `bin/deploy`, get diagnostics? What does
-   VS Code show as its language in the status bar?
+   VS Code show as its language in the status bar, with and without the shebang? If it is not
+   `shellscript` (shown as "Shell Script"), the extension will not validate it under
+   `eslint.validate: ["shellscript"]`.
 
 ## Troubleshooting
 

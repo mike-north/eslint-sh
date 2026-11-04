@@ -14,6 +14,12 @@ jobs:
         with:
           node-version-file: '.nvmrc'
           cache: pnpm
+      # The README workflow test requires actionlint on CI; the version is pinned in both the
+      # script URL and its argument.
+      - name: Install actionlint
+        run: |
+          bash <(curl -sSfL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.12/scripts/download-actionlint.bash) 1.7.12 "$RUNNER_TEMP/actionlint"
+          echo "$RUNNER_TEMP/actionlint" >> "$GITHUB_PATH"
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       - run: pnpm check
