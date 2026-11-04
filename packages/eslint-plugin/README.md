@@ -36,6 +36,10 @@ Disable directives / inline config are implemented and live: all four
 interplay work through ESLint's native machinery. The rule id below is illustrative; the
 directives suppress built-in rules and your own custom rules alike: for a rule you've configured as `sh/your-rule`,
 `# eslint-disable-next-line sh/your-rule -- justification` suppresses it on the following line.
+A script can therefore switch any rule off for itself. When the scripts you lint come from someone
+who doesn't own the policy, see [linting code you don't control](./docs/untrusted-code.md): a
+config that ignores those comments, and how to run ESLint so the checkout under review can't
+supply the config, ESLint or the plugin.
 
 ## CommonJS config
 
