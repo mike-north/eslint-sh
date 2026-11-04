@@ -1,6 +1,7 @@
 {
   "files": [],
   "references": [
+    { "path": "packages/ast-services" },
     { "path": "packages/eslint-plugin" },
     { "path": "packages/eslint-sh" },
     { "path": "examples/third-party-pack" }
