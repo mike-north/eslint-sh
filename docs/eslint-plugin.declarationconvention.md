@@ -10,6 +10,8 @@ Implement this to teach the plugin a project's own declaration syntax, then bind
 
 Bind it through `settings`<!-- -->, not through a rule's options: ESLint copies rule options with `structuredClone`<!-- -->, which cannot copy functions. Define it as a plain object whose methods are its own properties, and bind it in one config entry: when two matching config entries both set it, ESLint merges the two objects property by property, which drops methods inherited from a class prototype and can mix methods from two different conventions.
 
+One convention object serves every file its config entry matches, so its answer must depend only on its arguments and on data it holds, never on which file it saw before. ESLint's `--cache` sees a convention's own enumerable data properties (they are part of the config it hashes) but not files the convention reads while linting.
+
 [commentPragma](./eslint-plugin.commentpragma.md) is the reference implementation.
 
 **Signature:**
@@ -33,12 +35,12 @@ Description
 </th></tr></thead>
 <tbody><tr><td>
 
-[declaredCommands(sourceCode)](./eslint-plugin.declarationconvention.declaredcommands.md)
+[declaredCommands(sourceCode, file)](./eslint-plugin.declarationconvention.declaredcommands.md)
 
 
 </td><td>
 
-Returns every command `sourceCode` declares, in source order. A name declared twice appears twice, each with its own range.
+Returns every command the linted file declares, in source order. A name declared twice appears twice, each with its own source. `file` names the file being linted, for a convention whose declarations live beside it; a convention that reads only `sourceCode` can leave it out.
 
 
 </td></tr>
@@ -49,7 +51,9 @@ Returns every command `sourceCode` declares, in source order. A name declared tw
 
 </td><td>
 
-_(Optional)_ Optional edit hook: returns the fix that deletes the single stale declaration `declared` (an entry previously returned by [DeclarationConvention.declaredCommands()](./eslint-plugin.declarationconvention.declaredcommands.md) for the same `sourceCode`<!-- -->), built with the rule's `fixer`<!-- -->. Returns `null` when that declaration cannot be removed safely.
+_(Optional)_ Optional edit hook: returns the fix that deletes the single stale declaration `declared` (an in-script entry previously returned by [DeclarationConvention.declaredCommands()](./eslint-plugin.declarationconvention.declaredcommands.md) for the same `sourceCode`<!-- -->), built with the rule's `fixer`<!-- -->. Returns `null` when that declaration cannot be removed safely.
+
+It is only ever called with a [ScriptDeclaredCommand](./eslint-plugin.scriptdeclaredcommand.md)<!-- -->: a fix edits only the linted script, and no edit to the script removes a declaration kept anywhere else.
 
 A convention without this hook still reports stale declarations; those reports simply carry no autofix.
 

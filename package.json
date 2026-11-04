@@ -55,13 +55,14 @@
     "prepare": "husky",
     "release": "pnpm build && changeset publish",
     "soak:corpus": "node scripts/corpus-soak/soak.mjs",
-    "test": "NX_TUI=false nx run-many -t test --exclude=eslint-sh-workspace && pnpm run test:soak-compare && pnpm run test:docs-drift && pnpm run test:release-configuration && pnpm run test:eslint-peer-range",
+    "test": "NX_TUI=false nx run-many -t test --exclude=eslint-sh-workspace && pnpm run test:soak-compare && pnpm run test:soak-checks && pnpm run test:docs-drift && pnpm run test:release-configuration && pnpm run test:eslint-peer-range",
     "test:soak-compare": "node --test scripts/corpus-soak/compare.test.mjs",
     "test:docs-drift": "bash scripts/check-docs-drift.test.sh",
     "version-packages": "changeset version",
     "test:candidate": "pnpm --filter @eslint-sh/eslint-plugin run test:candidate && pnpm --filter eslint-sh run test",
     "test:release-configuration": "node --test scripts/release-configuration.test.mjs",
-    "test:eslint-peer-range": "node --test scripts/eslint-peer-range.test.mjs"
+    "test:eslint-peer-range": "node --test scripts/eslint-peer-range.test.mjs",
+    "test:soak-checks": "node --test scripts/corpus-soak/fix-checks.test.mjs"
   },
   "type": "module"
 }

@@ -31,7 +31,7 @@
  */
 import type { RuleTextEdit, RuleTextEditor } from '@eslint/core';
 import type { ShellSourceCode } from '../language/shell-source-code.js';
-import type { DeclarationConvention, DeclaredCommand } from './declaration-convention.js';
+import type { DeclarationConvention, ScriptDeclaredCommand } from './declaration-convention.js';
 
 /** One `# uses:` line of the header, with the text offsets the edit hook needs. */
 interface PragmaLine {
@@ -42,7 +42,7 @@ interface PragmaLine {
   /** Offset just past the line's terminator; equals `contentEnd` on a last line with none. */
   readonly lineEnd: number;
   /** The names this line declares, in order, each ranged over exactly its own text. */
-  readonly names: readonly DeclaredCommand[];
+  readonly names: readonly ScriptDeclaredCommand[];
 }
 
 /**
@@ -89,11 +89,12 @@ function readPragmaLines(text: string): PragmaLine[] {
     if (pragma) {
       const list = pragma[1];
       const listStart = lineStart + content.length - list.length;
-      const names: DeclaredCommand[] = [];
+      const names: ScriptDeclaredCommand[] = [];
       for (const match of list.matchAll(PRAGMA_NAME)) {
         // A `#`-word starts a trailing remark (`# uses: jq # for json`), not a name.
         if (match[0].startsWith('#')) break;
         names.push({
+          kind: 'script',
           name: match[0],
           range: [listStart + match.index, listStart + match.index + match[0].length],
         });
@@ -114,7 +115,10 @@ function readPragmaLines(text: string): PragmaLine[] {
  * the remaining names keep single, original separators. Only called with
  * `names.length > 1`; a line's only name is removed with its whole line.
  */
-function nameRemovalRange(names: readonly DeclaredCommand[], index: number): [number, number] {
+function nameRemovalRange(
+  names: readonly ScriptDeclaredCommand[],
+  index: number,
+): [number, number] {
   const target = names[index];
   return index < names.length - 1
     ? [target.range[0], names[index + 1].range[0]]
@@ -135,13 +139,13 @@ function lineRemovalRange(text: string, line: PragmaLine): [number, number] {
   return [line.lineStart - precedingTerminatorLength, line.lineEnd];
 }
 
-function declaredCommands(sourceCode: ShellSourceCode): DeclaredCommand[] {
+function declaredCommands(sourceCode: ShellSourceCode): ScriptDeclaredCommand[] {
   return readPragmaLines(sourceCode.text).flatMap((line) => line.names);
 }
 
 function removeDeclaration(
   sourceCode: ShellSourceCode,
-  declared: DeclaredCommand,
+  declared: ScriptDeclaredCommand,
   fixer: RuleTextEditor,
 ): RuleTextEdit | null {
   const text = sourceCode.text;
@@ -178,8 +182,8 @@ function removeDeclaration(
  * declares `jq`, `curl`, and `git`. The header is the run of blank and
  * comment-only lines at the top of the file; a `# uses:` comment after the
  * first command is not a declaration. Several pragma lines accumulate, names
- * are whitespace-separated, and each declaration's `range` covers exactly
- * that name. A word starting with `#` ends the list and begins a trailing
+ * are whitespace-separated, and each declaration is `kind: 'script'` with a
+ * `range` that covers exactly that name. A word starting with `#` ends the list and begins a trailing
  * remark: `# uses: jq # for json` declares only `jq`.
  *
  * Its `removeDeclaration` hook deletes one name and the whitespace that

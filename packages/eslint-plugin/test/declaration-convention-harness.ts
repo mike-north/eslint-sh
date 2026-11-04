@@ -12,8 +12,8 @@
  */
 import { Linter } from 'eslint';
 import type { Linter as LinterNS } from 'eslint';
-import shPlugin from '../src/index.js';
-import type { DeclarationConvention, DeclaredCommand, ShellSourceCode } from '../src/index.js';
+import shPlugin, { readDeclaredCommands } from '../src/index.js';
+import type { DeclarationConvention, LintedFile, ShellSourceCode } from '../src/index.js';
 import type { ShellLanguageOptions } from '../src/language/shell-language-options.js';
 import { createRule } from '../src/rules/create-rule.js';
 import { resolveDeclarationConvention } from '../src/rules/resolve-declaration-convention.js';
@@ -58,7 +58,9 @@ const declarationProbe = createRule<[ProbeOptions?], 'declared'>({
     const { sourceCode } = context;
     return {
       File() {
-        for (const declared of convention.declaredCommands(sourceCode)) {
+        for (const declared of readDeclaredCommands(convention, context)) {
+          // The probe exercises in-script conventions; other kinds have no range to report at.
+          if (declared.kind !== 'script') continue;
           const removeDeclaration = convention.removeDeclaration?.bind(convention);
           context.report({
             loc: {
@@ -175,8 +177,22 @@ export function sourceCodeFor(
 }
 
 /**
- * The declarations `convention` reports for `code`, as plain `{ name, range }`
- * pairs for `toEqual` assertions.
+ * The file name the harness lints under, as a convention's `file` argument
+ * sees it.
+ *
+ * @internal
+ */
+export const HARNESS_FILE: LintedFile = Object.freeze({
+  filename: 'script.sh',
+  physicalFilename: 'script.sh',
+  cwd: process.cwd(),
+});
+
+/**
+ * The in-script declarations `convention` reports for `code`, as plain
+ * `{ name, range }` pairs for `toEqual` assertions. A declaration of another
+ * kind fails the call, since the conventions this is used with declare only
+ * in the script.
  *
  * @internal
  */
@@ -184,7 +200,10 @@ export function declarationsIn(
   code: string,
   convention: DeclarationConvention,
 ): { name: string; range: [number, number] }[] {
-  return convention
-    .declaredCommands(sourceCodeFor(code))
-    .map((declared: DeclaredCommand) => ({ name: declared.name, range: [...declared.range] }));
+  return convention.declaredCommands(sourceCodeFor(code), HARNESS_FILE).map((declared) => {
+    if (declared.kind !== 'script') {
+      throw new Error(`expected an in-script declaration, got kind '${declared.kind}'`);
+    }
+    return { name: declared.name, range: [...declared.range] };
+  });
 }

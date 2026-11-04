@@ -25,6 +25,7 @@ import type { DeclarationConvention } from '../src/index.js';
 import {
   declarationsIn,
   fixDeclarations,
+  HARNESS_FILE,
   lintDeclarations,
   sourceCodeFor,
 } from './declaration-convention-harness.js';
@@ -50,6 +51,15 @@ describe('export (criterion 1 and 2)', () => {
 });
 
 describe('declaredCommands (criterion 2)', () => {
+  it("marks every declaration kind: 'script' (issue #204)", () => {
+    expect(
+      commentPragma.declaredCommands(sourceCodeFor('# uses: jq curl\n'), HARNESS_FILE),
+    ).toEqual([
+      { kind: 'script', name: 'jq', range: [8, 10] },
+      { kind: 'script', name: 'curl', range: [11, 15] },
+    ]);
+  });
+
   it('reads one pragma line after a shebang; each range covers exactly its name', () => {
     // "#!/bin/sh\n" is 10 units; "# uses: " is 8 → jq at 18..20, " ", curl at 21..25.
     const code = '#!/bin/sh\n# uses: jq curl\necho hi\n';
@@ -253,14 +263,22 @@ describe('removeDeclaration (criterion 2)', () => {
     it('returns null for a range that is not a pragma name', () => {
       const sourceCode = sourceCodeFor('# uses: jq\necho\n');
       expect(
-        commentPragma.removeDeclaration(sourceCode, { name: 'jq', range: [0, 2] }, refusingFixer),
+        commentPragma.removeDeclaration(
+          sourceCode,
+          { kind: 'script', name: 'jq', range: [0, 2] },
+          refusingFixer,
+        ),
       ).toBeNull();
     });
 
     it('returns null when the name does not match the text at that range', () => {
       const sourceCode = sourceCodeFor('# uses: jq\necho\n');
       expect(
-        commentPragma.removeDeclaration(sourceCode, { name: 'yq', range: [8, 10] }, refusingFixer),
+        commentPragma.removeDeclaration(
+          sourceCode,
+          { kind: 'script', name: 'yq', range: [8, 10] },
+          refusingFixer,
+        ),
       ).toBeNull();
     });
   });
@@ -313,7 +331,7 @@ describe('multibyte range accuracy (criterion 2)', () => {
 describe('a convention without the edit hook (criterion 1)', () => {
   it('still reports its declarations, with no fix attached', () => {
     const declarationsOnly: DeclarationConvention = {
-      declaredCommands: (sourceCode) => commentPragma.declaredCommands(sourceCode),
+      declaredCommands: (sourceCode, file) => commentPragma.declaredCommands(sourceCode, file),
     };
     const messages = lintDeclarations(
       sh`# uses: jq

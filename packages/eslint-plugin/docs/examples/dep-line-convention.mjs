@@ -7,7 +7,7 @@ const depLines = {
     const declared = [];
     for (const match of sourceCode.text.matchAll(/^# @dep (\S+)[ \t]*$/gmu)) {
       const start = match.index + '# @dep '.length;
-      declared.push({ name: match[1], range: [start, start + match[1].length] });
+      declared.push({ kind: 'script', name: match[1], range: [start, start + match[1].length] });
     }
     return declared;
   },
