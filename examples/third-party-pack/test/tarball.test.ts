@@ -1,7 +1,7 @@
 /**
  * Issue #185, criteria 2 and 3: the pack works when the plugin arrives as a real tarball.
  *
- * Nothing here touches workspace sources of the plugin. The test runs `npm pack` on
+ * Nothing here touches workspace sources of the plugin. The test packs
  * `@eslint-sh/eslint-plugin`, installs that tarball (plus `eslint`) into a fresh temp project,
  * compiles this pack's `src/` inside that project (so the pack type-checks against the *packed*
  * declaration rollups, not the workspace build), and lints fixtures through ESLint's real flat
@@ -27,6 +27,8 @@ import { createRealTempDir } from './project-paths.js';
 
 const packDir = join(dirname(fileURLToPath(import.meta.url)), '..');
 const pluginDir = join(packDir, '..', '..', 'packages', 'eslint-plugin');
+/** The workspace package the plugin depends on at runtime, supplied from its own tarball. */
+const astServicesDir = join(packDir, '..', '..', 'packages', 'ast-services');
 
 /** The temp project the plugin tarball is installed into, and the directory holding the tarball. */
 let projectDir: string;
@@ -111,33 +113,44 @@ function runEslint(
   return { status: result.status, stderr: result.stderr, byFile };
 }
 
+/**
+ * Packs one workspace package with pnpm into `destination` and returns the tarball's absolute
+ * path. pnpm rewrites the plugin's `workspace:*` dependency on `@eslint-sh/ast-services` to that
+ * package's version, as publishing does (`npm pack` would leave a range no installer outside
+ * this workspace understands). `ignore-scripts` skips `prepack`; the declaration rollups are
+ * produced beforehand by `check:api-report`, which this package's Nx `test` target depends on.
+ *
+ * @see https://pnpm.io/cli/pack — `--json` output shape and `workspace:` rewriting
+ */
+function pnpmPack(packageDir: string, destination: string): string {
+  const stdout = execFileSync(
+    'pnpm',
+    ['pack', '--json', '--pack-destination', destination, '--config.ignore-scripts=true'],
+    { cwd: packageDir, encoding: 'utf8' },
+  );
+  return (JSON.parse(stdout.slice(stdout.indexOf('{'))) as { filename: string }).filename;
+}
+
 beforeAll(() => {
   tarballDir = createRealTempDir(tmpdir(), 'example-pack-tarball-');
-  const stdout = execFileSync(
-    'npm',
-    ['pack', '--json', '--ignore-scripts', '--pack-destination', tarballDir],
-    {
-      cwd: pluginDir,
-      encoding: 'utf8',
-    },
-  );
-  const [packed] = JSON.parse(stdout.slice(stdout.indexOf('['))) as [{ filename: string }];
+  const pluginTarball = pnpmPack(pluginDir, tarballDir);
+  const astServicesTarball = pnpmPack(astServicesDir, tarballDir);
 
   projectDir = createRealTempDir(tmpdir(), 'example-pack-project-');
   writeFileSync(
     join(projectDir, 'package.json'),
-    JSON.stringify({ name: 'pack-consumer', version: '1.0.0', private: true, type: 'module' }),
+    JSON.stringify({
+      name: 'pack-consumer',
+      version: '1.0.0',
+      private: true,
+      type: 'module',
+      // Stands in for the registry copy of the plugin's dependency (see `pnpmPack`).
+      overrides: { '@eslint-sh/ast-services': `file:${astServicesTarball}` },
+    }),
   );
   execFileSync(
     'npm',
-    [
-      'install',
-      '--no-audit',
-      '--no-fund',
-      'eslint@^10',
-      '@eslint/core@^1',
-      join(tarballDir, packed.filename),
-    ],
+    ['install', '--no-audit', '--no-fund', 'eslint@^10', '@eslint/core@^1', pluginTarball],
     { cwd: projectDir, encoding: 'utf8' },
   );
 

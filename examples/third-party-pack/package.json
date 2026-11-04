@@ -40,7 +40,13 @@
       "test": {
         "dependsOn": [
           "build",
-          "^check:api-report"
+          "^check:api-report",
+          {
+            "projects": [
+              "@eslint-sh/ast-services"
+            ],
+            "target": "check:api-report"
+          }
         ]
       }
     }
