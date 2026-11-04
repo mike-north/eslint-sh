@@ -313,10 +313,23 @@ describe('sh/no-undeclared-commands', () => {
         );
       if (!match) throw new Error(`no copyable hint in: ${message}`);
       const [, line, where] = match;
-      if (where === 'as the first line of the file') return `${line}\n${code}`;
+      // Typed in the file's own line ending, as an editor would.
+      const eol = code.includes('\r\n') ? '\r\n' : '\n';
+      if (where === 'as the first line of the file') return `${line}${eol}${code}`;
       const firstNewline = code.indexOf('\n');
-      return `${code.slice(0, firstNewline + 1)}${line}\n${code.slice(firstNewline + 1)}`;
+      // A shebang with no line ending is the whole file: the new line goes after it.
+      if (firstNewline === -1) return `${code}${eol}${line}${eol}`;
+      return `${code.slice(0, firstNewline + 1)}${line}${eol}${code.slice(firstNewline + 1)}`;
     }
+
+    it("followHint inserts in the file's own line ending (CRLF stays CRLF)", () => {
+      const message =
+        "'curl' is used but not declared. Add `# uses: curl` on a line below the shebang.";
+      expect(followHint('#!/bin/sh\r\ncurl x\r\n', message)).toBe(
+        '#!/bin/sh\r\n# uses: curl\r\ncurl x\r\n',
+      );
+      expect(followHint('#!/bin/sh', message)).toBe('#!/bin/sh\n# uses: curl\n');
+    });
 
     for (const [name, code, dialect] of [
       ['no shebang, no header', 'curl -fsS x | jq .\n'],
@@ -326,6 +339,7 @@ describe('sh/no-undeclared-commands', () => {
         '#!/usr/bin/env bash\n# Fetch the data.\n# uses: tar\n\nset -euo pipefail\ntar -x\ncurl -fsS x | jq .\n',
       ],
       ['CRLF line endings', '#!/bin/sh\r\ncurl x\r\n'],
+      ['CRLF, no shebang', 'curl x\r\njq . f\r\n'],
       ['bats', '#!/usr/bin/env bats\n@test "x" {\n  run curl x\n}\n', 'bats'],
     ] as const) {
       it(`following each hint literally clears every finding: ${name}`, () => {

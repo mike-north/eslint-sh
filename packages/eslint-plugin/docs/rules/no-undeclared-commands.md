@@ -58,8 +58,8 @@ the convention has a `declarationHint`. With `commentPragma`:
 ```
 
 In a file without a shebang, the message says to add the line as the first line of the file
-instead. A convention without a hint gets `Declare it with the project's declaration
-convention.` A command run by path (`./build.sh`) is reported by that path.
+instead. A convention without a hint ends the message with the generic sentence
+"Declare it with the project's declaration convention." A command run by path (`./build.sh`) is reported by that path.
 
 ## Options
 

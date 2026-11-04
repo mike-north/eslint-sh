@@ -186,7 +186,7 @@ export interface DeclarationConvention {
   ): RuleTextEdit | RuleTextEdit[] | null;
   /**
    * Optional hint hook: returns one short sentence that tells a person how to
-   * declare `command`, with text they can copy. {@link commentPragma}'s says to
+   * declare `command`, with text they can copy. {@link commentPragma}'s hint says to
    * add `# uses: curl` on a line below the shebang.
    * `sh/no-undeclared-commands` appends it to its report. Following the
    * sentence literally must make that report go away.

@@ -40,7 +40,7 @@ Description
 
 </td><td>
 
-_(Optional)_ Optional hint hook: returns one short sentence that tells a person how to declare `command`<!-- -->, with text they can copy. [commentPragma](./eslint-plugin.commentpragma.md)<!-- -->'s says to add `# uses: curl` on a line below the shebang. `sh/no-undeclared-commands` appends it to its report. Following the sentence literally must make that report go away.
+_(Optional)_ Optional hint hook: returns one short sentence that tells a person how to declare `command`<!-- -->, with text they can copy. [commentPragma](./eslint-plugin.commentpragma.md)<!-- -->'s hint says to add `# uses: curl` on a line below the shebang. `sh/no-undeclared-commands` appends it to its report. Following the sentence literally must make that report go away.
 
 Return `null` when this convention cannot declare `command` as written (for example, a name its syntax cannot express). The report then falls back to a generic sentence, as it does for a convention without this hook. Anything other than `null` must be a non-empty single-line string.
 
