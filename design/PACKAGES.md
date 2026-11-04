@@ -177,12 +177,12 @@ export interface FileDeclaredCommand {
   readonly line?: number;
 }
 /** From a source that is neither the script nor a file: a config list, a registry snapshot. */
-export interface OtherDeclaredCommand {
-  readonly kind: 'other';
+export interface DescribedDeclaredCommand {
+  readonly kind: 'described';
   readonly name: string;
   readonly description: string;
 }
-export type DeclaredCommand = ScriptDeclaredCommand | FileDeclaredCommand | OtherDeclaredCommand;
+export type DeclaredCommand = ScriptDeclaredCommand | FileDeclaredCommand | DescribedDeclaredCommand;
 
 /** The one checked path every rule reads declarations through. */
 export function readDeclaredCommands(
@@ -213,14 +213,14 @@ A declaration is a statement, somewhere, that a script depends on a command. *Wh
 
 - **`script`**: written in the linted file's text, at `range`, which lies within the text. This is the only kind an ESLint fix can edit, because a fix edits only the file being linted.
 - **`file`**: written in another file (a per-script sidecar, a shared manifest). `path` says where a person or a tool should look for the declaration: relative to `LintedFile.cwd` unless absolute, a non-empty single line. `line` is the 1-based line in that file, when the convention knows it. Rules name the path as given and never read it.
-- **`other`**: from a source that is neither the script nor a file someone edits: a list in `eslint.config.js`, a convention's own constant, a snapshot of a tool registry. `description` names that source for a person who wants to change the declaration, as a single-line phrase that reads after "declared in" (`` the `web` image list in eslint.config.js ``, `the tool registry snapshot of 2026-11-01`). The kind was first drafted as `configuration`; a registry snapshot is not configuration, and what the kind really says is "not the script and not a file", so it is named for that.
+- **`described`**: from a source that can only be described in words: there is no range in the script and no path to point at, only a phrase that tells a person where the declaration comes from, such as a list in `eslint.config.js`, a convention's own constant, or a snapshot of a tool registry. `description` holds that phrase, a single line that reads after "declared in" (`` the `web` image list in eslint.config.js ``, `the tool registry snapshot of 2026-11-01`). The kind was first drafted as `configuration`, which a registry snapshot is not, and then as `other`, which defines it by what it isn't: a later kind carved out of an `other` bucket would change what existing `other` values mean. `described` names what the declaration is, a source given only in words.
 
 `kind` is required on every kind. An optional `kind` meaning `script` was tried first, to keep `{ name, range }` valid, and it bit: an exhaustive `switch (d.kind)` with a `never` default does not compile against an optional discriminant, and a `kind === 'script'` filter silently drops every kindless declaration, which was every `commentPragma` declaration. On 0.x the one-line migration (add `kind: 'script'`) is cheaper than a default that consumers have to remember. A declaration without `kind` fails validation.
 
 `sh/no-unused-declarations` reports each kind accordingly:
 
 - A `script` declaration keeps exactly what it had: message `unusedDeclaration`, location `range` mapped with `getLocFromIndex`, and the convention's `removeDeclaration` edit as its fix.
-- A `file` or `other` declaration reports `unusedFileDeclaration` or `unusedOtherDeclaration`, whose message names the source once (`entrypoint.commands:3`, or the description) and says to remove it there. It has no fix: `removeDeclaration` is typed to receive only a `ScriptDeclaredCommand` and is never called with another kind, because an ESLint fix can only edit the linted script and no edit to the script removes a declaration kept somewhere else. Its location is a zero-width position at the start of the file (line 1, column 1, no end). ESLint can report only inside the linted file, so the report cannot point at the sidecar; a position at the start, with no end, is the one location that belongs to the file as a whole rather than to text in it, so editors draw no range over the shebang and the message, not the location, says where to look. Anchoring on the first line's range (the workaround the second rule pack used) made the shebang look like the culprit.
+- A `file` or `described` declaration reports `unusedFileDeclaration` or `unusedDescribedDeclaration`, whose message names the source once (`entrypoint.commands:3`, or the description) and says to remove it there. It has no fix: `removeDeclaration` is typed to receive only a `ScriptDeclaredCommand` and is never called with another kind, because an ESLint fix can only edit the linted script and no edit to the script removes a declaration kept somewhere else. Its location is a zero-width position at the start of the file (line 1, column 1, no end). ESLint can report only inside the linted file, so the report cannot point at the sidecar; a position at the start, with no end, is the one location that belongs to the file as a whole rather than to text in it, so editors draw no range over the shebang and the message, not the location, says where to look. Anchoring on the first line's range (the workaround the second rule pack used) made the shebang look like the culprit.
 - **Consequence: no comment silences it in a script with a shebang.** The shebang must be the whole first line, so it cannot carry `eslint-disable-line`, and a directive on line 2 covers only later lines. (Without a shebang, a line-1 directive works.) The ways out are configuration, not comments: a `files` override that turns the rule off, ESLint's bulk suppressions (`--suppress-rule`), or fixing the declaration. The rule docs say so, and each way out is tested. Moving the report to line 2 to make a directive reachable was rejected: it would point at unrelated text, which is the misleading location this design removes.
 
 `sh/no-undeclared-commands` reads only names, so every kind counts the same there.

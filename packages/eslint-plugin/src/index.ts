@@ -35,7 +35,7 @@ export type {
   DeclaredCommand,
   FileDeclaredCommand,
   LintedFile,
-  OtherDeclaredCommand,
+  DescribedDeclaredCommand,
   ScriptDeclaredCommand,
 } from './declaration-conventions/declaration-convention.js';
 export { readDeclaredCommands } from './declaration-conventions/read-declared-commands.js';

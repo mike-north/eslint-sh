@@ -4,8 +4,9 @@
  *
  * A `DeclaredCommand` is one of three named kinds, and `kind` is required:
  * written in the script (`'script'`, with a `range`), in another file
- * (`'file'`, with a `path` and optional `line`), or in another source
- * (`'other'`, with a `description`). `sh/no-unused-declarations` reports
+ * (`'file'`, with a `path` and optional `line`), or in a described source
+ * (`'described'`, with a `description`, for a source that can only be described
+ * in words). `sh/no-unused-declarations` reports
  * each kind accordingly, `declaredCommands` receives the `LintedFile` it is
  * asked about, and `readDeclaredCommands` is the one checked path every rule
  * reads declarations through.
@@ -21,10 +22,13 @@
  */
 import type { Linter as LinterNS } from 'eslint';
 import { describe, expect, it } from 'vitest';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { ESLint, Linter } from 'eslint';
+import { dirname, join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { Linter } from 'eslint';
 import shPlugin, {
   commentPragma,
   defineShellRule,
@@ -33,12 +37,25 @@ import shPlugin, {
 } from '../src/index.js';
 import type { DeclarationConvention, DeclaredCommand, LintedFile } from '../src/index.js';
 
+/** ESLint's own CLI entry point, for the bulk-suppressions flow. */
+const eslintBin = join(
+  dirname(createRequire(import.meta.url).resolve('eslint/package.json')),
+  'bin',
+  'eslint.js',
+);
+
+/** The built plugin a real config file loads (`pnpm build` produces it). */
+const builtPlugin = fileURLToPath(new URL('../dist/index.js', import.meta.url));
+if (!existsSync(builtPlugin)) {
+  throw new Error(`${builtPlugin} is missing: run pnpm build first.`);
+}
+
 /** The message the rule gives an in-script declaration, unchanged by issue #204. */
 function inScriptMessage(command: string): string {
   return `'${command}' is declared but never used. Remove the declaration so the script's stated dependencies match what it runs.`;
 }
 
-/** The message the rule gives a declaration in another file or another source; it names the source once. */
+/** The message the rule gives a declaration in another file or a described source; it names the source once. */
 function outOfScriptMessage(command: string, source: string): string {
   return `'${command}' is declared in ${source} but this script never uses it. Remove it there so the script's stated dependencies match what it runs.`;
 }
@@ -206,18 +223,18 @@ describe('file declarations name their file and line, sit at the file start, and
   });
 });
 
-describe('declarations from another source name it, sit at the file start, and have no fix', () => {
+describe('declarations from a described source name it, sit at the file start, and have no fix', () => {
   const configured = fixed([
-    { kind: 'other', name: 'git', description: 'the `web` image list in eslint.config.js' },
-    { kind: 'other', name: 'jq', description: 'the `web` image list in eslint.config.js' },
-    { kind: 'other', name: 'yq', description: 'the tool registry snapshot of 2026-11-01' },
+    { kind: 'described', name: 'git', description: 'the `web` image list in eslint.config.js' },
+    { kind: 'described', name: 'jq', description: 'the `web` image list in eslint.config.js' },
+    { kind: 'described', name: 'yq', description: 'the tool registry snapshot of 2026-11-01' },
   ]);
 
   it('reports an unused one with its description', () => {
     expect(lint('jq .\n', configured)).toEqual([
       {
         ruleId: 'sh/no-unused-declarations',
-        messageId: 'unusedOtherDeclaration',
+        messageId: 'unusedDescribedDeclaration',
         message: outOfScriptMessage('git', 'the `web` image list in eslint.config.js'),
         line: 1,
         column: 1,
@@ -227,7 +244,7 @@ describe('declarations from another source name it, sit at the file start, and h
       },
       {
         ruleId: 'sh/no-unused-declarations',
-        messageId: 'unusedOtherDeclaration',
+        messageId: 'unusedDescribedDeclaration',
         message: outOfScriptMessage('yq', 'the tool registry snapshot of 2026-11-01'),
         line: 1,
         column: 1,
@@ -244,13 +261,13 @@ describe('declarations from another source name it, sit at the file start, and h
 });
 
 describe('one convention may mix kinds', () => {
-  /** In-script `# uses:` names, plus one sidecar name and one from another source, with a recording hook. */
+  /** In-script `# uses:` names, plus one sidecar name and one described, with a recording hook. */
   function mixed(hookCalls: DeclaredCommand[]): DeclarationConvention {
     return {
       declaredCommands: (sourceCode, file) => [
         ...commentPragma.declaredCommands(sourceCode, file),
         { kind: 'file', name: 'git', path: 'script.commands', line: 4 },
-        { kind: 'other', name: 'make', description: 'the shared tool list' },
+        { kind: 'described', name: 'make', description: 'the shared tool list' },
       ],
       removeDeclaration(sourceCode, declared, fixer) {
         hookCalls.push(declared);
@@ -275,7 +292,7 @@ describe('one convention may mix kinds', () => {
       },
       {
         ruleId: 'sh/no-unused-declarations',
-        messageId: 'unusedOtherDeclaration',
+        messageId: 'unusedDescribedDeclaration',
         message: outOfScriptMessage('make', 'the shared tool list'),
         line: 1,
         column: 1,
@@ -299,7 +316,7 @@ describe('one convention may mix kinds', () => {
 
   it('sh/no-undeclared-commands counts every kind as declared', () => {
     const rules = { 'sh/no-undeclared-commands': 'error' } as const;
-    // tar (script), git (file) and make (other) are declared; curl is not.
+    // tar (script), git (file) and make (described) are declared; curl is not.
     expect(lint('# uses: tar\ntar -x\ngit log\nmake\ncurl x\n', mixed([]), rules)).toEqual([
       {
         ruleId: 'sh/no-undeclared-commands',
@@ -417,12 +434,12 @@ describe('a declaration that is not one of the kinds stops linting with a named 
     [
       'a declaration without a kind (the old { name, range } shape)',
       { name: 'git', range: [0, 4] },
-      `Invalid settings.sh.declarationConvention: \`declaredCommands\` returned the declaration {"name":"git","range":[0,4]}, but \`kind\` must be 'script', 'file' or 'other', not undefined.`,
+      `Invalid settings.sh.declarationConvention: \`declaredCommands\` returned the declaration {"name":"git","range":[0,4]}, but \`kind\` is missing: it must be 'script', 'file' or 'described'.`,
     ],
     [
       'an unknown kind',
       { kind: 'configuration', name: 'git', description: 'd' },
-      `Invalid settings.sh.declarationConvention: \`declaredCommands\` returned the declaration {"kind":"configuration","name":"git","description":"d"}, but \`kind\` must be 'script', 'file' or 'other', not "configuration".`,
+      `Invalid settings.sh.declarationConvention: \`declaredCommands\` returned the declaration {"kind":"configuration","name":"git","description":"d"}, but \`kind\` must be 'script', 'file' or 'described', not "configuration".`,
     ],
     [
       'a script declaration without a range',
@@ -456,14 +473,14 @@ describe('a declaration that is not one of the kinds stops linting with a named 
       'Invalid settings.sh.declarationConvention: `declaredCommands` returned the declaration {"kind":"file","name":"git","path":"p","line":0}, but the optional `line` of a file declaration must be a positive integer.',
     ],
     [
-      'an other-source declaration without a description',
-      { kind: 'other', name: 'git' },
-      'Invalid settings.sh.declarationConvention: `declaredCommands` returned the declaration {"kind":"other","name":"git"}, but an other-source declaration needs `description`: a non-empty single line.',
+      'a described declaration without a description',
+      { kind: 'described', name: 'git' },
+      'Invalid settings.sh.declarationConvention: `declaredCommands` returned the declaration {"kind":"described","name":"git"}, but a described declaration needs `description`: a non-empty single line.',
     ],
     [
-      'an other-source description that spans lines',
-      { kind: 'other', name: 'git', description: 'the list\r\nin config' },
-      'Invalid settings.sh.declarationConvention: `declaredCommands` returned the declaration {"kind":"other","name":"git","description":"the list\\r\\nin config"}, but an other-source declaration needs `description`: a non-empty single line.',
+      'a described declaration whose description spans lines',
+      { kind: 'described', name: 'git', description: 'the list\r\nin config' },
+      'Invalid settings.sh.declarationConvention: `declaredCommands` returned the declaration {"kind":"described","name":"git","description":"the list\\r\\nin config"}, but a described declaration needs `description`: a non-empty single line.',
     ],
     [
       'a declaration without a name',
@@ -534,15 +551,15 @@ describe('readDeclaredCommands: one checked path for built-in and pack rules', (
       declaredCommands: (sourceCode, file) => [
         ...commentPragma.declaredCommands(sourceCode, file),
         { kind: 'file', name: 'git', path: 'script.commands', line: 1 },
-        { kind: 'other', name: 'make', description: 'the shared tool list' },
+        { kind: 'described', name: 'make', description: 'the shared tool list' },
       ],
     };
-    expect(lintWithPack('# uses: jq\njq .\n', convention)).toEqual(['script file other']);
+    expect(lintWithPack('# uses: jq\njq .\n', convention)).toEqual(['script file described']);
   });
 
   it('throws exactly the error the built-in rules throw for a bad declaration', () => {
     const convention = { declaredCommands: () => [{ name: 'git', range: [0, 1] }] };
-    const message = `Invalid settings.sh.declarationConvention: \`declaredCommands\` returned the declaration {"name":"git","range":[0,1]}, but \`kind\` must be 'script', 'file' or 'other', not undefined.`;
+    const message = `Invalid settings.sh.declarationConvention: \`declaredCommands\` returned the declaration {"name":"git","range":[0,1]}, but \`kind\` is missing: it must be 'script', 'file' or 'described'.`;
     expect(() => lintWithPack('echo\n', convention)).toThrow(message);
     expect(() => lint('echo\n', convention)).toThrow(message);
   });
@@ -622,28 +639,67 @@ describe('silencing a report about a declaration outside the script', () => {
     ]);
   });
 
-  it('way out: bulk suppressions hide the recorded reports', async () => {
+  it('way out: eslint --suppress-rule records the reports, and later runs hide them', () => {
     const root = mkdtempSync(join(tmpdir(), 'eslint-sh-suppress-'));
     try {
       writeFileSync(join(root, 'script.sh'), '#!/bin/sh\necho\n');
-      // What `eslint --suppress-rule sh/no-unused-declarations` records for this file.
-      const suppressions = join(root, 'eslint-suppressions.json');
+      // A real flat config, loading the built plugin, with the sidecar names held as data so a
+      // later run can add one.
       writeFileSync(
-        suppressions,
-        JSON.stringify({ 'script.sh': { 'sh/no-unused-declarations': { count: 1 } } }),
+        join(root, 'eslint.config.mjs'),
+        `import sh from ${JSON.stringify(pathToFileURL(builtPlugin).href)};
+import { readFileSync } from 'node:fs';
+const names = JSON.parse(readFileSync(new URL('./names.json', import.meta.url), 'utf8'));
+export default [
+  {
+    files: ['**/*.sh'],
+    plugins: { sh },
+    language: 'sh/sh',
+    settings: {
+      sh: {
+        declarationConvention: {
+          declaredCommands: () =>
+            names.map((name, index) => ({ kind: 'file', name, path: 'script.commands', line: index + 1 })),
+        },
+      },
+    },
+    rules: { 'sh/no-unused-declarations': 'error' },
+  },
+];
+`,
       );
-      const eslint = new ESLint({
-        cwd: root,
-        overrideConfigFile: true,
-        overrideConfig: configFor(sidecar),
-        applySuppressions: true,
-        suppressionsLocation: suppressions,
+      const eslint = (...args: string[]) =>
+        spawnSync(process.execPath, [eslintBin, '--format', 'json', ...args, 'script.sh'], {
+          cwd: root,
+          encoding: 'utf8',
+        });
+      const messagesOf = (run: ReturnType<typeof eslint>) =>
+        (JSON.parse(run.stdout) as [{ messages: { message: string }[] }])[0].messages.map(
+          ({ message }) => message,
+        );
+
+      writeFileSync(join(root, 'names.json'), JSON.stringify(['git']));
+      const record = eslint('--suppress-rule', 'sh/no-unused-declarations');
+      expect(record.status).toBe(0);
+      expect(JSON.parse(readFileSync(join(root, 'eslint-suppressions.json'), 'utf8'))).toEqual({
+        'script.sh': { 'sh/no-unused-declarations': { count: 1 } },
       });
-      const [result] = await eslint.lintFiles(['script.sh']);
-      expect(result.messages).toEqual([]);
-      expect(result.suppressedMessages.map(({ message }) => message)).toEqual([report.message]);
+
+      // A later plain run applies the suppressions file: the recorded report is hidden.
+      const later = eslint();
+      expect(later.status).toBe(0);
+      expect(messagesOf(later)).toEqual([]);
+
+      // Once the file has more reports than were recorded, ESLint shows them all.
+      writeFileSync(join(root, 'names.json'), JSON.stringify(['git', 'curl']));
+      const more = eslint();
+      expect(more.status).toBe(1);
+      expect(messagesOf(more)).toEqual([
+        outOfScriptMessage('git', 'script.commands:1'),
+        outOfScriptMessage('curl', 'script.commands:2'),
+      ]);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
-  }, 30_000);
+  }, 60_000);
 });

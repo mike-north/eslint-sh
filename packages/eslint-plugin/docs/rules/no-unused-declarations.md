@@ -85,8 +85,8 @@ declaration lives (see [where a declaration lives](../declaration-conventions.md
 
 - **In the script** (message `unusedDeclaration`): at the text that declares it. With
   `commentPragma`, that is the name in the `# uses:` line.
-- **In another file** (message `unusedFileDeclaration`) or **from any other source**, such as a
-  list in the config or a registry snapshot (message `unusedOtherDeclaration`): the message names
+- **In another file** (message `unusedFileDeclaration`) or **from a source described in words**, such as a
+  list in the config or a registry snapshot (message `unusedDescribedDeclaration`): the message names
   the source, as `path:line` (or just `path`) or as the source's description, for example
   `'git' is declared in scripts/deploy.commands:3 but this script never uses it. Remove it there
   so the script's stated dependencies match what it runs.` ESLint can only report inside the file
@@ -114,7 +114,7 @@ script](../declaration-conventions.md#silencing-a-report-about-a-declaration-out
 Only the convention knows its own syntax, so the convention makes the fix. When the bound
 convention provides a `removeDeclaration` hook, each report about a declaration in the script
 carries the edit that hook returns. When it has no hook, or the hook returns `null` for a
-declaration, that report has no fix. A declaration in another file or another source never has a
+declaration, that report has no fix. A declaration in another file or a described source never has a
 fix: an ESLint fix can only edit the script being linted.
 
 With `commentPragma`, the fix removes the name and the space before or after it, so

@@ -64,10 +64,17 @@ export interface DeclarationReadContext extends LintedFile {
 }
 
 // @public
-export type DeclaredCommand = ScriptDeclaredCommand | FileDeclaredCommand | OtherDeclaredCommand;
+export type DeclaredCommand = ScriptDeclaredCommand | FileDeclaredCommand | DescribedDeclaredCommand;
 
 // @public
 export function defineShellRule<RuleOptions extends unknown[] = [], MessageIds extends string = string>(spec: ShellRuleSpec<RuleOptions, MessageIds>): ShellRule<RuleOptions, MessageIds>;
+
+// @public
+export interface DescribedDeclaredCommand {
+    readonly description: string;
+    readonly kind: 'described';
+    readonly name: string;
+}
 
 // @public
 export interface FileDeclaredCommand {
@@ -94,13 +101,6 @@ export interface NormalizedShellLanguageOptions extends Record<string, unknown> 
     readonly shellVersion?: string;
     // (undocumented)
     toJSON(): ShellLanguageOptionsJSON;
-}
-
-// @public
-export interface OtherDeclaredCommand {
-    readonly description: string;
-    readonly kind: 'other';
-    readonly name: string;
 }
 
 // @public

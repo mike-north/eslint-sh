@@ -77,12 +77,14 @@ function invalidReason(value: unknown, textLength: number): string | null {
         (Number.isInteger(declared.line) && (declared.line as number) >= 1)
         ? null
         : 'the optional `line` of a file declaration must be a positive integer';
-    case 'other':
+    case 'described':
       return isSingleLine(declared.description)
         ? null
-        : 'an other-source declaration needs `description`: a non-empty single line';
+        : 'a described declaration needs `description`: a non-empty single line';
+    case undefined:
+      return "`kind` is missing: it must be 'script', 'file' or 'described'";
     default:
-      return `\`kind\` must be 'script', 'file' or 'other', not ${describe(declared.kind)}`;
+      return `\`kind\` must be 'script', 'file' or 'described', not ${describe(declared.kind)}`;
   }
 }
 

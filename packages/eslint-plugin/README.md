@@ -101,9 +101,10 @@ ShellLanguage }, rules, configs: { recommended, 'agent-authored', 'bash-3.2', 'p
   `settings: { sh: { declarationConvention } }`. `commentPragma` is the reference convention,
   reading `# uses: jq curl` header comments. See [declaration
   conventions](./docs/declaration-conventions.md).
-- `ScriptDeclaredCommand` / `FileDeclaredCommand` / `OtherDeclaredCommand` / `LintedFile` — the
+- `ScriptDeclaredCommand` / `FileDeclaredCommand` / `DescribedDeclaredCommand` / `LintedFile` — the
   three kinds of `DeclaredCommand`, by where a declaration lives (in the script, in another file
-  such as a sidecar, or in another source such as a config list or a registry snapshot), and the
+  such as a sidecar, or in a source described in words, such as a config list or a registry
+  snapshot), and the
   linted file a convention is told about so it can find a per-script sidecar. See [declarations
   outside the script](./docs/declaration-conventions.md#declarations-outside-the-script).
 - `readDeclaredCommands` / `DeclarationReadContext` — reads the bound convention's declarations

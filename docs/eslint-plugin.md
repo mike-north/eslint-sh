@@ -199,6 +199,17 @@ What [readDeclaredCommands()](./eslint-plugin.readdeclaredcommands.md) reads fro
 </td></tr>
 <tr><td>
 
+[DescribedDeclaredCommand](./eslint-plugin.describeddeclaredcommand.md)
+
+
+</td><td>
+
+A declaration whose source can only be described in words: there is no range in the script and no path to point at, only a phrase that tells a person where it comes from, such as a list written in the ESLint config, a convention's own constant, or a snapshot of a tool registry. A report about it names the source by `description` and carries no fix.
+
+
+</td></tr>
+<tr><td>
+
 [FileDeclaredCommand](./eslint-plugin.filedeclaredcommand.md)
 
 
@@ -229,17 +240,6 @@ A rule's own `context` is a `LintedFile`<!-- -->, so a rule that calls `declared
 </td><td>
 
 The result of [ShellLanguage.normalizeLanguageOptions()](./eslint-plugin.shelllanguage.normalizelanguageoptions.md)<!-- -->: `dialect` and `directivePrefix` are always resolved to concrete values (defaulted when the caller didn't specify them), and `toJSON()` provides the "custom serialization" ESLint's languages guide recommends (https://eslint.org/docs/latest/extend/languages, "normalizeLanguageOptions") so that config caching keyed off `JSON.stringify(languageOptions)` is stable irrespective of the input object's own key order — `JSON.stringify` calls `toJSON()` automatically when present.
-
-
-</td></tr>
-<tr><td>
-
-[OtherDeclaredCommand](./eslint-plugin.otherdeclaredcommand.md)
-
-
-</td><td>
-
-A declaration that comes from a source which is neither the script nor a file: a list written in the ESLint config, a convention's own constant, or a snapshot of a tool registry. A report about it names the source by `description` and carries no fix.
 
 
 </td></tr>
@@ -431,7 +431,7 @@ Description
 
 </td><td>
 
-One command a script declares it depends on, as reported by a [DeclarationConvention](./eslint-plugin.declarationconvention.md)<!-- -->. Where the declaration lives is part of what it is, so it is one of three kinds, told apart by the required `kind`<!-- -->: written in the script ([ScriptDeclaredCommand](./eslint-plugin.scriptdeclaredcommand.md)<!-- -->), in another file ([FileDeclaredCommand](./eslint-plugin.filedeclaredcommand.md)<!-- -->), or in another source ([OtherDeclaredCommand](./eslint-plugin.otherdeclaredcommand.md)<!-- -->). Only the script kind has a `range`<!-- -->, so narrow on `kind` before reading it.
+One command a script declares it depends on, as reported by a [DeclarationConvention](./eslint-plugin.declarationconvention.md)<!-- -->. Where the declaration lives is part of what it is, so it is one of three kinds, told apart by the required `kind`<!-- -->: written in the script ([ScriptDeclaredCommand](./eslint-plugin.scriptdeclaredcommand.md)<!-- -->), in another file ([FileDeclaredCommand](./eslint-plugin.filedeclaredcommand.md)<!-- -->), or in a source that can only be described in words ([DescribedDeclaredCommand](./eslint-plugin.describeddeclaredcommand.md)<!-- -->). Only the script kind has a `range`<!-- -->, so narrow on `kind` before reading it.
 
 
 </td></tr>

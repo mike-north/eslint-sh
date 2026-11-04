@@ -57,8 +57,8 @@
  *   provides `removeDeclaration`, the report carries the edit that hook
  *   returns; without the hook, or when the hook returns `null`, it carries no
  *   fix.
- * - **In another file, or another source**: message `unusedFileDeclaration`
- *   or `unusedOtherDeclaration`, naming the source (`path:line`, or the
+ * - **In another file, or in a described source**: message `unusedFileDeclaration`
+ *   or `unusedDescribedDeclaration`, naming the source (`path:line`, or the
  *   source's description), with no fix, because a fix can only edit
  *   the linted script. ESLint can only report inside the linted file, so the
  *   report sits at a zero-width position at the file's start: a location that
@@ -77,7 +77,7 @@ import type { ShellCommandSite } from '../language/command-resolution.js';
 import { createRule } from './create-rule.js';
 import type {
   FileDeclaredCommand,
-  OtherDeclaredCommand,
+  DescribedDeclaredCommand,
 } from '../declaration-conventions/declaration-convention.js';
 import { readDeclaredCommands } from '../declaration-conventions/read-declared-commands.js';
 import { resolveDeclarationConvention } from './resolve-declaration-convention.js';
@@ -261,11 +261,11 @@ function namesFor(text: string): readonly string[] {
 
 /**
  * How a report names where an out-of-script declaration lives: `path:line`
- * (or `path` when the line is unknown) for a file, the description for any
- * other source.
+ * (or `path` when the line is unknown) for a file, the description for a
+ * described source.
  */
-function sourceText(declared: FileDeclaredCommand | OtherDeclaredCommand): string {
-  if (declared.kind === 'other') return declared.description;
+function sourceText(declared: FileDeclaredCommand | DescribedDeclaredCommand): string {
+  if (declared.kind === 'described') return declared.description;
   return declared.line === undefined ? declared.path : `${declared.path}:${String(declared.line)}`;
 }
 
@@ -276,7 +276,7 @@ function sourceText(declared: FileDeclaredCommand | OtherDeclaredCommand): strin
  */
 export const noUnusedDeclarations = createRule<
   [NoUnusedDeclarationsOptions?],
-  'unusedDeclaration' | 'unusedFileDeclaration' | 'unusedOtherDeclaration'
+  'unusedDeclaration' | 'unusedFileDeclaration' | 'unusedDescribedDeclaration'
 >({
   name: RULE_NAME,
   meta: {
@@ -304,7 +304,7 @@ export const noUnusedDeclarations = createRule<
         "'{{command}}' is declared but never used. Remove the declaration so the script's stated dependencies match what it runs.",
       unusedFileDeclaration:
         "'{{command}}' is declared in {{source}} but this script never uses it. Remove it there so the script's stated dependencies match what it runs.",
-      unusedOtherDeclaration:
+      unusedDescribedDeclaration:
         "'{{command}}' is declared in {{source}} but this script never uses it. Remove it there so the script's stated dependencies match what it runs.",
     },
   },
@@ -363,7 +363,7 @@ export const noUnusedDeclarations = createRule<
             // A start with no end: the file as a whole, not any text in it.
             loc: sourceCode.getLocFromIndex(0),
             messageId:
-              declared.kind === 'file' ? 'unusedFileDeclaration' : 'unusedOtherDeclaration',
+              declared.kind === 'file' ? 'unusedFileDeclaration' : 'unusedDescribedDeclaration',
             data: { command: declared.name, source: sourceText(declared) },
           });
         }

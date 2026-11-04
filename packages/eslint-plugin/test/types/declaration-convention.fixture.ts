@@ -17,7 +17,7 @@ import type {
   DeclaredCommand,
   FileDeclaredCommand,
   LintedFile,
-  OtherDeclaredCommand,
+  DescribedDeclaredCommand,
   ScriptDeclaredCommand,
   ShellRuleContext,
   ShellSourceCode,
@@ -45,14 +45,14 @@ export const inFile: FileDeclaredCommand[] = [
   { kind: 'file', name: 'git', path: 'deploy.commands', line: 3 },
 ];
 
-/** A declaration from any other source describes that source. @internal */
-export const inOther: OtherDeclaredCommand[] = [
-  { kind: 'other', name: 'git', description: 'the web image list in eslint.config.js' },
-  { kind: 'other', name: 'jq', description: 'the tool registry snapshot of 2026-11-01' },
+/** A declaration whose source can only be described in words carries that description. @internal */
+export const inDescribed: DescribedDeclaredCommand[] = [
+  { kind: 'described', name: 'git', description: 'the web image list in eslint.config.js' },
+  { kind: 'described', name: 'jq', description: 'the tool registry snapshot of 2026-11-01' },
 ];
 
 /** Every kind is a `DeclaredCommand`. @internal */
-export const anyKind: DeclaredCommand[] = [...inScript, ...inFile, ...inOther];
+export const anyKind: DeclaredCommand[] = [...inScript, ...inFile, ...inDescribed];
 
 /** `kind` is required on every kind, the in-script one included. @internal */
 export const kindRequired = [
@@ -73,7 +73,7 @@ export function whereToLook(declared: DeclaredCommand): string {
       return `offset ${String(declared.range[0])}`;
     case 'file':
       return declared.path;
-    case 'other':
+    case 'described':
       return declared.description;
     default: {
       const unreachable: never = declared;
@@ -90,7 +90,7 @@ export function forgetsOther(declared: DeclaredCommand): string {
     case 'file':
       return 'file';
     default: {
-      // @ts-expect-error -- `other` is still possible here
+      // @ts-expect-error -- `described` is still possible here
       const unreachable: never = declared;
       return unreachable;
     }
@@ -117,9 +117,9 @@ export const perScript: DeclarationConvention = {
 export const kindFieldsRequired = [
   // @ts-expect-error -- a file declaration must name its path
   { kind: 'file', name: 'git', line: 3 } satisfies DeclaredCommand,
-  // @ts-expect-error -- an other-source declaration must describe its source
-  { kind: 'other', name: 'git' } satisfies DeclaredCommand,
-  // @ts-expect-error -- `configuration` is not a kind: such a source is `other`
+  // @ts-expect-error -- a described declaration must describe its source
+  { kind: 'described', name: 'git' } satisfies DeclaredCommand,
+  // @ts-expect-error -- `configuration` is not a kind: such a source is `described`
   { kind: 'configuration', name: 'git', description: 'd' } satisfies DeclaredCommand,
   // @ts-expect-error -- a script declaration must carry its range, even with an explicit kind
   { kind: 'script', name: 'git' } satisfies DeclaredCommand,

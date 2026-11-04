@@ -97,16 +97,17 @@ export interface FileDeclaredCommand {
 }
 
 /**
- * A declaration that comes from a source which is neither the script nor a
- * file: a list written in the ESLint config, a convention's own constant, or
- * a snapshot of a tool registry. A report about it names the source by
- * `description` and carries no fix.
+ * A declaration whose source can only be described in words: there is no
+ * range in the script and no path to point at, only a phrase that tells a
+ * person where it comes from, such as a list written in the ESLint config, a
+ * convention's own constant, or a snapshot of a tool registry. A report about
+ * it names the source by `description` and carries no fix.
  *
  * @public
  */
-export interface OtherDeclaredCommand {
-  /** Says the declaration comes from a source that is neither the script nor a file. */
-  readonly kind: 'other';
+export interface DescribedDeclaredCommand {
+  /** Says the declaration's source is described in words, by `description`. */
+  readonly kind: 'described';
   /** The declared command name, exactly as it would be invoked. */
   readonly name: string;
   /**
@@ -123,13 +124,14 @@ export interface OtherDeclaredCommand {
  * {@link DeclarationConvention}. Where the declaration lives is part of what
  * it is, so it is one of three kinds, told apart by the required `kind`:
  * written in the script ({@link ScriptDeclaredCommand}), in another file
- * ({@link FileDeclaredCommand}), or in another source
- * ({@link OtherDeclaredCommand}). Only the script kind has a `range`, so
+ * ({@link FileDeclaredCommand}), or in a source that can only be described in
+ * words ({@link DescribedDeclaredCommand}). Only the script kind has a `range`, so
  * narrow on `kind` before reading it.
  *
  * @public
  */
-export type DeclaredCommand = ScriptDeclaredCommand | FileDeclaredCommand | OtherDeclaredCommand;
+export type DeclaredCommand =
+  ScriptDeclaredCommand | FileDeclaredCommand | DescribedDeclaredCommand;
 
 /**
  * How a project declares the external commands its shell scripts depend on.

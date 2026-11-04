@@ -43,14 +43,14 @@ interface FileDeclaredCommand {
   readonly line?: number; // 1-based, when known
 }
 
-/** From any other source: a list in eslint.config.js, a registry snapshot. */
-interface OtherDeclaredCommand {
-  readonly kind: 'other';
+/** From a source described in words: a list in eslint.config.js, a registry snapshot. */
+interface DescribedDeclaredCommand {
+  readonly kind: 'described';
   readonly name: string;
   readonly description: string; // "the tool registry snapshot of 2026-11-01"
 }
 
-type DeclaredCommand = ScriptDeclaredCommand | FileDeclaredCommand | OtherDeclaredCommand;
+type DeclaredCommand = ScriptDeclaredCommand | FileDeclaredCommand | DescribedDeclaredCommand;
 
 interface DeclarationConvention {
   /** Every command the linted file declares, in source order. */
@@ -77,10 +77,11 @@ interface DeclarationConvention {
     declaration. It is relative to `file.cwd` unless it is absolute, and it must be a non-empty
     single line. Add `line` (1-based) when you know it. Rules name the path in their reports as
     given; they never read it.
-  - **From any other source** (`kind: 'other'`): anything that is neither the script nor a file
-    someone edits, such as a list written in `eslint.config.js`, a constant in the convention, or a
-    snapshot of a tool registry. `description` names that source for a person who wants to change
-    the declaration, as a phrase that reads after "declared in", such as
+  - **From a source described in words** (`kind: 'described'`): a declaration with no range in
+    the script and no file to point at, whose source can only be described, such as a list written
+    in `eslint.config.js`, a constant in the convention, or a snapshot of a tool registry.
+    `description` holds those words: it names the source for a person who wants to change the
+    declaration, as a phrase that reads after "declared in", such as
     `` the `web` image list in eslint.config.js `` or `the tool registry snapshot of 2026-11-01`.
     It must be a non-empty single line.
 - `removeDeclaration` is optional. It receives one in-script entry that `declaredCommands` returned
@@ -102,7 +103,7 @@ function whereToLook(declared: DeclaredCommand): string {
       return `offset ${String(declared.range[0])}`;
     case 'file':
       return declared.path;
-    case 'other':
+    case 'described':
       return declared.description;
     default: {
       const unreachable: never = declared;
@@ -304,7 +305,7 @@ export default sidecarCommands;
 
 ### Silencing a report about a declaration outside the script
 
-A report about a declaration in another file or another source sits at line 1, column 1. In a
+A report about a declaration in another file or a described source sits at line 1, column 1. In a
 script that starts with a shebang, no comment can reach that position. `#!/bin/sh` must be the
 whole first line, so `#!/bin/sh # eslint-disable-line …` is not a directive. A directive on line
 2, whether `# eslint-disable-next-line …` or `# eslint-disable …`, covers only line 3 or line 2
@@ -397,7 +398,7 @@ bound convention. A rule of your own reads it through the same two functions fro
   `Invalid settings.sh.declarationConvention: …`. Don't call `convention.declaredCommands` directly: you would get unchecked
   values.
 - Only in-script declarations have a `range`. Check `kind` before reading it: a declaration with
-  `kind` `'file'` or `'other'` lives somewhere your rule can't point at.
+  `kind` `'file'` or `'described'` lives somewhere your rule can't point at.
 
 This rule reports a declaration that is out of alphabetical order, under whichever convention the
 project binds. It is the shipped file
