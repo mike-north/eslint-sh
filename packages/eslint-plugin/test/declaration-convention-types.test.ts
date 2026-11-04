@@ -5,6 +5,11 @@
  * required, `removeDeclaration(sourceCode, declared, fixer)` optional and
  * returning `Fix | Fix[] | null`, and each declaration carrying `name` and
  * `range`. The assertions live in `./types/declaration-convention.fixture.ts`.
+ *
+ * Issue #204 extends the same fixture: a `DeclaredCommand` is one of three
+ * kinds (script, file, configuration), each demanding its own fields; callers
+ * pass the `LintedFile`; and `removeDeclaration` accepts only a script
+ * declaration.
  */
 import { describe, expect, it } from 'vitest';
 import { typeFixtureDiagnostics } from './type-fixture.js';

@@ -16,6 +16,9 @@
  *   - criterion 2, sidecar convention through `settings.sh.declarationConvention` with
  *     `sh/no-undeclared-commands` and `sh/no-unused-declarations`: `the sidecar convention`.
  *   - criterion 3, packed tarballs and documented exports: `beforeAll` and `documented exports`.
+ *
+ * Issue #204, criterion 3: a per-script sidecar resolved from the linted file, and what
+ * `eslint --cache` sees of either kind of sidecar: `per-script sidecars`.
  */
 import { execFileSync, spawnSync } from 'node:child_process';
 import {
@@ -95,8 +98,8 @@ interface Message {
   readonly ruleId: string | null;
   readonly line: number;
   readonly column: number;
-  readonly endLine: number;
-  readonly endColumn: number;
+  readonly endLine?: number;
+  readonly endColumn?: number;
   readonly message: string;
   readonly suggestions?: readonly {
     desc: string;
@@ -210,6 +213,18 @@ afterAll(() => {
   }
 });
 
+/** The `sh/no-unused-declarations` report for a sidecar declaration at `source` (`path:line`). */
+function unusedInSidecar(command: string, source: string): Message {
+  return {
+    ruleId: 'sh/no-unused-declarations',
+    line: 1,
+    column: 1,
+    endLine: undefined,
+    endColumn: undefined,
+    message: `'${command}' is declared in ${source} but this script never uses it. Remove it there so the script's stated dependencies match what it runs.`,
+  };
+}
+
 const EXEC_MESSAGE =
   'The last command of an entrypoint must be `exec`, so the service replaces the shell as PID 1 and receives signals.';
 
@@ -249,7 +264,8 @@ describe('documented exports', () => {
     expect([...imported].sort()).toEqual([
       'DEFAULT_TRANSPARENT_WRAPPERS',
       'DeclarationConvention',
-      'DeclaredCommand',
+      'FileDeclaredCommand',
+      'LintedFile',
       'ShellCommandSite',
       'ShellNodeOf',
       'ShellSourceCode',
@@ -545,21 +561,14 @@ describe('entrypoint/no-root-commands', () => {
 });
 
 describe('the sidecar convention', () => {
-  it('reports a declared command the script never runs, anchored on the first line', () => {
+  it('reports a declared command the script never runs, naming the sidecar and its line', () => {
     const run = runEslint(['docker/web/entrypoint.sh']);
 
-    // web/entrypoint.commands declares `git`, which the script never runs. The anchor is line 1,
-    // `#!/bin/sh`, 9 characters. `apt-get`, `sudo`, `chown`, `useradd`, `jq` and `node` are used.
+    // web/entrypoint.commands declares `git` on line 8, and the script never runs it.
+    // `apt-get`, `sudo`, `chown`, `useradd`, `jq` and `node` are used. A file declaration is
+    // reported at the start of the script, with no end, and the message says where it is.
     expect(fromRule(run, 'docker/web/entrypoint.sh', 'sh/no-unused-declarations')).toEqual([
-      {
-        ruleId: 'sh/no-unused-declarations',
-        line: 1,
-        column: 1,
-        endLine: 1,
-        endColumn: 10,
-        message:
-          "'git' is declared but never used. Remove the declaration so the script's stated dependencies match what it runs.",
-      },
+      unusedInSidecar('git', 'docker/web/entrypoint.commands:8'),
     ]);
     // No removeDeclaration hook: a fix cannot edit the sidecar, so there is no autofix.
     expect(run.status).toBe(1);
@@ -612,6 +621,25 @@ describe('the sidecar convention', () => {
     expect(JSON.parse(stdout)).toEqual(['jq', 'curl', 'node', 'c#sharp', 'jq']);
   });
 
+  it('records the line of each name, counting CRLF and multibyte lines', () => {
+    const script = [
+      "import { parseCommandsEntries } from 'example-container-entrypoint-pack';",
+      'const text = "# café 🚀\\r\\n  jq   curl # trailing\\r\\n\\r\\n日本 node\\n";',
+      'console.log(JSON.stringify(parseCommandsEntries(text)));',
+    ].join('\n');
+    const stdout = execFileSync(process.execPath, ['--input-type=module', '-e', script], {
+      cwd: projectDir,
+      encoding: 'utf8',
+    });
+
+    expect(JSON.parse(stdout)).toEqual([
+      { name: 'jq', line: 2 },
+      { name: 'curl', line: 2 },
+      { name: '日本', line: 4 },
+      { name: 'node', line: 4 },
+    ]);
+  });
+
   it('fails the config naming the resolved path and the working directory', () => {
     const cwd = join(projectDir, 'docker', 'web');
     writeFileSync(
@@ -650,16 +678,9 @@ export default [
     const run = runEslint(['entrypoint.sh'], 'anchored.config.js', cwd);
 
     expect(run.stderr).toBe('');
+    // The sidecar is shown relative to the working directory, docker/web.
     expect(fromRule(run, 'docker/web/entrypoint.sh', 'sh/no-unused-declarations')).toEqual([
-      {
-        ruleId: 'sh/no-unused-declarations',
-        line: 1,
-        column: 1,
-        endLine: 1,
-        endColumn: 10,
-        message:
-          "'git' is declared but never used. Remove the declaration so the script's stated dependencies match what it runs.",
-      },
+      unusedInSidecar('git', 'entrypoint.commands:8'),
     ]);
   });
 
@@ -679,5 +700,112 @@ export default [
       `Cannot read the commands sidecar file 'docker/ghost/entrypoint.commands' ` +
         `(resolved to '${projectDir}/docker/ghost/entrypoint.commands'; `,
     );
+  });
+});
+
+describe('per-script sidecars', () => {
+  /** One config entry for every image: each script is checked against its own sidecar. */
+  const PER_SCRIPT_CONFIG = `import { entrypointConfig } from 'example-container-entrypoint-pack';
+export default [entrypointConfig({ files: ['**/entrypoint.sh'] })];
+`;
+
+  beforeAll(() => {
+    writeFileSync(join(projectDir, 'per-script.config.js'), PER_SCRIPT_CONFIG);
+  });
+
+  it('checks each script against the sidecar next to it, with one config entry', () => {
+    const run = runEslint(
+      ['docker/web/entrypoint.sh', 'docker/worker/entrypoint.sh', 'docker/clean/entrypoint.sh'],
+      'per-script.config.js',
+    );
+
+    // web's own sidecar declares git on line 8; worker's declares only node and clean's only gosu,
+    // so neither sees web's list or each other's.
+    expect(fromRule(run, 'docker/web/entrypoint.sh', 'sh/no-unused-declarations')).toEqual([
+      unusedInSidecar('git', 'docker/web/entrypoint.commands:8'),
+    ]);
+    expect(fromRule(run, 'docker/web/entrypoint.sh', 'sh/no-undeclared-commands')).toEqual([]);
+    for (const file of ['docker/worker/entrypoint.sh', 'docker/clean/entrypoint.sh']) {
+      expect(fromRule(run, file, 'sh/no-undeclared-commands')).toEqual([]);
+      expect(fromRule(run, file, 'sh/no-unused-declarations')).toEqual([]);
+    }
+  });
+
+  it('resolves the sidecar from the linted file, not from the working directory', () => {
+    // Run from docker/web: the sidecar is still the one beside the script, shown relative to cwd.
+    const run = runEslint(
+      ['entrypoint.sh'],
+      'per-script.config.js',
+      join(projectDir, 'docker', 'web'),
+    );
+
+    expect(run.stderr).toBe('');
+    expect(fromRule(run, 'docker/web/entrypoint.sh', 'sh/no-unused-declarations')).toEqual([
+      unusedInSidecar('git', 'entrypoint.commands:8'),
+    ]);
+  });
+
+  /**
+   * Copies the web image to a fresh directory, lints it twice with `--cache` under `config`,
+   * removing its stale `git` line between the runs, and returns both runs' unused reports.
+   */
+  function cacheAcrossSidecarEdit(directory: string, config: string) {
+    const dir = join(projectDir, directory);
+    cpSync(join(projectDir, 'docker', 'web'), dir, { recursive: true });
+    writeFileSync(join(projectDir, `${directory}.config.js`), config);
+    const lint = () => {
+      const result = spawnSync(
+        join(projectDir, 'node_modules', '.bin', 'eslint'),
+        [
+          '--config',
+          join(projectDir, `${directory}.config.js`),
+          '--cache',
+          '--cache-location',
+          join(projectDir, `${directory}.eslintcache`),
+          '--format',
+          'json',
+          `${directory}/entrypoint.sh`,
+        ],
+        { cwd: projectDir, encoding: 'utf8' },
+      );
+      const [entry] = JSON.parse(result.stdout) as [{ messages: Message[] }];
+      return entry.messages
+        .filter((message) => message.ruleId === 'sh/no-unused-declarations')
+        .map((message) => message.message);
+    };
+    const before = lint();
+    const sidecar = join(dir, 'entrypoint.commands');
+    writeFileSync(sidecar, readFileSync(sidecar, 'utf8').replace('git\n', ''));
+    return { before, after: lint() };
+  }
+
+  it('eslint --cache does not see a per-script sidecar edit: it reuses the stale result', () => {
+    const { before, after } = cacheAcrossSidecarEdit(
+      'cache-per-script',
+      `import { entrypointConfig } from 'example-container-entrypoint-pack';
+export default [entrypointConfig({ files: ['cache-per-script/*.sh'] })];
+`,
+    );
+    const stale = unusedInSidecar('git', 'cache-per-script/entrypoint.commands:8').message;
+    expect(before).toEqual([stale]);
+    expect(after).toEqual([stale]);
+  });
+
+  it('eslint --cache sees an edit to a commandsFile sidecar, read when the config loads', () => {
+    const { before, after } = cacheAcrossSidecarEdit(
+      'cache-commands-file',
+      `import { entrypointConfig } from 'example-container-entrypoint-pack';
+export default [
+  entrypointConfig({
+    files: ['cache-commands-file/*.sh'],
+    commandsFile: 'cache-commands-file/entrypoint.commands',
+  }),
+];
+`,
+    );
+    expect(before).toEqual([
+      unusedInSidecar('git', 'cache-commands-file/entrypoint.commands:8').message,
+    ]);
+    expect(after).toEqual([]);
   });
 });
