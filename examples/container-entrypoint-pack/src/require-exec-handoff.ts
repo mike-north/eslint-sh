@@ -18,7 +18,6 @@
  */
 import { defineShellRule } from '@eslint-sh/eslint-plugin';
 import { HandoffAnalysis } from './handoff.js';
-import { invocationOf, wordsOf } from './lint-view.js';
 
 /**
  * Builtins and reserved words that `exec` cannot launch: `exec cd` fails with "not found" because
@@ -68,18 +67,19 @@ const requireExecHandoff = defineShellRule({
         const analysis = new HandoffAnalysis(sourceCode);
         if (analysis.endsInHandoff(last)) return;
 
-        const call = invocationOf(last);
-        const words = call === null ? [] : wordsOf(call);
-        const background = last.background === true;
+        // A statement that is not a plain command invocation (a pipeline, a list, a compound
+        // command) has no command word to put `exec` before.
+        const call = last.cmd?.type === 'CallExpr' ? last.cmd : null;
+        const background = last.background;
         const commandName = call === null ? null : sourceCode.getCommandName(call);
-        const commandWord = words.at(0);
+        const commandWord = call?.args.at(0);
         const canSuggest =
           call !== null &&
           commandWord !== undefined &&
           commandName !== null &&
           commandName !== 'exec' &&
           !background &&
-          last.negated !== true &&
+          !last.negated &&
           !NOT_EXECUTABLE.has(commandName) &&
           !analysis.definesFunction(commandName);
 
@@ -92,11 +92,7 @@ const requireExecHandoff = defineShellRule({
                   messageId: 'insertExec',
                   // The command word, not the statement, is where `exec` goes: leading
                   // assignments (`PORT=80 exec server`) stay in front of it.
-                  fix: (fixer) =>
-                    fixer.insertTextBeforeRange(
-                      [commandWord.range[0], commandWord.range[1]],
-                      'exec ',
-                    ),
+                  fix: (fixer) => fixer.insertTextBeforeRange(commandWord.range, 'exec '),
                 },
               ]
             : [],

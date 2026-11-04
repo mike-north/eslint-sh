@@ -210,28 +210,6 @@ Every rule linting a file sees the same sites, so each one is deeply frozen: the
 </td></tr>
 <tr><td>
 
-[ShellComment](./eslint-plugin.shellcomment.md)
-
-
-</td><td>
-
-Directive processing uses the comment text without its leading shell hash.
-
-
-</td></tr>
-<tr><td>
-
-[ShellFile](./eslint-plugin.shellfile.md)
-
-
-</td><td>
-
-The lint root has a statement collection even when upstream represents it as nil.
-
-
-</td></tr>
-<tr><td>
-
 [ShellLanguageOptions](./eslint-plugin.shelllanguageoptions.md)
 
 
@@ -256,17 +234,6 @@ The plain-data shape [NormalizedShellLanguageOptions.toJSON()](./eslint-plugin.n
 </td></tr>
 <tr><td>
 
-[ShellNode](./eslint-plugin.shellnode.md)
-
-
-</td><td>
-
-A node in the consumer's lint view. Scalar/child fields use lowercase upstream spellings; syntax fidelity belongs to the associated upstream tree. Auxiliary view nodes may have spans derived from children and are not upstream Nodes.
-
-
-</td></tr>
-<tr><td>
-
 [ShellPosition](./eslint-plugin.shellposition.md)
 
 
@@ -284,6 +251,19 @@ An ESLint location counts UTF-16 units, with both line and column starting at on
 </td><td>
 
 What a rule author hands to [defineShellRule()](./eslint-plugin.defineshellrule.md)<!-- -->: the rule's `meta` and its `create()`<!-- -->, exactly as in any ESLint rule, minus `meta.languages`<!-- -->. It is the rule before the helper finishes it; [ShellRule](./eslint-plugin.shellrule.md) is the finished rule (ESLint's `RuleDefinition`<!-- -->), so the input is named a spec, not a definition.
+
+
+</td></tr>
+<tr><td>
+
+[ShellRuleVisitor](./eslint-plugin.shellrulevisitor.md)
+
+
+</td><td>
+
+The listener map a shell rule's `create()` returns. Keys are node types or esquery selectors written against the lint view's spelling (for example `CallExpr[args.0.parts.0.value='jq']` or the `:command` selector class), optionally suffixed with `:exit`<!-- -->. ESLint calls each listener with the matched node and its parent (the parent is `undefined` for the root `File`<!-- -->).
+
+A key that is exactly a node type, with or without `:exit` (`CallExpr`<!-- -->, `Word:exit`<!-- -->), types its listener's node as that node type, so `CallExpr(node) { node.args }` reads `args` with no `type` check. Any other selector string (`*`<!-- -->, `CallExpr[…]`<!-- -->, `:command`<!-- -->, `Stmt > CallExpr`<!-- -->) matches nodes of more than one type, or of one type the key does not state, so its listener receives the whole [ShellNode](./eslint-plugin.shellnode.md) union: narrow it on `type`<!-- -->.
 
 
 </td></tr>
@@ -383,12 +363,82 @@ Description
 </th></tr></thead>
 <tbody><tr><td>
 
+[ShellComment](./eslint-plugin.shellcomment.md)
+
+
+</td><td>
+
+Directive processing uses the comment text without its leading shell hash.
+
+
+</td></tr>
+<tr><td>
+
 [ShellDialect](./eslint-plugin.shelldialect.md)
 
 
 </td><td>
 
 The dialect labels understood by ESLint configuration, mapped to upstream numeric variants when parsing.
+
+
+</td></tr>
+<tr><td>
+
+[ShellFile](./eslint-plugin.shellfile.md)
+
+
+</td><td>
+
+The lint root has a statement collection even when upstream represents it as nil.
+
+
+</td></tr>
+<tr><td>
+
+[ShellNode](./eslint-plugin.shellnode.md)
+
+
+</td><td>
+
+A node in the consumer's lint view: the union of every node type, so narrowing on `type` gives that node's fields with no cast. Scalar/child fields use lowercase upstream spellings; syntax fidelity belongs to the associated upstream tree. Auxiliary view nodes may have spans derived from children and are not upstream Nodes.
+
+
+</td></tr>
+<tr><td>
+
+[ShellNodeMap](./eslint-plugin.shellnodemap.md)
+
+
+</td><td>
+
+Lint-view node types by their `type` discriminator, one entry per upstream syntax record. It is computed from `sh-ast`<!-- -->'s generated interfaces, so it follows the pinned mvdan/sh version.
+
+A node has `type`<!-- -->, `range` and `loc`<!-- -->, plus a lowercase field for each non-position upstream field. A field that is a single child that may be nil upstream is optional, because the view omits the key when the child is absent; a slice is always present.
+
+`range` is a half-open UTF-16 span of the source text and `loc` its ESLint line/column form; both describe the view, not the upstream byte positions. A node whose line ends in CRLF ends before the `\r` (and a text field such as `value` loses that one trailing `\r`<!-- -->), so a CRLF file reads like its LF twin. Auxiliary records (`Expansion`<!-- -->, `Replace`<!-- -->, `Slice`<!-- -->) take their span from their children.
+
+
+</td></tr>
+<tr><td>
+
+[ShellNodeOf](./eslint-plugin.shellnodeof.md)
+
+
+</td><td>
+
+The lint-view node whose `type` is `Type`<!-- -->, for example `ShellNodeOf<'Stmt'>`<!-- -->.
+
+
+</td></tr>
+<tr><td>
+
+[ShellNodeType](./eslint-plugin.shellnodetype.md)
+
+
+</td><td>
+
+Every value a lint-view node's `type` can hold.
 
 
 </td></tr>
@@ -422,17 +472,6 @@ The `context` a shell rule's `create()` receives: ESLint's rule context speciali
 </td><td>
 
 The `meta` a rule author writes: every field ESLint's rule `meta` accepts (`type`<!-- -->, `docs`<!-- -->, `schema`<!-- -->, `messages`<!-- -->, `fixable`<!-- -->, `defaultOptions`<!-- -->, …) except the language fields, which [defineShellRule()](./eslint-plugin.defineshellrule.md) owns. `languages` and its deprecated singular predecessor `language` are typed `never`<!-- -->, so writing either — in particular a language other than `sh/sh` — is a compile error rather than a value the helper silently replaces.
-
-
-</td></tr>
-<tr><td>
-
-[ShellRuleVisitor](./eslint-plugin.shellrulevisitor.md)
-
-
-</td><td>
-
-The listener map a shell rule's `create()` returns. Keys are node types or esquery selectors written against the lint view's spelling (for example `CallExpr[args.0.parts.0.value='jq']` or the `:command` selector class), optionally suffixed with `:exit`<!-- -->. ESLint calls each listener with the matched node and its parent (the parent is `undefined` for the root `File`<!-- -->).
 
 
 </td></tr>

@@ -115,6 +115,8 @@ describe('criterion 1: getSyntax maps a view node to its original record', () =>
       type: 'CallExpr',
       range: [0, 7],
       loc: { start: { line: 1, column: 1 }, end: { line: 1, column: 8 } },
+      args: [],
+      assigns: [],
     };
 
     expect(sourceCode.getSyntax(fabricated)).toBeUndefined();
@@ -376,6 +378,8 @@ describe('criterion 4: syntax positions convert to ESLint coordinates of this fi
       type: 'File',
       range: [0, 0],
       loc: { start: { line: 1, column: 1 }, end: { line: 1, column: 1 } },
+      last: [],
+      name: '',
       stmts: [],
     };
     const sourceCode = new ShellSourceCode({ text: '', ast });

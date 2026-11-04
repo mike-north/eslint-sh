@@ -37,8 +37,7 @@
  * `$CFLAGS` holding several flags), and only its author can say so.
  */
 import { DashHdoc, Hdoc } from 'sh-ast/analyze';
-import { isShellNode } from '../language/syntax-view.js';
-import type { ShellNode } from '../language/syntax-view.js';
+import type { ShellNode, ShellNodeOf } from '../language/syntax-view.js';
 import { createRule } from './create-rule.js';
 import { messageExcerpt } from '../language/line-breaks.js';
 
@@ -69,14 +68,13 @@ const HEREDOC_OPERATORS: ReadonlySet<unknown> = new Set([Hdoc, DashHdoc]);
  * expansion (`${#var}`, `${#arr[@]}`), or a bare single-word special
  * (`$?`, `${#}`) with no operator that could substitute other text.
  */
-function isSingleWordParamExp(node: ShellNode): boolean {
-  if (node.length === true) {
+function isSingleWordParamExp(node: ShellNodeOf<'ParamExp'>): boolean {
+  if (node.length) {
     return true;
   }
-  const param = node.param;
-  const name = isShellNode(param) ? param.value : undefined;
+  const name = node.param?.value;
   return (
-    typeof name === 'string' &&
+    name !== undefined &&
     SINGLE_WORD_SPECIALS.has(name) &&
     node.exp === undefined &&
     node.repl === undefined &&
@@ -110,19 +108,20 @@ const ASSIGNMENT_PREFIX = /^[A-Za-z_][A-Za-z0-9_]*=/u;
  * split, exactly as in the declaration node the bash dialect produces; a bare
  * operand (`local $names`) is not an assignment and still reports.
  */
-function isAssignmentOperand(word: ShellNode, callExpr: ShellNode): boolean {
-  const args = callExpr.args as readonly ShellNode[];
-  if (args.indexOf(word) < 1) {
+function isAssignmentOperand(word: ShellNode, callExpr: ShellNodeOf<'CallExpr'>): boolean {
+  const { args } = callExpr;
+  if (word.type !== 'Word' || args.indexOf(word) < 1) {
     return false;
   }
-  const command = (args[0].parts as readonly ShellNode[])[0];
-  const [first] = word.parts as readonly ShellNode[];
+  const commandParts = args[0].parts;
+  const command = commandParts[0];
+  const first = word.parts[0];
   return (
-    (args[0].parts as readonly ShellNode[]).length === 1 &&
+    commandParts.length === 1 &&
     command.type === 'Lit' &&
-    DECLARATION_UTILITIES.has(command.value as string) &&
+    DECLARATION_UTILITIES.has(command.value) &&
     first.type === 'Lit' &&
-    ASSIGNMENT_PREFIX.test(first.value as string)
+    ASSIGNMENT_PREFIX.test(first.value)
   );
 }
 
@@ -146,7 +145,7 @@ function isSplitWord(word: ShellNode, parent: ShellNode | undefined): boolean {
     // A bare declaration operand (`local $x`, `export $names`) is an ordinary
     // argument to the builtin; an assignment value (`local x=$y`) is not split.
     case 'Assign':
-      return parent.naked === true && parent.value === word;
+      return parent.naked && parent.value === word;
     // A redirection target, except a here-document's delimiter and body.
     case 'Redirect':
       return !HEREDOC_OPERATORS.has(parent.op) && parent.word === word;
@@ -199,7 +198,7 @@ export const quoteExpansions = createRule<[], QuoteExpansionsMessageId>({
       // Inside double quotes, POSIX leaves a backquoted substitution containing
       // `"` undefined, and `\` changes meaning; such a substitution is reported
       // without a suggestion rather than with one that may change behavior.
-      const quotable = !(node.backquotes === true && /["\\]/.test(expansion));
+      const quotable = !(node.type === 'CmdSubst' && node.backquotes && /["\\]/.test(expansion));
       context.report({
         node,
         messageId: 'unquotedExpansion',

@@ -14,8 +14,7 @@
 import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
 import type { WrapperSpec } from 'sh-ast/analyze';
 import type { ShellSourceCode } from '../../language/shell-source-code.js';
-import { isShellNode } from '../../language/syntax-view.js';
-import type { ShellNode } from '../../language/syntax-view.js';
+import type { ShellNode, ShellNodeOf } from '../../language/syntax-view.js';
 import { BUILTIN_WRAPPER } from '../transparent-wrappers.js';
 import type { ShellRuleVisitor } from '../define-shell-rule.js';
 
@@ -66,11 +65,9 @@ function findFlagOption(
  * `Assign` with no `name` and the option word as its `value`; an `Assign` that
  * has a `name` is an operand and contributes no word.
  */
-function declClauseArgs(node: ShellNode): OptionCandidate[] {
-  const args = Array.isArray(node.args) ? node.args.filter(isShellNode) : [];
-  return args.map((assign) => {
-    const value = assign.value;
-    const word = assign.name === undefined && isShellNode(value) ? value : undefined;
+function declClauseArgs(node: ShellNodeOf<'DeclClause'>): OptionCandidate[] {
+  return node.args.map((assign) => {
+    const word = assign.name === undefined ? assign.value : undefined;
     return { report: word ?? assign, word };
   });
 }
@@ -89,9 +86,8 @@ export function declarationFlagVisitor(
   const flagPattern = new RegExp(`^-[a-zA-Z]*${flag}[a-zA-Z]*$`, 'u');
   return {
     DeclClause(node) {
-      const variant = node.variant;
-      const command = isShellNode(variant) ? variant.value : undefined;
-      if (typeof command !== 'string' || !DECLARATION_COMMANDS.has(command)) return;
+      const command = node.variant?.value;
+      if (command === undefined || !DECLARATION_COMMANDS.has(command)) return;
       const option = findFlagOption(sourceCode, flagPattern, declClauseArgs(node));
       if (option !== undefined) report(option, command);
     },
@@ -103,10 +99,8 @@ export function declarationFlagVisitor(
       const command = invoked.effective.text;
       if (!DECLARATION_COMMANDS.has(command)) return;
       // `chainIndices` index `node.args` directly, so slice before filtering.
-      const args: readonly unknown[] = Array.isArray(node.args) ? node.args : [];
-      const operands = args
+      const operands = node.args
         .slice((invoked.chainIndices.at(-1) ?? 0) + 1)
-        .filter(isShellNode)
         .map((word) => ({ report: word, word }));
       const option = findFlagOption(sourceCode, flagPattern, operands);
       if (option !== undefined) report(option, command);

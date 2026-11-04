@@ -183,8 +183,7 @@ export const noSecretFlags = createRule<[NoSecretFlagsOptions?], 'secretFlag'>({
 
     return {
       CallExpr(node) {
-        const args = Array.isArray(node.args) ? (node.args as readonly ShellNode[]) : [];
-        for (const { flag, start, end } of findSecretFlags(args)) {
+        for (const { flag, start, end } of findSecretFlags(node.args)) {
           context.report({
             loc: { start: start.loc.start, end: end.loc.end },
             messageId: 'secretFlag',
