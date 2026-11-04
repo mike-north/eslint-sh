@@ -2,81 +2,14 @@
 
 [Home](./index.md) &gt; [@eslint-sh/eslint-plugin](./eslint-plugin.md) &gt; [ShellFile](./eslint-plugin.shellfile.md)
 
-## ShellFile interface
+## ShellFile type
 
 The lint root has a statement collection even when upstream represents it as nil.
 
 **Signature:**
 
 ```typescript
-export interface ShellFile extends ShellNode 
+export type ShellFile = ShellNodeOf<'File'>;
 ```
-**Extends:** [ShellNode](./eslint-plugin.shellnode.md)
-
-## Properties
-
-<table><thead><tr><th>
-
-Property
-
-
-</th><th>
-
-Modifiers
-
-
-</th><th>
-
-Type
-
-
-</th><th>
-
-Description
-
-
-</th></tr></thead>
-<tbody><tr><td>
-
-[stmts](./eslint-plugin.shellfile.stmts.md)
-
-
-</td><td>
-
-`readonly`
-
-
-</td><td>
-
-readonly [ShellNode](./eslint-plugin.shellnode.md)<!-- -->\[\]
-
-
-</td><td>
-
-Top-level statements in source order; nil upstream slices become an empty view.
-
-
-</td></tr>
-<tr><td>
-
-[type](./eslint-plugin.shellfile.type.md)
-
-
-</td><td>
-
-`readonly`
-
-
-</td><td>
-
-'File'
-
-
-</td><td>
-
-Root discriminator retained for selectors.
-
-
-</td></tr>
-</tbody></table>
+**References:** [ShellNodeOf](./eslint-plugin.shellnodeof.md)
 

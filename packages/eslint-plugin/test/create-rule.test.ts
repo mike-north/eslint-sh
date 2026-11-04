@@ -130,6 +130,7 @@ describe('createRule: typed rule context (criterion 2)', () => {
     expect(seen).toHaveLength(1);
     const [{ node }] = seen as [{ node: ShellNode }];
     expect(node.type).toBe('CallExpr');
+    if (node.type !== 'CallExpr') throw new Error('expected a CallExpr');
     expect(Array.isArray(node.args)).toBe(true);
     // sh-ast's faithful records spell these `Type` / `Args` / `Pos` / `End`.
     expect(node).not.toHaveProperty('Type');

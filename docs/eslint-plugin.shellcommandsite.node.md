@@ -9,5 +9,5 @@ The `CallExpr` view node for this command: the same object (`===`<!-- -->) ESLin
 **Signature:**
 
 ```typescript
-readonly node: ShellNode;
+readonly node: ShellNodeOf<'CallExpr'>;
 ```

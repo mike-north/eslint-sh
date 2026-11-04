@@ -45,8 +45,8 @@
  * Words are read through `ShellSourceCode` (`getCommandName`,
  * `resolveWordText`); this rule never decides static-ness itself.
  */
-import type { ShellNode } from '../language/syntax-view.js';
-import { isShellNode, shellVisitorKeys, walkShell } from '../language/syntax-view.js';
+import type { ShellNode, ShellNodeOf } from '../language/syntax-view.js';
+import { childNodes, walkShell } from '../language/syntax-view.js';
 import type { ShellSourceCode } from '../language/shell-source-code.js';
 import { createRule } from './create-rule.js';
 import { lineBreakOf } from '../language/line-breaks.js';
@@ -103,36 +103,13 @@ interface Binding {
   readonly node: ShellNode;
 }
 
-/** Child nodes of `node` in the projected tree. */
-function childrenOf(node: ShellNode): ShellNode[] {
-  const children: ShellNode[] = [];
-  for (const key of shellVisitorKeys[node.type] ?? []) {
-    const value = node[key];
-    if (Array.isArray(value)) children.push(...value.filter(isShellNode));
-    else if (isShellNode(value)) children.push(value);
-  }
-  return children;
-}
-
-/** The list-typed field `key` of `node`, or an empty list. */
-function nodeList(node: ShellNode, key: string): readonly ShellNode[] {
-  const value = node[key];
-  return Array.isArray(value) ? value.filter(isShellNode) : [];
-}
-
-/** The `Lit` text of `node[key]`, or `null` when it is not a literal node. */
-function literalValue(node: ShellNode, key: string): string | null {
-  const value = node[key];
-  return isShellNode(value) && typeof value.value === 'string' ? value.value : null;
-}
-
 /**
  * The variables a `read` command assigns, skipping its options. Option
  * clusters follow `read`'s own parsing: a letter that takes an argument uses
  * the rest of the cluster, or else the next word. `-a`'s array name is an
  * ordinary target word. Words that are not static are not guessed at.
  */
-function readTargets(args: readonly ShellNode[], sourceCode: ShellSourceCode): Binding[] {
+function readTargets(args: readonly ShellNodeOf<'Word'>[], sourceCode: ShellSourceCode): Binding[] {
   const targets: Binding[] = [];
   let optionsEnded = false;
   let nextIsOptionArgument = false;
@@ -169,37 +146,40 @@ function readTargets(args: readonly ShellNode[], sourceCode: ShellSourceCode): B
  */
 function bindingsOf(node: ShellNode, sourceCode: ShellSourceCode): Binding[] {
   if (node.type === 'ForClause') {
-    const loop = node.loop;
-    if (!isShellNode(loop) || loop.type !== 'WordIter') return [];
-    const name = literalValue(loop, 'name');
-    return name !== null && isShellNode(loop.name)
-      ? [{ name, kind: 'assign', node: loop.name }]
-      : [];
+    const { loop } = node;
+    if (loop?.type !== 'WordIter' || loop.name === undefined) return [];
+    return [{ name: loop.name.value, kind: 'assign', node: loop.name }];
   }
   if (node.type === 'CallExpr') {
-    const args = nodeList(node, 'args');
-    if (args.length === 0) {
-      return nodeList(node, 'assigns').flatMap((assign) => {
-        const name = literalValue(assign, 'name');
-        return name === null ? [] : [{ name, kind: 'assign' as const, node: assign }];
-      });
+    if (node.args.length === 0) {
+      return node.assigns.flatMap((assign) =>
+        assign.name === undefined
+          ? []
+          : [{ name: assign.name.value, kind: 'assign' as const, node: assign }],
+      );
     }
-    return sourceCode.getCommandName(node) === 'read' ? readTargets(args, sourceCode) : [];
+    return sourceCode.getCommandName(node) === 'read' ? readTargets(node.args, sourceCode) : [];
   }
   if (node.type === 'DeclClause') {
-    const variant = literalValue(node, 'variant');
-    const args = nodeList(node, 'args');
-    const flags = args
-      .filter((arg) => arg.naked === true && arg.name === null && isShellNode(arg.value))
-      .map((arg) => sourceCode.resolveWordText(arg.value as ShellNode));
+    const variant = node.variant?.value;
+    const flags = node.args
+      .filter((arg) => arg.naked && arg.name === undefined && arg.value !== undefined)
+      .map((arg) => (arg.value === undefined ? null : sourceCode.resolveWordText(arg.value)));
     const isGlobal =
-      variant === null ||
+      variant === undefined ||
       !SCOPED_DECLARATIONS.has(variant) ||
       flags.some((flag) => flag !== null && /^-[A-Za-z]*g/u.test(flag));
-    return args.flatMap((arg) => {
-      const name = literalValue(arg, 'name');
-      return name === null ? [] : [{ name, kind: isGlobal ? 'global' : 'local', node: arg }];
-    });
+    return node.args.flatMap((arg) =>
+      arg.name === undefined
+        ? []
+        : [
+            {
+              name: arg.name.value,
+              kind: isGlobal ? ('global' as const) : ('local' as const),
+              node: arg,
+            },
+          ],
+    );
   }
   return [];
 }
@@ -220,9 +200,7 @@ function enablesLastpipe(root: ShellNode, sourceCode: ShellSourceCode): boolean 
   let enabled = false;
   walkShell(root, (node) => {
     if (node.type !== 'CallExpr' || sourceCode.getCommandName(node) !== 'shopt') return;
-    const words = nodeList(node, 'args')
-      .slice(1)
-      .map((word) => sourceCode.resolveWordText(word));
+    const words = node.args.slice(1).map((word) => sourceCode.resolveWordText(word));
     if (words.includes('-s') && words.includes('lastpipe')) enabled = true;
   });
   return enabled;
@@ -239,11 +217,11 @@ function scopeBindings(root: ShellNode, sourceCode: ShellSourceCode, lastpipe: b
   const visit = (node: ShellNode): void => {
     if (node.type === 'FuncDecl' || ISOLATED_SCOPES.has(node.type)) return;
     if (node.type === 'BinaryCmd' && PIPE_OPS.has(node.op)) {
-      if (lastpipe && isShellNode(node.y)) visit(node.y);
+      if (lastpipe && node.y !== undefined) visit(node.y);
       return;
     }
     found.push(...bindingsOf(node, sourceCode));
-    for (const child of childrenOf(node)) visit(child);
+    for (const child of childNodes(node)) visit(child);
   };
   visit(root);
   return found.sort((a, b) => a.node.range[0] - b.node.range[0]);
@@ -321,13 +299,12 @@ export const preferLocal = createRule<[PreferLocalOptions], 'preferLocal'>({
      * function with more than 10 names would otherwise never settle.
      */
     const insertionFor = (
-      func: ShellNode,
+      func: ShellNodeOf<'FuncDecl'>,
       names: readonly string[],
     ): readonly [number, string] | null => {
-      const body = func.body;
-      const block = isShellNode(body) ? body.cmd : undefined;
-      if (!isShellNode(block) || block.type !== 'Block') return null;
-      const first = nodeList(block, 'stmts').at(0);
+      const block = func.body?.cmd;
+      if (block?.type !== 'Block') return null;
+      const first = block.stmts.at(0);
       if (first === undefined) return null;
       const lineStart = Math.max(
         text.lastIndexOf('\n', first.range[0] - 1),
@@ -340,12 +317,12 @@ export const preferLocal = createRule<[PreferLocalOptions], 'preferLocal'>({
 
     return {
       FuncDecl(func) {
-        const body = isShellNode(func.body) ? func.body : undefined;
-        if (body === undefined || (isShellNode(body.cmd) && body.cmd.type === 'Subshell')) return;
+        const { body } = func;
+        if (body === undefined || body.cmd?.type === 'Subshell') return;
 
         const global = topLevelBefore(func.range[0]);
         const declared = new Set<string>();
-        const functionName = literalValue(func, 'name') ?? '';
+        const functionName = func.name?.value ?? '';
         const leaks: Binding[] = [];
         for (const binding of scopeBindings(body, sourceCode, lastpipe)) {
           const { name } = binding;

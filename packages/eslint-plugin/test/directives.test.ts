@@ -43,7 +43,7 @@ import { Linter } from 'eslint';
 import type { Linter as LinterNS } from 'eslint';
 import { parseWithPositionsSync } from 'sh-ast';
 import { adaptSyntaxFile } from '../src/language/syntax-view.js';
-import type { ShellNode as ShNode } from '../src/index.js';
+import type { ShellNode as ShNode, ShellNodeOf } from '../src/index.js';
 import { describe, expect, it } from 'vitest';
 import shPlugin from '../src/index.js';
 import { ShellSourceCode } from '../src/language/shell-source-code.js';
@@ -77,9 +77,8 @@ function alwaysReportRule(id: string) {
 const onlyEchoRule = {
   create(context: { report: (descriptor: { node: ShNode; message: string }) => void }) {
     return {
-      CallExpr(node: ShNode) {
-        const first = (node.args as ShNode[] | undefined)?.[0];
-        const firstPart = (first?.parts as ShNode[] | undefined)?.[0];
+      CallExpr(node: ShellNodeOf<'CallExpr'>) {
+        const firstPart = node.args.at(0)?.parts.at(0);
         if (firstPart?.type === 'Lit' && firstPart.value === 'echo') {
           context.report({ node, message: 'only-echo' });
         }

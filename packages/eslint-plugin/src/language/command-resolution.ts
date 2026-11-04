@@ -16,7 +16,7 @@ import type {
   WordResolution,
 } from 'sh-ast/analyze';
 import { syntaxForNode, viewForSyntax, withoutCrlfCarriageReturn } from './syntax-view.js';
-import type { ShellFile, ShellNode } from './syntax-view.js';
+import type { ShellFile, ShellNode, ShellNodeOf } from './syntax-view.js';
 
 /**
  * Every command site in one parsed file, from a single `enumerateCommands`
@@ -59,7 +59,7 @@ export interface ShellCommandSite {
    * ESLint passes to a `CallExpr` visitor, with `range` and `loc` in this
    * file's UTF-16 coordinates.
    */
-  readonly node: ShellNode;
+  readonly node: ShellNodeOf<'CallExpr'>;
   /**
    * The path from the file root to this command, outermost frame first,
    * exactly as `sh-ast/analyze` reports it. For example, `date` in
@@ -187,7 +187,7 @@ export function viewCommandSites(
   return Object.freeze(
     index.sites.map((site): ShellCommandSite => {
       const node = viewForSyntax(file, site.node);
-      if (node === undefined) {
+      if (node?.type !== 'CallExpr') {
         throw new Error('command site has no CallExpr in the lint view of this file');
       }
       return Object.freeze({

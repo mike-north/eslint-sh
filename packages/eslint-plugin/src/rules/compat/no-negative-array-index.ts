@@ -30,7 +30,6 @@ import { Minus } from 'sh-ast';
 import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
 import type { WrapperSpec } from 'sh-ast/analyze';
 import { BUILTIN_WRAPPER } from '../transparent-wrappers.js';
-import { isShellNode } from '../../language/syntax-view.js';
 import type { ShellNode } from '../../language/syntax-view.js';
 import { createCompatRule } from './create-compat-rule.js';
 
@@ -83,25 +82,24 @@ export const noNegativeArrayIndex = createCompatRule<NoNegativeArrayIndexMessage
     const { sourceCode } = context;
 
     /** Whether `index` is a unary minus on a static decimal integer. */
-    function isNegativeLiteral(index: unknown): boolean {
-      if (!isShellNode(index) || index.type !== 'UnaryArithm' || index.op !== Minus) return false;
+    function isNegativeLiteral(index: ShellNode | undefined): boolean {
+      if (index?.type !== 'UnaryArithm' || index.op !== Minus) return false;
       const operand = index.x;
       // The operand may be any arithmetic node (`-(1)` holds a ParenArithm);
       // only a Word can be resolved, and `-0` is zero, not a negative index.
-      if (!isShellNode(operand) || operand.type !== 'Word') return false;
+      if (operand?.type !== 'Word') return false;
       const digits = sourceCode.resolveWordText(operand) ?? '';
       return /^\d+$/u.test(digits) && /[1-9]/u.test(digits);
     }
 
     return {
-      CallExpr(node: ShellNode) {
+      CallExpr(node) {
         const invoked = sourceCode.resolveInvokedCommand(node, {
           transparentWrappers: TRANSPARENT_WRAPPERS,
         });
         if (invoked?.effective.static !== true || invoked.effective.text !== 'unset') return;
         // `chainIndices` index `node.args` directly, so slice before filtering.
-        const args: readonly unknown[] = Array.isArray(node.args) ? node.args : [];
-        for (const word of args.slice((invoked.chainIndices.at(-1) ?? 0) + 1).filter(isShellNode)) {
+        for (const word of node.args.slice((invoked.chainIndices.at(-1) ?? 0) + 1)) {
           // An unquoted `a[-1]` holds a glob bracket, so it is not "static"; its
           // written text is what names the element.
           const text = sourceCode.resolveWordText(word) ?? sourceCode.getText(word);
@@ -111,7 +109,7 @@ export const noNegativeArrayIndex = createCompatRule<NoNegativeArrayIndexMessage
           }
         }
       },
-      ParamExp(node: ShellNode) {
+      ParamExp(node) {
         if (!isNegativeLiteral(node.index)) return;
         const match = BARE_READ.exec(sourceCode.getText(node));
         context.report({
@@ -134,7 +132,7 @@ export const noNegativeArrayIndex = createCompatRule<NoNegativeArrayIndexMessage
                 ],
         });
       },
-      Assign(node: ShellNode) {
+      Assign(node) {
         if (!isNegativeLiteral(node.index)) return;
         context.report({ node, messageId: 'negativeIndex', data: { ...gate } });
       },

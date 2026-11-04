@@ -116,7 +116,7 @@ The path from the file root to this command, outermost frame first, exactly as `
 
 </td><td>
 
-[ShellNode](./eslint-plugin.shellnode.md)
+[ShellNodeOf](./eslint-plugin.shellnodeof.md)<!-- -->&lt;'CallExpr'&gt;
 
 
 </td><td>

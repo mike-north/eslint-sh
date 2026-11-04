@@ -251,7 +251,7 @@ describe('documented exports', () => {
       'DeclarationConvention',
       'DeclaredCommand',
       'ShellCommandSite',
-      'ShellNode',
+      'ShellNodeOf',
       'ShellSourceCode',
       'WrapperSpec',
       'defineShellRule',

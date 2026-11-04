@@ -30,7 +30,7 @@ import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
 import type { WrapperSpec } from 'sh-ast/analyze';
 import type { ShellCommandSite } from '../language/command-resolution.js';
 import type { ShellSourceCode } from '../language/shell-source-code.js';
-import { isShellNode, walkShell } from '../language/syntax-view.js';
+import { walkShell } from '../language/syntax-view.js';
 import type { ShellNode } from '../language/syntax-view.js';
 import { builtinsForDialect } from './builtins/index.js';
 
@@ -77,13 +77,10 @@ export interface HarvestedCommand {
  */
 function definedFunctionNames(sourceCode: ShellSourceCode): ReadonlySet<string> {
   const names = new Set<string>();
-  const addName = (lit: unknown): void => {
-    if (isShellNode(lit) && typeof lit.value === 'string') names.add(lit.value);
-  };
   walkShell(sourceCode.ast, (node) => {
     if (node.type !== 'FuncDecl') return;
-    addName(node.name);
-    if (Array.isArray(node.names)) node.names.forEach(addName);
+    if (node.name) names.add(node.name.value);
+    for (const lit of node.names) names.add(lit.value);
   });
   return names;
 }
@@ -94,9 +91,7 @@ function definedFunctionNames(sourceCode: ShellSourceCode): ReadonlySet<string> 
  * from `chainIndices` selects the syntax word directly.
  */
 function wordNodeAt(site: ShellCommandSite, index: number): ShellNode {
-  const args: unknown = site.node.args;
-  const arg: unknown = Array.isArray(args) ? args[index] : undefined;
-  return isShellNode(arg) ? arg : site.node;
+  return site.node.args[index] ?? site.node;
 }
 
 /**
