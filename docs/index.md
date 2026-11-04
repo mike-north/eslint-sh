@@ -19,6 +19,15 @@ Description
 </th></tr></thead>
 <tbody><tr><td>
 
+[@eslint-sh/ast-services](./ast-services.md)
+
+
+</td><td>
+
+
+</td></tr>
+<tr><td>
+
 [@eslint-sh/eslint-plugin](./eslint-plugin.md)
 
 

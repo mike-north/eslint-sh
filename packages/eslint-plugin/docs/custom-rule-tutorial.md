@@ -5,18 +5,19 @@ one of those selectors to a complete, runnable ESLint rule: a `{ meta, create(co
 a `context.report` call with a message and location, and the exact flat-config (`eslint.config.mjs`)
 wiring — `plugins`, `rules`, `language` — needed to run it.
 
-Every code block on this page is the literal, shipped file it names — not a paraphrase — and both
-files are executed verbatim in CI (`test/custom-rule-tutorial.test.ts` imports
-[`examples/no-rm-rf-rule.mjs`](./examples/no-rm-rf-rule.mjs) and
-[`examples/eslint.config.mjs`](./examples/eslint.config.mjs) directly and runs them through a real
-`eslint` `Linter.verify()`): the rule fires on a fixture script and does not fire on a clean one,
-so this tutorial cannot silently drift from working code. All example files ship with this
-package (`docs/examples/`), so you can copy them into your own project as-is. All use the `.mjs`
-extension deliberately: they are ES modules (`import`/`export`), and a default `npm init -y`
-project is CommonJS, so a plain `.js` extension would make Node — and ESLint's own config
-loader — try to parse them as CommonJS and fail with `SyntaxError: Cannot use import statement
-outside a module`. `.mjs` marks each file as an ES module regardless of the surrounding project's
-`"type"` field.
+Every rule on this page is built with `defineShellRule`, the plugin's rule-authoring helper (step
+2 explains what it does). Every code block that names a file is the literal, shipped file it
+names, not a paraphrase, and every one is executed in CI: `test/custom-rule-tutorial.test.ts`
+imports the files in [`examples/`](./examples/) directly and runs them through a real `eslint`
+`Linter.verify()`, and it type-checks the TypeScript example in step 10 against this package's
+published declarations. A rule fires on a fixture script and does not fire on a clean one, so this
+tutorial cannot silently drift from working code. All example files ship with this package
+(`docs/examples/`), so you can copy them into your own project as-is. The JavaScript examples use
+the `.mjs` extension deliberately: they are ES modules (`import`/`export`), and a default
+`npm init -y` project is CommonJS, so a plain `.js` extension would make Node — and ESLint's own
+config loader — try to parse them as CommonJS and fail with `SyntaxError: Cannot use import
+statement outside a module`. `.mjs` marks each file as an ES module regardless of the surrounding
+project's `"type"` field.
 
 ## 1. Pick a selector from the cookbook
 
@@ -38,6 +39,9 @@ selector-first ESLint rule.
  * copy-paste-verbatim; `test/custom-rule-tutorial.test.ts` imports this
  * exact file (not a reconstruction) and asserts the markdown fence matches
  * it byte-for-byte, so the two can't silently drift.
+ *
+ * Built with `defineShellRule`, which declares `meta.languages: ['sh/sh']`
+ * for it, so ESLint refuses to run the rule on a file of any other language.
  *
  * Built on the `:command` launch class from the selector cookbook
  * (`../selectors.md`) — `:command` matches every `CallExpr`, so `create()`
@@ -67,9 +71,9 @@ selector-first ESLint rule.
  * @see ../custom-rule-tutorial.md — the tutorial this rule backs
  * @see ../selectors.md — the `:command` launch class
  */
-import { resolveWord } from '@eslint-sh/eslint-plugin';
+import { defineShellRule, resolveWord } from '@eslint-sh/eslint-plugin';
 
-const noRmRf = {
+const noRmRf = defineShellRule({
   meta: {
     type: 'problem',
     docs: {
@@ -115,13 +119,25 @@ const noRmRf = {
       },
     };
   },
-};
+});
 
 export default noRmRf;
 ```
 
+`defineShellRule` takes the `{ meta, create(context) }` object you would write for any ESLint rule
+and returns it as an ordinary ESLint rule, with one addition: `meta.languages: ['sh/sh']`. That
+declaration is what makes ESLint refuse to run the rule on a file of another language. Without it,
+a rule enabled for a file that ESLint treats as JavaScript (typically because its config entry is
+missing `language: 'sh/sh'`) runs without error and never matches, so nothing tells you it was
+misconfigured. With it, ESLint stops with a configuration error naming the rule:
+`The following rules do not support the language "js/js"`. The helper always sets the field, so a
+rule built with it can't forget it, and in TypeScript writing `meta.languages` yourself is a
+compile error. Everything else in `meta`, including your own `docs.url`, is kept as you wrote it.
+
 A few things worth calling out:
 
+- `defineShellRule` and `resolveWord` both come from `@eslint-sh/eslint-plugin` (or the umbrella
+  `eslint-sh`). A rule needs no other package: not `sh-ast`, and not `@eslint/core`.
 - The listener key, `':command'`, is a selector string — one of the [six launch
   classes](./selectors.md#the-six-launch-classes) — not a bare node-type name. ESLint's
   `esquery`-based rule-listener matching (via `ShellLanguage.matchesSelectorClass`) treats it
@@ -212,7 +228,10 @@ entry has:
   `f() { echo "$(date)"; }` has `[{ kind: 'function', name: 'f' }, { kind: 'cmdSubst' }]`.
 - `argv0` and `argv`: the command's words, resolved like `resolveWord` resolves them.
 - `resolveInvokedCommand()`: the command that actually runs after transparent wrappers such as
-  `sudo` or `env`.
+  `sudo` or `env`. Its `chainIndices` say where each word of that chain sits in the site's `argv`,
+  so the command's own arguments are `site.argv.slice(chainIndices.at(-1) + 1)`. `site.argv` is
+  the whole command line, wrappers included, so slicing from `0` or `1` would hand you
+  `sudo`'s arguments for `sudo chmod 777 x`.
 
 An assignment-only statement such as `FOO=1` runs no command and has no entry.
 
@@ -233,7 +252,9 @@ An assignment-only statement such as `FOO=1` runs no command and has no entry.
  *
  * @see ../custom-rule-tutorial.md — the tutorial this rule backs
  */
-const noCurlInFunctions = {
+import { defineShellRule } from '@eslint-sh/eslint-plugin';
+
+const noCurlInFunctions = defineShellRule({
   meta: {
     type: 'suggestion',
     docs: {
@@ -267,7 +288,7 @@ const noCurlInFunctions = {
       },
     };
   },
-};
+});
 
 export default noCurlInFunctions;
 ```
@@ -319,7 +340,9 @@ also runs `C` when `B` fails, and puts the report on the `&&`:
  *
  * @see ../custom-rule-tutorial.md — the tutorial this rule backs
  */
-const noAndOrAsIf = {
+import { defineShellRule } from '@eslint-sh/eslint-plugin';
+
+const noAndOrAsIf = defineShellRule({
   meta: {
     type: 'problem',
     docs: {
@@ -360,7 +383,7 @@ const noAndOrAsIf = {
       },
     };
   },
-};
+});
 
 export default noAndOrAsIf;
 ```
@@ -433,6 +456,7 @@ into an ESLint fix:
  * @import { PrintOptions } from '@eslint-sh/eslint-plugin/syntax'
  * @see ../custom-rule-tutorial.md — the tutorial this rule backs
  */
+import { defineShellRule } from '@eslint-sh/eslint-plugin';
 
 /**
  * Prints nested lines with two spaces per level instead of the printer's
@@ -441,7 +465,7 @@ into an ESLint fix:
  */
 const printOptions = { Indent: 2 };
 
-const noBackticks = {
+const noBackticks = defineShellRule({
   meta: {
     type: 'suggestion',
     fixable: 'code',
@@ -473,7 +497,7 @@ const noBackticks = {
       },
     };
   },
-};
+});
 
 export default noBackticks;
 ```
@@ -512,7 +536,8 @@ fi
 
 Prefer `Word` and `WordPart` roots for surgical fixes. For a `Stmt` root, the printed text leaves
 out the statement's own leading and trailing comments, which lie outside its range, and keeps its
-`;` terminator, so `a; b` never becomes `a b`.
+`;` terminator, so `a; b` never becomes `a b`. When the edit is to a few tokens of a larger,
+hand-formatted construct, step 9's position-based text edit is the better tool.
 
 `PrintOptions`, `Node` and the record types (`CmdSubst`, `Word`, …) are the types of
 `@eslint-sh/eslint-plugin/syntax` (step 7), and so is `printSync`, if you want to print a record
@@ -522,3 +547,214 @@ yourself, for example to compare it with the source before reporting:
 import { printSync } from '@eslint-sh/eslint-plugin/syntax';
 import type { Node, PrintOptions } from '@eslint-sh/eslint-plugin/syntax';
 ```
+
+## 9. Position-based text edits
+
+A printed fix replaces a node's whole range with the printer's rendering of it. That is the right
+trade when the new text is hard to write by hand, as with re-escaping nested backticks. It is the
+wrong one when the edit touches a few tokens of a node that spans several lines, because the
+printer reflows everything else in that range:
+
+- nested lines, `\` continuation lines included, are re-indented with tabs by default or
+  `options.Indent` spaces, whatever the original used;
+- spacing the printer has its own opinion about is normalized, such as the gap before a trailing
+  comment;
+- every line in the range changes, so the fix shows up in a diff as a rewrite of the whole node.
+
+Use a position-based text edit instead whenever you know which characters to change: replace or
+remove just that span with `fixer.replaceTextRange` or `fixer.removeRange`, and leave the rest of
+the file byte-for-byte as it was. The positions come from the sh-ast record (step 6):
+`getSyntax(node)` gives the record, and `getIndexFromSyntaxPos(pos)` converts each of its
+UTF-8-byte positions into the string offset a fixer takes.
+
+`docs/examples/no-function-keyword-rule.mjs` rewrites the bash-only `function name {` to the
+portable `name() {` by replacing only the text from `function` through the name:
+
+```mjs
+/**
+ * The "position-based text edit" custom rule from the custom-rule tutorial
+ * (`../custom-rule-tutorial.md`, step 9). Plain, directly-runnable
+ * JavaScript; `test/custom-rule-tutorial.test.ts` imports this exact file and
+ * asserts the tutorial's code fence matches it byte-for-byte.
+ *
+ * It reports the bash-only `function name {` form and fixes it to the
+ * portable `name() {`. The fix replaces only the text from the `function`
+ * keyword through the name, so the body keeps its exact layout, comments and
+ * all; printing the whole edited function would re-indent the body instead.
+ * The two ends of that text come from the sh-ast record's own positions,
+ * converted to string offsets with `getIndexFromSyntaxPos` (sh-ast positions
+ * count UTF-8 bytes).
+ *
+ * @see ../custom-rule-tutorial.md — the tutorial this rule backs
+ */
+import { defineShellRule } from '@eslint-sh/eslint-plugin';
+
+const noFunctionKeyword = defineShellRule({
+  meta: {
+    type: 'suggestion',
+    fixable: 'code',
+    docs: {
+      description: 'prefer `name() { … }` over the `function` keyword',
+    },
+    schema: [],
+    messages: {
+      useParens: 'Declare `{{name}}` as `{{name}}() { … }`, without the `function` keyword.',
+    },
+  },
+  create(context) {
+    const { sourceCode } = context;
+    return {
+      FuncDecl(node) {
+        const decl = sourceCode.getSyntax(node);
+        // Only `function name {`: not `function name() {`, `name() {`, or
+        // zsh's several-name form.
+        if (!decl.RsrvWord || decl.Parens || decl.Name === null || decl.Names !== null) {
+          return;
+        }
+        // A name that is not valid UTF-8 arrives as bytes, not a string.
+        const name = decl.Name.Value;
+        if (typeof name !== 'string') {
+          return;
+        }
+        const start = sourceCode.getIndexFromSyntaxPos(decl.Position);
+        const end = sourceCode.getIndexFromSyntaxPos(decl.Name.ValueEnd);
+        context.report({
+          node,
+          messageId: 'useParens',
+          data: { name },
+          fix: (fixer) => fixer.replaceTextRange([start, end], `${name}()`),
+        });
+      },
+    };
+  },
+});
+
+export default noFunctionKeyword;
+```
+
+Register it the same way as the rule in step 3. For
+
+```sh
+function greet {
+    # Say hello.
+    printf '%s\n' \
+        "hello, $1"   # to stdout
+}
+```
+
+`eslint --fix` changes only the first line:
+
+```sh
+greet() {
+    # Say hello.
+    printf '%s\n' \
+        "hello, $1"   # to stdout
+}
+```
+
+The printed-fix version of the same rule (flip `RsrvWord` and `Parens` on a `getEditableSyntax`
+copy, then `getPrintedReplacement(node, copy, { Indent: 4 })`) replaces the whole function, and
+even with `Indent` matching the source it does not keep the original layout (with the default
+options, the four-space indentation would also become tabs):
+
+```sh
+greet() {
+    # Say hello.
+    printf '%s\n' \
+        "hello, $1" # to stdout
+}
+```
+
+`test/custom-rule-tutorial.test.ts` runs both versions through a real `eslint` `Linter`, including
+on a file whose function name and body contain multibyte text.
+
+## 10. Writing rules in TypeScript
+
+`defineShellRule` and the types around it are exported from `@eslint-sh/eslint-plugin`, so a
+TypeScript rule needs no `@eslint/core` import and no rule types of its own:
+
+- `defineShellRule<Options, MessageIds>(…)` takes the options tuple and message ids as type
+  arguments, or infers the message ids from `meta.messages` when you leave them out. Either way,
+  `context.options` has your options' type, and `context.report` accepts only declared message ids.
+- `context.sourceCode` is `ShellSourceCode`, so `getCommandSites()`, `getSyntax()` and the other
+  helpers are typed without a cast, and listeners receive `ShellNode`s.
+- `ShellRuleContext<Options, MessageIds>` names the context for a helper outside `create()`, and
+  `ShellRule<Options, MessageIds>` names what `defineShellRule` returns. A `ShellRule` always
+  declares `meta.languages: ['sh/sh']`: an object written by hand without it is a type error.
+- `ShellRuleSpec` names the object you pass to `defineShellRule`: the rule before the helper adds
+  `meta.languages`. (`ShellRule`, the finished rule, is what ESLint calls a rule definition.)
+  `ShellRuleMeta` and `ShellRuleVisitor` name its `meta` and the listener map, if you need to
+  spell them.
+
+`docs/examples/no-listed-commands-rule.ts`:
+
+```ts
+/**
+ * The TypeScript custom rule from the custom-rule tutorial
+ * (`../custom-rule-tutorial.md`, step 10). `test/custom-rule-tutorial.test.ts`
+ * asserts the tutorial's code fence matches this file byte-for-byte,
+ * type-checks it against the package's published declarations, and runs it
+ * through a real `eslint` `Linter`.
+ *
+ * It reports any command named in its `commands` option, including through a
+ * wrapper such as `sudo`. Every type comes from `@eslint-sh/eslint-plugin`:
+ * the options and message ids passed to `defineShellRule` flow into
+ * `context.options` and `context.report`, and `ShellRuleContext` types the
+ * helper that reports outside `create()`.
+ *
+ * @see ../custom-rule-tutorial.md — the tutorial this rule backs
+ */
+import { defineShellRule } from '@eslint-sh/eslint-plugin';
+import type { ShellCommandSite, ShellRuleContext } from '@eslint-sh/eslint-plugin';
+
+/** The rule's one options object; `commands` defaults to `[]`. */
+type Options = [{ commands?: string[] }?];
+
+/** Reports `site` when the command it runs, after wrappers, is in `listed`. */
+function reportIfListed(
+  context: ShellRuleContext<Options, 'listed'>,
+  site: ShellCommandSite,
+  listed: ReadonlySet<string>,
+): void {
+  const { effective } = site.resolveInvokedCommand();
+  if (effective.static && listed.has(effective.text)) {
+    context.report({ node: site.node, messageId: 'listed', data: { name: effective.text } });
+  }
+}
+
+const noListedCommands = defineShellRule<Options, 'listed'>({
+  meta: {
+    type: 'problem',
+    docs: {
+      description: 'disallow the commands named in the `commands` option',
+    },
+    schema: [
+      {
+        type: 'object',
+        properties: { commands: { type: 'array', items: { type: 'string' } } },
+        additionalProperties: false,
+      },
+    ],
+    messages: {
+      listed: '`{{name}}` is not allowed in this project.',
+    },
+  },
+  create(context) {
+    const listed = new Set(context.options[0]?.commands ?? []);
+    return {
+      File() {
+        for (const site of context.sourceCode.getCommandSites()) {
+          reportIfListed(context, site, listed);
+        }
+      },
+    };
+  },
+});
+
+export default noListedCommands;
+```
+
+Enable it with its options, the same way as the rule in step 3:
+`'my-rules/no-listed-commands': ['error', { commands: ['telnet'] }]`. For `sudo telnet example.com`
+it reports `` `telnet` is not allowed in this project. ``, because `resolveInvokedCommand()` sees
+through `sudo`.

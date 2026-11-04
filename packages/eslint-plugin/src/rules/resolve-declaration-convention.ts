@@ -27,7 +27,10 @@
  * the misconfiguration surfaces as a readable configuration message rather
  * than a `TypeError` from deep inside a rule.
  *
- * This module is internal: rules shipped in this package use it.
+ * The resolver is public so a rule pack can write its own consumer of the
+ * bound convention and get exactly the precedence, validation and error text
+ * the built-in consumers (`sh/no-undeclared-commands`,
+ * `sh/no-unused-declarations`) use, instead of re-implementing them.
  */
 import type { SettingsConfig } from '@eslint/core';
 import type { DeclarationConvention } from '../declaration-conventions/declaration-convention.js';
@@ -41,13 +44,16 @@ const DECLARATION_CONVENTION_KEY = 'declarationConvention';
 /**
  * The slice of an ESLint rule context that binding resolution reads: the rule
  * id (for error messages), its configured options, and the shared settings.
- * Any rule `context` satisfies it.
+ * Any rule `context` satisfies it, so a rule passes its own `context`.
  *
- * @internal
+ * @public
  */
 export interface DeclarationConventionBindingContext {
+  /** The rule id as configured (`pack/my-rule`), named in an option-binding error. */
   readonly id: string;
+  /** The rule's configured options; the first may carry `declarationConvention`. */
   readonly options: readonly unknown[];
+  /** The shared settings; `settings.sh.declarationConvention` is the usual binding. */
   readonly settings: SettingsConfig;
 }
 
@@ -107,9 +113,37 @@ function assertDeclarationConvention(
  *
  * Throws an `Error` naming the offending setting when the configured value is
  * present but does not implement `declaredCommands` (or has a non-function
- * `removeDeclaration`).
+ * `removeDeclaration`). The message names where the value came from and what
+ * it was, for example one beginning
+ * `Invalid settings.sh.declarationConvention: expected a declaration convention`
+ * and ending `but got string "jq".` Call it from `create()`, so the error
+ * surfaces as ESLint's
+ * configuration message for the file being linted.
  *
- * @internal
+ * A rule that receives `null` should register no listeners: with no
+ * convention bound, a convention consumer has nothing to check.
+ *
+ * @example
+ * ```ts
+ * import { defineShellRule, resolveDeclarationConvention } from '@eslint-sh/eslint-plugin';
+ *
+ * export const maxDeclaredCommands = defineShellRule({
+ *   meta: { schema: [], messages: { tooMany: 'Declare at most 5 commands.' } },
+ *   create(context) {
+ *     const convention = resolveDeclarationConvention(context);
+ *     if (convention === null) return {};
+ *     return {
+ *       File(node) {
+ *         if (convention.declaredCommands(context.sourceCode).length > 5) {
+ *           context.report({ node, messageId: 'tooMany' });
+ *         }
+ *       },
+ *     };
+ *   },
+ * });
+ * ```
+ *
+ * @public
  */
 export function resolveDeclarationConvention(
   context: DeclarationConventionBindingContext,

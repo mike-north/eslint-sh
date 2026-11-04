@@ -21,7 +21,7 @@ import type {
   WrapperRuleMessageId,
   WrapperRuleSubcommands,
 } from './create-wrapper-rule.js';
-import type { ShellRuleVisitor } from './create-rule.js';
+import type { ShellRuleVisitor } from './define-shell-rule.js';
 
 /** The registry name of this rule (`sh/require-network-wrapper` in a user's config). */
 const RULE_NAME = 'require-network-wrapper';

@@ -17,7 +17,7 @@ import type { ShellSourceCode } from '../../language/shell-source-code.js';
 import { isShellNode } from '../../language/syntax-view.js';
 import type { ShellNode } from '../../language/syntax-view.js';
 import { BUILTIN_WRAPPER } from '../transparent-wrappers.js';
-import type { ShellRuleVisitor } from '../create-rule.js';
+import type { ShellRuleVisitor } from '../define-shell-rule.js';
 
 /** The declaration commands that take option clusters. */
 const DECLARATION_COMMANDS: ReadonlySet<string> = new Set(['declare', 'typeset']);
