@@ -1,6 +1,6 @@
 /**
  * The TypeScript example rule from "Reading nodes" (`../reading-nodes.md`).
- * `test/reading-nodes-doc.test.ts` asserts the page's code fence matches this
+ * This package's test suite asserts the page's code fence matches this
  * file byte-for-byte, type-checks it against the package's published
  * declarations, and runs it, with its fix, through a real `eslint` `Linter`.
  *

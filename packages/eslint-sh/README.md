@@ -76,6 +76,31 @@ config omits `languageOptions` for exactly that reason — it targets bash, the 
 there's nothing to override. Add `languageOptions: { dialect: 'posix' }` to your config entry
 when targeting POSIX shell, or set a `shellVersion` hint or custom `directivePrefix` as needed.
 
+### CommonJS config
+
+In a package without `"type": "module"` (the ESLint default), `eslint.config.js` is CommonJS, as
+is `eslint.config.cjs` in any package. `eslint-sh` is ESM-only, so `require('eslint-sh')` returns
+the module namespace and the plugin object is its `.default`. Named exports such as
+`commentPragma` are ordinary properties of the `require` result. Without `.default`, `sh.configs`
+is `undefined` and ESLint fails with `Cannot read properties of undefined (reading 'recommended')`.
+
+```js
+// eslint.config.js (CommonJS package) or eslint.config.cjs
+const { defineConfig } = require('eslint/config');
+const sh = require('eslint-sh').default;
+// Named exports need no `.default`.
+const { commentPragma } = require('eslint-sh');
+
+module.exports = defineConfig([
+  {
+    files: ['**/*.sh'],
+    extends: [sh.configs.recommended],
+    settings: { sh: { declarationConvention: commentPragma } },
+    rules: { 'sh/no-undeclared-commands': 'error' },
+  },
+]);
+```
+
 ## Presets
 
 Each preset is a single config object that supplies `plugins: { sh }` and `language: 'sh/sh'` and

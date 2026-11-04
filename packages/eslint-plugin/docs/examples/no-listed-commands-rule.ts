@@ -1,6 +1,6 @@
 /**
  * The TypeScript custom rule from the custom-rule tutorial
- * (`../custom-rule-tutorial.md`, step 10). `test/custom-rule-tutorial.test.ts`
+ * (`../custom-rule-tutorial.md`, step 10). This package's test suite
  * asserts the tutorial's code fence matches this file byte-for-byte,
  * type-checks it against the package's published declarations, and runs it
  * through a real `eslint` `Linter`.

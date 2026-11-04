@@ -144,7 +144,7 @@ describe('resolveDeclarationConvention from the entry point', () => {
       if (convention === null) return {};
       return {
         File(node) {
-          const count = String(convention.declaredCommands(context.sourceCode).length);
+          const count = String(convention.declaredCommands(context.sourceCode, context).length);
           context.report({ node, messageId: 'count', data: { count } });
         },
       };

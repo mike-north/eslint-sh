@@ -1,7 +1,9 @@
 {
   "$schema": "https://unpkg.com/knip@5/schema.json",
   "workspaces": {
-    "packages/*": {},
+    "packages/*": {
+      "entry": ["docs/examples/*-rule-tester.mjs"]
+    },
     "examples/*": {}
   }
 }
