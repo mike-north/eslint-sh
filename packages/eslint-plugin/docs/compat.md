@@ -36,10 +36,12 @@ fi
 | [`sh/compat/no-case-modification`](./rules/compat/no-case-modification.md) | `${v^}`, `${v^^}`, `${v,}`, `${v,,}` | 4.0 | no |
 | [`sh/compat/no-coproc`](./rules/compat/no-coproc.md) | `coproc` | 4.0 | no |
 | [`sh/compat/no-declare-g`](./rules/compat/no-declare-g.md) | `declare -g`, `typeset -g` | 4.2 | no |
+| [`sh/compat/no-double-bracket`](./rules/compat/no-double-bracket.md) | `[[ … ]]` | every | no |
 | [`sh/compat/no-epoch-variables`](./rules/compat/no-epoch-variables.md) | `$EPOCHSECONDS`, `$EPOCHREALTIME` | 5.0 | no |
 | [`sh/compat/no-fd-variable`](./rules/compat/no-fd-variable.md) | `exec {fd}>file` | 4.1 | no |
 | [`sh/compat/no-globstar`](./rules/compat/no-globstar.md) | `shopt -s globstar` | 4.0 | no |
 | [`sh/compat/no-lastpipe-semantics`](./rules/compat/no-lastpipe-semantics.md) | `shopt -s lastpipe` | 4.2 | no |
+| [`sh/compat/no-let`](./rules/compat/no-let.md) | `let` | every | no |
 | [`sh/compat/no-mapfile`](./rules/compat/no-mapfile.md) | `mapfile`, `readarray` | 4.0 | no |
 | [`sh/compat/no-nameref`](./rules/compat/no-nameref.md) | `declare -n`, `local -n` | 4.3 | no |
 | [`sh/compat/no-negative-array-index`](./rules/compat/no-negative-array-index.md) | `${arr[-1]}`, `arr[-1]=x` | 4.3 | no |
@@ -47,6 +49,7 @@ fi
 | [`sh/compat/no-parameter-transformation`](./rules/compat/no-parameter-transformation.md) | `${v@Q}`, `@E`, `@P`, `@A`, `@a`; `@U`, `@u`, `@L`, `@K`; `@k` | 4.4; 5.1; 5.2 | no |
 | [`sh/compat/no-pipe-all`](./rules/compat/no-pipe-all.md) | `\|&` | 4.0 | no |
 | [`sh/compat/no-printf-time-format`](./rules/compat/no-printf-time-format.md) | `printf '%(fmt)T'` | 4.2 | no |
+| [`sh/compat/no-source`](./rules/compat/no-source.md) | `source` | every | no |
 | [`sh/compat/no-test-v`](./rules/compat/no-test-v.md) | `[[ -v x ]]`, `test -v x` | 4.2 | no |
 | [`sh/compat/no-unicode-escape`](./rules/compat/no-unicode-escape.md) | `\u`, `\U` in `$'…'`; U+0080 to U+00FF | 4.2; 4.3 | no |
 | [`sh/compat/no-wait-n`](./rules/compat/no-wait-n.md) | `wait -n` | 4.3 | no |
@@ -59,7 +62,10 @@ release where every use works. Two rules gate more than one release. `sh/compat/
 reports each operator against its own release. `sh/compat/no-unicode-escape` needs 4.2 for most code
 points but 4.3 for U+0080 to U+00FF, because the Bash 4.2 release writes those as a single Latin-1 byte
 instead of UTF-8. `sh/compat/no-nounset-empty-array` gates a behavior, not syntax: every Bash has
-`"${a[@]}"`, but through 4.3 an empty array aborts the script under `set -u`. The `bash-3.2` and `posix-portable` presets enable them; see
+`"${a[@]}"`, but through 4.3 an empty array aborts the script under `set -u`. `every` means every Bash release has the feature, so only
+`dialect: "posix"` can lack it: those three are the POSIX-only gates, and the other twenty-one are
+the version gates. The `bash-3.2` preset enables the version gates and the `posix-portable` preset
+enables all twenty-four; see
 [Presets](#presets).
 
 ## Setting the target
@@ -108,12 +114,15 @@ the rules yourself:
 - **`sh.configs['bash-3.2']`** sets `languageOptions: { dialect: 'bash', shellVersion: '3.2' }`
   and enables all twenty-one version-gated `compat/*` rules at `error`. Use it for scripts that must run on the Bash
   3.2 that macOS ships as `/bin/bash`.
-- **`sh.configs['posix-portable']`** sets `languageOptions: { dialect: 'posix' }` and enables the
-  same twenty-one rules, `sh/shebang-matches-dialect`, and `sh/require-strict-mode` configured
-  as `set -eu`, all at `error`. Use it for scripts that must run under any POSIX `sh`. Strict mode
-  is `set -eu` and not `set -euo pipefail` because `pipefail` joined POSIX only in POSIX.1-2024,
-  and older `dash` and BusyBox `ash` reject it, so a `pipefail` requirement would make the
-  autofix break a working `#!/bin/sh` script.
+- **`sh.configs['posix-portable']`** reports the Bash-only constructs in the table above, which
+  fail on dash, but not `local`, `echo -e` or the others listed under
+  [What `posix-portable` does not report](#what-posix-portable-does-not-report), so a clean run does
+  not prove a script runs under every POSIX `sh`. It sets `languageOptions: { dialect: 'posix' }` and
+  enables all twenty-four `compat/*` rules, `sh/shebang-matches-dialect`, and
+  `sh/require-strict-mode` configured as `set -eu`, all at `error`. Strict mode is `set -eu` and not
+  `set -euo pipefail` because `pipefail` joined POSIX only in POSIX.1-2024, and older `dash` and
+  BusyBox `ash` reject it, so a `pipefail` requirement would make the autofix break a working
+  `#!/bin/sh` script.
 
 Both presets are single objects with no `files`; extend them from an entry that lists your
 scripts, after `recommended` if you want its rules too:
@@ -131,6 +140,62 @@ export default defineConfig([
 
 Because the presets carry `languageOptions`, a `languageOptions` of your own in the same entry
 overrides them key by key. To run these rules beside shellcheck, see [shellcheck](./shellcheck.md).
+
+## A branch for one shell
+
+`[[`, `let` and `source` are commands to dash, so it only fails when it runs one. A script meant for
+`sh` can hold a branch for one shell, and `sh/compat/no-double-bracket`, `sh/compat/no-let` and
+`sh/compat/no-source` do not report inside it. `V` below is `$BASH_VERSION`, `$KSH_VERSION` or
+`$ZSH_VERSION`, written `$X`, `${X}`, `${X-}` or `${X:-}`, quoted or not. dash sets none of them.
+
+```sh
+if [ -n "${BASH_VERSION-}" ]; then source ~/.bashrc; fi
+[ -n "${BASH_VERSION-}" ] && source ~/.bashrc
+[ -n "${ZSH_VERSION-}" ] || exit 0
+[[ -o nomatch ]]
+```
+
+The shapes recognized are the `then` body of `if [ -n V ]` and the `else` body of `if [ -z V ]`, the
+right side of `[ -n V ] && …` and `[ -z V ] || …`, and the statements after `[ -n V ] || exit` or
+`[ -z V ] && exit` (`return` too) in the same file or `{ … }` block. `test -n V` and `test -z V`
+count as well. The recognition is syntactic, so a version captured in another variable is not
+understood and still reports. A construct dash cannot parse is a syntax error whichever branch it
+is in, and these exemptions do not apply to it.
+
+## What `posix-portable` does not report
+
+These constructs pass `posix-portable` with no finding. shellcheck reports each of them for a
+script whose shebang says `sh`, so run it beside eslint-sh; see [shellcheck](./shellcheck.md).
+
+| Construct | On dash | On BusyBox ash | shellcheck |
+| --------- | ------- | -------------- | ---------- |
+| `local`, other than `-n`, `-l` and `-u` | works | works | SC3043 |
+| `echo -e` | exits 0, prints the `-e` as text | exits 0, reads it as an option | SC3037 |
+| `declare`, `typeset`, other than `-A`, `-g`, `-n`, `-l` and `-u` | `not found` | `not found` | SC3044 |
+| `shopt`, any option but `lastpipe` and `globstar` | `not found` | `not found` | SC3044 |
+| `(( … ))` | `not found` | `not found` | SC3006 |
+| `x+=1` | `not found` | `not found` | SC3024 |
+| `[ a == b ]` | status 2 | works | SC3014 |
+| `$'…'` | prints the `$` as text | works | SC3003 |
+| `$"…"` | prints the `$` as text | prints the `$` as text | SC3004 |
+| `{a,b}` | prints it as text | prints it as text | SC3009 |
+
+`local` is left out because it works on dash and BusyBox ash, although POSIX does not define it and
+ksh93 has no such command. `echo -e` is left out because it never fails: only its output differs.
+`declare`, `typeset`, `shopt`, `(( … ))` and `x+=1` do fail on dash. They are left out because
+shellcheck reports each one and scripts meant for `sh` rarely use them.
+
+A `let` or `source` call written directly also passes when the file defines a function of that name
+anywhere, even if that function cannot run at the call. The check reads the name only, and dash
+still fails on such a call; see [`no-let`](./rules/compat/no-let.md) and
+[`no-source`](./rules/compat/no-source.md).
+
+Some other Bash-only constructs are parse errors under `dialect: "posix"`, so they are reported one
+at a time: `function f {}`, `${v//a/b}`, `${v:1:1}`, `${!v}`, `<<<`, `<(…)`, `&>`, `|&`, `select`,
+arrays, C-style `for`, and a `[[` containing a parenthesis.
+
+`bash --posix` is not a way to check any of this. It accepts `[[`, `let`, `source`, `local` and the
+rest, because POSIX mode does not turn off Bash's extensions.
 
 ## Fixes
 
@@ -186,6 +251,8 @@ the script. The `dash` column is the evidence for the POSIX sh column.
 | `declare-g` | `declare -g` inside a function sets a global | no | no | no | yes | yes | yes | yes | yes | yes | yes | no |
 | `declare-lu-local` | `local -l` and `typeset -u` | no | yes | yes | yes | yes | yes | yes | yes | yes | yes | no |
 | `declare-lu` | `declare -l` / `declare -u` case-converting attributes | no | yes | yes | yes | yes | yes | yes | yes | yes | yes | no |
+| `double-bracket-alt-test-case` | the message's `[ … ]` for tests and `case` for pattern matching | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes |
+| `double-bracket` | `[[ abc == a* ]]` matches a pattern, and an `if` on it takes its `then` branch | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | no |
 | `epoch-alt-date` | the message's `$(date +%s)` (GNU, BSD and BusyBox `date`, not POSIX) is a number | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes |
 | `epochrealtime` | `$EPOCHREALTIME` is set to seconds with a fraction | no | no | no | no | no | no | yes | yes | yes | yes | no |
 | `epochseconds` | `$EPOCHSECONDS` is set to a number | no | no | no | no | no | no | yes | yes | yes | yes | no |
@@ -197,6 +264,8 @@ the script. The `dash` column is the evidence for the POSIX sh column.
 | `lastpipe-alt-posix-tmpfile` | the POSIX message's `cmd > "$tmp"` then `while read -r line; do …; done < "$tmp"` | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes |
 | `lastpipe-alt-procsub` | the message's `while read -r line; do …; done < <(cmd)` | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | no |
 | `lastpipe` | `shopt -s lastpipe` runs the last pipeline element in the current shell | no | no | no | yes | yes | yes | yes | yes | yes | yes | no |
+| `let-alt-arithmetic` | the message's arithmetic expansion, `n=$((1 + 2))` | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes |
+| `let` | `let n=1+2` assigns the sum | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | no |
 | `mapfile-alt-posix-read-loop` | the message's `while IFS= read -r` loop, with a named variable as POSIX requires | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes |
 | `mapfile-alt-suggestion` | the suggestion's exact rewrite of `mapfile -t a < in.txt`, from a pipeline too | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | no |
 | `mapfile-readarray` | the `readarray -t a < file` synonym | no | yes | yes | yes | yes | yes | yes | yes | yes | yes | no |
@@ -230,6 +299,8 @@ the script. The `dash` column is the evidence for the POSIX sh column.
 | `printf-time` | `printf '%(%Y)T' 0` builtin date formatting | no | no | no | yes | yes | yes | yes | yes | yes | yes | no |
 | `redirect-amp-append-alt` | the message's and suggestion's `>> log 2>&1` appends stdout and stderr | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes |
 | `redirect-amp-append` | `&>>` appends stdout and stderr | no | yes | yes | yes | yes | yes | yes | yes | yes | yes | no |
+| `source-alt-dot` | the message's `. ./lib.sh`, the `.` special built-in with a path that contains a slash | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes |
+| `source` | `source ./lib.sh` reads the file into the current shell | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | no |
 | `test-v-alt-plus-set` | the message's `[ -n "${name+set}" ]`, under `set -u`, for a set, an empty and an unset variable | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes |
 | `test-v` | `[[ -v name ]]` and `test -v name` | no | no | no | yes | yes | yes | yes | yes | yes | yes | no |
 | `unicode-escape-alt-octal` | the message's UTF-8 bytes as octal escapes, `$'\303\251'`, with no locale set | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | no |
@@ -244,6 +315,10 @@ How to read it:
   of the rule table, and is "no" under dash, matching every `POSIX sh: no`. Bash 4.1 is in the
   matrix because it is the release just before the 4.2 boundary of `declare -g` and `lastpipe`.
   Bash 4.0 is the release just before the 4.1 boundary of `{fd}` redirections.
+- **POSIX-only gates.** The rows for `[[`, `let` and `source`, the rule table's `every`, are "yes" on
+  every Bash in the matrix and "no" under dash, so no `shellVersion` can change whether they report.
+  dash runs a script past each one without a syntax error, which is why a shell's own version check
+  can guard them; see [A branch for one shell](#a-branch-for-one-shell).
 - **Parameter transformations.** `@Q`, `@E`, `@P`, `@A` and `@a` start working in 4.4; `@U`, `@u`,
   `@L` and `@K` in 5.1; `@k` in 5.2.
 - **Unicode escapes.** `unicode-escape-beyond-latin1` (`\u0041`, `\u2713`, `\U0001F389`) works from
@@ -264,7 +339,7 @@ How to read it:
   `${a[*]-}` guards, `$'\303\251'`) use Bash syntax and appear only in Bash-target messages; the
   alternatives the POSIX-target messages give (`tr`, a named pipe, a temporary file or here-document,
   a `while IFS= read -r line` loop, a plain assignment, `eval`, `[ -n "${x+set}" ]`, `date`, `find`,
-  `wait "$pid"`) all work under dash.
+  `wait "$pid"`, `[ … ]` and `case`, `$(( … ))`, `. ./lib.sh`) all work under dash.
 - **`date +%s`.** `epoch-alt-date` passes under every shell here because the probes run with GNU
   `date`. `%s` is not in POSIX `date`; the message says so.
 - **`jq`.** The `no-associative-arrays` advice runs an external program, so its row shows that the

@@ -14,9 +14,12 @@ import { noAssociativeArrays } from '../src/rules/compat/no-associative-arrays.j
 import { noCaseModification } from '../src/rules/compat/no-case-modification.js';
 import { noCoproc } from '../src/rules/compat/no-coproc.js';
 import { noDeclareG } from '../src/rules/compat/no-declare-g.js';
+import { noDoubleBracket } from '../src/rules/compat/no-double-bracket.js';
 import { noLastpipeSemantics } from '../src/rules/compat/no-lastpipe-semantics.js';
+import { noLet } from '../src/rules/compat/no-let.js';
 import { noMapfile } from '../src/rules/compat/no-mapfile.js';
 import { noNegativeArrayIndex } from '../src/rules/compat/no-negative-array-index.js';
+import { noSource } from '../src/rules/compat/no-source.js';
 import { noAppendAllRedirect } from '../src/rules/compat/no-append-all-redirect.js';
 import { noCaseAttributes } from '../src/rules/compat/no-case-attributes.js';
 import { noCaseFallthrough } from '../src/rules/compat/no-case-fallthrough.js';
@@ -92,6 +95,9 @@ describe('registered rules', () => {
     expect(plugin.rules['compat/no-declare-g']).toBe(noDeclareG);
     expect(plugin.rules['compat/no-lastpipe-semantics']).toBe(noLastpipeSemantics);
     expect(plugin.rules['compat/no-negative-array-index']).toBe(noNegativeArrayIndex);
+    expect(plugin.rules['compat/no-double-bracket']).toBe(noDoubleBracket);
+    expect(plugin.rules['compat/no-let']).toBe(noLet);
+    expect(plugin.rules['compat/no-source']).toBe(noSource);
     expect(plugin.rules['compat/no-append-all-redirect']).toBe(noAppendAllRedirect);
     expect(plugin.rules['compat/no-case-attributes']).toBe(noCaseAttributes);
     expect(plugin.rules['compat/no-case-fallthrough']).toBe(noCaseFallthrough);
