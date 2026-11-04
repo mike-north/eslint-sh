@@ -16,12 +16,8 @@
  * which the user already sets once for the whole file set.
  */
 import { createRule } from '../create-rule.js';
-import type {
-  ShellRuleContext,
-  ShellRuleDefinition,
-  ShellRuleMetaInput,
-  ShellRuleVisitor,
-} from '../create-rule.js';
+import type { BuiltInRuleMeta } from '../create-rule.js';
+import type { ShellRule, ShellRuleContext, ShellRuleVisitor } from '../define-shell-rule.js';
 import { describeGate, isFeatureAvailable } from './version-gates.js';
 import type { CompatFeature, GateDescription } from './version-gates.js';
 
@@ -40,7 +36,7 @@ export interface CompatRuleSpec<MessageIds extends string> {
   /** The gate-table row this rule enforces. */
   readonly feature: CompatFeature;
   /** The rule's metadata; `schema` is fixed to `[]` by the factory. */
-  readonly meta: Omit<ShellRuleMetaInput<[], MessageIds>, 'schema'>;
+  readonly meta: Omit<BuiltInRuleMeta<[], MessageIds>, 'schema'>;
   /**
    * Builds the listeners for a file in which the feature is unavailable.
    * `gate` describes the requirement and the file's target for messages.
@@ -60,7 +56,7 @@ export interface CompatRuleSpec<MessageIds extends string> {
  */
 export function createCompatRule<MessageIds extends string>(
   spec: CompatRuleSpec<MessageIds>,
-): ShellRuleDefinition<[], MessageIds> {
+): ShellRule<[], MessageIds> {
   const { name, feature, meta, create } = spec;
   return createRule<[], MessageIds>({
     name,

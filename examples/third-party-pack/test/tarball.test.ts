@@ -148,11 +148,10 @@ beforeAll(() => {
       overrides: { '@eslint-sh/ast-services': `file:${astServicesTarball}` },
     }),
   );
-  execFileSync(
-    'npm',
-    ['install', '--no-audit', '--no-fund', 'eslint@^10', '@eslint/core@^1', pluginTarball],
-    { cwd: projectDir, encoding: 'utf8' },
-  );
+  execFileSync('npm', ['install', '--no-audit', '--no-fund', 'eslint@^10', pluginTarball], {
+    cwd: projectDir,
+    encoding: 'utf8',
+  });
 
   cpSync(join(packDir, 'src'), join(projectDir, 'pack-src'), { recursive: true });
   cpSync(join(packDir, 'test', 'fixtures'), join(projectDir, 'scripts'), { recursive: true });

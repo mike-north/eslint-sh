@@ -6,6 +6,9 @@
  * exact file (not a reconstruction) and asserts the markdown fence matches
  * it byte-for-byte, so the two can't silently drift.
  *
+ * Built with `defineShellRule`, which declares `meta.languages: ['sh/sh']`
+ * for it, so ESLint refuses to run the rule on a file of any other language.
+ *
  * Built on the `:command` launch class from the selector cookbook
  * (`../selectors.md`) — `:command` matches every `CallExpr`, so `create()`
  * narrows further by inspecting the command word and its flag arguments,
@@ -34,9 +37,9 @@
  * @see ../custom-rule-tutorial.md — the tutorial this rule backs
  * @see ../selectors.md — the `:command` launch class
  */
-import { resolveWord } from '@eslint-sh/eslint-plugin';
+import { defineShellRule, resolveWord } from '@eslint-sh/eslint-plugin';
 
-const noRmRf = {
+const noRmRf = defineShellRule({
   meta: {
     type: 'problem',
     docs: {
@@ -82,6 +85,6 @@ const noRmRf = {
       },
     };
   },
-};
+});
 
 export default noRmRf;

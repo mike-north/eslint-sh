@@ -18,7 +18,6 @@
   ],
   "devDependencies": {
     "@eslint-sh/eslint-plugin": "workspace:*",
-    "@eslint/core": "^1.2.1",
     "eslint": "^10.7.0"
   },
   "peerDependencies": {

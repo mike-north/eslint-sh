@@ -14,6 +14,7 @@
  * @import { PrintOptions } from '@eslint-sh/eslint-plugin/syntax'
  * @see ../custom-rule-tutorial.md — the tutorial this rule backs
  */
+import { defineShellRule } from '@eslint-sh/eslint-plugin';
 
 /**
  * Prints nested lines with two spaces per level instead of the printer's
@@ -22,7 +23,7 @@
  */
 const printOptions = { Indent: 2 };
 
-const noBackticks = {
+const noBackticks = defineShellRule({
   meta: {
     type: 'suggestion',
     fixable: 'code',
@@ -54,6 +55,6 @@ const noBackticks = {
       },
     };
   },
-};
+});
 
 export default noBackticks;

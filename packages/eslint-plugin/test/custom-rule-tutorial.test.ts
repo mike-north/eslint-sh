@@ -34,6 +34,15 @@
  *     matches its fence, fixes exactly what step 8 shows, and the step's
  *     nested-`if` formatting example is the real fixed output
  *     -> `describe('the printed-fix example (step 8)')`.
+ *   - Issue #189, criterion 6: every example is built with the public
+ *     `defineShellRule` and so declares `meta.languages: ['sh/sh']`
+ *     -> `describe('every example is a defineShellRule rule (step 2)')`; the
+ *     position-based text edit example, and the printed fix it is compared
+ *     with, produce exactly what step 9 shows
+ *     -> `describe('the position-based text edit example (step 9)')`; the
+ *     TypeScript example type-checks against the published declarations and
+ *     reports what step 10 says
+ *     -> `describe('the TypeScript example (step 10)')`.
  *
  * @see ../docs/custom-rule-tutorial.md — the tutorial this suite backs
  * @see ../docs/examples/no-rm-rf-rule.mjs — the shipped, canonical rule module
@@ -51,10 +60,11 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Linter } from 'eslint';
 import type { Linter as LinterNS, Rule } from 'eslint';
-import shPlugin from '../src/index.js';
+import shPlugin, { defineShellRule } from '../src/index.js';
 import type { ShellNode, ShellSourceCode } from '../src/index.js';
 import * as syntax from '../src/syntax/index.js';
 import { describe, expect, it } from 'vitest';
+import { typeFixtureDiagnostics } from './type-fixture.js';
 
 const sh = String.raw;
 
@@ -102,6 +112,20 @@ const canonicalPrintedFixSource = readFileSync(
 ).trimEnd();
 const canonicalOperatorSource = readFileSync(
   join(examplesDir, 'no-and-or-as-if-rule.mjs'),
+  'utf8',
+).trimEnd();
+const noFunctionKeywordModule = (await import('../docs/examples/no-function-keyword-rule.mjs')) as {
+  default: Rule.RuleModule;
+};
+const noListedCommandsModule = (await import('../docs/examples/no-listed-commands-rule.js')) as {
+  default: Rule.RuleModule;
+};
+const canonicalTextEditSource = readFileSync(
+  join(examplesDir, 'no-function-keyword-rule.mjs'),
+  'utf8',
+).trimEnd();
+const canonicalTypeScriptSource = readFileSync(
+  join(examplesDir, 'no-listed-commands-rule.ts'),
   'utf8',
 ).trimEnd();
 const canonicalEveryCommandSource = readFileSync(
@@ -567,5 +591,195 @@ describe('the printed-fix example (step 8)', () => {
     expect(canonicalPrintedFixSource).toContain(
       "@import { PrintOptions } from '@eslint-sh/eslint-plugin/syntax'",
     );
+  });
+});
+
+/** A flat config that registers `rule` as `my-rules/<name>`, the way step 3 registers a rule. */
+function registered(name: string, rule: Rule.RuleModule, ruleEntry: unknown = 'error') {
+  return [
+    {
+      files: ['**/*.sh'],
+      plugins: { sh: shPlugin, 'my-rules': { rules: { [name]: rule } } },
+      language: 'sh/sh',
+      rules: { [`my-rules/${name}`]: ruleEntry },
+    },
+  ] as LinterNS.Config[];
+}
+
+/** The body of the tutorial's ```<lang> fence that follows `marker`. */
+function fenceAfter(marker: string, lang = 'sh'): string {
+  const at = tutorialMarkdown.indexOf(marker);
+  expect(at).toBeGreaterThan(-1);
+  const fence = new RegExp(`\`\`\`${lang}\n([\\s\\S]*?)\`\`\``).exec(tutorialMarkdown.slice(at));
+  return fence?.[1] ?? '';
+}
+
+describe('every example is a defineShellRule rule (step 2)', () => {
+  const examples: [string, unknown][] = [
+    ['no-rm-rf-rule.mjs', noRmRfModule.default],
+    ['no-curl-in-functions-rule.mjs', noCurlInFunctionsModule.default],
+    ['no-and-or-as-if-rule.mjs', noAndOrAsIfModule.default],
+    ['no-backticks-rule.mjs', noBackticksModule.default],
+    ['no-function-keyword-rule.mjs', noFunctionKeywordModule.default],
+    ['no-listed-commands-rule.ts', noListedCommandsModule.default],
+  ];
+
+  it.each(examples)('%s declares meta.languages: ["sh/sh"]', (_file, rule) => {
+    expect((rule as { meta: { languages: unknown } }).meta.languages).toEqual(['sh/sh']);
+  });
+
+  it.each(examples)('%s imports defineShellRule from the package entry point', (file) => {
+    expect(readFileSync(join(examplesDir, file), 'utf8')).toMatch(
+      /^import \{ defineShellRule(, resolveWord)? \} from '@eslint-sh\/eslint-plugin';$/mu,
+    );
+  });
+
+  it('makes ESLint refuse the step-3 wiring when its entry has no language key, as step 2 says', () => {
+    const [entry] = configModule.default;
+    const { language: _language, ...withoutLanguage } = entry;
+    expect(tutorialMarkdown).toContain('The following rules do not support the language "js/js"');
+    expect(() =>
+      new Linter().verify('rm -rf build\n', [withoutLanguage], { filename: 'test.sh' }),
+    ).toThrow('The following rules do not support the language "js/js"');
+  });
+});
+
+describe('the position-based text edit example (step 9)', () => {
+  const fixture =
+    'function greet {\n    # Say hello.\n    printf \'%s\\n\' \\\n        "hello, $1"   # to stdout\n}\n';
+  const textEdited =
+    'greet() {\n    # Say hello.\n    printf \'%s\\n\' \\\n        "hello, $1"   # to stdout\n}\n';
+  const printed =
+    'greet() {\n    # Say hello.\n    printf \'%s\\n\' \\\n        "hello, $1" # to stdout\n}\n';
+
+  /** The printed-fix version step 9 compares against, built as the step describes it. */
+  function printedFixRule(options?: { Indent: number }): Rule.RuleModule {
+    return defineShellRule({
+      meta: { type: 'suggestion', fixable: 'code', schema: [], messages: { useParens: 'x' } },
+      create(context) {
+        const { sourceCode } = context;
+        return {
+          FuncDecl(node) {
+            const copy = sourceCode.getEditableSyntax(node);
+            if (copy.Type !== 'FuncDecl') return;
+            copy.RsrvWord = false;
+            copy.Parens = true;
+            const { range, text } = sourceCode.getPrintedReplacement(node, copy, options);
+            context.report({
+              node,
+              messageId: 'useParens',
+              fix: (fixer) => fixer.replaceTextRange(range, text),
+            });
+          },
+        };
+      },
+    }) as unknown as Rule.RuleModule;
+  }
+
+  const config = registered('no-function-keyword', noFunctionKeywordModule.default);
+
+  it("the tutorial's sixth mjs fence is byte-for-byte identical to docs/examples/no-function-keyword-rule.mjs", () => {
+    expect(readMjsFences()[5]?.trimEnd()).toBe(canonicalTextEditSource);
+  });
+
+  it('reports the keyword form and fixes only its first line, exactly as step 9 shows', () => {
+    expect(
+      fenceAfter('Register it the same way as the rule in step 3. For\n\n```sh\nfunction'),
+    ).toBe(fixture);
+    expect(fenceAfter('`eslint --fix` changes only the first line:')).toBe(textEdited);
+
+    const linter = new Linter();
+    expect(
+      linter.verify(fixture, config, { filename: 'test.sh' }).map((m) => [m.line, m.message]),
+    ).toEqual([[1, 'Declare `greet` as `greet() { … }`, without the `function` keyword.']]);
+    expect(linter.verifyAndFix(fixture, config, { filename: 'test.sh' })).toEqual({
+      fixed: true,
+      messages: [],
+      output: textEdited,
+    });
+  });
+
+  it('the printed-fix comparison is the real output of printing the edited function', () => {
+    expect(fenceAfter('even with `Indent` matching the source')).toBe(printed);
+
+    const fixed = new Linter().verifyAndFix(
+      fixture,
+      registered('printed', printedFixRule({ Indent: 4 })),
+      { filename: 'test.sh' },
+    );
+    expect(fixed.output).toBe(printed);
+  });
+
+  it('with default print options, the printed fix also turns the indentation into tabs', () => {
+    const fixed = new Linter().verifyAndFix(fixture, registered('printed', printedFixRule()), {
+      filename: 'test.sh',
+    });
+    expect(fixed.output).toBe(
+      'greet() {\n\t# Say hello.\n\tprintf \'%s\\n\' \\\n\t\t"hello, $1" # to stdout\n}\n',
+    );
+  });
+
+  it('places the fix by string offset after multibyte text', () => {
+    // `# café 🚀` is 9 UTF-16 code units but 12 UTF-8 bytes: byte offsets would
+    // land the replacement three characters too far right.
+    const source = '# café 🚀\nfunction grüß { echo "日本"; }\n';
+    const linter = new Linter();
+    const [message] = linter.verify(source, config, { filename: 'test.sh' });
+    // `function grüß { echo "日本"; }` is 28 characters, so the exclusive end is column 29.
+    expect(message).toMatchObject({ line: 2, column: 1, endLine: 2, endColumn: 29 });
+    expect(linter.verifyAndFix(source, config, { filename: 'test.sh' }).output).toBe(
+      '# café 🚀\ngrüß() { echo "日本"; }\n',
+    );
+  });
+
+  it('leaves `name() {` and `function name() {` alone', () => {
+    expect(
+      new Linter().verify('a() { :; }\nfunction b() { :; }\n', config, { filename: 'test.sh' }),
+    ).toEqual([]);
+  });
+});
+
+describe('the TypeScript example (step 10)', () => {
+  it("the tutorial's ts fence is byte-for-byte identical to docs/examples/no-listed-commands-rule.ts", () => {
+    expect(fenceAfter('`docs/examples/no-listed-commands-rule.ts`:', 'ts').trimEnd()).toBe(
+      canonicalTypeScriptSource,
+    );
+  });
+
+  // Resolves `@eslint-sh/eslint-plugin` through the package's own `exports`,
+  // i.e. the published declaration rollup, as a consumer's compiler would.
+  it(
+    'type-checks against the published declarations with no diagnostics',
+    { timeout: 60_000 },
+    () => {
+      expect(typeFixtureDiagnostics('../../docs/examples/no-listed-commands-rule.ts')).toEqual([]);
+    },
+  );
+
+  it('reports a listed command run through sudo, as step 10 says', () => {
+    const ruleEntry = ['error', { commands: ['telnet'] }];
+    expect(tutorialMarkdown).toContain(
+      "`'my-rules/no-listed-commands': ['error', { commands: ['telnet'] }]`",
+    );
+    expect(tutorialMarkdown).toContain('`` `telnet` is not allowed in this project. ``');
+
+    const messages = new Linter().verify(
+      'sudo telnet example.com\nssh example.com\n',
+      registered('no-listed-commands', noListedCommandsModule.default, ruleEntry),
+      { filename: 'test.sh' },
+    );
+    expect(messages.map((m) => [m.line, m.column, m.message])).toEqual([
+      [1, 1, '`telnet` is not allowed in this project.'],
+    ]);
+  });
+
+  it('reports nothing with no commands configured', () => {
+    expect(
+      new Linter().verify(
+        'telnet example.com\n',
+        registered('no-listed-commands', noListedCommandsModule.default),
+        { filename: 'test.sh' },
+      ),
+    ).toEqual([]);
   });
 });

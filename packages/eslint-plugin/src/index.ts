@@ -27,6 +27,16 @@ export type {
   DeclaredCommand,
 } from './declaration-conventions/declaration-convention.js';
 export { commentPragma } from './declaration-conventions/comment-pragma.js';
+export { resolveDeclarationConvention } from './rules/resolve-declaration-convention.js';
+export type { DeclarationConventionBindingContext } from './rules/resolve-declaration-convention.js';
+export { defineShellRule } from './rules/define-shell-rule.js';
+export type {
+  ShellRule,
+  ShellRuleContext,
+  ShellRuleMeta,
+  ShellRuleSpec,
+  ShellRuleVisitor,
+} from './rules/define-shell-rule.js';
 export { createWrapperRule } from './rules/create-wrapper-rule.js';
 export type { WrapperRuleConfig, WrapperRuleSubcommands } from './rules/create-wrapper-rule.js';
 export type { WrapperSpec } from 'sh-ast/analyze';
@@ -41,10 +51,11 @@ export type { WrapperSpec } from 'sh-ast/analyze';
  * package's own `package.json` at runtime — never hardcoded (see
  * `version.ts`).
  *
- * `rules` holds the plugin's built-in rules, each declaring
- * `meta.languages: ["sh/sh"]` and linking its docs page from
- * `meta.docs.url`. Consumers can also supply their own rules while sharing
- * parsing, selectors, source coordinates, and directive semantics.
+ * `rules` holds the plugin's built-in rules, each built with
+ * `defineShellRule` (so each declares `meta.languages: ["sh/sh"]`) and
+ * linking its docs page from `meta.docs.url`. Consumers can also supply their
+ * own rules, built with the same `defineShellRule`, while sharing parsing,
+ * selectors, source coordinates, and directive semantics.
  *
  * `configs.recommended` is the `sh/recommended` preset: a single config
  * object carrying `plugins: { sh }` and `language: "sh/sh"` but no `files`,

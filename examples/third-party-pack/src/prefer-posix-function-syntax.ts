@@ -9,11 +9,10 @@
  *
  * Only a `function name` declaration with one name and no parentheses is rewritten.
  */
+import { defineShellRule } from '@eslint-sh/eslint-plugin';
 import type { FuncDecl } from '@eslint-sh/eslint-plugin/syntax';
-import { SHELL_LANGUAGE_ID } from './rule-types.js';
-import type { PackRule } from './rule-types.js';
 
-export const preferPosixFunctionSyntax: PackRule<'useParens'> = {
+export const preferPosixFunctionSyntax = defineShellRule({
   meta: {
     type: 'suggestion',
     fixable: 'code',
@@ -21,7 +20,6 @@ export const preferPosixFunctionSyntax: PackRule<'useParens'> = {
       description: 'prefer `name() { … }` over the `function` keyword',
       url: 'https://example.invalid/shell-rule-pack/prefer-posix-function-syntax',
     },
-    languages: [SHELL_LANGUAGE_ID],
     schema: [],
     messages: {
       useParens: 'Declare `{{name}}` as `{{name}}() { … }` instead of with the `function` keyword.',
@@ -50,4 +48,4 @@ export const preferPosixFunctionSyntax: PackRule<'useParens'> = {
       },
     };
   },
-};
+});

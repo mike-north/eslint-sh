@@ -172,3 +172,74 @@ export default [
   },
 ];
 ```
+
+## Reading the convention in your own rule
+
+`sh/no-undeclared-commands` and `sh/no-unused-declarations` are the built-in rules that read the
+bound convention. A rule of your own can read it too, with `resolveDeclarationConvention(context)`
+from `@eslint-sh/eslint-plugin`. It is the function the built-in rules use, so your rule gets the
+same behavior without re-implementing it:
+
+- It returns the convention from the rule's own `declarationConvention` option, else from
+  `settings.sh.declarationConvention`, else `null`. With `null`, return no listeners: there is
+  nothing to check.
+- A bound value that isn't a convention throws the same configuration error the built-in rules
+  throw, naming the setting: `Invalid settings.sh.declarationConvention: expected a declaration
+  convention`, and so on. Call it from `create()`, so the error surfaces when ESLint lints a file.
+
+This rule reports a declaration that is out of alphabetical order, under whichever convention the
+project binds. It is the shipped file
+[`examples/sorted-declarations-rule.mjs`](./examples/sorted-declarations-rule.mjs), and
+`test/declaration-conventions-doc.test.ts` runs it in CI with both `commentPragma` and the
+`# @dep` convention above.
+
+```mjs
+/**
+ * A rule of your own that reads the bound declaration convention: it reports
+ * a declaration that is out of alphabetical order. From
+ * `../declaration-conventions.md`, and run in CI.
+ */
+import { defineShellRule, resolveDeclarationConvention } from '@eslint-sh/eslint-plugin';
+
+const sortedDeclarations = defineShellRule({
+  meta: {
+    type: 'suggestion',
+    schema: [],
+    messages: { unsorted: 'Declare `{{name}}` before `{{previous}}`.' },
+  },
+  create(context) {
+    // The bound convention, checked exactly as the built-in rules check it;
+    // `null` when none is bound, and then the rule has nothing to check.
+    const convention = resolveDeclarationConvention(context);
+    if (convention === null) {
+      return {};
+    }
+    return {
+      File() {
+        const { sourceCode } = context;
+        const declared = convention.declaredCommands(sourceCode);
+        for (let i = 1; i < declared.length; i++) {
+          const previous = declared[i - 1].name;
+          const { name, range } = declared[i];
+          if (name < previous) {
+            context.report({
+              loc: {
+                start: sourceCode.getLocFromIndex(range[0]),
+                end: sourceCode.getLocFromIndex(range[1]),
+              },
+              messageId: 'unsorted',
+              data: { name, previous },
+            });
+          }
+        }
+      },
+    };
+  },
+});
+
+export default sortedDeclarations;
+```
+
+With `commentPragma` bound, `# uses: jq curl` reports `curl`: `` Declare `curl` before `jq`. ``
+`defineShellRule` and writing rules in general are covered in the [custom-rule
+tutorial](./custom-rule-tutorial.md).
