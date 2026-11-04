@@ -115,7 +115,7 @@ the rules yourself:
   and enables all twenty-one version-gated `compat/*` rules at `error`. Use it for scripts that must run on the Bash
   3.2 that macOS ships as `/bin/bash`.
 - **`sh.configs['posix-portable']`** reports the Bash-only constructs in the table above, which
-  fail on dash, but not `local`, `echo -e` or the others listed under
+  fail or read as unset on dash, but not `local`, `echo -e` or the others listed under
   [What `posix-portable` does not report](#what-posix-portable-does-not-report), so a clean run does
   not prove a script runs under every POSIX `sh`. It sets `languageOptions: { dialect: 'posix' }` and
   enables all twenty-four `compat/*` rules, `sh/shebang-matches-dialect`, and

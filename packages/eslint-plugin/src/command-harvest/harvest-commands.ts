@@ -70,9 +70,10 @@ export interface HarvestedCommand {
 
 /**
  * The names of every function the file defines, anywhere in it (top level,
- * nested in another function, inside a conditional, …). Position does not
- * matter: a call that precedes the definition, or that is only reached
- * through it, still runs the function and not an external command. zsh's
+ * nested in another function, inside a conditional, …). Position is not read,
+ * so this answers "could this name be a function", not "is it one at this
+ * call": a call in a function body usually runs after a later definition, but a
+ * top-level call before the definition does not run it. zsh's
  * `function a b { … }` defines every listed name.
  *
  * @internal
