@@ -70,6 +70,29 @@ function toFileError(error: unknown, source: string): FileError {
 }
 
 /**
+ * U+0080, which mvdan/sh's reader uses as its internal end-of-input marker (`utf8.RuneSelf`).
+ * Outside quotes the parser stops at it without an error, so every rule would silently skip
+ * the rest of the file (an `eval` after it would never be reported).
+ */
+const END_OF_INPUT_MARKER = '\u0080';
+
+/**
+ * The fatal parse error for a source holding U+0080, at the first one, or `undefined` when it
+ * holds none. Checked before parsing so a silently truncated tree never reaches the rules;
+ * inside quotes the parser would fail anyway, with a misleading "reached EOF" message.
+ */
+function endOfInputMarkerError(source: string): FileError | undefined {
+  const index = source.indexOf(END_OF_INPUT_MARKER);
+  if (index === -1) return undefined;
+  const location = new SourceCoordinates(source).atIndex(index);
+  return {
+    message: 'the character U+0080 is not supported: the parser reads it as end of input',
+    line: location.line,
+    column: location.column,
+  };
+}
+
+/**
  * `ShellLanguage` — the `@eslint/core` `Language` implementation for shell
  * scripts. Registered by the plugin as `languages.sh`, so consumers select
  * it via `language: "sh/sh"`.
@@ -141,7 +164,9 @@ export class ShellLanguage implements Language {
    * A file whose extension marks it as a known non-shell source type (for
    * example `.js` or `.json`) is never shell-parsed: it fails with a single
    * diagnostic explaining that a `language: 'sh/sh'` config entry without
-   * `files` reached it, and how to scope that entry.
+   * `files` reached it, and how to scope that entry. A source holding U+0080
+   * fails at that character, because the parser would otherwise stop there
+   * without an error.
    */
   parse(file: File, context: { languageOptions: ShellLanguageOptions }): ParseResult<ShellFile> {
     const misappliedError = nonShellFileError(file.path);
@@ -151,6 +176,10 @@ export class ShellLanguage implements Language {
 
     const text = file.body as string;
     const dialect: ShellDialect = context.languageOptions.dialect ?? 'bash';
+    const unsupported = endOfInputMarkerError(text);
+    if (unsupported !== undefined) {
+      return { ok: false, errors: [unsupported] };
+    }
 
     try {
       const parsed = parseWithPositionsSync(text, {

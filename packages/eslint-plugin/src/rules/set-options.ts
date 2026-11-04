@@ -111,7 +111,8 @@ export interface ParsedSetArguments {
  * Changes found before processing stops are kept: `set -e "$x"` still enables
  * `errexit`, then stops (`unknown`) at `"$x"`, whose expansion could be
  * anything. A lone `-` turns off `xtrace` and `verbose` (POSIX) and ends option
- * processing, as `--` does.
+ * processing, as `--` does. A lone `+` changes nothing and does not end
+ * option processing: bash and dash both read `set + -e` as `set -e`.
  *
  * @param args - Each argument's static text, or `null` when it is not static.
  * @internal
@@ -128,6 +129,7 @@ export function parseSetArguments(args: readonly (string | null)[]): ParsedSetAr
       changes.push({ option: 'xtrace', enable: false }, { option: 'verbose', enable: false });
       return { changes, stoppedBy: undefined };
     }
+    if (arg === '+') continue;
     const sign = arg[0];
     if ((sign !== '-' && sign !== '+') || arg.length < 2) return { changes, stoppedBy: 'operand' };
     const enable = sign === '-';
