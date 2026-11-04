@@ -64,6 +64,13 @@ describe('sh/require-network-wrapper', () => {
         'git clone --depth "$n" ./x dest',
         'git clone ./x "$dest" "$more"',
         'git clone --no-recurse-submodules ./x',
+        'git clone ./x -- --recurse-submodules',
+        'git clone ./x d -- --bundle-uri=u',
+        'git clone -- ./x --bundle-uri=u',
+        'git clone ./x --depth 1',
+        'git clone ./x d --depth 1 -q',
+        'git clone ./x --no-recurse-submodules d',
+        'git clone ./x --depth "$n"',
         'git clone -j4 ./x',
         'git clone -j 4 ./x',
         'git clone --jobs=4 ./x d',
@@ -230,6 +237,141 @@ describe('sh/require-network-wrapper', () => {
       },
     ],
     invalid: [
+      {
+        name: '#195 criterion 2: --recurse-submodules after the source',
+        code: 'git clone ./x --recurse-submodules\n',
+        options: RETRY,
+        errors: [
+          {
+            messageId: 'unwrappedCommand',
+            data: { command: 'git clone', wrapper: 'retry' },
+            line: 1,
+            column: 1,
+            endLine: 1,
+            endColumn: 35,
+          },
+        ],
+      },
+      {
+        name: '#195 criterion 2: --recurse-submodules after source and destination',
+        code: 'git clone ./main1 b1 --recurse-submodules\n',
+        options: RETRY,
+        errors: [
+          {
+            messageId: 'unwrappedCommand',
+            data: { command: 'git clone', wrapper: 'retry' },
+            line: 1,
+            column: 1,
+            endLine: 1,
+            endColumn: 42,
+          },
+        ],
+      },
+      {
+        name: '#195 criterion 2: --recursive after the source',
+        code: 'git clone ./x --recursive\n',
+        options: RETRY,
+        errors: [
+          {
+            messageId: 'unwrappedCommand',
+            data: { command: 'git clone', wrapper: 'retry' },
+            line: 1,
+            column: 1,
+            endLine: 1,
+            endColumn: 26,
+          },
+        ],
+      },
+      {
+        name: '#195 criterion 2: --remote-submodules after the source',
+        code: 'git clone ./x --remote-submodules\n',
+        options: RETRY,
+        errors: [
+          {
+            messageId: 'unwrappedCommand',
+            data: { command: 'git clone', wrapper: 'retry' },
+            line: 1,
+            column: 1,
+            endLine: 1,
+            endColumn: 34,
+          },
+        ],
+      },
+      {
+        name: '#195 criterion 2: --bundle-uri=URL after the source',
+        code: 'git clone ./x --bundle-uri=https://h/b\n',
+        options: RETRY,
+        errors: [
+          {
+            messageId: 'unwrappedCommand',
+            data: { command: 'git clone', wrapper: 'retry' },
+            line: 1,
+            column: 1,
+            endLine: 1,
+            endColumn: 39,
+          },
+        ],
+      },
+      {
+        name: '#195 criterion 2: --bundle-uri URL after source and destination',
+        code: 'git clone ./x d --bundle-uri https://h/b\n',
+        options: RETRY,
+        errors: [
+          {
+            messageId: 'unwrappedCommand',
+            data: { command: 'git clone', wrapper: 'retry' },
+            line: 1,
+            column: 1,
+            endLine: 1,
+            endColumn: 41,
+          },
+        ],
+      },
+      {
+        name: '#195 criterion 2: --bundle-uri=URL after another option',
+        code: 'git clone ./x --depth 1 --bundle-uri=u\n',
+        options: RETRY,
+        errors: [
+          {
+            messageId: 'unwrappedCommand',
+            data: { command: 'git clone', wrapper: 'retry' },
+            line: 1,
+            column: 1,
+            endLine: 1,
+            endColumn: 39,
+          },
+        ],
+      },
+      {
+        name: '#195 criterion 2: an undeclared option after the source',
+        code: 'git clone ./x --frobnicate\n',
+        options: RETRY,
+        errors: [
+          {
+            messageId: 'unwrappedCommand',
+            data: { command: 'git clone', wrapper: 'retry' },
+            line: 1,
+            column: 1,
+            endLine: 1,
+            endColumn: 27,
+          },
+        ],
+      },
+      {
+        name: '#195 criterion 2: a dynamic word before the source',
+        code: 'git clone "$opt" ./x\n',
+        options: RETRY,
+        errors: [
+          {
+            messageId: 'unwrappedCommand',
+            data: { command: 'git clone', wrapper: 'retry' },
+            line: 1,
+            column: 1,
+            endLine: 1,
+            endColumn: 21,
+          },
+        ],
+      },
       {
         name: '#195 criterion 2: --bundle-uri=URL fetches from the URL whatever the source is',
         code: 'git clone --bundle-uri=http://127.0.0.1:18765/b.bundle ./sub d\n',

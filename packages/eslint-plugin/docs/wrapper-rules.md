@@ -181,7 +181,10 @@ subcommand), so the factory itself knows no command:
   allows `git clone ./x` and `git clone --depth 1 /srv/x.git`. Only the operand decides: words
   after it (`git clone ./x "$dest"`), and the value of a declared option (`--depth "$n"`), may be
   dynamic. An operand that is dynamic, or that follows an option the entry does not declare, is
-  not known to be local and is reported. Leave an option out of the entry when it can make the
+  not known to be local and is reported. The whole argument list up to a literal `--` is read, not
+  only up to the operand, because options may follow operands (`git clone ./x --recurse-submodules`):
+  an option the entry does not declare anywhere before `--` makes the invocation not local, and
+  words after `--` are operands. Leave an option out of the entry when it can make the
   command reach elsewhere (`--recurse-submodules`).
 
 Anything that is not provably local is reported.

@@ -291,3 +291,38 @@ describe('createWrapperRule: localInvocations validation (issue #195)', () => {
     ).not.toThrow();
   });
 });
+
+describe('createWrapperRule: localOperand reads the whole argument list (issue #195)', () => {
+  const fetchRule = createWrapperRule({
+    commands: ['fetcher'],
+    wrapper: 'retry',
+    localInvocations: {
+      fetcher: {
+        localOperand: { localPrefixes: ['./'], noArgFlags: ['-q'], argFlags: ['--depth'] },
+      },
+    },
+  });
+  const lines = (code: string) =>
+    verifyShell(code, {
+      plugins: { acme: { rules: { 'local-fetch': fetchRule } } },
+      rules: { 'acme/local-fetch': 'error' },
+    }).map(({ line }) => line);
+
+  it.each(['fetcher ./x', 'fetcher -q ./x', 'fetcher ./x -q', 'fetcher ./x --depth 1 d -q'])(
+    'allows %s',
+    (code) => {
+      expect(lines(`${code}\n`)).toEqual([]);
+    },
+  );
+
+  it.each(['fetcher ./x --net', 'fetcher ./x -q --net', 'fetcher ./x d --other 1', 'fetcher x'])(
+    'reports %s: an undeclared option after the operand, or a non-local operand',
+    (code) => {
+      expect(lines(`${code}\n`)).toEqual([1]);
+    },
+  );
+
+  it('does not read words after a literal --', () => {
+    expect(lines('fetcher ./x -- --net\n')).toEqual([]);
+  });
+});

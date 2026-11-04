@@ -444,13 +444,19 @@ interface ListedCommandFinding {
 }
 
 /**
- * The first operand of `args` once the declared options of `operand` are
- * skipped, or `null` when there is none, when an undeclared or dynamic word
- * stands where an option or the operand would, or when the operand itself is
- * not static. `args` holds each word's static text, or `null` for a dynamic
- * word. A dynamic word is only tolerated as an option's value (`--depth "$n"`)
- * or after the operand, since neither can change which operand comes first;
- * only the operand decides.
+ * The first operand of `args`, once every option of `operand` has been read,
+ * or `null` when the invocation cannot be shown to use only that operand.
+ *
+ * The whole argument list up to a literal `--` is scanned, not just up to the
+ * operand, because commands such as `git clone` accept options after their
+ * operands (`git clone ./x --recurse-submodules`). Every option must be one
+ * the entry declares; an undeclared option anywhere before `--`, a dynamic word
+ * where an option or the first operand would stand, or a missing or dynamic
+ * operand gives `null`. Words after `--` are operands and are not read.
+ * `args` holds each word's static text, or `null` for a dynamic word. A dynamic
+ * word is tolerated as an option's value (`--depth "$n"`) and after the first
+ * operand (`git clone ./x "$dest"`), where it cannot change which operand
+ * comes first.
  */
 function firstOperand(
   args: readonly (string | null)[],
@@ -458,11 +464,20 @@ function firstOperand(
 ): string | null {
   const noArg = new Set(operand.noArgFlags ?? []);
   const withArg = new Set(operand.argFlags ?? []);
+  let first: string | null | undefined;
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
-    if (arg === null) return null;
-    if (arg === '--') return args[i + 1] ?? null;
-    if (!arg.startsWith('-') || arg === '-') return arg;
+    if (arg === null) {
+      if (first === undefined) return null;
+      continue;
+    }
+    if (arg === '--') {
+      return first === undefined ? (args[i + 1] ?? null) : first;
+    }
+    if (!arg.startsWith('-') || arg === '-') {
+      first ??= arg;
+      continue;
+    }
     if (noArg.has(arg)) continue;
     if (withArg.has(arg)) {
       i++;
@@ -474,7 +489,7 @@ function firstOperand(
     if (!arg.startsWith('--') && arg.length > 2 && withArg.has(arg.slice(0, 2))) continue;
     return null;
   }
-  return null;
+  return first ?? null;
 }
 
 /**

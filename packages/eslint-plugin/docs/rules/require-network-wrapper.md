@@ -42,7 +42,9 @@ clone reported. So do `--recurse-submodules`, `--recursive` and `--remote-submod
 repository's `.gitmodules` can point at a remote URL, which those options fetch) and
 `--bundle-uri` (it fetches from its URL, `--bundle-uri=URL` or `--bundle-uri URL`, whatever the
 source is). `--no-recurse-submodules` and an attached or separate option value such as `-j4` or
-`-j 4` do not change that the source is local. A rule pack binds
+`-j 4` do not change that the source is local. Options are read wherever they appear before a literal `--`, so
+`git clone ./x --recurse-submodules` and `git clone ./x d --bundle-uri URL` report too, while
+`git clone ./x -- --recurse-submodules` (everything after `--` is an operand) does not. A rule pack binds
 the same kind of exemptions in [`createWrapperRule`](../wrapper-rules.md) with
 `localInvocations`; the factory itself names no command.
 
