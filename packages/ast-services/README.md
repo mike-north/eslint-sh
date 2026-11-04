@@ -5,6 +5,10 @@ that is one function, `format`, which rewrites a whole shell script into the can
 mvdan/sh's printer (the `shfmt` style). Whole-file reformatting does not fit ESLint's text-range
 fix model, so it lives here instead of in `@eslint-sh/eslint-plugin`.
 
+> **Not on npm yet.** This package is marked `private` until its first publish is set up, so
+> `npm install @eslint-sh/ast-services` does not work today. It is versioned with the other
+> packages and can be packed from this repository.
+
 The package is on the 0.x line: its surface may change between minor releases.
 
 ## Installation
