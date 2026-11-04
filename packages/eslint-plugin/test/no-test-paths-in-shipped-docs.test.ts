@@ -24,14 +24,6 @@ const docsDir = join(packageDir, 'docs');
  */
 const testPathPattern = /(?<![\w-])test\/\S|\b[\w-]+\.test\.(?:[cm]?[jt]s)\b/;
 
-/**
- * Pages that still name a test file and are being rewritten elsewhere
- * (declaration-convention docs are owned by https://github.com/mike-north/eslint-sh/issues/206).
- * Remove each entry when its page stops naming one; the test below fails if an
- * entry becomes stale.
- */
-const pendingPages: readonly string[] = ['declaration-conventions.md'];
-
 function listFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
     entry.isDirectory() ? listFiles(join(dir, entry.name)) : [join(dir, entry.name)],
@@ -64,15 +56,7 @@ describe('shipped docs name no repository test path (issue #212)', () => {
   });
 
   it('no shipped doc or example names a test/ path or a test file', () => {
-    const found = files
-      .filter((file) => !pendingPages.includes(relative(docsDir, file)))
-      .flatMap(testPathReferences);
+    const found = files.flatMap(testPathReferences);
     expect(found).toEqual([]);
-  });
-
-  it('every pending page still names one (otherwise drop it from the list)', () => {
-    for (const page of pendingPages) {
-      expect(testPathReferences(join(docsDir, page)).length, page).toBeGreaterThan(0);
-    }
   });
 });
