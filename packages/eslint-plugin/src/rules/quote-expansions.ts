@@ -25,7 +25,7 @@
  *   glob characters (`$#`, `$?`, `$$`, `$!`, `$-`), length expansions
  *   (`${#var}`), and, under the `bash` and `bats` dialects, the Bash
  *   variables that always hold an integer (`$RANDOM`, `$SECONDS`, `$LINENO`,
- *   `$PPID`, `$UID`, `$EUID`, `$OPTIND`, `$BASH_SUBSHELL`).
+ *   `$PPID`, `$OPTIND`, `$BASH_SUBSHELL`).
  *
  * - **zsh**: under `dialect: "zsh"`, parameter expansions are not reported,
  *   because zsh neither splits nor globs an unquoted parameter by default.
@@ -67,10 +67,13 @@ const SINGLE_WORD_SPECIALS: ReadonlySet<string> = new Set(['#', '?', '$', '!', '
  * reference is one word with no glob characters, like the specials above.
  * Bash keeps them integers: assigning text to `RANDOM`, `SECONDS` or `OPTIND`
  * evaluates it arithmetically, `LINENO` and `BASH_SUBSHELL` ignore
- * assignments, and `PPID`, `UID` and `EUID` are read-only. Each exists in
- * every Bash from 3.2, the oldest target eslint-sh supports.
+ * assignments, and `PPID` is read-only; a hostile value in the environment is
+ * ignored for each of them. Each exists in every Bash from 3.2, the oldest
+ * target eslint-sh supports.
  *
- * Left out on purpose: `BASHPID` (Bash 4.0), `EPOCHSECONDS` (5.0) and
+ * Left out on purpose: `UID` and `EUID`, which Bash imports verbatim from the
+ * environment (`env UID='a *' bash -c 'echo "[$UID]"'` prints `[a *]`), so
+ * they can hold text that splits and globs; `BASHPID` (Bash 4.0), `EPOCHSECONDS` (5.0) and
  * `SRANDOM` (5.1), which an older Bash leaves unset, so an unquoted reference
  * there expands to no word at all; `EPOCHREALTIME`, whose decimal separator
  * follows the locale; and variables a script or the environment may set to
@@ -82,8 +85,6 @@ const BASH_INTEGER_VARIABLES: ReadonlySet<string> = new Set([
   'SECONDS',
   'LINENO',
   'PPID',
-  'UID',
-  'EUID',
   'OPTIND',
   'BASH_SUBSHELL',
 ]);

@@ -149,7 +149,7 @@ describe('sh/quote-expansions', () => {
       },
       {
         name: 'exemption (Bash integer variables): each always expands to one integer word under bash',
-        code: 'echo $RANDOM $SECONDS $LINENO $PPID $UID $EUID $OPTIND $BASH_SUBSHELL\nsleep ${RANDOM}\n',
+        code: 'echo $RANDOM $SECONDS $LINENO $PPID $OPTIND $BASH_SUBSHELL\nsleep ${RANDOM}\n',
         languageOptions: BASH,
       },
       {
@@ -233,6 +233,15 @@ describe('sh/quote-expansions', () => {
           unquoted('$BASHPID', 1, 6, 14, 'echo "$BASHPID" $SRANDOM $EPOCHSECONDS\n'),
           unquoted('$SRANDOM', 1, 15, 23, 'echo $BASHPID "$SRANDOM" $EPOCHSECONDS\n'),
           unquoted('$EPOCHSECONDS', 1, 24, 37, 'echo $BASHPID $SRANDOM "$EPOCHSECONDS"\n'),
+        ],
+      },
+      {
+        name: 'Bash integer variables: $UID and $EUID are imported verbatim from the environment, so they report',
+        code: 'rm $UID $EUID\n',
+        languageOptions: BASH,
+        errors: [
+          unquoted('$UID', 1, 4, 8, 'rm "$UID" $EUID\n'),
+          unquoted('$EUID', 1, 9, 14, 'rm $UID "$EUID"\n'),
         ],
       },
       {
