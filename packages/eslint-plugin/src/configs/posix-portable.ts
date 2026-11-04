@@ -12,8 +12,7 @@
  * that really fail on dash, and the parser rejects some others; it deliberately
  * leaves `local`, `echo -e` and the rest of shellcheck's SC3xxx catalog to
  * shellcheck, which is why it does not promise "any POSIX `sh`". The scope and
- * the shell behaviour behind it are recorded in
- * `design/POSIX-PORTABLE-SCOPE.md` and stated for users in `docs/compat.md`.
+ * the shell behaviour behind it are stated for users in `docs/compat.md`.
  *
  * `require-strict-mode` is configured, not merely enabled. Its default under
  * `posix` is already `set -eu`, but the preset states `mode: 'set -eu'`

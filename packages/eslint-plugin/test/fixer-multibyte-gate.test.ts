@@ -105,6 +105,13 @@ const FIXTURES: readonly Fixture[] = [
     ],
   },
   {
+    rule: 'compat/no-source',
+    name: 'replaces source with a dot between multibyte commands',
+    code: 'echo 🎉; source "./日本.sh"; echo é\n',
+    languageOptions: { dialect: 'posix' },
+    suggestions: ['echo 🎉; . "./日本.sh"; echo é\n'],
+  },
+  {
     rule: 'require-tty-guard',
     name: 'wraps an interactive read in a tty guard, among emoji and CJK',
     code: 'echo "🎉"; read -p "名前: " name; echo "é"\n',
