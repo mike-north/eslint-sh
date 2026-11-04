@@ -6,17 +6,18 @@
  * killed after the grace period instead of shutting down, and the service's exit status is
  * reported through the shell. Ending with `exec service …` replaces the shell with the service.
  *
- * "Last command" means the script's last top-level statement. A statement that is not a plain
- * invocation (an `if`, a pipeline, `a && b`) is never a hand-off, even when a branch of it ends in
- * `exec`, because the rule cannot tell which branch the container takes. `exec` with no command
- * (`exec >log`) only rewires file descriptors and hands nothing off. A backgrounded last command
- * leaves the shell running.
+ * "Last command" means the script's last top-level statement. It is a hand-off when every path
+ * through it ends in `exec <command>`: a plain `exec` (also behind `command`), an `if` with an
+ * `else` or a `case` with a `*` arm whose branches all hand off, or a call of a function of the
+ * same file that does (see `handoff.ts`). A branch that does not hand off, an `if` without `else`
+ * or `case` without `*)` (the shell falls through), a pipeline, and a backgrounded command are not
+ * hand-offs. `exec` with no command (`exec >log`) only rewires file descriptors.
  *
  * Where inserting `exec` is safe the report carries a suggestion, never an autofix: `exec` changes
  * the process tree and cannot run a shell function or most builtins.
  */
 import { defineShellRule } from '@eslint-sh/eslint-plugin';
-import type { ShellNode } from '@eslint-sh/eslint-plugin';
+import { HandoffAnalysis } from './handoff.js';
 import { invocationOf, wordsOf } from './lint-view.js';
 
 /**
@@ -42,19 +43,6 @@ const NOT_EXECUTABLE: ReadonlySet<string> = new Set([
   'wait',
 ]);
 
-/** The names of the shell functions declared at the top level of the script. */
-function topLevelFunctionNames(statements: readonly ShellNode[]): ReadonlySet<string> {
-  const names = new Set<string>();
-  for (const statement of statements) {
-    const { cmd } = statement;
-    const name =
-      (cmd as ShellNode | undefined)?.type === 'FuncDecl' ? (cmd as ShellNode).name : null;
-    const value = (name as ShellNode | null)?.value;
-    if (typeof value === 'string') names.add(value);
-  }
-  return names;
-}
-
 const requireExecHandoff = defineShellRule({
   meta: {
     type: 'problem',
@@ -77,14 +65,12 @@ const requireExecHandoff = defineShellRule({
         const last = statements.at(-1);
         if (last === undefined) return;
 
+        const analysis = new HandoffAnalysis(sourceCode);
+        if (analysis.endsInHandoff(last)) return;
+
         const call = invocationOf(last);
         const words = call === null ? [] : wordsOf(call);
         const background = last.background === true;
-        if (call !== null && !background && sourceCode.getCommandName(call) === 'exec') {
-          // `exec` alone, with only redirections, replaces nothing.
-          if (words.length > 1) return;
-        }
-
         const commandName = call === null ? null : sourceCode.getCommandName(call);
         const commandWord = words.at(0);
         const canSuggest =
@@ -95,7 +81,7 @@ const requireExecHandoff = defineShellRule({
           !background &&
           last.negated !== true &&
           !NOT_EXECUTABLE.has(commandName) &&
-          !topLevelFunctionNames(statements).has(commandName);
+          !analysis.definesFunction(commandName);
 
         context.report({
           node: last,

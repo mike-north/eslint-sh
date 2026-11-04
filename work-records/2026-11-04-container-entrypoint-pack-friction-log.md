@@ -96,7 +96,22 @@ is in this PR.
   rule pages say which.
 - **Expected.** A note in `declaration-conventions.md` on how a declared name is compared.
 
-## 8. What worked without friction
+## 8. Relative sidecar paths depend on the working directory
+
+- **Tried.** `entrypointConfig({ commandsFile: 'docker/web/entrypoint.commands' })`, then
+  `eslint entrypoint.sh` run from `docker/web/`.
+- **Happened.** The factory has no way to learn where the config file lives, so a relative path
+  resolves against the process working directory and the config crashes with an unreadable-file
+  error. The crash is correct but, in its first form, named only the path as written.
+- **Resolution in the pack.** The working-directory behaviour is kept (it is how ESLint itself
+  resolves relative patterns for `--config`), the error now shows the path as given, the absolute
+  path tried and the working directory, and the README shows a path built from `import.meta.url`.
+  Both behaviours are tested from a subdirectory.
+- **Expected.** Nothing from core: a config-relative base is the config's business. It is listed
+  because every convention that reads a file at config time has this trap, and the convention docs
+  do not mention it.
+
+## 9. What worked without friction
 
 - `defineShellRule` with options and message ids: typed `context.options` and `context.report`
   needed no extra imports (tutorial step 10 was enough).
@@ -111,20 +126,33 @@ is in this PR.
 - Packing the plugin (`npm pack`) and installing it with `eslint` worked from a clean temp project.
   The tarball ships `README.md` and `docs/`, which is what made the documented-names check possible.
 
+## Review fixes after the first version
+
+These were bugs in the pack, not gaps in the plugin, and are listed so the log stays honest about
+what the pack got wrong before review: `require-exec-handoff` rejected `case`/`if` dispatch and a
+function wrapper (now accepted when every path hands off); `no-root-commands` took the operand of
+`apt-get -t stable` as the subcommand (the defaults now declare `argFlags`), matched commands by
+exact text instead of basename like `createWrapperRule`, and reported `command exec nginx`.
+
 ## Core changes this pack seems to need, ranked
 
 No required rule was blocked: all three rules and the convention are built and tested. The items
 below are changes to eslint-sh that would remove a workaround. None is made in this PR.
 
-1. **Medium.** Let a convention describe where a declaration lives when it is not in the script
+1. **Medium.** Document the lint view's node types and fields, or export per-type interfaces
+   (entry 4). Every custom rule reads `cmd`, `args`, `stmts`, `then`, `else`, `items` or `body`
+   through `unknown`-typed fields and guesses their shapes from a JSON dump; this pack needed a
+   helper module of guards and still has to spell field names from memory. The cost falls on every
+   rule author, not on one extension point.
+2. **Medium.** Let a convention describe where a declaration lives when it is not in the script
    (entry 1): a location label on `DeclaredCommand` that the two built-in rules put in their
    messages, or a documented rule for what `range` means for an external source. Without it, every
    non-comment convention (a manifest, a sidecar, a Dockerfile `RUN` list) reports on line 1 and
    tells the reader to "remove the declaration" with nowhere to look.
-2. **Medium.** Pass the linted file's path to `declaredCommands`, or state in the docs that
+3. **Medium.** Pass the linted file's path to `declaredCommands`, or state in the docs that
    conventions are bound per config entry (entry 2).
-3. **Low.** Document the lint view's node types and fields, or export per-type interfaces (entry 4).
 4. **Low.** Make `ShellNode.range` assignable to the fixer's range type (entry 5).
 5. **Low.** Document or stop re-exporting `WordResolution` (entry 6).
-6. **Low, docs only.** Say when `createWrapperRule` does not fit, and how declared names are
-   compared (entries 3 and 7).
+6. **Low, docs only.** Say when `createWrapperRule` does not fit, how declared names are compared,
+   and that a convention reading a file at config time resolves relative paths against the working
+   directory (entries 3, 7 and 8).

@@ -22,6 +22,7 @@
  * which file it is reading. Bind one convention per image directory.
  */
 import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import type { DeclarationConvention, DeclaredCommand } from '@eslint-sh/eslint-plugin';
 
 /** Parses the sidecar text into command names, in file order. A name repeated stays repeated. */
@@ -37,15 +38,23 @@ export function parseCommandsList(text: string): string[] {
 }
 
 /**
- * Creates a convention from the sidecar file at `path`, read now. A missing file throws, naming
- * the path, so a typo cannot silently turn every command into an undeclared one.
+ * Creates a convention from the sidecar file at `path`, read now. A relative `path` resolves
+ * against the working directory ESLint was started from, not against the config file, because
+ * nothing tells this function where the config lives; build the path from `import.meta.url` in the
+ * config to be independent of the working directory. A missing file throws, naming the path as
+ * given, the absolute path tried and the working directory, so a typo or a different working
+ * directory cannot silently turn every command into an undeclared one.
  */
 export function sidecarCommands(path: string): DeclarationConvention {
   let text: string;
   try {
     text = readFileSync(path, 'utf8');
   } catch (cause) {
-    throw new Error(`Cannot read the commands sidecar file '${path}'.`, { cause });
+    throw new Error(
+      `Cannot read the commands sidecar file '${path}' (resolved to '${resolve(path)}'; ` +
+        `relative paths resolve against the working directory '${process.cwd()}').`,
+      { cause },
+    );
   }
   const names = parseCommandsList(text);
 

@@ -29,3 +29,13 @@ export function wordsOf(call: ShellNode): readonly ShellNode[] {
   const { args } = call;
   return Array.isArray(args) ? args.filter(isShellNode) : [];
 }
+
+/** `value` as a lint-view node, or `null` when it is absent or not a node. */
+export function nodeOf(value: unknown): ShellNode | null {
+  return isShellNode(value) ? value : null;
+}
+
+/** `value` as a list of lint-view nodes; empty when it is absent or not a list. */
+export function nodesOf(value: unknown): readonly ShellNode[] {
+  return Array.isArray(value) ? value.filter(isShellNode) : [];
+}

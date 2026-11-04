@@ -21,7 +21,6 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import {
   cpSync,
   existsSync,
-  mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
@@ -63,6 +62,7 @@ export default defineConfig([
   image('worker'),
   image('clean'),
   image('handoff'),
+  image('root'),
   image('tuned', {
     rootCommands: {
       commands: ['chown'],
@@ -112,11 +112,15 @@ interface Run {
 }
 
 /** Runs the project's own `eslint` binary (never this repository's) on `files`. */
-function runEslint(files: readonly string[], config = 'eslint.config.js'): Run {
+function runEslint(
+  files: readonly string[],
+  config = 'eslint.config.js',
+  cwd: string = projectDir,
+): Run {
   const result = spawnSync(
     join(projectDir, 'node_modules', '.bin', 'eslint'),
-    ['--config', config, '--format', 'json', ...files],
-    { cwd: projectDir, encoding: 'utf8' },
+    ['--config', join(projectDir, config), '--format', 'json', ...files],
+    { cwd, encoding: 'utf8' },
   );
   const byFile: Record<string, Message[]> = {};
   if (result.stdout !== '') {
@@ -248,6 +252,7 @@ describe('documented exports', () => {
       'DeclaredCommand',
       'ShellCommandSite',
       'ShellNode',
+      'ShellSourceCode',
       'WrapperSpec',
       'defineShellRule',
     ]);
@@ -306,11 +311,30 @@ describe('entrypoint/require-exec-handoff', () => {
     expect(fromRule(run, 'docker/handoff/empty.sh', 'entrypoint/require-exec-handoff')).toEqual([]);
   });
 
+  it('is clean when every branch hands off, through case, if/elif/else, a function, or command', () => {
+    const names = ['case-dispatch', 'if-else', 'function-wrapper', 'command-exec'];
+    const run = runEslint(names.map((name) => `docker/handoff/${name}.sh`));
+
+    // `case "$1" in web) exec ./web ;; *) exec "$@" ;; esac`; an `if`/`elif`/`else` of three
+    // execs; `main() { exec app; }` then `main "$@"`; and `command exec app`.
+    for (const name of names) {
+      const file = `docker/handoff/${name}.sh`;
+      expect([name, fromRule(run, file, 'entrypoint/require-exec-handoff')]).toEqual([name, []]);
+    }
+  });
+
   it('reports shapes that are not a hand-off, with a suggestion only where exec is safe', () => {
     const files = [
       'background.sh',
       'builtin.sh',
+      'case-branch-no-handoff.sh',
+      'case-no-default.sh',
+      'elif-no-else.sh',
+      'function-falls-through.sh',
+      'function-no-handoff.sh',
+      'function-recursive.sh',
       'function.sh',
+      'if-branch-no-handoff.sh',
       'if-last.sh',
       'piped.sh',
       'redirect-only.sh',
@@ -333,9 +357,23 @@ describe('entrypoint/require-exec-handoff', () => {
       ['docker/handoff/background.sh', 2, 1, 2, 6, 0],
       // `cd /srv`: `exec cd` would fail, since cd is a builtin.
       ['docker/handoff/builtin.sh', 2, 1, 2, 8, 0],
+      // `*) echo "usage"; app ;;` is the last arm of a 4-line `case` ending in `esac`.
+      ['docker/handoff/case-branch-no-handoff.sh', 2, 1, 5, 5, 0],
+      // A `case` with no `*)` arm falls through for any other word.
+      ['docker/handoff/case-no-default.sh', 2, 1, 4, 5, 0],
+      // An `elif` chain with no `else` falls through when both conditions fail.
+      ['docker/handoff/elif-no-else.sh', 2, 1, 6, 3, 0],
+      // `main() { if …; then exec app; fi; }`: the function can return without exec.
+      ['docker/handoff/function-falls-through.sh', 3, 1, 3, 5, 0],
+      // `main() { app; }`: the function's own last command is not a hand-off.
+      ['docker/handoff/function-no-handoff.sh', 3, 1, 3, 5, 0],
+      // `main() { main; }` only calls itself.
+      ['docker/handoff/function-recursive.sh', 3, 1, 3, 5, 0],
       // `run`: a function of the script, which exec cannot launch.
       ['docker/handoff/function.sh', 3, 1, 3, 4, 0],
-      // An `if` whose branch execs: the rule cannot tell which branch runs.
+      // An `else` branch that runs `app --fallback` without exec.
+      ['docker/handoff/if-branch-no-handoff.sh', 2, 1, 6, 3, 0],
+      // An `if` with no `else` falls through when the condition fails.
       ['docker/handoff/if-last.sh', 2, 1, 4, 3, 0],
       // `app | tee /var/log/app.log` is 26 characters: a pipeline is not a single hand-off.
       ['docker/handoff/piped.sh', 2, 1, 2, 27, 0],
@@ -416,6 +454,54 @@ describe('entrypoint/no-root-commands', () => {
         endColumn: 15,
         message: '`useradd` needs root; do it while building the image, not in the entrypoint.',
       },
+    ]);
+  });
+
+  it('finds the subcommand past the default options that take an operand, and by basename', () => {
+    const run = runEslint(['docker/root/entrypoint.sh']);
+    const root = fromRule(run, 'docker/root/entrypoint.sh', 'entrypoint/no-root-commands');
+
+    // Line → length of the command (the report ends one column after it). Not reported:
+    // line 6 `apt-get --version` and line 9 `apk info`, which have no listed subcommand.
+    expect(
+      root.map(({ line, column, endColumn, message }) => [line, column, endColumn, message]),
+    ).toEqual([
+      // `apt-get -t stable install curl`: `-t` takes `stable` (30 characters).
+      [
+        2,
+        1,
+        31,
+        '`apt-get install` needs root; do it while building the image, not in the entrypoint.',
+      ],
+      // `apt-get -o Acquire::Retries=3 install curl` (42).
+      [
+        3,
+        1,
+        43,
+        '`apt-get install` needs root; do it while building the image, not in the entrypoint.',
+      ],
+      // `apt-get --target-release stable remove curl` (43).
+      [
+        4,
+        1,
+        44,
+        '`apt-get remove` needs root; do it while building the image, not in the entrypoint.',
+      ],
+      // `apt-get -oAcquire::Retries=3 update`: the attached form is one word (35).
+      [
+        5,
+        1,
+        36,
+        '`apt-get update` needs root; do it while building the image, not in the entrypoint.',
+      ],
+      // `apk --repository http://x add curl` (34).
+      [7, 1, 35, '`apk add` needs root; do it while building the image, not in the entrypoint.'],
+      // `apk -X http://x del curl` (24).
+      [8, 1, 25, '`apk del` needs root; do it while building the image, not in the entrypoint.'],
+      // `/usr/sbin/useradd bob` (21): matched by basename.
+      [10, 1, 22, '`useradd` needs root; do it while building the image, not in the entrypoint.'],
+      // `/usr/bin/sudo true` (18): a privilege wrapper run by path.
+      [11, 1, 19, '`sudo` asks for root; the entrypoint should already run as the service user.'],
     ]);
   });
 
@@ -524,22 +610,72 @@ describe('the sidecar convention', () => {
     expect(JSON.parse(stdout)).toEqual(['jq', 'curl', 'node', 'c#sharp', 'jq']);
   });
 
-  it('fails the config, naming the file, when the sidecar cannot be read', () => {
-    mkdirSync(join(projectDir, 'docker', 'ghost'), { recursive: true });
-    writeFileSync(join(projectDir, 'docker', 'ghost', 'entrypoint.sh'), '#!/bin/sh\nexec app\n');
+  it('fails the config naming the resolved path and the working directory', () => {
+    const cwd = join(projectDir, 'docker', 'web');
+    writeFileSync(
+      join(projectDir, 'relative.config.js'),
+      `import { entrypointConfig } from 'example-container-entrypoint-pack';
+export default [
+  entrypointConfig({ files: ['**/*.sh'], commandsFile: 'docker/web/entrypoint.commands' }),
+];
+`,
+    );
+    // Run from docker/web, the relative path points at docker/web/docker/web/….
+    const run = runEslint(['entrypoint.sh'], 'relative.config.js', cwd);
+
+    expect(run.status).toBe(2);
+    expect(run.stderr).toContain(
+      `Cannot read the commands sidecar file 'docker/web/entrypoint.commands' ` +
+        `(resolved to '${cwd}/docker/web/entrypoint.commands'; ` +
+        `relative paths resolve against the working directory '${cwd}').`,
+    );
+  });
+
+  it('works from a subdirectory when the config builds the path from import.meta.url', () => {
+    const cwd = join(projectDir, 'docker', 'web');
+    writeFileSync(
+      join(projectDir, 'anchored.config.js'),
+      `import { fileURLToPath } from 'node:url';
+import { entrypointConfig } from 'example-container-entrypoint-pack';
+export default [
+  entrypointConfig({
+    files: ['**/*.sh'],
+    commandsFile: fileURLToPath(new URL('./docker/web/entrypoint.commands', import.meta.url)),
+  }),
+];
+`,
+    );
+    const run = runEslint(['entrypoint.sh'], 'anchored.config.js', cwd);
+
+    expect(run.stderr).toBe('');
+    expect(fromRule(run, 'docker/web/entrypoint.sh', 'sh/no-unused-declarations')).toEqual([
+      {
+        ruleId: 'sh/no-unused-declarations',
+        line: 1,
+        column: 1,
+        endLine: 1,
+        endColumn: 10,
+        message:
+          "'git' is declared but never used. Remove the declaration so the script's stated dependencies match what it runs.",
+      },
+    ]);
+  });
+
+  it('fails the config when the sidecar file does not exist', () => {
     writeFileSync(
       join(projectDir, 'ghost.config.js'),
       `import { entrypointConfig } from 'example-container-entrypoint-pack';
 export default [
-  entrypointConfig({ files: ['docker/ghost/*.sh'], commandsFile: 'docker/ghost/entrypoint.commands' }),
+  entrypointConfig({ files: ['**/*.sh'], commandsFile: 'docker/ghost/entrypoint.commands' }),
 ];
 `,
     );
-    const run = runEslint(['docker/ghost/entrypoint.sh'], 'ghost.config.js');
+    const run = runEslint(['docker/web/entrypoint.sh'], 'ghost.config.js');
 
     expect(run.status).toBe(2);
     expect(run.stderr).toContain(
-      "Cannot read the commands sidecar file 'docker/ghost/entrypoint.commands'.",
+      `Cannot read the commands sidecar file 'docker/ghost/entrypoint.commands' ` +
+        `(resolved to '${projectDir}/docker/ghost/entrypoint.commands'; `,
     );
   });
 });

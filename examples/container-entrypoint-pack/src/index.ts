@@ -30,7 +30,7 @@ const pack = {
 export interface EntrypointConfigOptions {
   /** Globs of the entrypoint scripts this entry covers, as in any flat-config entry. */
   readonly files: readonly string[];
-  /** The sidecar commands file for these scripts; absolute, or relative to the working directory. */
+  /** The sidecar commands file for these scripts. Absolute, or relative to the working directory (see `sidecarCommands`). */
   readonly commandsFile: string;
   /** Options for `entrypoint/no-root-commands`; omitted for its defaults. */
   readonly rootCommands?: NoRootCommandsOptions;

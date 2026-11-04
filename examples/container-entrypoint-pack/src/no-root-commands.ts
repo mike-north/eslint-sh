@@ -7,7 +7,7 @@
  * configured with the commands that count rather than shipping an opinion about every tool.
  *
  * A command is reported when the command that actually runs (after transparent wrappers such as
- * `env`, `nice` or `exec`) is listed, or when it is run through a privilege wrapper (`sudo`), which
+ * `env`, `nice` or `exec`; by basename, so `/usr/sbin/useradd` counts) is listed, or when it is run through a privilege wrapper (`sudo`), which
  * asks for root whatever it runs. A listed command may be restricted to some subcommands
  * (`apt-get install`), located the way `createWrapperRule` locates them: declared options are
  * skipped, and an option that takes an operand has its operand skipped too. A subcommand the file
@@ -50,11 +50,45 @@ const DEFAULT_COMMANDS: readonly string[] = [
   'usermod',
 ];
 
-/** `apt-get` and friends need root only to change the package set, not to query it. */
+/**
+ * `apt-get` and `apk` need root only to change the package set, not to query it. `argFlags` lists
+ * each tool's global options that take an operand, so `apt-get -t stable install` and
+ * `apk --repository URL add` find `install` and `add` instead of mistaking the operand for the
+ * subcommand. Attached forms (`-oKey=value`, `--option=Key=value`) are single words and need no
+ * entry.
+ */
 const DEFAULT_SUBCOMMANDS: NonNullable<NoRootCommandsOptions['subcommands']> = {
-  'apt-get': { names: ['install', 'remove', 'purge', 'upgrade', 'update'] },
-  apk: { names: ['add', 'del', 'upgrade', 'update'] },
+  'apt-get': {
+    names: ['install', 'remove', 'purge', 'upgrade', 'update'],
+    argFlags: [
+      '-c',
+      '-o',
+      '-t',
+      '--config-file',
+      '--option',
+      '--target-release',
+      '--default-release',
+    ],
+  },
+  apk: {
+    names: ['add', 'del', 'upgrade', 'update'],
+    argFlags: [
+      '-X',
+      '-p',
+      '--repository',
+      '--root',
+      '--repositories-file',
+      '--keys-dir',
+      '--cache-dir',
+      '--arch',
+    ],
+  },
 };
+
+/** The last path component of `text` (the whole text when it has no slash). */
+function basename(text: string): string {
+  return text.slice(text.lastIndexOf('/') + 1);
+}
 
 /**
  * One resolved word of a command line. Derived from `ShellCommandSite` because the plugin's
@@ -154,7 +188,16 @@ const noRootCommands = defineShellRule<Options, 'needsRoot' | 'viaPrivilegeWrapp
 
       const { effective, chainIndices } = resolution;
       if (!effective.static) return;
-      const name = effective.text;
+      // A command run by path is the command, as in `createWrapperRule`: `/usr/sbin/useradd`.
+      const name = basename(effective.text);
+      if (privilegeWrappers.includes(name)) {
+        context.report({
+          node: site.node,
+          messageId: 'viaPrivilegeWrapper',
+          data: { wrapper: name },
+        });
+        return;
+      }
       if (Object.hasOwn(subcommands, name)) {
         const restriction = subcommands[name];
         const operands = site.argv.slice((chainIndices.at(-1) ?? 0) + 1);
