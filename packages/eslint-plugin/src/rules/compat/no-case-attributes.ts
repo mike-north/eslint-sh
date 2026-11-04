@@ -58,7 +58,7 @@ export const noCaseAttributes = createCompatRule<NoCaseAttributesMessageId>({
       sourceCode,
       '[lu]',
       (node, command) => {
-        const option = sourceCode.resolveWordText(node) ?? '';
+        const option = (node.type === 'Word' ? sourceCode.resolveWordText(node) : null) ?? '';
         if (option.includes('l') && option.includes('u')) {
           context.report({
             node,

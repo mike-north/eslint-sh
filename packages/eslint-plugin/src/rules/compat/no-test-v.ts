@@ -28,7 +28,7 @@
 import { TsVarSet } from 'sh-ast';
 import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
 import type { WrapperSpec } from 'sh-ast/analyze';
-import type { ShellNode } from '../../language/syntax-view.js';
+import type { ShellNode, ShellNodeOf } from '../../language/syntax-view.js';
 import { BUILTIN_WRAPPER } from '../transparent-wrappers.js';
 import { createCompatRule } from './create-compat-rule.js';
 
@@ -233,7 +233,7 @@ export const noTestV = createCompatRule<NoTestVMessageId>({
 
     /** The variable name shown in the message for `operand`. */
     function nameOf(operand: ShellNode | undefined): string {
-      const text = operand === undefined ? null : sourceCode.resolveWordText(operand);
+      const text = operand?.type === 'Word' ? sourceCode.resolveWordText(operand) : null;
       return text !== null && VARIABLE_NAME.test(text) ? text : 'name';
     }
 
@@ -243,10 +243,10 @@ export const noTestV = createCompatRule<NoTestVMessageId>({
      * one argument whatever it expands to; or `null` for any other word, which
      * may split into several arguments or none.
      */
-    function argumentText(word: ShellNode): string | null {
+    function argumentText(word: ShellNodeOf<'Word'>): string | null {
       const text = sourceCode.resolveWordText(word);
       if (text !== null) return text;
-      if (word.type === 'Word' && word.parts.length === 1 && word.parts[0].type === 'DblQuoted') {
+      if (word.parts.length === 1 && word.parts[0].type === 'DblQuoted') {
         return QUOTED_OPERAND;
       }
       return null;
