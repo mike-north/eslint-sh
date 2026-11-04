@@ -40,12 +40,19 @@ export { CommandContext }
 export const commentPragma: Readonly<Required<DeclarationConvention>>;
 
 // @public
+export interface ConfigurationDeclaredCommand {
+    readonly description: string;
+    readonly kind: 'configuration';
+    readonly name: string;
+}
+
+// @public
 export function createWrapperRule(config: WrapperRuleConfig): ShellRule<[], 'unwrappedCommand'>;
 
 // @public
 export interface DeclarationConvention {
-    declaredCommands(sourceCode: ShellSourceCode): DeclaredCommand[];
-    removeDeclaration?(sourceCode: ShellSourceCode, declared: DeclaredCommand, fixer: RuleTextEditor): RuleTextEdit | RuleTextEdit[] | null;
+    declaredCommands(sourceCode: ShellSourceCode, file: LintedFile): DeclaredCommand[];
+    removeDeclaration?(sourceCode: ShellSourceCode, declared: ScriptDeclaredCommand, fixer: RuleTextEditor): RuleTextEdit | RuleTextEdit[] | null;
 }
 
 // @public
@@ -56,13 +63,25 @@ export interface DeclarationConventionBindingContext {
 }
 
 // @public
-export interface DeclaredCommand {
-    readonly name: string;
-    readonly range: readonly [number, number];
-}
+export type DeclaredCommand = ScriptDeclaredCommand | FileDeclaredCommand | ConfigurationDeclaredCommand;
 
 // @public
 export function defineShellRule<RuleOptions extends unknown[] = [], MessageIds extends string = string>(spec: ShellRuleSpec<RuleOptions, MessageIds>): ShellRule<RuleOptions, MessageIds>;
+
+// @public
+export interface FileDeclaredCommand {
+    readonly kind: 'file';
+    readonly line?: number;
+    readonly name: string;
+    readonly path: string;
+}
+
+// @public
+export interface LintedFile {
+    readonly cwd: string;
+    readonly filename: string;
+    readonly physicalFilename: string;
+}
 
 // @public
 export interface NormalizedShellLanguageOptions extends Record<string, unknown> {
@@ -103,6 +122,13 @@ export function resolveDeclarationConvention(context: DeclarationConventionBindi
 
 // @public
 export function resolveWord(word: ShellNode, options?: ResolveWordOptions): WordResolution;
+
+// @public
+export interface ScriptDeclaredCommand {
+    readonly kind?: 'script';
+    readonly name: string;
+    readonly range: readonly [number, number];
+}
 
 // @public
 export interface ShellCommandSite {

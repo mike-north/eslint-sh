@@ -2,80 +2,14 @@
 
 [Home](./index.md) &gt; [@eslint-sh/eslint-plugin](./eslint-plugin.md) &gt; [DeclaredCommand](./eslint-plugin.declaredcommand.md)
 
-## DeclaredCommand interface
+## DeclaredCommand type
 
-One command a script declares it depends on, as reported by a [DeclarationConvention](./eslint-plugin.declarationconvention.md)<!-- -->.
+One command a script declares it depends on, as reported by a [DeclarationConvention](./eslint-plugin.declarationconvention.md)<!-- -->. Where the declaration lives is part of what it is, so it is one of three kinds, told apart by `kind`<!-- -->: written in the script ([ScriptDeclaredCommand](./eslint-plugin.scriptdeclaredcommand.md)<!-- -->), in another file ([FileDeclaredCommand](./eslint-plugin.filedeclaredcommand.md)<!-- -->), or by configuration ([ConfigurationDeclaredCommand](./eslint-plugin.configurationdeclaredcommand.md)<!-- -->). Only the script kind has a `range`<!-- -->, so narrow on `kind` before reading it.
 
 **Signature:**
 
 ```typescript
-export interface DeclaredCommand 
+export type DeclaredCommand = ScriptDeclaredCommand | FileDeclaredCommand | ConfigurationDeclaredCommand;
 ```
-
-## Properties
-
-<table><thead><tr><th>
-
-Property
-
-
-</th><th>
-
-Modifiers
-
-
-</th><th>
-
-Type
-
-
-</th><th>
-
-Description
-
-
-</th></tr></thead>
-<tbody><tr><td>
-
-[name](./eslint-plugin.declaredcommand.name.md)
-
-
-</td><td>
-
-`readonly`
-
-
-</td><td>
-
-string
-
-
-</td><td>
-
-The declared command name, exactly as it would be invoked (`jq`<!-- -->, `docker-compose`<!-- -->).
-
-
-</td></tr>
-<tr><td>
-
-[range](./eslint-plugin.declaredcommand.range.md)
-
-
-</td><td>
-
-`readonly`
-
-
-</td><td>
-
-readonly \[number, number\]
-
-
-</td><td>
-
-The `[start, end)` source range of this declaration, as UTF-16 offsets into `sourceCode.text` (the same coordinates as every node's `range`<!-- -->). Rules report a declaration at this range, so it should cover the text that declares this one name and nothing else.
-
-
-</td></tr>
-</tbody></table>
+**References:** [ScriptDeclaredCommand](./eslint-plugin.scriptdeclaredcommand.md)<!-- -->, [FileDeclaredCommand](./eslint-plugin.filedeclaredcommand.md)<!-- -->, [ConfigurationDeclaredCommand](./eslint-plugin.configurationdeclaredcommand.md)
 

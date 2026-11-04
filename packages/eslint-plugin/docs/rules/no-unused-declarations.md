@@ -79,15 +79,26 @@ Not counted:
   runs `jq` and this script doesn't, so `jq` is not used. Written as separate words,
   `ssh host jq . f` makes `jq` an argument word, and that does count.
 
-Each declaration of an unused command is reported once (message `unusedDeclaration`), at the
-text the convention says declares it. With `commentPragma`, that is the name in the `# uses:`
-line. A name declared twice and never used is reported at both declarations.
+Each declaration of an unused command is reported once. A name declared twice and never used is
+reported at both declarations. Where the report goes depends on where the convention says the
+declaration lives (see [where a declaration lives](../declaration-conventions.md#the-interface)):
+
+- **In the script** (message `unusedDeclaration`): at the text that declares it. With
+  `commentPragma`, that is the name in the `# uses:` line.
+- **In another file** (message `unusedFileDeclaration`) or **from configuration** (message
+  `unusedConfigurationDeclaration`): the message names the source, as `path:line` (or just `path`)
+  or as the configuration's description, for example `'git' is declared in
+  scripts/deploy.commands:3 but this script never uses it.` ESLint can only report inside the
+  file it lints, so these reports sit at line 1, column 1, with no end: a position for the file as
+  a whole, not for any text in it. The message says where to look.
 
 ### Autofix
 
 Only the convention knows its own syntax, so the convention makes the fix. When the bound
-convention provides a `removeDeclaration` hook, each report carries the edit that hook returns.
-When it has no hook, or the hook returns `null` for a declaration, that report has no fix.
+convention provides a `removeDeclaration` hook, each report about a declaration in the script
+carries the edit that hook returns. When it has no hook, or the hook returns `null` for a
+declaration, that report has no fix. A declaration in another file or in configuration never has a
+fix: an ESLint fix can only edit the script being linted.
 
 With `commentPragma`, the fix removes the name and the space before or after it, so
 `# uses: jq curl` becomes `# uses: jq` when only `jq` is used. When the last name on a line goes,

@@ -17,6 +17,11 @@
  * under two conventions -> `describe('a rule of your own reads the
  * convention (issue #189)')`.
  *
+ * Issue #204: the page also quotes the two sidecar conventions,
+ * `docs/examples/sidecar-convention.mjs` and
+ * `docs/examples/sidecar-snapshot-convention.mjs`; they run on real files,
+ * with and without `eslint --cache`, in `./sidecar-conventions.test.ts`.
+ *
  * @see ../docs/declaration-conventions.md
  * @see ../docs/examples/dep-line-convention.mjs
  * @see ../docs/examples/sorted-declarations-rule.mjs
@@ -48,6 +53,15 @@ const depLines = (
   (await import('../docs/examples/dep-line-convention.mjs')) as { default: DeclarationConvention }
 ).default;
 
+const sidecarSource = readFileSync(
+  join(docsDir, 'examples', 'sidecar-convention.mjs'),
+  'utf8',
+).trimEnd();
+const sidecarSnapshotSource = readFileSync(
+  join(docsDir, 'examples', 'sidecar-snapshot-convention.mjs'),
+  'utf8',
+).trimEnd();
+
 const consumerSource = readFileSync(
   join(docsDir, 'examples', 'sorted-declarations-rule.mjs'),
   'utf8',
@@ -59,7 +73,7 @@ const sortedDeclarations = (
 describe('the page (criterion 5)', () => {
   it('quotes the shipped example files verbatim in its `mjs` fences', () => {
     const fences = [...page.matchAll(/```mjs\n([\s\S]*?)\n```/g)].map((match) => match[1]);
-    expect(fences).toEqual([exampleSource, consumerSource]);
+    expect(fences).toEqual([exampleSource, sidecarSource, sidecarSnapshotSource, consumerSource]);
   });
 
   it('the example convention is about 15 lines', () => {
@@ -68,7 +82,9 @@ describe('the page (criterion 5)', () => {
   });
 
   it('explains the interface: both methods, the optional hook, and the declaration shape', () => {
-    expect(page).toContain('declaredCommands(sourceCode: ShellSourceCode): DeclaredCommand[];');
+    expect(page).toContain(
+      'declaredCommands(sourceCode: ShellSourceCode, file: LintedFile): DeclaredCommand[];',
+    );
     expect(page).toContain('removeDeclaration?(');
     expect(page).toContain('): RuleTextEdit | RuleTextEdit[] | null;');
     expect(page).toContain('readonly range: readonly [number, number];');

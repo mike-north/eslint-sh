@@ -151,19 +151,42 @@ The generic extension point that downstream rule packs (including Toolsmith's) b
 ```ts
 import type { RuleTextEdit, RuleTextEditor } from '@eslint/core';
 
-export interface DeclaredCommand {
+/** The file ESLint is linting, as the rule context names it. */
+export interface LintedFile {
+  readonly filename: string;         // context.filename (virtual for a processor's code block)
+  readonly physicalFilename: string; // context.physicalFilename: the file on disk
+  readonly cwd: string;              // context.cwd
+}
+
+/** Written in the script's own text. `kind` may be omitted: it is the original shape. */
+export interface ScriptDeclaredCommand {
+  readonly kind?: 'script';
   readonly name: string;
   /** UTF-16 [start, end) offsets into sourceCode.text, covering just this declaration. */
   readonly range: readonly [number, number];
 }
+/** Written in another file (a sidecar, a manifest), at 1-based `line` when known. */
+export interface FileDeclaredCommand {
+  readonly kind: 'file';
+  readonly name: string;
+  readonly path: string; // as the report should show it
+  readonly line?: number;
+}
+/** Stated by configuration (a list in the ESLint config), described for a reader. */
+export interface ConfigurationDeclaredCommand {
+  readonly kind: 'configuration';
+  readonly name: string;
+  readonly description: string;
+}
+export type DeclaredCommand = ScriptDeclaredCommand | FileDeclaredCommand | ConfigurationDeclaredCommand;
 
 export interface DeclarationConvention {
-  /** Every command the script declares, in source order. */
-  declaredCommands(sourceCode: ShellSourceCode): DeclaredCommand[];
-  /** Optional edit hook: the fix that deletes one stale declaration, or null. */
+  /** Every command the linted file declares, in source order. */
+  declaredCommands(sourceCode: ShellSourceCode, file: LintedFile): DeclaredCommand[];
+  /** Optional edit hook: the fix that deletes one stale in-script declaration, or null. */
   removeDeclaration?(
     sourceCode: ShellSourceCode,
-    declared: DeclaredCommand,
+    declared: ScriptDeclaredCommand,
     fixer: RuleTextEditor,
   ): RuleTextEdit | RuleTextEdit[] | null;
 }
@@ -173,6 +196,50 @@ export interface DeclarationConvention {
 `settings.sh.declarationConvention` is the binding that works in practice. ESLint flat config copies every rule's options with `structuredClone`, which cannot copy functions: a convention passed as a rule option is rejected by ESLint ("could not be cloned"), and a class instance arrives with its methods stripped. The resolver consuming rules share, `resolveDeclarationConvention(context)`, is public so a rule pack can write its own consumer with the same precedence, validation and error text; it checks a rule's `declarationConvention` option before the setting, then returns `null`. A configured value without a `declaredCommands` method is a configuration error that names the offending setting. Conventions should be plain objects bound in one config entry, because ESLint merges `settings` from several matching entries property by property.
 
 Rules `sh/no-undeclared-commands` and `sh/no-unused-declarations` consume it; they are inert unless a convention is configured (recommended config leaves them off). A pack's own consumer calls the same resolver and is inert on `null` the same way.
+
+#### Where a declaration lives
+
+A declaration is a statement, somewhere, that a script depends on a command. *Where* that statement is written is part of what the declaration is, and it decides everything a consumer does with it: where a report about it can point, what its message tells the reader to edit, and whether an autofix can exist. So a `DeclaredCommand` carries its source as one of three named kinds, discriminated by `kind`:
+
+- **`script`**: written in the linted file's text, at `range`. This is the only kind an ESLint fix can edit, because a fix edits only the file being linted. `kind` may be left out, because `{ name, range }` is the shape every convention already returns; an absent `kind` means `script` and nothing else, and a script declaration without a `range` is a type error.
+- **`file`**: written in another file (a per-script sidecar, a shared manifest), named by `path` as the report should show it, and at 1-based `line` when the convention knows it.
+- **`configuration`**: stated by configuration rather than by any file a reader edits next to the script (a list in `eslint.config.js`, a convention's own constant), named by `description`, a short phrase for the reader (`` the `web` image list in eslint.config.js ``).
+
+`sh/no-unused-declarations` reports each kind accordingly:
+
+- A `script` declaration keeps exactly what it had: message `unusedDeclaration`, location `range` mapped with `getLocFromIndex`, and the convention's `removeDeclaration` edit as its fix.
+- A `file` or `configuration` declaration reports `unusedFileDeclaration` or `unusedConfigurationDeclaration`, whose message names the source (`entrypoint.commands:3`, or the description) and says to remove the declaration *there*. It has no fix: `removeDeclaration` is typed to receive only a `ScriptDeclaredCommand` and is never called with another kind, because an ESLint fix can only edit the linted script and no edit to the script removes a declaration written somewhere else. Its location is a zero-width position at the start of the file (line 1, column 1, no end). ESLint can report only inside the linted file, so the report cannot point at the sidecar; a position at the start, with no end, is the one location that belongs to the file as a whole rather than to text in it, so editors draw no range over the shebang and the message, not the location, says where to look. Anchoring on the first line's range (the workaround the second rule pack used) made the shebang look like the culprit.
+
+`sh/no-undeclared-commands` reads only names, so every kind counts the same there.
+
+A declaration whose `kind` is none of these, or that lacks its kind's fields (`range` as two numbers, a non-empty `path` and an optional positive integer `line`, a non-empty `description`), stops linting with an error naming `settings.sh.declarationConvention` and the offending declaration, rather than reporting at a made-up location.
+
+#### Which file is being linted
+
+`declaredCommands` receives a `LintedFile` (`filename`, `physicalFilename`, `cwd`, as ESLint's rule context names them) as its second argument, so a convention can resolve a per-script sidecar from the file it is asked about (`entrypoint.sh` → `entrypoint.commands`), from `physicalFilename`, which is the file on disk even when a processor hands ESLint a virtual `README.md/0.sh`. A rule's own `context` is a `LintedFile`, so a pack's consumer passes `context`; the built-in rules pass a frozen copy of just those three fields. A convention that ignores the argument (both `commentPragma` and the example pack's `dep-lines`) needs no change.
+
+#### Cross-file state and `eslint --cache`
+
+The convention object is one value shared by every file a config entry matches, and the plugin keeps no state about it between files: each built-in rule calls `declaredCommands` once per file with that file's `sourceCode` and `LintedFile`, and caches nothing across calls. A convention stays correct by being a function of those two arguments and of data it holds, never of which file it saw last. Telling it the file is what removes the need for such state: before, a per-script convention had nowhere to learn the file except state smuggled in from elsewhere.
+
+ESLint's result cache does not know a convention reads files. `--cache` reuses a file's previous result while the file's content and the hash of its computed config are unchanged. That hash serializes the config, `settings` included, as JSON, so a convention's own enumerable data properties are part of it and its methods and closures are not. Two honest patterns follow, and both are tested against a real `ESLint` with `cache: true`:
+
+- **Read at config load, keep the content as data.** A convention that reads its sidecars when the config loads and holds their contents as a plain data property (`{ sidecars: { 'deploy.commands': 'git curl' }, declaredCommands() {…} }`) is cache-correct: editing a sidecar changes the next run's config hash, so every file of that config entry is linted again.
+- **Read at lint time.** A convention that reads the sidecar inside `declaredCommands` is invisible to the cache: after only the sidecar changes, `eslint --cache` reports the previous result. The docs say so and tell the user to run without `--cache` (or delete the cache file) after editing a sidecar.
+
+eslint-sh does not read files for a convention and ships no sidecar convention; both are consumer policy.
+
+#### Alternatives considered
+
+- **Keep `range` and anchor out-of-script declarations on line 1** (the status quo workaround). It overloads an in-script range to mean "somewhere else", the report points at the shebang, the message cannot name the source, and a `removeDeclaration` hook would be handed a range that is not the declaration.
+- **A nullable `range` plus an optional `label`.** Absence would be the signal for "not in the script", so every consumer must infer the kind from which fields are missing, and nothing stops `{ name }` with neither. Named kinds make each case explicit and let the type checker demand each kind's fields.
+- **A nested `source: { kind, … }` object.** Equally explicit, but it changes the shape every existing convention returns (`{ name, range }`) for no extra expressiveness. The flat union keeps that shape valid as the `script` kind.
+- **A file path on `ShellSourceCode`.** ESLint keeps the filename on the rule context, not the source code, and a processor's virtual filename is not the file on disk; passing a `LintedFile` mirrors the context and keeps `ShellSourceCode` about text.
+- **Let `removeDeclaration` see every kind.** Its result is an edit of the linted script; there is no safe script edit that removes a declaration written in another file or in configuration, so admitting those kinds would only invite unsafe fixes. If a kind with a safe in-script edit ever appears, it can be added to the hook's parameter then.
+
+#### Compatibility
+
+Every convention keeps working at its call site: `{ name, range }` is a valid `script` declaration, and an extra argument to `declaredCommands` is ignored by a function that does not declare it. The break is in the types, on 0.x, as a minor bump. `DeclaredCommand` now names any declaration, so code that reads `.range` from one must narrow it to `ScriptDeclaredCommand` first, which is the point: a reader that assumed every declaration is in the script would misreport the other kinds. The in-script shape is now named `ScriptDeclaredCommand`; TypeScript code that annotates a value as `DeclaredCommand` and reads its `range` (the example pack's `dep-lines` does, in one helper) changes that annotation. A caller of `declaredCommands` passes the file as its second argument; a rule passes its `context`.
 
 ### Wrapper-rule factory
 

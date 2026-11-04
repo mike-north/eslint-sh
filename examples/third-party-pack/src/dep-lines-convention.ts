@@ -6,15 +6,15 @@
  * Only the header is read (the leading run of blank and comment-only lines), so `# @dep` text in a
  * heredoc body or after the first command is never taken for a declaration.
  */
-import type { DeclarationConvention, DeclaredCommand } from '@eslint-sh/eslint-plugin';
+import type { DeclarationConvention, ScriptDeclaredCommand } from '@eslint-sh/eslint-plugin';
 
 const DEP_LINE = /^([ \t]*# @dep )(\S+)[ \t]*$/u;
 
 /** Every dependency line in the header of `text`, with the offset just past its terminator. */
 function readDepLines(
   text: string,
-): { declared: DeclaredCommand; lineStart: number; lineEnd: number }[] {
-  const lines: { declared: DeclaredCommand; lineStart: number; lineEnd: number }[] = [];
+): { declared: ScriptDeclaredCommand; lineStart: number; lineEnd: number }[] {
+  const lines: { declared: ScriptDeclaredCommand; lineStart: number; lineEnd: number }[] = [];
   let lineStart = 0;
   while (lineStart < text.length) {
     const newline = text.indexOf('\n', lineStart);

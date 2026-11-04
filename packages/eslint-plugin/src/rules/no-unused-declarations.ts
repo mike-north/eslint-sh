@@ -48,11 +48,22 @@
  * The rule has no `declarationConvention` option, because ESLint copies rule
  * options with `structuredClone`, which cannot carry a convention's methods.
  *
- * Each declaration of an unused command reports once, at that declaration's
- * `range`. The autofix belongs to the convention, since only the convention
- * knows its syntax: when it provides `removeDeclaration`, each report carries
- * the edit that hook returns; without the hook, or when the hook returns
- * `null`, the report carries no fix.
+ * Each declaration of an unused command reports once, according to where the
+ * declaration lives:
+ *
+ * - **In the script** (`kind` `'script'` or absent): message
+ *   `unusedDeclaration`, at the declaration's `range`. The autofix belongs to
+ *   the convention, since only the convention knows its syntax: when it
+ *   provides `removeDeclaration`, the report carries the edit that hook
+ *   returns; without the hook, or when the hook returns `null`, it carries no
+ *   fix.
+ * - **In another file, or in configuration**: message `unusedFileDeclaration`
+ *   or `unusedConfigurationDeclaration`, naming the source (`path:line`, or
+ *   the configuration's description), with no fix, because a fix can only edit
+ *   the linted script. ESLint can only report inside the linted file, so the
+ *   report sits at a zero-width position at the file's start: a location that
+ *   belongs to the file as a whole, which does not underline the shebang as if
+ *   it were the stale text. The message says where to look.
  */
 import type { RuleTextEditor } from '@eslint/core';
 import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
@@ -61,6 +72,12 @@ import { harvestCommands } from '../command-harvest/harvest-commands.js';
 import { harvestWrapperTable } from '../command-harvest/wrapper-table.js';
 import type { ShellCommandSite } from '../language/command-resolution.js';
 import { createRule } from './create-rule.js';
+import {
+  declarationSourceText,
+  isScriptDeclaration,
+  lintedFileOf,
+  readDeclarations,
+} from './read-declarations.js';
 import { resolveDeclarationConvention } from './resolve-declaration-convention.js';
 import { SHELL_WRAPPER } from './transparent-wrappers.js';
 
@@ -245,71 +262,78 @@ function namesFor(text: string): readonly string[] {
  *
  * @internal
  */
-export const noUnusedDeclarations = createRule<[NoUnusedDeclarationsOptions?], 'unusedDeclaration'>(
-  {
-    name: RULE_NAME,
-    meta: {
-      type: 'suggestion',
-      docs: {
-        description:
-          'Disallow declaring external commands that a script never uses, per the configured declaration convention',
-      },
-      fixable: 'code',
-      schema: [
-        {
-          type: 'object',
-          properties: {
-            transparentWrappers: {
-              type: 'array',
-              items: { type: 'string', minLength: 1 },
-              uniqueItems: true,
-            },
-          },
-          additionalProperties: false,
-        },
-      ],
-      messages: {
-        unusedDeclaration:
-          "'{{command}}' is declared but never used. Remove the declaration so the script's stated dependencies match what it runs.",
-      },
+export const noUnusedDeclarations = createRule<
+  [NoUnusedDeclarationsOptions?],
+  'unusedDeclaration' | 'unusedFileDeclaration' | 'unusedConfigurationDeclaration'
+>({
+  name: RULE_NAME,
+  meta: {
+    type: 'suggestion',
+    docs: {
+      description:
+        'Disallow declaring external commands that a script never uses, per the configured declaration convention',
     },
-    create(context) {
-      const convention = resolveDeclarationConvention(context);
-      if (convention === null) {
-        return {};
-      }
-      const { sourceCode } = context;
-      const transparentWrappers = harvestWrapperTable(
-        sourceCode.dialect,
-        context.options[0]?.transparentWrappers ?? [],
-      );
-      // The completeness check follows the harvest's table plus shells
-      // invoked as commands, so `bash -c '…'` and `sh -c '…'` resolve to an
-      // embedded command (as in `no-dynamic-invocation`) instead of stopping
-      // at the shell. `env -S` is already embedded in the defaults. Path
-      // forms (`/bin/bash`, `/usr/bin/env`) are followed per site by
-      // `resolveEffective`.
-      const completenessWrappers: readonly WrapperSpec[] = [...transparentWrappers, SHELL_WRAPPER];
-      // Bound once so the hook keeps its convention as `this`, however it is written.
-      const removeDeclaration = convention.removeDeclaration?.bind(convention);
+    fixable: 'code',
+    schema: [
+      {
+        type: 'object',
+        properties: {
+          transparentWrappers: {
+            type: 'array',
+            items: { type: 'string', minLength: 1 },
+            uniqueItems: true,
+          },
+        },
+        additionalProperties: false,
+      },
+    ],
+    messages: {
+      unusedDeclaration:
+        "'{{command}}' is declared but never used. Remove the declaration so the script's stated dependencies match what it runs.",
+      unusedFileDeclaration:
+        "'{{command}}' is declared in {{source}} but this script never uses it. Remove the declaration from {{source}} so the script's stated dependencies match what it runs.",
+      unusedConfigurationDeclaration:
+        "'{{command}}' is declared in {{source}} but this script never uses it. Remove the declaration from {{source}} so the script's stated dependencies match what it runs.",
+    },
+  },
+  create(context) {
+    const convention = resolveDeclarationConvention(context);
+    if (convention === null) {
+      return {};
+    }
+    const { sourceCode } = context;
+    const transparentWrappers = harvestWrapperTable(
+      sourceCode.dialect,
+      context.options[0]?.transparentWrappers ?? [],
+    );
+    // The completeness check follows the harvest's table plus shells
+    // invoked as commands, so `bash -c '…'` and `sh -c '…'` resolve to an
+    // embedded command (as in `no-dynamic-invocation`) instead of stopping
+    // at the shell. `env -S` is already embedded in the defaults. Path
+    // forms (`/bin/bash`, `/usr/bin/env`) are followed per site by
+    // `resolveEffective`.
+    const completenessWrappers: readonly WrapperSpec[] = [...transparentWrappers, SHELL_WRAPPER];
+    // Bound once so the hook keeps its convention as `this`, however it is written.
+    const removeDeclaration = convention.removeDeclaration?.bind(convention);
 
-      return {
-        File() {
-          const sites = sourceCode.getCommandSites();
-          if (sites.some((site) => runsUnknownCode(site, completenessWrappers))) return;
+    return {
+      File() {
+        const sites = sourceCode.getCommandSites();
+        if (sites.some((site) => runsUnknownCode(site, completenessWrappers))) return;
 
-          const used = new Set<string>();
-          for (const name of harvestCommands(sourceCode, { transparentWrappers }).keys()) {
-            for (const each of namesFor(name)) used.add(each);
+        const used = new Set<string>();
+        for (const name of harvestCommands(sourceCode, { transparentWrappers }).keys()) {
+          for (const each of namesFor(name)) used.add(each);
+        }
+        for (const site of sites) {
+          for (const word of site.argv.slice(1)) {
+            if (word.static) for (const each of namesFor(word.text)) used.add(each);
           }
-          for (const site of sites) {
-            for (const word of site.argv.slice(1)) {
-              if (word.static) for (const each of namesFor(word.text)) used.add(each);
-            }
-          }
+        }
 
-          for (const declared of convention.declaredCommands(sourceCode)) {
-            if (used.has(declared.name)) continue;
+        for (const declared of readDeclarations(convention, sourceCode, lintedFileOf(context))) {
+          if (used.has(declared.name)) continue;
+          if (isScriptDeclaration(declared)) {
             context.report({
               loc: {
                 start: sourceCode.getLocFromIndex(declared.range[0]),
@@ -321,9 +345,17 @@ export const noUnusedDeclarations = createRule<[NoUnusedDeclarationsOptions?], '
                 ? (fixer: RuleTextEditor) => removeDeclaration(sourceCode, declared, fixer)
                 : null,
             });
+            continue;
           }
-        },
-      };
-    },
+          context.report({
+            // A start with no end: the file as a whole, not any text in it.
+            loc: sourceCode.getLocFromIndex(0),
+            messageId:
+              declared.kind === 'file' ? 'unusedFileDeclaration' : 'unusedConfigurationDeclaration',
+            data: { command: declared.name, source: declarationSourceText(declared) },
+          });
+        }
+      },
+    };
   },
-);
+});

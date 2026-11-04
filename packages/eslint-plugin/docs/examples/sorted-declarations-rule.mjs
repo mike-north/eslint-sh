@@ -21,7 +21,11 @@ const sortedDeclarations = defineShellRule({
     return {
       File() {
         const { sourceCode } = context;
-        const declared = convention.declaredCommands(sourceCode);
+        // `context` tells the convention which file it is reading. Only
+        // declarations written in the script have a range to report at.
+        const declared = convention
+          .declaredCommands(sourceCode, context)
+          .filter((each) => each.kind === undefined || each.kind === 'script');
         for (let i = 1; i < declared.length; i++) {
           const previous = declared[i - 1].name;
           const { name, range } = declared[i];

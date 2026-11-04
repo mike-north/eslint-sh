@@ -134,7 +134,8 @@ function assertDeclarationConvention(
  *     if (convention === null) return {};
  *     return {
  *       File(node) {
- *         if (convention.declaredCommands(context.sourceCode).length > 5) {
+ *         // `context` names the linted file, for a convention that reads one beside it.
+ *         if (convention.declaredCommands(context.sourceCode, context).length > 5) {
  *           context.report({ node, messageId: 'tooMany' });
  *         }
  *       },

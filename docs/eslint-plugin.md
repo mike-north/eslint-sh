@@ -143,6 +143,17 @@ Description
 </th></tr></thead>
 <tbody><tr><td>
 
+[ConfigurationDeclaredCommand](./eslint-plugin.configurationdeclaredcommand.md)
+
+
+</td><td>
+
+A declaration stated by configuration rather than by a file a reader edits beside the script: a list written in the ESLint config, or a convention's own constant. A report about it names the configuration by `description` and carries no fix.
+
+
+</td></tr>
+<tr><td>
+
 [DeclarationConvention](./eslint-plugin.declarationconvention.md)
 
 
@@ -153,6 +164,8 @@ How a project declares the external commands its shell scripts depend on.
 Implement this to teach the plugin a project's own declaration syntax, then bind it with `settings: { sh: { declarationConvention: myConvention } }`<!-- -->. Until a convention is bound, rules that consume one report nothing.
 
 Bind it through `settings`<!-- -->, not through a rule's options: ESLint copies rule options with `structuredClone`<!-- -->, which cannot copy functions. Define it as a plain object whose methods are its own properties, and bind it in one config entry: when two matching config entries both set it, ESLint merges the two objects property by property, which drops methods inherited from a class prototype and can mix methods from two different conventions.
+
+One convention object serves every file its config entry matches, so its answer must depend only on its arguments and on data it holds, never on which file it saw before. ESLint's `--cache` sees a convention's own enumerable data properties (they are part of the config it hashes) but not files the convention reads while linting.
 
 [commentPragma](./eslint-plugin.commentpragma.md) is the reference implementation.
 
@@ -171,12 +184,25 @@ The slice of an ESLint rule context that binding resolution reads: the rule id (
 </td></tr>
 <tr><td>
 
-[DeclaredCommand](./eslint-plugin.declaredcommand.md)
+[FileDeclaredCommand](./eslint-plugin.filedeclaredcommand.md)
 
 
 </td><td>
 
-One command a script declares it depends on, as reported by a [DeclarationConvention](./eslint-plugin.declarationconvention.md)<!-- -->.
+A declaration written in a file other than the linted script: a per-script sidecar, or a manifest several scripts share. A report about it names the file, and carries no fix, since a fix can only edit the linted script.
+
+
+</td></tr>
+<tr><td>
+
+[LintedFile](./eslint-plugin.lintedfile.md)
+
+
+</td><td>
+
+The file ESLint is linting, as its rule context names it. A [DeclarationConvention](./eslint-plugin.declarationconvention.md) receives it so it can find declarations kept outside the script, such as a per-script sidecar file next to it.
+
+A rule's own `context` is a `LintedFile`<!-- -->, so a rule that calls `declaredCommands` passes `context`<!-- -->.
 
 
 </td></tr>
@@ -188,6 +214,19 @@ One command a script declares it depends on, as reported by a [DeclarationConven
 </td><td>
 
 The result of [ShellLanguage.normalizeLanguageOptions()](./eslint-plugin.shelllanguage.normalizelanguageoptions.md)<!-- -->: `dialect` and `directivePrefix` are always resolved to concrete values (defaulted when the caller didn't specify them), and `toJSON()` provides the "custom serialization" ESLint's languages guide recommends (https://eslint.org/docs/latest/extend/languages, "normalizeLanguageOptions") so that config caching keyed off `JSON.stringify(languageOptions)` is stable irrespective of the input object's own key order — `JSON.stringify` calls `toJSON()` automatically when present.
+
+
+</td></tr>
+<tr><td>
+
+[ScriptDeclaredCommand](./eslint-plugin.scriptdeclaredcommand.md)
+
+
+</td><td>
+
+A declaration written in the linted script's own text: the only kind an ESLint fix can edit, because a fix edits only the file being linted.
+
+`kind` may be left out. `{ name, range }` is the shape conventions have always returned, so an absent `kind` means exactly `'script'`<!-- -->.
 
 
 </td></tr>
@@ -382,6 +421,17 @@ Description
 
 </th></tr></thead>
 <tbody><tr><td>
+
+[DeclaredCommand](./eslint-plugin.declaredcommand.md)
+
+
+</td><td>
+
+One command a script declares it depends on, as reported by a [DeclarationConvention](./eslint-plugin.declarationconvention.md)<!-- -->. Where the declaration lives is part of what it is, so it is one of three kinds, told apart by `kind`<!-- -->: written in the script ([ScriptDeclaredCommand](./eslint-plugin.scriptdeclaredcommand.md)<!-- -->), in another file ([FileDeclaredCommand](./eslint-plugin.filedeclaredcommand.md)<!-- -->), or by configuration ([ConfigurationDeclaredCommand](./eslint-plugin.configurationdeclaredcommand.md)<!-- -->). Only the script kind has a `range`<!-- -->, so narrow on `kind` before reading it.
+
+
+</td></tr>
+<tr><td>
 
 [ShellDialect](./eslint-plugin.shelldialect.md)
 

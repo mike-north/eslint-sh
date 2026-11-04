@@ -23,8 +23,12 @@ export type { ShellCommandSite } from './language/command-resolution.js';
 export type { ShellFile, ShellNode, ShellComment, ShellPosition } from './language/syntax-view.js';
 export type { ShellDialect } from './language/shell-language-options.js';
 export type {
+  ConfigurationDeclaredCommand,
   DeclarationConvention,
   DeclaredCommand,
+  FileDeclaredCommand,
+  LintedFile,
+  ScriptDeclaredCommand,
 } from './declaration-conventions/declaration-convention.js';
 export { commentPragma } from './declaration-conventions/comment-pragma.js';
 export { resolveDeclarationConvention } from './rules/resolve-declaration-convention.js';

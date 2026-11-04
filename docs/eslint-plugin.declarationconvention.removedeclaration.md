@@ -4,14 +4,16 @@
 
 ## DeclarationConvention.removeDeclaration() method
 
-Optional edit hook: returns the fix that deletes the single stale declaration `declared` (an entry previously returned by [DeclarationConvention.declaredCommands()](./eslint-plugin.declarationconvention.declaredcommands.md) for the same `sourceCode`<!-- -->), built with the rule's `fixer`<!-- -->. Returns `null` when that declaration cannot be removed safely.
+Optional edit hook: returns the fix that deletes the single stale declaration `declared` (an in-script entry previously returned by [DeclarationConvention.declaredCommands()](./eslint-plugin.declarationconvention.declaredcommands.md) for the same `sourceCode`<!-- -->), built with the rule's `fixer`<!-- -->. Returns `null` when that declaration cannot be removed safely.
+
+It is only ever called with a [ScriptDeclaredCommand](./eslint-plugin.scriptdeclaredcommand.md)<!-- -->: a fix edits only the linted script, and no edit to the script removes a declaration written in another file or in configuration.
 
 A convention without this hook still reports stale declarations; those reports simply carry no autofix.
 
 **Signature:**
 
 ```typescript
-removeDeclaration?(sourceCode: ShellSourceCode, declared: DeclaredCommand, fixer: RuleTextEditor): RuleTextEdit | RuleTextEdit[] | null;
+removeDeclaration?(sourceCode: ShellSourceCode, declared: ScriptDeclaredCommand, fixer: RuleTextEditor): RuleTextEdit | RuleTextEdit[] | null;
 ```
 
 ## Parameters
@@ -53,7 +55,7 @@ declared
 
 </td><td>
 
-[DeclaredCommand](./eslint-plugin.declaredcommand.md)
+[ScriptDeclaredCommand](./eslint-plugin.scriptdeclaredcommand.md)
 
 
 </td><td>

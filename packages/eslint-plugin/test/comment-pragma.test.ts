@@ -313,7 +313,7 @@ describe('multibyte range accuracy (criterion 2)', () => {
 describe('a convention without the edit hook (criterion 1)', () => {
   it('still reports its declarations, with no fix attached', () => {
     const declarationsOnly: DeclarationConvention = {
-      declaredCommands: (sourceCode) => commentPragma.declaredCommands(sourceCode),
+      declaredCommands: (sourceCode, file) => commentPragma.declaredCommands(sourceCode, file),
     };
     const messages = lintDeclarations(
       sh`# uses: jq
