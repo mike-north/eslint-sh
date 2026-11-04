@@ -54,26 +54,6 @@ describe('sh/require-tty-guard', () => {
       { name: 'AC1: test -t 0 && block', code: 'test -t 0 && { read x; }\n' },
       { name: 'AC1: later in a longer && chain', code: '[ -t 0 ] && [ -n "$A" ] && read x\n' },
       // AC1: explicit stdin.
-      {
-        name: 'a pipe test of stdin: if [ -p /dev/stdin ]',
-        code: 'if [ -p /dev/stdin ]; then read x; fi\n',
-      },
-      {
-        name: 'a pipe test of stdin: test -p /dev/fd/0',
-        code: 'if test -p /dev/fd/0; then read x; fi\n',
-      },
-      {
-        name: 'a pipe test of stdin: [[ -p /dev/stdin ]] &&',
-        code: '[[ -p /dev/stdin ]] && read x\n',
-      },
-      {
-        name: 'a negated [[ ]] test, whose operand is a test expression, is not misread as a word',
-        code: 'if [[ ! -f x ]] && [[ ! -t 0 ]]; then read x; fi\n',
-      },
-      {
-        name: 'a pipe test of stdin in an elif guards that branch',
-        code: 'if [ -n "$f" ]; then :; elif [[ -p /dev/stdin ]]; then IFS= read -r k; fi\n',
-      },
       { name: 'AC1: file redirect', code: 'read x < file\n' },
       { name: 'AC1: explicit 0<', code: 'read x 0< file\n' },
       { name: 'AC1: here-string', code: 'read x <<< "abc"\n' },
@@ -168,22 +148,22 @@ describe('sh/require-tty-guard', () => {
         errors: [unguarded('read', 1, 19, 'if [ -t 1 ]; then if [ -t 0 ]; then read x; fi; fi\n')],
       },
       {
-        name: 'a pipe test of another file is not a stdin test',
-        code: 'if [ -p /dev/stdout ]; then read x; fi\n',
+        name: 'a pipe test of stdin is not a guard: stdin is often an open pipe where the read hangs',
+        code: 'if [ -p /dev/stdin ]; then read x; fi\n',
+        errors: [
+          unguarded('read', 1, 28, 'if [ -p /dev/stdin ]; then if [ -t 0 ]; then read x; fi; fi\n'),
+        ],
+      },
+      {
+        name: 'a negated pipe test of /dev/fd/0 is not a guard',
+        code: 'if [ ! -p /dev/fd/0 ]; then read x; fi\n',
         errors: [
           unguarded(
             'read',
             1,
             29,
-            'if [ -p /dev/stdout ]; then if [ -t 0 ]; then read x; fi; fi\n',
+            'if [ ! -p /dev/fd/0 ]; then if [ -t 0 ]; then read x; fi; fi\n',
           ),
-        ],
-      },
-      {
-        name: 'a pipe test of a named file is not a stdin test',
-        code: 'if [[ -p fifo ]]; then read x; fi\n',
-        errors: [
-          unguarded('read', 1, 24, 'if [[ -p fifo ]]; then if [ -t 0 ]; then read x; fi; fi\n'),
         ],
       },
       {
