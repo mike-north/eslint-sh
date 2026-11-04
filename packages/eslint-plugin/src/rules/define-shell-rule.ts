@@ -22,7 +22,7 @@
  * third-party rule gets is the one the built-in rules are tested against.
  */
 import type { RuleContext, RuleDefinition, RulesMeta } from '@eslint/core';
-import type { ShellLanguageOptions } from '../language/shell-language-options.js';
+import type { NormalizedShellLanguageOptions } from '../language/shell-language-options.js';
 import type { ShellSourceCode } from '../language/shell-source-code.js';
 import type { ShellNode, ShellNodeOf, ShellNodeType } from '../language/syntax-view.js';
 
@@ -40,8 +40,14 @@ const SHELL_LANGUAGE_ID = 'sh/sh';
  * purpose: method parameters are checked bivariantly, which lets a listener
  * for one node type sit alongside the union-typed listener every other
  * selector key gets (see {@link ShellRuleVisitor}) without a type error.
+ *
+ * Exported so a helper that builds listeners for several rules can name the
+ * type it returns; `node` is the matched node and `parent` its parent
+ * (`undefined` for the root `File`).
+ *
+ * @public
  */
-type ShellListener<Node extends ShellNode> = {
+export type ShellListener<Node extends ShellNode = ShellNode> = {
   listener(node: Node, parent: ShellNode | undefined): void;
 }['listener'];
 
@@ -51,8 +57,12 @@ type ShellListener<Node extends ShellNode> = {
  * unambiguous in both forms (`CallExpr`, `CallExpr:exit`), so a listener
  * needs no `node.type` guard. Wildcard (`*`, `*:exit`) and attribute or
  * class selectors name no single type and fall under the index signature.
+ *
+ * Exported because {@link ShellRuleVisitor} extends it.
+ *
+ * @public
  */
-type ShellTypedListeners = {
+export type ShellTypedListeners = {
   [Type in ShellNodeType as Type | `${Type}:exit`]?: ShellListener<ShellNodeOf<Type>>;
 };
 
@@ -76,7 +86,7 @@ type ShellTypedListeners = {
  * @public
  */
 export interface ShellRuleVisitor extends ShellTypedListeners {
-  [selector: string]: ShellListener<ShellNode> | undefined;
+  [selector: string]: ShellListener | undefined;
 }
 /* eslint-enable @typescript-eslint/consistent-indexed-object-style */
 
@@ -84,9 +94,14 @@ export interface ShellRuleVisitor extends ShellTypedListeners {
  * The `context` a shell rule's `create()` receives: ESLint's rule context
  * specialized to the shell language, so `context.sourceCode` is
  * {@link ShellSourceCode}, `context.languageOptions` is
- * {@link ShellLanguageOptions}, `context.options` is `RuleOptions`, and
- * `context.report` takes {@link ShellNode}s and only the `MessageIds` the
+ * {@link NormalizedShellLanguageOptions}, `context.options` is `RuleOptions`,
+ * and `context.report` takes {@link ShellNode}s and only the `MessageIds` the
  * rule declares. Name it when a helper outside `create()` needs the context.
+ *
+ * `context.languageOptions` is the object `ShellLanguage.normalizeLanguageOptions`
+ * returned, not the user's config input, so `dialect` is always set (`"bash"`
+ * by default) and needs no fallback. `context.sourceCode.dialect` carries that
+ * same normalized value; read whichever is closer to hand.
  *
  * @public
  */
@@ -94,7 +109,7 @@ export type ShellRuleContext<
   RuleOptions extends unknown[] = [],
   MessageIds extends string = string,
 > = RuleContext<{
-  LangOptions: ShellLanguageOptions;
+  LangOptions: NormalizedShellLanguageOptions;
   Code: ShellSourceCode;
   RuleOptions: RuleOptions;
   Node: ShellNode;
@@ -153,7 +168,7 @@ export type ShellRule<
   MessageIds extends string = string,
 > = Omit<
   RuleDefinition<{
-    LangOptions: ShellLanguageOptions;
+    LangOptions: NormalizedShellLanguageOptions;
     Code: ShellSourceCode;
     RuleOptions: RuleOptions;
     Visitor: ShellRuleVisitor;

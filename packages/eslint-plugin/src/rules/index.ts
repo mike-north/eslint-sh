@@ -38,7 +38,6 @@ import { noPrintfTimeFormat } from './compat/no-printf-time-format.js';
 import { noTestV } from './compat/no-test-v.js';
 import { noUnicodeEscape } from './compat/no-unicode-escape.js';
 import { noWaitN } from './compat/no-wait-n.js';
-import { compatShebangMatchesDialect } from './compat/shebang-matches-dialect.js';
 import { maxScriptComplexity } from './max-script-complexity.js';
 import { noDynamicInvocation } from './no-dynamic-invocation.js';
 import { noEval } from './no-eval.js';
@@ -53,6 +52,7 @@ import { requireNetworkWrapper } from './require-network-wrapper.js';
 import { requireShebang } from './require-shebang.js';
 import { requireStrictMode } from './require-strict-mode.js';
 import { requireTtyGuard } from './require-tty-guard.js';
+import { shebangMatchesDialect } from './shebang-matches-dialect.js';
 
 /**
  * Built-in rules keyed by rule name (without the `sh/` namespace a user writes
@@ -82,7 +82,6 @@ export const rules: Record<string, RuleDefinition> = {
   'compat/no-test-v': noTestV,
   'compat/no-unicode-escape': noUnicodeEscape,
   'compat/no-wait-n': noWaitN,
-  'compat/shebang-matches-dialect': compatShebangMatchesDialect,
   'max-script-complexity': maxScriptComplexity,
   'no-dynamic-invocation': noDynamicInvocation,
   'no-eval': noEval,
@@ -97,4 +96,5 @@ export const rules: Record<string, RuleDefinition> = {
   'require-shebang': requireShebang,
   'require-strict-mode': requireStrictMode,
   'require-tty-guard': requireTtyGuard,
+  'shebang-matches-dialect': shebangMatchesDialect,
 };

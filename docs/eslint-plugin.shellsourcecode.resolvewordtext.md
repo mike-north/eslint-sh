@@ -13,7 +13,7 @@ Delegates to `resolveWord` (through this package's `resolveWord` export), which 
 **Signature:**
 
 ```typescript
-resolveWordText(word: ShNode, options?: ResolveWordOptions): string | null;
+resolveWordText(word: ShellNodeOf<'Word'>, options?: ResolveWordOptions): string | null;
 ```
 
 ## Parameters
@@ -41,7 +41,7 @@ word
 
 </td><td>
 
-[ShNode](./eslint-plugin.shellnode.md)
+[ShellNodeOf](./eslint-plugin.shellnodeof.md)<!-- -->&lt;'Word'&gt;
 
 
 </td><td>

@@ -36,7 +36,7 @@ import type { ConfigObject, Plugin, RulesConfig } from '@eslint/core';
  */
 const posixPortableRules: Readonly<RulesConfig> = {
   'sh/require-strict-mode': ['error', { mode: 'set -eu' }],
-  'sh/compat/shebang-matches-dialect': 'error',
+  'sh/shebang-matches-dialect': 'error',
   'sh/compat/no-append-all-redirect': 'error',
   'sh/compat/no-associative-arrays': 'error',
   'sh/compat/no-case-attributes': 'error',

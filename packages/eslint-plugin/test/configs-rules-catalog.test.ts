@@ -97,7 +97,7 @@ function rowCovers(pattern: string, rule: string): boolean {
 
 /**
  * The catalog row that specifies `rule`: its own row when the catalog has one
- * (`compat/shebang-matches-dialect`), otherwise the namespace row that covers
+ * (for example `require-shebang`), otherwise the namespace row that covers
  * it (`compat/*` for `compat/no-mapfile`), otherwise `undefined`.
  */
 function rowFor(rows: readonly CatalogRow[], rule: string): CatalogRow | undefined {

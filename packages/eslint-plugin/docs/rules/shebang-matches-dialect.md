@@ -1,4 +1,4 @@
-# `sh/compat/shebang-matches-dialect`
+# `sh/shebang-matches-dialect`
 
 Require the shebang to name the same kind of shell, bash or POSIX, as `languageOptions.dialect`.
 
@@ -10,7 +10,7 @@ Require the shebang to name the same kind of shell, bash or POSIX, as `languageO
 
 Dialect-sensitive rules read `languageOptions.dialect` from your config, not the file. When the
 two disagree they advise for the wrong shell. A `#!/bin/sh` script linted under the default
-`bash` dialect is told, by [`sh/require-strict-mode`](../require-strict-mode.md), to turn on
+`bash` dialect is told, by [`sh/require-strict-mode`](./require-strict-mode.md), to turn on
 `pipefail`, which dash and older BusyBox `ash` reject. This rule reports the disagreement once,
 at the shebang (line 1, in full), so the fix is one config entry or one line.
 
@@ -20,7 +20,7 @@ It reports two cases:
   dialect is `bash` (the default).
 - **`bashShebangPosixDialect`**: the shebang runs `bash` but the dialect is `posix`.
 
-The shell is found the way [`sh/require-shebang`](../require-shebang.md) finds it: an absolute
+The shell is found the way [`sh/require-shebang`](./require-shebang.md) finds it: an absolute
 interpreter path (`#!/bin/sh`, `#!/usr/local/bin/bash`), or an absolute-path `env` and the command
 it runs (`#!/usr/bin/env sh`, `#!/usr/bin/env -S bash -e`). A relative interpreter such as
 `#!sh` is not read; `sh/require-shebang` reports it.
@@ -51,7 +51,7 @@ This rule has no options.
 // eslint.config.js
 {
   rules: {
-    'sh/compat/shebang-matches-dialect': 'error',
+    'sh/shebang-matches-dialect': 'error',
   },
 }
 ```

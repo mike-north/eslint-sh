@@ -13,5 +13,5 @@ A key that is exactly a node type, with or without `:exit` (`CallExpr`<!-- -->, 
 ```typescript
 export interface ShellRuleVisitor extends ShellTypedListeners 
 ```
-**Extends:** ShellTypedListeners
+**Extends:** [ShellTypedListeners](./eslint-plugin.shelltypedlisteners.md)
 
