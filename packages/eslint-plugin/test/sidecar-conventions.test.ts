@@ -101,6 +101,7 @@ async function lintTree(
   root: string,
   convention: DeclarationConvention,
   cache: boolean,
+  cacheLocation: string | null = join(root, '.eslintcache'),
 ): Promise<Record<string, Seen[]>> {
   const config: LinterNS.Config[] = [
     {
@@ -116,7 +117,8 @@ async function lintTree(
     overrideConfigFile: true,
     overrideConfig: config,
     cache,
-    cacheLocation: join(root, '.eslintcache'),
+    // `null`: no cache location given, as with a plain `eslint` run.
+    ...(cacheLocation === null ? {} : { cacheLocation }),
   });
   const results = await eslint.lintFiles(['**/*.sh']);
   return Object.fromEntries(
@@ -137,7 +139,7 @@ async function lintTree(
 function unusedInSidecar(command: string, source: string): Seen {
   return {
     ruleId: 'sh/no-unused-declarations',
-    message: `'${command}' is declared in ${source} but this script never uses it. Remove the declaration from ${source} so the script's stated dependencies match what it runs.`,
+    message: `'${command}' is declared in ${source} but this script never uses it. Remove it there so the script's stated dependencies match what it runs.`,
     line: 1,
     column: 1,
     endLine: undefined,
@@ -209,6 +211,31 @@ describe('eslint --cache and sidecar changes (criterion 4)', () => {
       'scripts/deploy.sh': [],
     });
     expect(uncached.calls()).toBe(8);
+  }, 30_000);
+
+  it('a run without --cache does not clear a cache kept at another --cache-location', async () => {
+    const root = copyFixtures();
+    const custom = join(root, 'build', 'lint-cache');
+    expect(await lintTree(root, sidecarCommands, true, custom)).toEqual(fixtureFindings);
+
+    writeFileSync(join(root, 'scripts', 'deploy.commands'), deployWithoutGit);
+
+    // Like `eslint` with no cache flags: correct, and it deletes only the default `.eslintcache`.
+    expect(await lintTree(root, sidecarCommands, false, null)).toEqual({
+      ...fixtureFindings,
+      'scripts/deploy.sh': [],
+    });
+    // The next `eslint --cache --cache-location build/lint-cache` run is stale again.
+    const stale = counted(sidecarCommands);
+    expect(await lintTree(root, stale.convention, true, custom)).toEqual(fixtureFindings);
+    expect(stale.calls()).toBe(0);
+
+    // Deleting that cache file is what makes the edit visible.
+    rmSync(custom);
+    expect(await lintTree(root, sidecarCommands, true, custom)).toEqual({
+      ...fixtureFindings,
+      'scripts/deploy.sh': [],
+    });
   }, 30_000);
 
   it('a sidecar kept as data on the convention is part of the cache key', async () => {

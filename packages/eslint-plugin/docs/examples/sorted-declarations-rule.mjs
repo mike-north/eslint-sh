@@ -3,7 +3,11 @@
  * a declaration that is out of alphabetical order. From
  * `../declaration-conventions.md`, and run in CI.
  */
-import { defineShellRule, resolveDeclarationConvention } from '@eslint-sh/eslint-plugin';
+import {
+  defineShellRule,
+  readDeclaredCommands,
+  resolveDeclarationConvention,
+} from '@eslint-sh/eslint-plugin';
 
 const sortedDeclarations = defineShellRule({
   meta: {
@@ -21,11 +25,11 @@ const sortedDeclarations = defineShellRule({
     return {
       File() {
         const { sourceCode } = context;
-        // `context` tells the convention which file it is reading. Only
-        // declarations written in the script have a range to report at.
-        const declared = convention
-          .declaredCommands(sourceCode, context)
-          .filter((each) => each.kind === undefined || each.kind === 'script');
+        // The file's declarations, checked as the built-in rules check them.
+        // Only those written in the script have a range to report at.
+        const declared = readDeclaredCommands(convention, context).filter(
+          (each) => each.kind === 'script',
+        );
         for (let i = 1; i < declared.length; i++) {
           const previous = declared[i - 1].name;
           const { name, range } = declared[i];

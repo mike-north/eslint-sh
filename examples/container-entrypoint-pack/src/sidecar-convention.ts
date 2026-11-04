@@ -18,7 +18,8 @@
  *   to the file on the next run.
  * - `scriptSidecarCommands()` reads each script's own sidecar (`entrypoint.sh` →
  *   `entrypoint.commands`, next to it) while linting, so one config entry covers every image. ESLint's
- *   `--cache` does not see that read: after editing only a sidecar, lint without `--cache`.
+ *   `--cache` does not see that read: after editing only a sidecar, delete the cache file (the one
+ *   `--cache-location` names, or `.eslintcache`).
  */
 import { readFileSync } from 'node:fs';
 import { basename, dirname, extname, join, relative, resolve } from 'node:path';

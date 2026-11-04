@@ -94,6 +94,7 @@ function readPragmaLines(text: string): PragmaLine[] {
         // A `#`-word starts a trailing remark (`# uses: jq # for json`), not a name.
         if (match[0].startsWith('#')) break;
         names.push({
+          kind: 'script',
           name: match[0],
           range: [listStart + match.index, listStart + match.index + match[0].length],
         });
@@ -181,8 +182,8 @@ function removeDeclaration(
  * declares `jq`, `curl`, and `git`. The header is the run of blank and
  * comment-only lines at the top of the file; a `# uses:` comment after the
  * first command is not a declaration. Several pragma lines accumulate, names
- * are whitespace-separated, and each declaration's `range` covers exactly
- * that name. A word starting with `#` ends the list and begins a trailing
+ * are whitespace-separated, and each declaration is `kind: 'script'` with a
+ * `range` that covers exactly that name. A word starting with `#` ends the list and begins a trailing
  * remark: `# uses: jq # for json` declares only `jq`.
  *
  * Its `removeDeclaration` hook deletes one name and the whitespace that

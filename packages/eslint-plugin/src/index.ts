@@ -23,13 +23,15 @@ export type { ShellCommandSite } from './language/command-resolution.js';
 export type { ShellFile, ShellNode, ShellComment, ShellPosition } from './language/syntax-view.js';
 export type { ShellDialect } from './language/shell-language-options.js';
 export type {
-  ConfigurationDeclaredCommand,
   DeclarationConvention,
   DeclaredCommand,
   FileDeclaredCommand,
   LintedFile,
+  OtherDeclaredCommand,
   ScriptDeclaredCommand,
 } from './declaration-conventions/declaration-convention.js';
+export { readDeclaredCommands } from './declaration-conventions/read-declared-commands.js';
+export type { DeclarationReadContext } from './declaration-conventions/read-declared-commands.js';
 export { commentPragma } from './declaration-conventions/comment-pragma.js';
 export { resolveDeclarationConvention } from './rules/resolve-declaration-convention.js';
 export type { DeclarationConventionBindingContext } from './rules/resolve-declaration-convention.js';

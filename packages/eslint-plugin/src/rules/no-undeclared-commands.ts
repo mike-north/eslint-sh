@@ -29,7 +29,7 @@
 import { harvestCommands } from '../command-harvest/harvest-commands.js';
 import { harvestWrapperTable } from '../command-harvest/wrapper-table.js';
 import { createRule } from './create-rule.js';
-import { lintedFileOf, readDeclarations } from './read-declarations.js';
+import { readDeclaredCommands } from '../declaration-conventions/read-declared-commands.js';
 import { resolveDeclarationConvention } from './resolve-declaration-convention.js';
 
 /** The registry name of this rule (`sh/no-undeclared-commands` in a user's config). */
@@ -97,7 +97,7 @@ export const noUndeclaredCommands = createRule<[NoUndeclaredCommandsOptions?], '
         File() {
           // Only names matter here, so every kind of declaration counts the same.
           const declared = new Set(
-            readDeclarations(convention, sourceCode, lintedFileOf(context)).map(({ name }) => name),
+            readDeclaredCommands(convention, context).map(({ name }) => name),
           );
           for (const { name, node } of harvestCommands(sourceCode, {
             transparentWrappers,

@@ -4,7 +4,7 @@
 
 ## LintedFile.cwd property
 
-ESLint's working directory (`context.cwd`<!-- -->), the usual base for a path shown in a report.
+ESLint's working directory (`context.cwd`<!-- -->). A relative [FileDeclaredCommand.path](./eslint-plugin.filedeclaredcommand.path.md) is relative to it.
 
 **Signature:**
 

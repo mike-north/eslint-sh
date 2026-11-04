@@ -23,13 +23,13 @@ import type { ShellSourceCode } from '@eslint-sh/eslint-plugin';
 /** The file being linted, as ESLint's rule context names it. */
 interface LintedFile {
   readonly filename: string; // virtual for a processor's code block (README.md/0_0.sh)
-  readonly physicalFilename: string; // the file on disk
-  readonly cwd: string;
+  readonly physicalFilename: string; // the path on disk ESLint associates with the code
+  readonly cwd: string; // a relative FileDeclaredCommand.path is relative to this
 }
 
-/** Written in the script. `kind` may be left out. */
+/** Written in the script. */
 interface ScriptDeclaredCommand {
-  readonly kind?: 'script';
+  readonly kind: 'script';
   readonly name: string;
   /** [start, end) offsets into sourceCode.text, covering just this declaration. */
   readonly range: readonly [number, number];
@@ -39,18 +39,18 @@ interface ScriptDeclaredCommand {
 interface FileDeclaredCommand {
   readonly kind: 'file';
   readonly name: string;
-  readonly path: string; // as the report should show it
+  readonly path: string; // where to look: relative to cwd, or absolute
   readonly line?: number; // 1-based, when known
 }
 
-/** Stated by configuration, such as a list in eslint.config.js. */
-interface ConfigurationDeclaredCommand {
-  readonly kind: 'configuration';
+/** From any other source: a list in eslint.config.js, a registry snapshot. */
+interface OtherDeclaredCommand {
+  readonly kind: 'other';
   readonly name: string;
-  readonly description: string; // "the web image list in eslint.config.js"
+  readonly description: string; // "the tool registry snapshot of 2026-11-01"
 }
 
-type DeclaredCommand = ScriptDeclaredCommand | FileDeclaredCommand | ConfigurationDeclaredCommand;
+type DeclaredCommand = ScriptDeclaredCommand | FileDeclaredCommand | OtherDeclaredCommand;
 
 interface DeclarationConvention {
   /** Every command the linted file declares, in source order. */
@@ -67,23 +67,50 @@ interface DeclarationConvention {
 - `declaredCommands` is required. A name declared twice appears twice, each with its own source.
   Its second argument says which file is being linted; a convention that only reads the script's
   text can leave it out.
-- **Where a declaration lives** is one of three kinds, told apart by `kind`:
-  - **In the script** (`kind: 'script'`, or no `kind` at all): `range` uses the same coordinates
-    as every node's `range`, UTF-16 offsets into `sourceCode.text`. A rule reports the
-    declaration there, so cover exactly the text that declares this one name. Use
+- **Where a declaration lives** is one of three kinds, told apart by `kind`, which every
+  declaration must carry:
+  - **In the script** (`kind: 'script'`): `range` uses the same coordinates as every node's
+    `range`, UTF-16 offsets into `sourceCode.text`, and must lie within the text. A rule reports
+    the declaration there, so cover exactly the text that declares this one name. Use
     `sourceCode.getLocFromIndex(offset)` to turn an offset into a line and column.
-  - **In another file** (`kind: 'file'`): `path` is the file, written the way a reader should see
-    it, usually relative to `file.cwd`. Add `line` when you know it. Rules show the path; they
-    never read it.
-  - **From configuration** (`kind: 'configuration'`): `description` names the configuration for a
-    reader, such as `` the `web` image list in eslint.config.js ``.
+  - **In another file** (`kind: 'file'`): `path` says where a person or a tool should look for the
+    declaration. It is relative to `file.cwd` unless it is absolute, and it must be a non-empty
+    single line. Add `line` (1-based) when you know it. Rules name the path in their reports as
+    given; they never read it.
+  - **From any other source** (`kind: 'other'`): anything that is neither the script nor a file
+    someone edits, such as a list written in `eslint.config.js`, a constant in the convention, or a
+    snapshot of a tool registry. `description` names that source for a person who wants to change
+    the declaration, as a phrase that reads after "declared in", such as
+    `` the `web` image list in eslint.config.js `` or `the tool registry snapshot of 2026-11-01`.
+    It must be a non-empty single line.
 - `removeDeclaration` is optional. It receives one in-script entry that `declaredCommands` returned
   for the same `sourceCode`, plus the rule's `fixer`, and returns the edit that deletes that
   declaration. Return `null` when it can't be removed safely. A convention without this hook still
   gets its stale declarations reported; the reports just carry no autofix. It is never called for
-  a declaration in another file or in configuration: a fix can only edit the script being linted.
-- A declaration that isn't one of these kinds, or lacks its kind's fields, stops linting with an
-  error that starts `Invalid settings.sh.declarationConvention:` and shows the declaration.
+  a declaration kept anywhere else: a fix can only edit the script being linted.
+- A declaration with a missing or unknown `kind`, without its kind's fields, or with a `range`
+  outside the text stops linting with an error that starts
+  `Invalid settings.sh.declarationConvention:` and shows the declaration.
+
+To switch on `kind` exhaustively, end with a `never` default. A future kind then fails to compile
+instead of slipping through:
+
+```ts
+function whereToLook(declared: DeclaredCommand): string {
+  switch (declared.kind) {
+    case 'script':
+      return `offset ${String(declared.range[0])}`;
+    case 'file':
+      return declared.path;
+    case 'other':
+      return declared.description;
+    default: {
+      const unreachable: never = declared;
+      return unreachable;
+    }
+  }
+}
+```
 
 These types and `LintedFile` are exported from `@eslint-sh/eslint-plugin`.
 
@@ -107,7 +134,7 @@ This script declares `jq`, `curl`, and `git`.
 - **Pragma lines.** A header comment whose text starts with `uses:` (lowercase) is a pragma.
   Whitespace is allowed before the `#` and between `#` and `uses:`.
 - **Names.** The rest of the line is a whitespace-separated list of names. Several pragma lines
-  accumulate. Each declaration's `range` covers exactly that name.
+  accumulate. Each declaration is `kind: 'script'`, and its `range` covers exactly that name.
 - **Trailing remarks.** The list ends at the first word that starts with `#`. Everything from
   there to the end of the line is a remark, not a name: `# uses: jq curl # for the release API`
   declares only `jq` and `curl`. A `#` later in a word does not end the list (`c#sharp` is a
@@ -171,7 +198,7 @@ const depLines = {
     const declared = [];
     for (const match of sourceCode.text.matchAll(/^# @dep (\S+)[ \t]*$/gmu)) {
       const start = match.index + '# @dep '.length;
-      declared.push({ name: match[1], range: [start, start + match[1].length] });
+      declared.push({ kind: 'script', name: match[1], range: [start, start + match[1].length] });
     }
     return declared;
   },
@@ -260,15 +287,43 @@ const sidecarCommands = {
 export default sidecarCommands;
 ```
 
-- It resolves the sidecar from `file.physicalFilename`, the file on disk. For a shell block that a
-  processor extracts from Markdown, `file.filename` is a virtual name like `README.md/0_0.sh`.
+- It resolves the sidecar from `file.physicalFilename`, the path on disk ESLint associates with
+  the code. For a shell block that a processor extracts from Markdown, that is the Markdown file,
+  and `file.filename` is a virtual name like `README.md/0_0.sh`. With
+  `eslint --stdin --stdin-filename scripts/new.sh`, it is the name given on the command line: the
+  code came from standard input, and `scripts/new.sh` may not exist. That is why a missing
+  sidecar is a normal case here, not an error.
+- The path it returns is relative to `file.cwd`, so it says where to look from where ESLint runs.
 - With `git` on line 3 of `scripts/deploy.commands` and never run, `sh/no-unused-declarations`
   reports: `'git' is declared in scripts/deploy.commands:3 but this script never uses it. Remove
-  the declaration from scripts/deploy.commands:3 so the script's stated dependencies match what it
-  runs.` ESLint can only report inside the file it lints, so the report sits at line 1, column 1,
-  with no end, and has no fix. The message says where to look.
+  it there so the script's stated dependencies match what it runs.` ESLint can only report inside
+  the file it lints, so the report sits at line 1, column 1, with no end, and has no fix. The
+  message says where to look.
 - `sh/no-undeclared-commands` counts every kind of declaration the same way. A script with no
   sidecar declares nothing, so each command it runs is reported as undeclared.
+
+### Silencing a report about a declaration outside the script
+
+A report about a declaration in another file or another source sits at line 1, column 1. In a
+script that starts with a shebang, no comment can reach that position. `#!/bin/sh` must be the
+whole first line, so `#!/bin/sh # eslint-disable-line …` is not a directive. A directive on line
+2, whether `# eslint-disable-next-line …` or `# eslint-disable …`, covers only line 3 or line 2
+onward, and ESLint reports it as unused. (In a script with no shebang, a `# eslint-disable …` or
+`# eslint-disable-line …` comment on line 1 does work.) The ways out:
+
+- **Fix the declaration.** Remove the stale name from the file or source the message names. That
+  is what the report asks for, and the report goes away.
+- **A `files` override.** Turn the rule off for the scripts concerned in your config:
+
+  ```js
+  { files: ['scripts/legacy/*.sh'], rules: { 'sh/no-unused-declarations': 'off' } }
+  ```
+
+- **Bulk suppressions.** `eslint --suppress-rule sh/no-unused-declarations` records how many
+  reports each file has in `eslint-suppressions.json`. Later runs hide them while a file has no
+  more than that many, and show them all once it has more.
+
+All three are tested in `test/declaration-sources.test.ts`.
 
 ### Sidecars and `eslint --cache`
 
@@ -279,8 +334,10 @@ never see each other's declarations.
 **ESLint's cache does not know your convention reads files.** `eslint --cache` reuses a file's
 last result while the file and the hash of its config are unchanged. The convention above reads
 the sidecar while linting, so after you edit only a sidecar, `eslint --cache` reports the old
-result. Run without `--cache`, or delete the cache file (`.eslintcache` by default), after editing
-a sidecar.
+result. After editing a sidecar, delete the cache file your runs use: the one `--cache-location`
+names, or `.eslintcache` in the working directory by default. A single run without `--cache` gives
+a correct result and deletes `.eslintcache`, but it leaves a file at another `--cache-location`
+in place, so the next `eslint --cache --cache-location …` run is stale again.
 
 To make sidecar edits invalidate the cache, read the sidecars when the config loads and keep their
 text as plain data on the convention. ESLint's cache hashes the config, `settings` included, as
@@ -325,20 +382,22 @@ cache and the snapshot that invalidates it, are tested in `test/sidecar-conventi
 ## Reading the convention in your own rule
 
 `sh/no-undeclared-commands` and `sh/no-unused-declarations` are the built-in rules that read the
-bound convention. A rule of your own can read it too, with `resolveDeclarationConvention(context)`
-from `@eslint-sh/eslint-plugin`. It is the function the built-in rules use, so your rule gets the
-same behavior without re-implementing it:
+bound convention. A rule of your own reads it through the same two functions from
+`@eslint-sh/eslint-plugin`, so it gets the same behavior without re-implementing it:
 
-- It returns the convention from the rule's own `declarationConvention` option, else from
-  `settings.sh.declarationConvention`, else `null`. With `null`, return no listeners: there is
-  nothing to check.
-- Call `convention.declaredCommands(sourceCode, context)`. The rule's `context` is the
-  `LintedFile` the convention needs, so a sidecar convention works in your rule too.
+- **`resolveDeclarationConvention(context)`**, from `create()`, returns the convention from the
+  rule's own `declarationConvention` option, else from `settings.sh.declarationConvention`, else
+  `null`. With `null`, return no listeners: there is nothing to check. A bound value that isn't a
+  convention throws the configuration error the built-in rules throw, naming the setting:
+  `Invalid settings.sh.declarationConvention: expected a declaration convention`, and so on.
+- **`readDeclaredCommands(convention, context)`**, from a listener, returns the declarations for
+  the file `context` is linting. It hands the convention the `LintedFile`, so a sidecar
+  convention works in your rule too, and it checks every declaration exactly as the built-in
+  rules do. A missing or unknown `kind`, a missing field, or a `range` outside the text throws
+  `Invalid settings.sh.declarationConvention: …`. Don't call `convention.declaredCommands` directly: you would get unchecked
+  values.
 - Only in-script declarations have a `range`. Check `kind` before reading it: a declaration with
-  `kind` `'file'` or `'configuration'` lives somewhere your rule can't point at.
-- A bound value that isn't a convention throws the same configuration error the built-in rules
-  throw, naming the setting: `Invalid settings.sh.declarationConvention: expected a declaration
-  convention`, and so on. Call it from `create()`, so the error surfaces when ESLint lints a file.
+  `kind` `'file'` or `'other'` lives somewhere your rule can't point at.
 
 This rule reports a declaration that is out of alphabetical order, under whichever convention the
 project binds. It is the shipped file
@@ -352,7 +411,11 @@ project binds. It is the shipped file
  * a declaration that is out of alphabetical order. From
  * `../declaration-conventions.md`, and run in CI.
  */
-import { defineShellRule, resolveDeclarationConvention } from '@eslint-sh/eslint-plugin';
+import {
+  defineShellRule,
+  readDeclaredCommands,
+  resolveDeclarationConvention,
+} from '@eslint-sh/eslint-plugin';
 
 const sortedDeclarations = defineShellRule({
   meta: {
@@ -370,11 +433,11 @@ const sortedDeclarations = defineShellRule({
     return {
       File() {
         const { sourceCode } = context;
-        // `context` tells the convention which file it is reading. Only
-        // declarations written in the script have a range to report at.
-        const declared = convention
-          .declaredCommands(sourceCode, context)
-          .filter((each) => each.kind === undefined || each.kind === 'script');
+        // The file's declarations, checked as the built-in rules check them.
+        // Only those written in the script have a range to report at.
+        const declared = readDeclaredCommands(convention, context).filter(
+          (each) => each.kind === 'script',
+        );
         for (let i = 1; i < declared.length; i++) {
           const previous = declared[i - 1].name;
           const { name, range } = declared[i];

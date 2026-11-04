@@ -4,7 +4,7 @@
 
 ## LintedFile.physicalFilename property
 
-The file on disk that holds the code (`context.physicalFilename`<!-- -->). Resolve a sidecar path from this one, so a processor's code block finds the files next to its real file.
+The path on disk ESLint associates with the code (`context.physicalFilename`<!-- -->): the file it read, or the file a processor's code block came from. With `--stdin --stdin-filename`<!-- -->, it is the name given on the command line; the code came from standard input, and that file may not exist. Resolve sidecar paths from this one, and treat a missing sidecar as a normal case.
 
 **Signature:**
 

@@ -5,15 +5,21 @@
 
 A declaration convention can now say where each declaration lives, and is told which file is being linted.
 
-- `DeclaredCommand` is now one of three kinds, told apart by `kind`: `ScriptDeclaredCommand` (written in the script, with a `range`; `kind: 'script'` or no `kind` at all), `FileDeclaredCommand` (`kind: 'file'`, with a `path` and an optional 1-based `line`), and `ConfigurationDeclaredCommand` (`kind: 'configuration'`, with a `description`). All three, and `LintedFile`, are exported.
-- `declaredCommands(sourceCode, file)` receives a `LintedFile` (`filename`, `physicalFilename`, `cwd`) as its second argument, so a convention can read a per-script sidecar next to the linted file. Resolve the sidecar from `physicalFilename`.
-- `sh/no-unused-declarations` reports a declaration in the script exactly as before: same location, message and fix. A declaration in another file or in configuration reports with a new message, `unusedFileDeclaration` or `unusedConfigurationDeclaration`, that names its source (`scripts/deploy.commands:3`, or the description). It sits at line 1, column 1 with no end, and has no fix. `removeDeclaration` is only ever called with an in-script declaration.
+- `DeclaredCommand` is now one of three kinds, told apart by a required `kind`:
+  - `ScriptDeclaredCommand` (`kind: 'script'`, with a `range` inside the text): written in the script.
+  - `FileDeclaredCommand` (`kind: 'file'`, with a `path` and an optional 1-based `line`): written in another file. `path` says where to look, relative to `cwd` unless absolute.
+  - `OtherDeclaredCommand` (`kind: 'other'`, with a `description`): from any other source, such as a list in the config or a tool registry snapshot.
+
+  All three, and `LintedFile`, are exported.
+
+- `declaredCommands(sourceCode, file)` receives a `LintedFile` (`filename`, `physicalFilename`, `cwd`) as its second argument, so a convention can read a per-script sidecar next to the linted file.
+- New `readDeclaredCommands(convention, context)` (with `DeclarationReadContext`): the checked path the built-in rules use, for a pack rule to read declarations the same way.
+- `sh/no-unused-declarations` reports a declaration in the script exactly as before. A declaration in another file or another source reports `unusedFileDeclaration` or `unusedOtherDeclaration`, naming its source once (`scripts/deploy.commands:3`, or the description). It sits at line 1, column 1 with no end, and has no fix. In a script with a shebang no comment can silence that report; the docs give the ways out (a `files` override, bulk suppressions, or fixing the declaration).
 - `sh/no-undeclared-commands` counts every kind as a declaration.
-- A declaration of an unknown kind, or without its kind's fields, now stops linting with an error starting `Invalid settings.sh.declarationConvention:` that shows the declaration.
-- `docs/declaration-conventions.md` has two tested sidecar examples, and says plainly that ESLint's `--cache` does not see a sidecar read while linting. The snapshot example reads sidecars when the config loads and keeps their text as data, so editing a sidecar invalidates the cache.
+- A declaration with a missing or unknown `kind`, without its kind's fields, or with a `range` outside the text now stops linting with an error starting `Invalid settings.sh.declarationConvention:`.
+- `docs/declaration-conventions.md` has two tested sidecar examples and says what `eslint --cache` does and does not see.
 
-Migrating: existing conventions keep working unchanged at runtime, because `{ name, range }` is an in-script declaration and an unused second argument is ignored. The type changes are:
+Migrating:
 
-- TypeScript code that annotates a value as `DeclaredCommand` and reads its `range` should annotate it as `ScriptDeclaredCommand` instead.
-- Code that reads `declaredCommands()` results should check `kind` before reading `range`: only in-script declarations have one.
-- Callers pass the linted file: in a rule, `convention.declaredCommands(context.sourceCode, context)`.
+- Add `kind: 'script'` to every in-script declaration your convention returns: `{ name, range }` becomes `{ kind: 'script', name, range }`.
+- In a rule of your own, read declarations with `readDeclaredCommands(convention, context)`, and check `kind === 'script'` before reading `range`.

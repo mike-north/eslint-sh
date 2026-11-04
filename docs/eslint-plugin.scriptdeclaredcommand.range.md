@@ -4,7 +4,7 @@
 
 ## ScriptDeclaredCommand.range property
 
-The `[start, end)` source range of this declaration, as UTF-16 offsets into `sourceCode.text` (the same coordinates as every node's `range`<!-- -->). Rules report a declaration at this range, so it should cover the text that declares this one name and nothing else.
+The `[start, end)` source range of this declaration, as UTF-16 offsets into `sourceCode.text` (the same coordinates as every node's `range`<!-- -->), with `0 <= start <= end <= sourceCode.text.length`<!-- -->. Rules report a declaration at this range, so it should cover the text that declares this one name and nothing else.
 
 **Signature:**
 

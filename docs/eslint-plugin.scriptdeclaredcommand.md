@@ -6,8 +6,6 @@
 
 A declaration written in the linted script's own text: the only kind an ESLint fix can edit, because a fix edits only the file being linted.
 
-`kind` may be left out. `{ name, range }` is the shape conventions have always returned, so an absent `kind` means exactly `'script'`<!-- -->.
-
 **Signature:**
 
 ```typescript
@@ -39,7 +37,7 @@ Description
 </th></tr></thead>
 <tbody><tr><td>
 
-[kind?](./eslint-plugin.scriptdeclaredcommand.kind.md)
+[kind](./eslint-plugin.scriptdeclaredcommand.kind.md)
 
 
 </td><td>
@@ -54,7 +52,7 @@ Description
 
 </td><td>
 
-_(Optional)_ Says the declaration is in the script. Optional: absent means `'script'`<!-- -->.
+Says the declaration is in the script.
 
 
 </td></tr>
@@ -96,7 +94,7 @@ readonly \[number, number\]
 
 </td><td>
 
-The `[start, end)` source range of this declaration, as UTF-16 offsets into `sourceCode.text` (the same coordinates as every node's `range`<!-- -->). Rules report a declaration at this range, so it should cover the text that declares this one name and nothing else.
+The `[start, end)` source range of this declaration, as UTF-16 offsets into `sourceCode.text` (the same coordinates as every node's `range`<!-- -->), with `0 <= start <= end <= sourceCode.text.length`<!-- -->. Rules report a declaration at this range, so it should cover the text that declares this one name and nothing else.
 
 
 </td></tr>

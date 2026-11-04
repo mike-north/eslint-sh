@@ -4,10 +4,10 @@
 
 ## ScriptDeclaredCommand.kind property
 
-Says the declaration is in the script. Optional: absent means `'script'`<!-- -->.
+Says the declaration is in the script.
 
 **Signature:**
 
 ```typescript
-readonly kind?: 'script';
+readonly kind: 'script';
 ```

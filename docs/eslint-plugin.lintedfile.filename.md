@@ -4,7 +4,7 @@
 
 ## LintedFile.filename property
 
-The name ESLint lints the code under (`context.filename`<!-- -->). For a code block a processor extracts from another file it is virtual (`README.md/0.sh`<!-- -->).
+The name ESLint lints the code under (`context.filename`<!-- -->). For a code block a processor extracts from another file it is virtual (`README.md/0_0.sh`<!-- -->).
 
 **Signature:**
 

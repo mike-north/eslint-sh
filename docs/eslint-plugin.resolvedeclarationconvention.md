@@ -58,7 +58,11 @@ context
 
 
 ```ts
-import { defineShellRule, resolveDeclarationConvention } from '@eslint-sh/eslint-plugin';
+import {
+  defineShellRule,
+  readDeclaredCommands,
+  resolveDeclarationConvention,
+} from '@eslint-sh/eslint-plugin';
 
 export const maxDeclaredCommands = defineShellRule({
   meta: { schema: [], messages: { tooMany: 'Declare at most 5 commands.' } },
@@ -67,8 +71,8 @@ export const maxDeclaredCommands = defineShellRule({
     if (convention === null) return {};
     return {
       File(node) {
-        // `context` names the linted file, for a convention that reads one beside it.
-        if (convention.declaredCommands(context.sourceCode, context).length > 5) {
+        // Validated declarations for the file `context` is linting.
+        if (readDeclaredCommands(convention, context).length > 5) {
           context.report({ node, messageId: 'tooMany' });
         }
       },

@@ -12,13 +12,8 @@
  */
 import { Linter } from 'eslint';
 import type { Linter as LinterNS } from 'eslint';
-import shPlugin from '../src/index.js';
-import type {
-  DeclarationConvention,
-  LintedFile,
-  ScriptDeclaredCommand,
-  ShellSourceCode,
-} from '../src/index.js';
+import shPlugin, { readDeclaredCommands } from '../src/index.js';
+import type { DeclarationConvention, LintedFile, ShellSourceCode } from '../src/index.js';
 import type { ShellLanguageOptions } from '../src/language/shell-language-options.js';
 import { createRule } from '../src/rules/create-rule.js';
 import { resolveDeclarationConvention } from '../src/rules/resolve-declaration-convention.js';
@@ -63,9 +58,9 @@ const declarationProbe = createRule<[ProbeOptions?], 'declared'>({
     const { sourceCode } = context;
     return {
       File() {
-        for (const declared of convention.declaredCommands(sourceCode, context)) {
+        for (const declared of readDeclaredCommands(convention, context)) {
           // The probe exercises in-script conventions; other kinds have no range to report at.
-          if (declared.kind !== undefined && declared.kind !== 'script') continue;
+          if (declared.kind !== 'script') continue;
           const removeDeclaration = convention.removeDeclaration?.bind(convention);
           context.report({
             loc: {
@@ -206,10 +201,9 @@ export function declarationsIn(
   convention: DeclarationConvention,
 ): { name: string; range: [number, number] }[] {
   return convention.declaredCommands(sourceCodeFor(code), HARNESS_FILE).map((declared) => {
-    if (declared.kind !== undefined && declared.kind !== 'script') {
+    if (declared.kind !== 'script') {
       throw new Error(`expected an in-script declaration, got kind '${declared.kind}'`);
     }
-    const script: ScriptDeclaredCommand = declared;
-    return { name: script.name, range: [...script.range] };
+    return { name: declared.name, range: [...declared.range] };
   });
 }

@@ -221,7 +221,7 @@ function unusedInSidecar(command: string, source: string): Message {
     column: 1,
     endLine: undefined,
     endColumn: undefined,
-    message: `'${command}' is declared in ${source} but this script never uses it. Remove the declaration from ${source} so the script's stated dependencies match what it runs.`,
+    message: `'${command}' is declared in ${source} but this script never uses it. Remove it there so the script's stated dependencies match what it runs.`,
   };
 }
 

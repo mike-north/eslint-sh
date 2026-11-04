@@ -40,13 +40,6 @@ export { CommandContext }
 export const commentPragma: Readonly<Required<DeclarationConvention>>;
 
 // @public
-export interface ConfigurationDeclaredCommand {
-    readonly description: string;
-    readonly kind: 'configuration';
-    readonly name: string;
-}
-
-// @public
 export function createWrapperRule(config: WrapperRuleConfig): ShellRule<[], 'unwrappedCommand'>;
 
 // @public
@@ -63,7 +56,12 @@ export interface DeclarationConventionBindingContext {
 }
 
 // @public
-export type DeclaredCommand = ScriptDeclaredCommand | FileDeclaredCommand | ConfigurationDeclaredCommand;
+export interface DeclarationReadContext extends LintedFile {
+    readonly sourceCode: ShellSourceCode;
+}
+
+// @public
+export type DeclaredCommand = ScriptDeclaredCommand | FileDeclaredCommand | OtherDeclaredCommand;
 
 // @public
 export function defineShellRule<RuleOptions extends unknown[] = [], MessageIds extends string = string>(spec: ShellRuleSpec<RuleOptions, MessageIds>): ShellRule<RuleOptions, MessageIds>;
@@ -96,6 +94,13 @@ export interface NormalizedShellLanguageOptions extends Record<string, unknown> 
 }
 
 // @public
+export interface OtherDeclaredCommand {
+    readonly description: string;
+    readonly kind: 'other';
+    readonly name: string;
+}
+
+// @public
 const plugin: {
     meta: {
         name: string;
@@ -115,6 +120,9 @@ const plugin: {
 };
 export default plugin;
 
+// @public
+export function readDeclaredCommands(convention: DeclarationConvention, context: DeclarationReadContext): DeclaredCommand[];
+
 export { ResolveArgv0Options }
 
 // @public
@@ -125,7 +133,7 @@ export function resolveWord(word: ShellNode, options?: ResolveWordOptions): Word
 
 // @public
 export interface ScriptDeclaredCommand {
-    readonly kind?: 'script';
+    readonly kind: 'script';
     readonly name: string;
     readonly range: readonly [number, number];
 }

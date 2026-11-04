@@ -10,34 +10,34 @@
  * This file is never executed.
  */
 import type { RuleTextEdit, RuleTextEditor } from '@eslint/core';
-import { commentPragma } from '../../src/index.js';
+import { commentPragma, readDeclaredCommands } from '../../src/index.js';
 import type {
-  ConfigurationDeclaredCommand,
   DeclarationConvention,
+  DeclarationReadContext,
   DeclaredCommand,
   FileDeclaredCommand,
   LintedFile,
+  OtherDeclaredCommand,
   ScriptDeclaredCommand,
   ShellRuleContext,
   ShellSourceCode,
 } from '../../src/index.js';
 
-// --- `declaredCommands(sourceCode, file): DeclaredCommand[]`; `{ name, range }` --
+// --- `declaredCommands(sourceCode, file): DeclaredCommand[]` ----------------
 
 /** A convention with only `declaredCommands` is complete: the edit hook is optional. @internal */
 export const withoutHook: DeclarationConvention = {
   declaredCommands(sourceCode: ShellSourceCode): DeclaredCommand[] {
-    return sourceCode.text.startsWith('# uses: jq') ? [{ name: 'jq', range: [8, 10] }] : [];
+    return sourceCode.text.startsWith('# uses: jq')
+      ? [{ kind: 'script', name: 'jq', range: [8, 10] }]
+      : [];
   },
 };
 
 // --- Where a declaration lives: three named kinds (issue #204) -------------
 
-/** The original `{ name, range }` shape is an in-script declaration; so is an explicit kind. @internal */
-export const inScript: ScriptDeclaredCommand[] = [
-  { name: 'jq', range: [8, 10] },
-  { kind: 'script', name: 'jq', range: [8, 10] },
-];
+/** An in-script declaration says so and carries its range. @internal */
+export const inScript: ScriptDeclaredCommand[] = [{ kind: 'script', name: 'jq', range: [8, 10] }];
 
 /** A file declaration names its path, and its line when known. @internal */
 export const inFile: FileDeclaredCommand[] = [
@@ -45,15 +45,66 @@ export const inFile: FileDeclaredCommand[] = [
   { kind: 'file', name: 'git', path: 'deploy.commands', line: 3 },
 ];
 
-/** A configuration declaration describes its configuration. @internal */
-export const inConfiguration: ConfigurationDeclaredCommand = {
-  kind: 'configuration',
-  name: 'git',
-  description: 'the `web` image list in eslint.config.js',
-};
+/** A declaration from any other source describes that source. @internal */
+export const inOther: OtherDeclaredCommand[] = [
+  { kind: 'other', name: 'git', description: 'the web image list in eslint.config.js' },
+  { kind: 'other', name: 'jq', description: 'the tool registry snapshot of 2026-11-01' },
+];
 
 /** Every kind is a `DeclaredCommand`. @internal */
-export const anyKind: DeclaredCommand[] = [...inScript, ...inFile, inConfiguration];
+export const anyKind: DeclaredCommand[] = [...inScript, ...inFile, ...inOther];
+
+/** `kind` is required on every kind, the in-script one included. @internal */
+export const kindRequired = [
+  // @ts-expect-error -- an in-script declaration must say `kind: 'script'`
+  { name: 'jq', range: [8, 10] } satisfies DeclaredCommand,
+  // @ts-expect-error -- the same holds for the in-script type itself
+  { name: 'jq', range: [8, 10] } satisfies ScriptDeclaredCommand,
+];
+
+/**
+ * An exhaustive switch over `kind` compiles with a `never` default, so adding
+ * a fourth kind breaks this function, and every consumer written the same way,
+ * at compile time. @internal
+ */
+export function whereToLook(declared: DeclaredCommand): string {
+  switch (declared.kind) {
+    case 'script':
+      return `offset ${String(declared.range[0])}`;
+    case 'file':
+      return declared.path;
+    case 'other':
+      return declared.description;
+    default: {
+      const unreachable: never = declared;
+      return unreachable;
+    }
+  }
+}
+
+/** A switch that forgets a kind does not reach `never`. @internal */
+export function forgetsOther(declared: DeclaredCommand): string {
+  switch (declared.kind) {
+    case 'script':
+      return 'script';
+    case 'file':
+      return 'file';
+    default: {
+      // @ts-expect-error -- `other` is still possible here
+      const unreachable: never = declared;
+      return unreachable;
+    }
+  }
+}
+
+/** The public reader takes a rule's context and returns validated declarations. @internal */
+export function readerTakesContext(
+  convention: DeclarationConvention,
+  context: ShellRuleContext,
+): DeclaredCommand[] {
+  const readContext: DeclarationReadContext = context;
+  return readDeclaredCommands(convention, readContext);
+}
 
 /** A convention reads the linted file from its second argument. @internal */
 export const perScript: DeclarationConvention = {
@@ -66,8 +117,10 @@ export const perScript: DeclarationConvention = {
 export const kindFieldsRequired = [
   // @ts-expect-error -- a file declaration must name its path
   { kind: 'file', name: 'git', line: 3 } satisfies DeclaredCommand,
-  // @ts-expect-error -- a configuration declaration must describe its source
-  { kind: 'configuration', name: 'git' } satisfies DeclaredCommand,
+  // @ts-expect-error -- an other-source declaration must describe its source
+  { kind: 'other', name: 'git' } satisfies DeclaredCommand,
+  // @ts-expect-error -- `configuration` is not a kind: such a source is `other`
+  { kind: 'configuration', name: 'git', description: 'd' } satisfies DeclaredCommand,
   // @ts-expect-error -- a script declaration must carry its range, even with an explicit kind
   { kind: 'script', name: 'git' } satisfies DeclaredCommand,
   // @ts-expect-error -- an out-of-script declaration has no range to overload
@@ -80,7 +133,7 @@ export const kindFieldsRequired = [
 export function rangeOf(declared: DeclaredCommand): readonly [number, number] | null {
   // @ts-expect-error -- `range` exists only on the script kind
   const _unnarrowed: unknown = declared.range;
-  return declared.kind === 'file' || declared.kind === 'configuration' ? null : declared.range;
+  return declared.kind === 'script' ? declared.range : null;
 }
 
 /** A caller passes the linted file; a rule's own context is one. @internal */

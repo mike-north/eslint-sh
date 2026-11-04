@@ -4,7 +4,7 @@
 
 ## FileDeclaredCommand.path property
 
-The file that declares the command, written as a report should show it: usually relative to [LintedFile.cwd](./eslint-plugin.lintedfile.cwd.md)<!-- -->. Rules show it verbatim and never read it.
+Where a person or a tool should look for the declaration: a path relative to [LintedFile.cwd](./eslint-plugin.lintedfile.cwd.md)<!-- -->, or an absolute path. It must be a non-empty single line. Rules name it in their reports as given; they never read it.
 
 **Signature:**
 

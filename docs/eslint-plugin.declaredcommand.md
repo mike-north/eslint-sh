@@ -4,12 +4,12 @@
 
 ## DeclaredCommand type
 
-One command a script declares it depends on, as reported by a [DeclarationConvention](./eslint-plugin.declarationconvention.md)<!-- -->. Where the declaration lives is part of what it is, so it is one of three kinds, told apart by `kind`<!-- -->: written in the script ([ScriptDeclaredCommand](./eslint-plugin.scriptdeclaredcommand.md)<!-- -->), in another file ([FileDeclaredCommand](./eslint-plugin.filedeclaredcommand.md)<!-- -->), or by configuration ([ConfigurationDeclaredCommand](./eslint-plugin.configurationdeclaredcommand.md)<!-- -->). Only the script kind has a `range`<!-- -->, so narrow on `kind` before reading it.
+One command a script declares it depends on, as reported by a [DeclarationConvention](./eslint-plugin.declarationconvention.md)<!-- -->. Where the declaration lives is part of what it is, so it is one of three kinds, told apart by the required `kind`<!-- -->: written in the script ([ScriptDeclaredCommand](./eslint-plugin.scriptdeclaredcommand.md)<!-- -->), in another file ([FileDeclaredCommand](./eslint-plugin.filedeclaredcommand.md)<!-- -->), or in another source ([OtherDeclaredCommand](./eslint-plugin.otherdeclaredcommand.md)<!-- -->). Only the script kind has a `range`<!-- -->, so narrow on `kind` before reading it.
 
 **Signature:**
 
 ```typescript
-export type DeclaredCommand = ScriptDeclaredCommand | FileDeclaredCommand | ConfigurationDeclaredCommand;
+export type DeclaredCommand = ScriptDeclaredCommand | FileDeclaredCommand | OtherDeclaredCommand;
 ```
-**References:** [ScriptDeclaredCommand](./eslint-plugin.scriptdeclaredcommand.md)<!-- -->, [FileDeclaredCommand](./eslint-plugin.filedeclaredcommand.md)<!-- -->, [ConfigurationDeclaredCommand](./eslint-plugin.configurationdeclaredcommand.md)
+**References:** [ScriptDeclaredCommand](./eslint-plugin.scriptdeclaredcommand.md)<!-- -->, [FileDeclaredCommand](./eslint-plugin.filedeclaredcommand.md)<!-- -->, [OtherDeclaredCommand](./eslint-plugin.otherdeclaredcommand.md)
 

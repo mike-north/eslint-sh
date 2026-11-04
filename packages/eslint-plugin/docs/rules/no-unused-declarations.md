@@ -85,19 +85,36 @@ declaration lives (see [where a declaration lives](../declaration-conventions.md
 
 - **In the script** (message `unusedDeclaration`): at the text that declares it. With
   `commentPragma`, that is the name in the `# uses:` line.
-- **In another file** (message `unusedFileDeclaration`) or **from configuration** (message
-  `unusedConfigurationDeclaration`): the message names the source, as `path:line` (or just `path`)
-  or as the configuration's description, for example `'git' is declared in
-  scripts/deploy.commands:3 but this script never uses it.` ESLint can only report inside the
-  file it lints, so these reports sit at line 1, column 1, with no end: a position for the file as
-  a whole, not for any text in it. The message says where to look.
+- **In another file** (message `unusedFileDeclaration`) or **from any other source**, such as a
+  list in the config or a registry snapshot (message `unusedOtherDeclaration`): the message names
+  the source, as `path:line` (or just `path`) or as the source's description, for example
+  `'git' is declared in scripts/deploy.commands:3 but this script never uses it. Remove it there
+  so the script's stated dependencies match what it runs.` ESLint can only report inside the file
+  it lints, so these reports sit at line 1, column 1, with no end: a position for the file as a
+  whole, not for any text in it. The message says where to look.
+
+**No comment silences a report about a declaration outside the script when the script starts
+with a shebang.** The shebang must be the whole first line, so `#!/bin/sh # eslint-disable-line …`
+is not a directive, and a directive on line 2 (`# eslint-disable-next-line …` or
+`# eslint-disable …`) covers only later lines. (Without a shebang, a `# eslint-disable …` comment
+on line 1 works.) To silence one, do one of these:
+
+- fix the declaration in the file or source the message names;
+- turn the rule off for those scripts with a `files` override:
+  `{ files: ['scripts/legacy/*.sh'], rules: { 'sh/no-unused-declarations': 'off' } }`;
+- record the current reports with ESLint's bulk suppressions,
+  `eslint --suppress-rule sh/no-unused-declarations`. Later runs hide them while a file has no
+  more reports of the rule than were recorded.
+
+See [silencing a report about a declaration outside the
+script](../declaration-conventions.md#silencing-a-report-about-a-declaration-outside-the-script).
 
 ### Autofix
 
 Only the convention knows its own syntax, so the convention makes the fix. When the bound
 convention provides a `removeDeclaration` hook, each report about a declaration in the script
 carries the edit that hook returns. When it has no hook, or the hook returns `null` for a
-declaration, that report has no fix. A declaration in another file or in configuration never has a
+declaration, that report has no fix. A declaration in another file or another source never has a
 fix: an ESLint fix can only edit the script being linted.
 
 With `commentPragma`, the fix removes the name and the space before or after it, so

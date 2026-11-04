@@ -81,11 +81,15 @@ ShellLanguage }, rules, configs: { recommended, 'agent-authored', 'bash-3.2', 'p
   `settings: { sh: { declarationConvention } }`. `commentPragma` is the reference convention,
   reading `# uses: jq curl` header comments. See [declaration
   conventions](./docs/declaration-conventions.md).
-- `ScriptDeclaredCommand` / `FileDeclaredCommand` / `ConfigurationDeclaredCommand` / `LintedFile`
-  — the three kinds of `DeclaredCommand`, by where a declaration lives (in the script, in another
-  file such as a sidecar, or in configuration), and the linted file a convention is told about so
-  it can find a per-script sidecar. See [declarations outside the
-  script](./docs/declaration-conventions.md#declarations-outside-the-script).
+- `ScriptDeclaredCommand` / `FileDeclaredCommand` / `OtherDeclaredCommand` / `LintedFile` — the
+  three kinds of `DeclaredCommand`, by where a declaration lives (in the script, in another file
+  such as a sidecar, or in another source such as a config list or a registry snapshot), and the
+  linted file a convention is told about so it can find a per-script sidecar. See [declarations
+  outside the script](./docs/declaration-conventions.md#declarations-outside-the-script).
+- `readDeclaredCommands` / `DeclarationReadContext` — reads the bound convention's declarations
+  for the file a rule is linting, checked exactly as the built-in rules check them. See [reading
+  the convention in your own
+  rule](./docs/declaration-conventions.md#reading-the-convention-in-your-own-rule).
 - `defineShellRule` / `ShellRule` / `ShellRuleSpec` / `ShellRuleMeta` / `ShellRuleContext` /
   `ShellRuleVisitor` — the rule-authoring helper and its types. `defineShellRule({ meta, create })`
   returns an ordinary ESLint rule with `meta.languages: ['sh/sh']` set, so ESLint refuses to run it

@@ -77,8 +77,10 @@ no autofix, because a fix can only edit the script, not the sidecar.
 
 **`eslint --cache`.** A `commandsFile` sidecar is kept as data on the convention, which is part of
 the config ESLint's cache hashes, so editing it re-lints on the next run. A per-script sidecar is
-read while linting, which the cache does not see: after editing only a per-script sidecar, run
-without `--cache` or delete the cache file.
+read while linting, which the cache does not see: after editing only a per-script sidecar, delete
+the cache file your cached runs use (the one `--cache-location` names, or `.eslintcache` by
+default). A run without `--cache` deletes only `.eslintcache`, so a cache kept elsewhere stays
+stale.
 
 ## Tests
 

@@ -33,16 +33,22 @@ export interface LintedFile {
   /**
    * The name ESLint lints the code under (`context.filename`). For a code
    * block a processor extracts from another file it is virtual
-   * (`README.md/0.sh`).
+   * (`README.md/0_0.sh`).
    */
   readonly filename: string;
   /**
-   * The file on disk that holds the code (`context.physicalFilename`). Resolve
-   * a sidecar path from this one, so a processor's code block finds the files
-   * next to its real file.
+   * The path on disk ESLint associates with the code
+   * (`context.physicalFilename`): the file it read, or the file a
+   * processor's code block came from. With `--stdin --stdin-filename`, it is
+   * the name given on the command line; the code came from standard input,
+   * and that file may not exist. Resolve sidecar paths from this one, and
+   * treat a missing sidecar as a normal case.
    */
   readonly physicalFilename: string;
-  /** ESLint's working directory (`context.cwd`), the usual base for a path shown in a report. */
+  /**
+   * ESLint's working directory (`context.cwd`). A relative
+   * {@link FileDeclaredCommand.path} is relative to it.
+   */
   readonly cwd: string;
 }
 
@@ -50,21 +56,19 @@ export interface LintedFile {
  * A declaration written in the linted script's own text: the only kind an
  * ESLint fix can edit, because a fix edits only the file being linted.
  *
- * `kind` may be left out. `{ name, range }` is the shape conventions have
- * always returned, so an absent `kind` means exactly `'script'`.
- *
  * @public
  */
 export interface ScriptDeclaredCommand {
-  /** Says the declaration is in the script. Optional: absent means `'script'`. */
-  readonly kind?: 'script';
+  /** Says the declaration is in the script. */
+  readonly kind: 'script';
   /** The declared command name, exactly as it would be invoked (`jq`, `docker-compose`). */
   readonly name: string;
   /**
    * The `[start, end)` source range of this declaration, as UTF-16 offsets
-   * into `sourceCode.text` (the same coordinates as every node's `range`).
-   * Rules report a declaration at this range, so it should cover the text
-   * that declares this one name and nothing else.
+   * into `sourceCode.text` (the same coordinates as every node's `range`),
+   * with `0 <= start <= end <= sourceCode.text.length`. Rules report a
+   * declaration at this range, so it should cover the text that declares
+   * this one name and nothing else.
    */
   readonly range: readonly [number, number];
 }
@@ -82,9 +86,10 @@ export interface FileDeclaredCommand {
   /** The declared command name, exactly as it would be invoked. */
   readonly name: string;
   /**
-   * The file that declares the command, written as a report should show it:
-   * usually relative to {@link LintedFile.cwd}. Rules show it verbatim and
-   * never read it.
+   * Where a person or a tool should look for the declaration: a path
+   * relative to {@link LintedFile.cwd}, or an absolute path. It must be a
+   * non-empty single line. Rules name it in their reports as given; they never
+   * read it.
    */
   readonly path: string;
   /** The 1-based line of `path` that declares the command, when the convention knows it. */
@@ -92,22 +97,23 @@ export interface FileDeclaredCommand {
 }
 
 /**
- * A declaration stated by configuration rather than by a file a reader edits
- * beside the script: a list written in the ESLint config, or a convention's
- * own constant. A report about it names the configuration by `description`
- * and carries no fix.
+ * A declaration that comes from a source which is neither the script nor a
+ * file: a list written in the ESLint config, a convention's own constant, or
+ * a snapshot of a tool registry. A report about it names the source by
+ * `description` and carries no fix.
  *
  * @public
  */
-export interface ConfigurationDeclaredCommand {
-  /** Says the declaration comes from configuration. */
-  readonly kind: 'configuration';
+export interface OtherDeclaredCommand {
+  /** Says the declaration comes from a source that is neither the script nor a file. */
+  readonly kind: 'other';
   /** The declared command name, exactly as it would be invoked. */
   readonly name: string;
   /**
-   * A short phrase naming, for a reader, where in the configuration the
-   * command is declared, such as "the web image list in eslint.config.js". A
-   * report shows it after "declared in".
+   * Names the source for a person who wants to change the declaration, as a
+   * phrase that reads after "declared in": "the web image list in
+   * eslint.config.js", "the tool registry snapshot of 2026-11-01". It must be a
+   * non-empty single line.
    */
   readonly description: string;
 }
@@ -115,16 +121,15 @@ export interface ConfigurationDeclaredCommand {
 /**
  * One command a script declares it depends on, as reported by a
  * {@link DeclarationConvention}. Where the declaration lives is part of what
- * it is, so it is one of three kinds, told apart by `kind`: written in the
- * script ({@link ScriptDeclaredCommand}), in another file
- * ({@link FileDeclaredCommand}), or by configuration
- * ({@link ConfigurationDeclaredCommand}). Only the script kind has a `range`,
- * so narrow on `kind` before reading it.
+ * it is, so it is one of three kinds, told apart by the required `kind`:
+ * written in the script ({@link ScriptDeclaredCommand}), in another file
+ * ({@link FileDeclaredCommand}), or in another source
+ * ({@link OtherDeclaredCommand}). Only the script kind has a `range`, so
+ * narrow on `kind` before reading it.
  *
  * @public
  */
-export type DeclaredCommand =
-  ScriptDeclaredCommand | FileDeclaredCommand | ConfigurationDeclaredCommand;
+export type DeclaredCommand = ScriptDeclaredCommand | FileDeclaredCommand | OtherDeclaredCommand;
 
 /**
  * How a project declares the external commands its shell scripts depend on.
@@ -167,7 +172,7 @@ export interface DeclarationConvention {
    *
    * It is only ever called with a {@link ScriptDeclaredCommand}: a fix edits
    * only the linted script, and no edit to the script removes a declaration
-   * written in another file or in configuration.
+   * kept anywhere else.
    *
    * A convention without this hook still reports stale declarations; those
    * reports simply carry no autofix.

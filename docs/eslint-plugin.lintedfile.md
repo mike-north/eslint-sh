@@ -54,7 +54,7 @@ string
 
 </td><td>
 
-ESLint's working directory (`context.cwd`<!-- -->), the usual base for a path shown in a report.
+ESLint's working directory (`context.cwd`<!-- -->). A relative [FileDeclaredCommand.path](./eslint-plugin.filedeclaredcommand.path.md) is relative to it.
 
 
 </td></tr>
@@ -75,7 +75,7 @@ string
 
 </td><td>
 
-The name ESLint lints the code under (`context.filename`<!-- -->). For a code block a processor extracts from another file it is virtual (`README.md/0.sh`<!-- -->).
+The name ESLint lints the code under (`context.filename`<!-- -->). For a code block a processor extracts from another file it is virtual (`README.md/0_0.sh`<!-- -->).
 
 
 </td></tr>
@@ -96,7 +96,7 @@ string
 
 </td><td>
 
-The file on disk that holds the code (`context.physicalFilename`<!-- -->). Resolve a sidecar path from this one, so a processor's code block finds the files next to its real file.
+The path on disk ESLint associates with the code (`context.physicalFilename`<!-- -->): the file it read, or the file a processor's code block came from. With `--stdin --stdin-filename`<!-- -->, it is the name given on the command line; the code came from standard input, and that file may not exist. Resolve sidecar paths from this one, and treat a missing sidecar as a normal case.
 
 
 </td></tr>

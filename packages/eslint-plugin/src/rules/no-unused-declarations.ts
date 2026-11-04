@@ -51,19 +51,22 @@
  * Each declaration of an unused command reports once, according to where the
  * declaration lives:
  *
- * - **In the script** (`kind` `'script'` or absent): message
+ * - **In the script** (`kind: 'script'`): message
  *   `unusedDeclaration`, at the declaration's `range`. The autofix belongs to
  *   the convention, since only the convention knows its syntax: when it
  *   provides `removeDeclaration`, the report carries the edit that hook
  *   returns; without the hook, or when the hook returns `null`, it carries no
  *   fix.
- * - **In another file, or in configuration**: message `unusedFileDeclaration`
- *   or `unusedConfigurationDeclaration`, naming the source (`path:line`, or
- *   the configuration's description), with no fix, because a fix can only edit
+ * - **In another file, or another source**: message `unusedFileDeclaration`
+ *   or `unusedOtherDeclaration`, naming the source (`path:line`, or the
+ *   source's description), with no fix, because a fix can only edit
  *   the linted script. ESLint can only report inside the linted file, so the
  *   report sits at a zero-width position at the file's start: a location that
  *   belongs to the file as a whole, which does not underline the shebang as if
- *   it were the stale text. The message says where to look.
+ *   it were the stale text. The message says where to look. No comment in a
+ *   script that starts with a shebang can reach that position, so these
+ *   reports are silenced by configuration (a `files` override, or ESLint's
+ *   bulk suppressions) or by fixing the declaration.
  */
 import type { RuleTextEditor } from '@eslint/core';
 import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
@@ -72,12 +75,11 @@ import { harvestCommands } from '../command-harvest/harvest-commands.js';
 import { harvestWrapperTable } from '../command-harvest/wrapper-table.js';
 import type { ShellCommandSite } from '../language/command-resolution.js';
 import { createRule } from './create-rule.js';
-import {
-  declarationSourceText,
-  isScriptDeclaration,
-  lintedFileOf,
-  readDeclarations,
-} from './read-declarations.js';
+import type {
+  FileDeclaredCommand,
+  OtherDeclaredCommand,
+} from '../declaration-conventions/declaration-convention.js';
+import { readDeclaredCommands } from '../declaration-conventions/read-declared-commands.js';
 import { resolveDeclarationConvention } from './resolve-declaration-convention.js';
 import { SHELL_WRAPPER } from './transparent-wrappers.js';
 
@@ -258,13 +260,23 @@ function namesFor(text: string): readonly string[] {
 }
 
 /**
+ * How a report names where an out-of-script declaration lives: `path:line`
+ * (or `path` when the line is unknown) for a file, the description for any
+ * other source.
+ */
+function sourceText(declared: FileDeclaredCommand | OtherDeclaredCommand): string {
+  if (declared.kind === 'other') return declared.description;
+  return declared.line === undefined ? declared.path : `${declared.path}:${String(declared.line)}`;
+}
+
+/**
  * The `sh/no-unused-declarations` rule module.
  *
  * @internal
  */
 export const noUnusedDeclarations = createRule<
   [NoUnusedDeclarationsOptions?],
-  'unusedDeclaration' | 'unusedFileDeclaration' | 'unusedConfigurationDeclaration'
+  'unusedDeclaration' | 'unusedFileDeclaration' | 'unusedOtherDeclaration'
 >({
   name: RULE_NAME,
   meta: {
@@ -291,9 +303,9 @@ export const noUnusedDeclarations = createRule<
       unusedDeclaration:
         "'{{command}}' is declared but never used. Remove the declaration so the script's stated dependencies match what it runs.",
       unusedFileDeclaration:
-        "'{{command}}' is declared in {{source}} but this script never uses it. Remove the declaration from {{source}} so the script's stated dependencies match what it runs.",
-      unusedConfigurationDeclaration:
-        "'{{command}}' is declared in {{source}} but this script never uses it. Remove the declaration from {{source}} so the script's stated dependencies match what it runs.",
+        "'{{command}}' is declared in {{source}} but this script never uses it. Remove it there so the script's stated dependencies match what it runs.",
+      unusedOtherDeclaration:
+        "'{{command}}' is declared in {{source}} but this script never uses it. Remove it there so the script's stated dependencies match what it runs.",
     },
   },
   create(context) {
@@ -331,9 +343,9 @@ export const noUnusedDeclarations = createRule<
           }
         }
 
-        for (const declared of readDeclarations(convention, sourceCode, lintedFileOf(context))) {
+        for (const declared of readDeclaredCommands(convention, context)) {
           if (used.has(declared.name)) continue;
-          if (isScriptDeclaration(declared)) {
+          if (declared.kind === 'script') {
             context.report({
               loc: {
                 start: sourceCode.getLocFromIndex(declared.range[0]),
@@ -351,8 +363,8 @@ export const noUnusedDeclarations = createRule<
             // A start with no end: the file as a whole, not any text in it.
             loc: sourceCode.getLocFromIndex(0),
             messageId:
-              declared.kind === 'file' ? 'unusedFileDeclaration' : 'unusedConfigurationDeclaration',
-            data: { command: declared.name, source: declarationSourceText(declared) },
+              declared.kind === 'file' ? 'unusedFileDeclaration' : 'unusedOtherDeclaration',
+            data: { command: declared.name, source: sourceText(declared) },
           });
         }
       },

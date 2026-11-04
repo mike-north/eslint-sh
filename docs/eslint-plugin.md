@@ -102,6 +102,21 @@ The language fields are written last, so a JavaScript caller that bypasses the t
 </td></tr>
 <tr><td>
 
+[readDeclaredCommands(convention, context)](./eslint-plugin.readdeclaredcommands.md)
+
+
+</td><td>
+
+Returns the declarations `convention` makes for the file `context` is linting, after checking each one against its kind. Call it from a rule's listener with the convention `resolveDeclarationConvention` returned and the rule's own `context`<!-- -->.
+
+The convention receives a frozen [LintedFile](./eslint-plugin.lintedfile.md) holding only `filename`<!-- -->, `physicalFilename` and `cwd`<!-- -->, never the whole context, so it sees which file it is reading and nothing it could report through.
+
+Throws an `Error` that names the setting, starting `Invalid settings.sh.declarationConvention:`<!-- -->, and shows the offending value when `declaredCommands` does not return an array, or returns a declaration with a missing or unknown `kind`<!-- -->, without its kind's fields, or with a `range` outside the linted text.
+
+
+</td></tr>
+<tr><td>
+
 [resolveDeclarationConvention(context)](./eslint-plugin.resolvedeclarationconvention.md)
 
 
@@ -143,17 +158,6 @@ Description
 </th></tr></thead>
 <tbody><tr><td>
 
-[ConfigurationDeclaredCommand](./eslint-plugin.configurationdeclaredcommand.md)
-
-
-</td><td>
-
-A declaration stated by configuration rather than by a file a reader edits beside the script: a list written in the ESLint config, or a convention's own constant. A report about it names the configuration by `description` and carries no fix.
-
-
-</td></tr>
-<tr><td>
-
 [DeclarationConvention](./eslint-plugin.declarationconvention.md)
 
 
@@ -179,6 +183,17 @@ One convention object serves every file its config entry matches, so its answer 
 </td><td>
 
 The slice of an ESLint rule context that binding resolution reads: the rule id (for error messages), its configured options, and the shared settings. Any rule `context` satisfies it, so a rule passes its own `context`<!-- -->.
+
+
+</td></tr>
+<tr><td>
+
+[DeclarationReadContext](./eslint-plugin.declarationreadcontext.md)
+
+
+</td><td>
+
+What [readDeclaredCommands()](./eslint-plugin.readdeclaredcommands.md) reads from a rule's context: the linted file and its source code. Any shell rule's `context` satisfies it.
 
 
 </td></tr>
@@ -219,14 +234,23 @@ The result of [ShellLanguage.normalizeLanguageOptions()](./eslint-plugin.shellla
 </td></tr>
 <tr><td>
 
+[OtherDeclaredCommand](./eslint-plugin.otherdeclaredcommand.md)
+
+
+</td><td>
+
+A declaration that comes from a source which is neither the script nor a file: a list written in the ESLint config, a convention's own constant, or a snapshot of a tool registry. A report about it names the source by `description` and carries no fix.
+
+
+</td></tr>
+<tr><td>
+
 [ScriptDeclaredCommand](./eslint-plugin.scriptdeclaredcommand.md)
 
 
 </td><td>
 
 A declaration written in the linted script's own text: the only kind an ESLint fix can edit, because a fix edits only the file being linted.
-
-`kind` may be left out. `{ name, range }` is the shape conventions have always returned, so an absent `kind` means exactly `'script'`<!-- -->.
 
 
 </td></tr>
@@ -380,7 +404,7 @@ The reference [DeclarationConvention](./eslint-plugin.declarationconvention.md)<
 # uses: git
 set -euo pipefail
 ```
-declares `jq`<!-- -->, `curl`<!-- -->, and `git`<!-- -->. The header is the run of blank and comment-only lines at the top of the file; a `# uses:` comment after the first command is not a declaration. Several pragma lines accumulate, names are whitespace-separated, and each declaration's `range` covers exactly that name. A word starting with `#` ends the list and begins a trailing remark: `# uses: jq # for json` declares only `jq`<!-- -->.
+declares `jq`<!-- -->, `curl`<!-- -->, and `git`<!-- -->. The header is the run of blank and comment-only lines at the top of the file; a `# uses:` comment after the first command is not a declaration. Several pragma lines accumulate, names are whitespace-separated, and each declaration is `kind: 'script'` with a `range` that covers exactly that name. A word starting with `#` ends the list and begins a trailing remark: `# uses: jq # for json` declares only `jq`<!-- -->.
 
 Its `removeDeclaration` hook deletes one name and the whitespace that separated it, or the whole pragma line (with its `\n` or `\r\n`<!-- -->) when that name was the line's last.
 
@@ -427,7 +451,7 @@ Description
 
 </td><td>
 
-One command a script declares it depends on, as reported by a [DeclarationConvention](./eslint-plugin.declarationconvention.md)<!-- -->. Where the declaration lives is part of what it is, so it is one of three kinds, told apart by `kind`<!-- -->: written in the script ([ScriptDeclaredCommand](./eslint-plugin.scriptdeclaredcommand.md)<!-- -->), in another file ([FileDeclaredCommand](./eslint-plugin.filedeclaredcommand.md)<!-- -->), or by configuration ([ConfigurationDeclaredCommand](./eslint-plugin.configurationdeclaredcommand.md)<!-- -->). Only the script kind has a `range`<!-- -->, so narrow on `kind` before reading it.
+One command a script declares it depends on, as reported by a [DeclarationConvention](./eslint-plugin.declarationconvention.md)<!-- -->. Where the declaration lives is part of what it is, so it is one of three kinds, told apart by the required `kind`<!-- -->: written in the script ([ScriptDeclaredCommand](./eslint-plugin.scriptdeclaredcommand.md)<!-- -->), in another file ([FileDeclaredCommand](./eslint-plugin.filedeclaredcommand.md)<!-- -->), or in another source ([OtherDeclaredCommand](./eslint-plugin.otherdeclaredcommand.md)<!-- -->). Only the script kind has a `range`<!-- -->, so narrow on `kind` before reading it.
 
 
 </td></tr>

@@ -6,7 +6,7 @@
 
 Optional edit hook: returns the fix that deletes the single stale declaration `declared` (an in-script entry previously returned by [DeclarationConvention.declaredCommands()](./eslint-plugin.declarationconvention.declaredcommands.md) for the same `sourceCode`<!-- -->), built with the rule's `fixer`<!-- -->. Returns `null` when that declaration cannot be removed safely.
 
-It is only ever called with a [ScriptDeclaredCommand](./eslint-plugin.scriptdeclaredcommand.md)<!-- -->: a fix edits only the linted script, and no edit to the script removes a declaration written in another file or in configuration.
+It is only ever called with a [ScriptDeclaredCommand](./eslint-plugin.scriptdeclaredcommand.md)<!-- -->: a fix edits only the linted script, and no edit to the script removes a declaration kept anywhere else.
 
 A convention without this hook still reports stale declarations; those reports simply carry no autofix.
 
