@@ -60,6 +60,16 @@ describe('sh/no-masked-exit-status', () => {
       { name: 'no value: local', code: 'f() {\n  local x\n}\n' },
       { name: 'no value: export', code: 'export X\n' },
       { name: 'no value: readonly', code: 'readonly X\n' },
+      {
+        name: 'posix dialect: split form is clean',
+        code: 'f() {\n  local x; x=$(cmd)\n}\n',
+        languageOptions: { dialect: 'posix' },
+      },
+      {
+        name: 'posix dialect: no substitution',
+        code: 'export X=$y\n',
+        languageOptions: { dialect: 'posix' },
+      },
       { name: 'plain assignment keeps the command status', code: 'x=$(cmd)\n' },
       { name: 'split form: local then assign', code: 'f() {\n  local x; x=$(cmd)\n}\n' },
       { name: 'split form: export then assign', code: 'export X; X=$(cmd)\n' },
@@ -356,6 +366,39 @@ describe('sh/no-masked-exit-status', () => {
             'f() {\n  echo "🎉 é"; local x; x="你好$(cmd)"\n}\n',
           ),
         ],
+      },
+      {
+        name: 'posix dialect has no declaration clause: local is still read, with a suggestion',
+        code: 'f() {\n  local x=$(cmd)\n}\n',
+        languageOptions: { dialect: 'posix' },
+        errors: [
+          withSplit(masked('local', 'x', 2, 9, 17), 'x', 'f() {\n  local x\n  x=$(cmd)\n}\n'),
+        ],
+      },
+      {
+        name: 'posix dialect: a bare name next to the substituted operand is kept',
+        code: 'export A B=$(cmd)\n',
+        languageOptions: { dialect: 'posix' },
+        errors: [withSplit(masked('export', 'B', 1, 10, 18), 'B', 'export A B\nB=$(cmd)\n')],
+      },
+      {
+        name: 'posix dialect: readonly assigns first, then makes the name read-only',
+        code: 'readonly X=$(cmd)\n',
+        languageOptions: { dialect: 'posix' },
+        errors: [
+          withSplit(
+            masked('readonly', 'X', 1, 10, 18),
+            'X',
+            'X=$(cmd)\nreadonly X\n',
+            'assignThenReadonly',
+          ),
+        ],
+      },
+      {
+        name: 'posix dialect: a dynamic operand makes the flags unknown, so no suggestion',
+        code: 'export "$name" X=$(cmd)\n',
+        languageOptions: { dialect: 'posix' },
+        errors: [withoutSuggestion(masked('export', 'X', 1, 16, 24))],
       },
       {
         name: 'option onlyWithErrexit: reported when the prologue enables errexit',

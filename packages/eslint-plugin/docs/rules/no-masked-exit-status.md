@@ -70,7 +70,9 @@ The suggestion is withheld where the split would not mean the same thing, and th
 - The builtin is reached through `builtin` or `command`.
 - An operand is an append (`x+=$(cmd)`) or has a subscript (`a[1]=$(cmd)`), or `readonly` has flags.
 
-The rule does not depend on `languageOptions`.
+Under `dialect: "posix"` the parser has no declaration clause and reads `local x=$(cmd)` as an
+ordinary command; the rule reads it the same way and offers the same suggestion. Otherwise the rule
+does not depend on `languageOptions`.
 
 ## Options
 
@@ -144,5 +146,9 @@ closes the hole. eslint-sh can offer the split as an editor suggestion, which sh
 
 It is not enabled in `recommended`, which is meant to run beside shellcheck, because the two would
 report the same line twice. Where both run, disable SC2155 or this rule. The two agree on scalar
-values for all five builtins; the rule additionally reads `builtin` and `command` forms, which
-shellcheck does not report.
+values for all five builtins. The rule reports more than shellcheck 0.11.0 in two places: a
+substitution inside a parameter expansion operand (`local x="${y:-$(cmd)}"`), which shellcheck does
+not look into, and `local -r x=$(cmd)` inside a function, which shellcheck exempts. The rule's
+suggestion handles the second by assigning first and then running `readonly`. It also reads the
+`builtin` and `command` forms, and honours neither a `# shellcheck disable=SC2155` directive nor
+`.shellcheckrc`; use an ESLint disable comment instead.

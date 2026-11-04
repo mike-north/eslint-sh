@@ -109,8 +109,8 @@ interface Operand {
   readonly name: string;
   /** Whether the value contains a command substitution that supplies a status. */
   readonly substituted: boolean;
-  /** The value, for reads-a-name checks; absent for a bare name. */
-  readonly value: ShellNode | undefined;
+  /** The nodes that make up the value, for reads-a-name checks; empty for a bare name. */
+  readonly values: readonly ShellNode[];
   /** The operand's source text (`name=value`, or the bare name). */
   readonly text: string;
   /** Whether `+=` or a subscript makes the split inequivalent. */
@@ -248,7 +248,7 @@ function operandsOfDeclClause(
       node: arg,
       name: arg.name.value,
       substituted,
-      value: arg.value,
+      values: arg.value === undefined ? [] : [arg.value],
       text: sourceCode.text.slice(arg.range[0], arg.range[1]),
       unsplittable: arg.append || arg.index !== undefined,
     });
@@ -257,32 +257,57 @@ function operandsOfDeclClause(
 }
 
 /**
- * Reads the operands of a declaration builtin reached through a wrapper
- * (`builtin local x=$(cmd)`), where the parser sees ordinary words. Only a
- * word whose first part is a literal `name=` is an assignment operand.
+ * Reads a declaration builtin whose operands the parser left as ordinary
+ * words: under the `posix` dialect (which has no declaration clause) and
+ * behind `builtin` / `command`. A word whose first part is a literal `name=`
+ * (or `name+=`) is an assignment operand; a static word starting with `-` is
+ * a flag; a static bare name is a valueless operand. Any other word (a
+ * dynamic one, say) makes the flags unknown, which only withholds the
+ * suggestion.
  */
-function operandsOfWords(
+function declarationOfWords(
+  variant: string,
   words: readonly ShellNodeOf<'Word'>[],
   sourceCode: ShellSourceCode,
-): Operand[] {
+): Declaration {
+  const flags: string[] = [];
   const operands: Operand[] = [];
+  let flagsKnown = true;
   for (const word of words) {
+    const text = sourceCode.text.slice(word.range[0], word.range[1]);
     const first = word.parts.at(0);
-    if (first?.type !== 'Lit') continue;
-    const rest = word.parts.slice(1);
-    const match = /^([^=+]*)(\+?)=/u.exec(first.value);
-    const name = match?.[1];
-    if (name === undefined || !VARIABLE_NAME.test(name)) continue;
-    operands.push({
-      node: word,
-      name,
-      substituted: rest.some(containsCommandSubstitution),
-      value: undefined,
-      text: sourceCode.text.slice(word.range[0], word.range[1]),
-      unsplittable: true,
-    });
+    const assignment =
+      first?.type === 'Lit' ? /^([A-Za-z_][A-Za-z0-9_]*)(\+?)=/u.exec(first.value) : null;
+    const name = assignment?.[1];
+    if (name !== undefined) {
+      const values = word.parts.slice(1);
+      operands.push({
+        node: word,
+        name,
+        substituted: values.some(containsCommandSubstitution),
+        values,
+        text,
+        unsplittable: assignment?.[2] === '+',
+      });
+      continue;
+    }
+    const resolved = sourceCode.resolveWordText(word);
+    if (resolved !== null && VARIABLE_NAME.test(resolved)) {
+      operands.push({
+        node: word,
+        name: resolved,
+        substituted: false,
+        values: [],
+        text,
+        unsplittable: false,
+      });
+    } else if (resolved?.startsWith('-') === true) {
+      flags.push(resolved);
+    } else {
+      flagsKnown = false;
+    }
   }
-  return operands;
+  return { variant, flags, operands, flagsKnown };
 }
 
 /** Whether a flag word is a short-option cluster that includes `-r`. */
@@ -318,9 +343,7 @@ function splitText(
   for (const operand of operands) {
     if (!operand.substituted) continue;
     const others = scoped ? names : names.filter((name) => name !== operand.name);
-    if (operand.value !== undefined && readsAnyName(operand.value, others, sourceCode)) {
-      return null;
-    }
+    if (operand.values.some((value) => readsAnyName(value, others, sourceCode))) return null;
   }
 
   const makesReadonly = isReadonlyBuiltin || flags.some(isReadonlyFlag);
@@ -457,11 +480,17 @@ export const noMaskedExitStatus = createRule<
         });
         if (invoked?.effective.static !== true) return;
         const builtin = invoked.effective.text;
-        if (!ALL_BUILTINS.includes(builtin) || invoked.chain.length < 2) return;
+        if (!ALL_BUILTINS.includes(builtin)) return;
         const effectiveIndex = invoked.chainIndices.at(-1);
         if (effectiveIndex === undefined) return;
-        const operands = operandsOfWords(node.args.slice(effectiveIndex + 1), sourceCode);
-        check(node, builtin, { variant: builtin, flags: [], operands, flagsKnown: true }, false);
+        const declaration = declarationOfWords(
+          builtin,
+          node.args.slice(effectiveIndex + 1),
+          sourceCode,
+        );
+        // A suggestion rewrites the whole command, which is only safe to
+        // rebuild when no wrapper precedes the builtin.
+        check(node, builtin, declaration, invoked.chain.length === 1);
       },
     };
   },
