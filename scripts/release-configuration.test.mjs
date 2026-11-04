@@ -145,3 +145,92 @@ test('no examples/* package appears in the release plan with a version bump', as
     assert.ok(!bumped.includes(name), `${name} must not be released: planned bumps are ${bumped}`);
   }
 });
+
+/**
+ * The Node range every published package promises in `engines.node`. Its floor is the version
+ * `.nvmrc` pins for CI, so the oldest supported Node is the one the suite runs on. It is no
+ * wider than what ESLint 10, the peer, declares (`^20.19.0 || ^22.13.0 || >=24`): Node 23 is
+ * left out as ESLint leaves it out, and Node 20 is left out because it is past end of life.
+ *
+ * @see https://docs.npmjs.com/cli/v11/configuring-npm/package-json#engines
+ */
+const SUPPORTED_NODE_RANGE = '^22.13.0 || >=24';
+
+/**
+ * Parses the one range shape `SUPPORTED_NODE_RANGE` uses, `^MAJOR.MINOR.PATCH || >=MAJOR`, into
+ * the floor of the caret part and the major the open part starts at. Any other shape throws, so
+ * a change of range style fails loudly instead of being checked with the wrong reading.
+ *
+ * @param {string} range
+ * @returns {{ floor: [number, number, number], openFrom: number }}
+ */
+function parseNodeRange(range) {
+  const match = /^\^(\d+)\.(\d+)\.(\d+) \|\| >=(\d+)$/.exec(range);
+  if (!match) throw new Error(`unsupported engines.node shape ${JSON.stringify(range)}`);
+  const [major, minor, patch, openFrom] = match.slice(1).map(Number);
+  if (openFrom <= major) throw new Error(`open bound must start above the caret major: ${range}`);
+  return { floor: [major, minor, patch], openFrom };
+}
+
+/** The `MAJOR.MINOR.PATCH` that `.nvmrc` pins (an optional leading `v` is allowed). */
+function parseNvmrc(text) {
+  const match = /^v?(\d+)\.(\d+)\.(\d+)\s*$/.exec(text);
+  if (!match) throw new Error(`.nvmrc must pin an exact version, got ${JSON.stringify(text)}`);
+  return match.slice(1).map(Number);
+}
+
+test('parseNodeRange reads the supported shape and rejects others', () => {
+  assert.deepEqual(parseNodeRange('^22.13.0 || >=24'), { floor: [22, 13, 0], openFrom: 24 });
+  assert.throws(() => parseNodeRange('>=22.13.0'), /unsupported engines.node shape/);
+  assert.throws(() => parseNodeRange('^22.13.0'), /unsupported engines.node shape/);
+  assert.throws(() => parseNodeRange('^22.13.0 || >=22'), /open bound must start above/);
+  assert.deepEqual(parseNvmrc('22.13.0\n'), [22, 13, 0]);
+  assert.throws(() => parseNvmrc('22\n'), /exact version/);
+});
+
+for (const directory of ['eslint-plugin', 'eslint-sh']) {
+  test(`${directory} declares the supported Node range in engines`, () => {
+    const manifest = JSON.parse(read(`packages/${directory}/package.json`));
+    assert.deepEqual(manifest.engines, { node: SUPPORTED_NODE_RANGE });
+  });
+}
+
+test('the engines floor is the Node version CI pins in .nvmrc', () => {
+  const { floor } = parseNodeRange(SUPPORTED_NODE_RANGE);
+  assert.deepEqual(parseNvmrc(read('.nvmrc')), floor);
+  // The workspace's own floor (which pnpm enforces with engine-strict) must match too.
+  const root = JSON.parse(read('package.json'));
+  assert.equal(root.engines.node, `>=${floor.join('.')}`);
+});
+
+test('the engines range is no wider than the ESLint peer supports', () => {
+  const { floor, openFrom } = parseNodeRange(SUPPORTED_NODE_RANGE);
+  const require = createRequire(new URL('../packages/eslint-plugin/package.json', import.meta.url));
+  const eslintEngines = JSON.parse(readFileSync(require.resolve('eslint/package.json'), 'utf8'))
+    .engines.node;
+  const eslintRanges = eslintEngines.split('||').map((part) => part.trim());
+  // Our caret part must lie inside ESLint's caret part for the same major…
+  const sameMajor = eslintRanges
+    .map((part) => /^\^(\d+)\.(\d+)\.(\d+)$/.exec(part)?.slice(1).map(Number))
+    .find((parsed) => parsed?.[0] === floor[0]);
+  assert.ok(sameMajor, `ESLint ${eslintEngines} has no ^${floor[0]} range`);
+  assert.ok(
+    floor[1] > sameMajor[1] || (floor[1] === sameMajor[1] && floor[2] >= sameMajor[2]),
+    `floor ${floor.join('.')} is below ESLint's ${sameMajor.join('.')}`,
+  );
+  // …and our open part must start no lower than ESLint's.
+  const eslintOpen = eslintRanges.map((part) => /^>=(\d+)$/.exec(part)?.[1]).find(Boolean);
+  assert.ok(
+    eslintOpen && openFrom >= Number(eslintOpen),
+    `open bound >=${openFrom} vs ${eslintEngines}`,
+  );
+});
+
+test('the eslint-sh README states the same Node range', () => {
+  const { floor, openFrom } = parseNodeRange(SUPPORTED_NODE_RANGE);
+  const readme = read('packages/eslint-sh/README.md');
+  const installation = readme.split('## Installation')[1]?.split('\n## ')[0] ?? '';
+  assert.ok(installation.includes(`\`${SUPPORTED_NODE_RANGE}\``), 'README must quote the range');
+  assert.match(installation, new RegExp(`Node\\.js ${floor[0]}\\.${floor[1]} or later`));
+  assert.match(installation, new RegExp(`Node\\.js ${openFrom} or later`));
+});
