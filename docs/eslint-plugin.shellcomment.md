@@ -2,81 +2,14 @@
 
 [Home](./index.md) &gt; [@eslint-sh/eslint-plugin](./eslint-plugin.md) &gt; [ShellComment](./eslint-plugin.shellcomment.md)
 
-## ShellComment interface
+## ShellComment type
 
 Directive processing uses the comment text without its leading shell hash.
 
 **Signature:**
 
 ```typescript
-export interface ShellComment extends ShellNode 
+export type ShellComment = ShellNodeOf<'Comment'>;
 ```
-**Extends:** [ShellNode](./eslint-plugin.shellnode.md)
-
-## Properties
-
-<table><thead><tr><th>
-
-Property
-
-
-</th><th>
-
-Modifiers
-
-
-</th><th>
-
-Type
-
-
-</th><th>
-
-Description
-
-
-</th></tr></thead>
-<tbody><tr><td>
-
-[text](./eslint-plugin.shellcomment.text.md)
-
-
-</td><td>
-
-`readonly`
-
-
-</td><td>
-
-string
-
-
-</td><td>
-
-Decoded comment content after the leading hash, preserving its whitespace.
-
-
-</td></tr>
-<tr><td>
-
-[type](./eslint-plugin.shellcomment.type.md)
-
-
-</td><td>
-
-`readonly`
-
-
-</td><td>
-
-'Comment'
-
-
-</td><td>
-
-Comment discriminator used by directive collection.
-
-
-</td></tr>
-</tbody></table>
+**References:** [ShellNodeOf](./eslint-plugin.shellnodeof.md)
 

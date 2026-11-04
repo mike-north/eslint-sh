@@ -8,49 +8,39 @@
 import { SYNTAX_INTERFACES, SYNTAX_SCHEMA } from 'sh-ast';
 import type { File, Node as SyntaxNode, PositionSnapshot, SyntaxPos } from 'sh-ast';
 import type { WordResolution } from 'sh-ast/analyze';
+import type { ShellNodeMap, ShellNodeOf, ShellNodeType } from './lint-view-types.js';
 import { SourceCoordinates } from './source-coordinates.js';
 import type { ISourceCoordinate } from './source-coordinates.js';
 
-/** An ESLint location counts UTF-16 units, with both line and column starting at one. @public */
-export interface ShellPosition {
-  /** One-based source line, with CRLF treated as one line break. */
-  readonly line: number;
-  /** One-based UTF-16 column; tabs and grapheme widths are not expanded. */
-  readonly column: number;
-}
+/**
+ * The lint view's node types are computed from `sh-ast`'s generated interfaces
+ * (see `lint-view-types.ts`); this module builds the values and owns the
+ * runtime projection those types describe.
+ */
+export type {
+  ShellNodeMap,
+  ShellNodeOf,
+  ShellNodeType,
+  ShellPosition,
+  ShellViewOf,
+  ShellViewValue,
+} from './lint-view-types.js';
 
 /**
- * A node in the consumer's lint view. Scalar/child fields use lowercase upstream
- * spellings; syntax fidelity belongs to the associated upstream tree. Auxiliary
- * view nodes may have spans derived from children and are not upstream Nodes.
+ * A node in the consumer's lint view: the union of every node type, so
+ * narrowing on `type` gives that node's fields with no cast. Scalar/child fields
+ * use lowercase upstream spellings; syntax fidelity belongs to the associated
+ * upstream tree. Auxiliary view nodes may have spans derived from children and
+ * are not upstream Nodes.
  * @public
  */
-export interface ShellNode {
-  /** Original syntax kind retained as the discriminator for lint selectors. */
-  readonly type: string;
-  /** Half-open UTF-16 span used to slice source and place fixes. */
-  readonly range: readonly [number, number];
-  /** Source-derived endpoints for ESLint diagnostics. */
-  readonly loc: { readonly start: ShellPosition; readonly end: ShellPosition };
-  /** Lowercase syntax fields containing consumer children or decoded scalar values. */
-  readonly [field: string]: unknown;
-}
+export type ShellNode = ShellNodeMap[ShellNodeType];
 
 /** The lint root has a statement collection even when upstream represents it as nil. @public */
-export interface ShellFile extends ShellNode {
-  /** Root discriminator retained for selectors. */
-  readonly type: 'File';
-  /** Top-level statements in source order; nil upstream slices become an empty view. */
-  readonly stmts: readonly ShellNode[];
-}
+export type ShellFile = ShellNodeOf<'File'>;
 
 /** Directive processing uses the comment text without its leading shell hash. @public */
-export interface ShellComment extends ShellNode {
-  /** Comment discriminator used by directive collection. */
-  readonly type: 'Comment';
-  /** Decoded comment content after the leading hash, preserving its whitespace. */
-  readonly text: string;
-}
+export type ShellComment = ShellNodeOf<'Comment'>;
 
 /** Raw syntax is associated without adding parent cycles or consumer fields to its records. */
 const originalSyntax = new WeakMap<ShellNode, SyntaxNode>();
@@ -145,8 +135,8 @@ function isSyntaxNode(value: unknown): value is SyntaxNode {
   return isRecord(value) && typeof value.Type === 'string' && nodeTypes.has(value.Type);
 }
 
-/** Identifies projected children without confusing raw position records or byte strings with nodes. @internal */
-export function isShellNode(value: unknown): value is ShellNode {
+/** Identifies projected children without confusing raw position records or byte strings with nodes. */
+function isShellNode(value: unknown): value is ShellNode {
   return isRecord(value) && typeof value.type === 'string' && Array.isArray(value.range);
 }
 
@@ -390,19 +380,35 @@ export function adaptSyntaxFile(
   return root;
 }
 
-/** Consumer traversal visits each projected child, including auxiliary views, without claiming upstream Walk control semantics. @internal */
-export function walkShell(root: ShellNode, visit: (node: ShellNode) => void): void {
-  visit(root);
-  for (const key of shellVisitorKeys[root.type] ?? []) {
-    const value = root[key];
+/**
+ * The projected children of `node` in visitor-key order, whichever of its
+ * fields hold them (a single child or a slice). Traversal is keyed by the
+ * schema's field names rather than by the typed fields, so this is the one
+ * place that reads a view through its dynamic keys; rules read typed fields.
+ * @internal
+ */
+export function childNodes(node: ShellNode): ShellNode[] {
+  const fields: Readonly<Record<string, unknown>> = node;
+  const children: ShellNode[] = [];
+  for (const key of shellVisitorKeys[node.type] ?? []) {
+    const value = fields[key];
     if (Array.isArray(value)) {
-      for (const child of value) {
+      for (const child of value as readonly unknown[]) {
         if (isShellNode(child)) {
-          walkShell(child, visit);
+          children.push(child);
         }
       }
     } else if (isShellNode(value)) {
-      walkShell(value, visit);
+      children.push(value);
     }
+  }
+  return children;
+}
+
+/** Consumer traversal visits each projected child, including auxiliary views, without claiming upstream Walk control semantics. @internal */
+export function walkShell(root: ShellNode, visit: (node: ShellNode) => void): void {
+  visit(root);
+  for (const child of childNodes(root)) {
+    walkShell(child, visit);
   }
 }

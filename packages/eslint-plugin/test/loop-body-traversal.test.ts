@@ -23,13 +23,10 @@ import { verifyShell } from './helpers.js';
  * arg iff that arg is a single statically-known `Lit` (good enough for
  * these fixtures' `true`/`echo` calls; not a general-purpose resolver). */
 function commandName(callExpr: ShNode): string | null {
-  const args = callExpr.args as ShNode[] | undefined;
-  const firstArg = args?.[0];
-  const parts = (firstArg?.parts as ShNode[] | undefined) ?? [];
-  if (parts.length === 1 && parts[0]?.type === 'Lit') {
-    return String(parts[0].value);
-  }
-  return null;
+  if (callExpr.type !== 'CallExpr') return null;
+  const parts = callExpr.args.at(0)?.parts ?? [];
+  const [only] = parts;
+  return parts.length === 1 && only.type === 'Lit' ? only.value : null;
 }
 
 interface CallExprVisit {

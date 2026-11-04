@@ -78,8 +78,8 @@ describe('UTF-16 line/column positions through real ESLint reporting (criterion 
       create() {
         return {
           Lit(node: ShNode) {
-            if (node.value === '🎉' || node.value === '你好') {
-              echoArgRanges.push(node.range as [number, number]);
+            if (node.type === 'Lit' && (node.value === '🎉' || node.value === '你好')) {
+              echoArgRanges.push(node.range);
             }
           },
         };

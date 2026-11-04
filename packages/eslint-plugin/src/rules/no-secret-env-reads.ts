@@ -122,7 +122,7 @@ export const noSecretEnvReads = createRule<[NoSecretEnvReadsOptions?], 'secretEn
         if (up.type === 'CallExpr') return isAllowedSink(up);
         if (up.type === 'Assign') {
           const owner = sourceCode.getParent(up);
-          return owner?.type === 'CallExpr' && Array.isArray(owner.args) && owner.args.length > 0;
+          return owner?.type === 'CallExpr' && owner.args.length > 0;
         }
       }
       return false;
@@ -130,8 +130,9 @@ export const noSecretEnvReads = createRule<[NoSecretEnvReadsOptions?], 'secretEn
 
     return {
       ParamExp(node) {
-        const name = (node.param as { readonly value?: unknown } | null | undefined)?.value;
-        if (typeof name !== 'string' || !isSecretName(name)) return;
+        if (node.type !== 'ParamExp') return;
+        const name = node.param?.value;
+        if (name === undefined || !isSecretName(name)) return;
         if (isPermittedRead(node)) return;
         context.report({ node, messageId: 'secretEnvRead', data: { name } });
       },

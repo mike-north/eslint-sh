@@ -8,6 +8,7 @@ import { Argv0Resolution } from 'sh-ast/analyze';
 import { CommandContext } from 'sh-ast/analyze';
 import type { ConfigObject } from '@eslint/core';
 import type { Directive } from '@eslint/core';
+import type { Expansion } from 'sh-ast';
 import type { File as File_2 } from '@eslint/core';
 import type { FileProblem } from '@eslint/core';
 import type { Language } from '@eslint/core';
@@ -15,6 +16,7 @@ import type { Node } from 'sh-ast';
 import type { OkParseResult } from '@eslint/core';
 import type { ParseResult } from '@eslint/core';
 import type { PrintOptions } from 'sh-ast';
+import type { Replace } from 'sh-ast';
 import { ResolveArgv0Options } from 'sh-ast/analyze';
 import type { ResolveWordOptions } from 'sh-ast/analyze';
 import type { RuleContext } from '@eslint/core';
@@ -25,6 +27,7 @@ import type { RulesMeta } from '@eslint/core';
 import type { RuleTextEdit } from '@eslint/core';
 import type { RuleTextEditor } from '@eslint/core';
 import type { SettingsConfig } from '@eslint/core';
+import type { Slice } from 'sh-ast';
 import type { SourceLocation } from '@eslint/core';
 import type { SyntaxPos } from 'sh-ast';
 import { TextSourceCodeBase } from '@eslint/plugin-kit';
@@ -109,24 +112,18 @@ export interface ShellCommandSite {
     readonly argv: readonly WordResolution[];
     readonly argv0: WordResolution;
     readonly context: readonly CommandContext[];
-    readonly node: ShellNode;
+    readonly node: ShellNodeOf<'CallExpr'>;
     resolveInvokedCommand(options?: ResolveArgv0Options): Argv0Resolution;
 }
 
 // @public
-export interface ShellComment extends ShellNode {
-    readonly text: string;
-    readonly type: 'Comment';
-}
+export type ShellComment = ShellNodeOf<'Comment'>;
 
 // @public
 export type ShellDialect = 'bash' | 'posix' | 'mksh' | 'bats' | 'zsh';
 
 // @public
-export interface ShellFile extends ShellNode {
-    readonly stmts: readonly ShellNode[];
-    readonly type: 'File';
-}
+export type ShellFile = ShellNodeOf<'File'>;
 
 // @public
 export class ShellLanguage implements Language {
@@ -172,15 +169,20 @@ export interface ShellLanguageOptionsJSON {
 }
 
 // @public
-export interface ShellNode {
-    readonly [field: string]: unknown;
-    readonly loc: {
-        readonly start: ShellPosition;
-        readonly end: ShellPosition;
-    };
-    readonly range: readonly [number, number];
-    readonly type: string;
-}
+export type ShellNode = ShellNodeMap[ShellNodeType];
+
+// @public
+export type ShellNodeMap = {
+    [Record in Exclude<Node, {
+        readonly Type: 'TypedNil';
+    }> | Expansion | Replace | Slice as Record['Type']]: ShellViewOf<Record>;
+};
+
+// @public
+export type ShellNodeOf<Type extends ShellNodeType> = ShellNodeMap[Type];
+
+// @public
+export type ShellNodeType = keyof ShellNodeMap;
 
 // @public
 export interface ShellPosition {
@@ -276,6 +278,37 @@ export class ShellSourceCode extends TextSourceCodeBase<{
     get shellVersion(): string | undefined;
     traverse(): Iterable<TraversalStep>;
 }
+
+// @public
+export type ShellViewOf<Record extends {
+    readonly Type: string;
+}> = Record extends unknown ? {
+    readonly type: Record['Type'];
+    range: [number, number];
+    readonly loc: {
+        readonly start: ShellPosition;
+        readonly end: ShellPosition;
+    };
+} & {
+    readonly [Name in keyof Record & string as Name extends 'Type' ? never : [Record[Name]] extends [SyntaxPos] ? never : null extends Record[Name] ? Exclude<Record[Name], null | {
+        readonly Type: 'TypedNil';
+    }> extends {
+        readonly Type: string;
+    } ? never : Lowercase<Name> : Lowercase<Name>]: ShellViewValue<Record[Name]>;
+} & {
+    readonly [Name in keyof Record & string as null extends Record[Name] ? Exclude<Record[Name], null | {
+        readonly Type: 'TypedNil';
+    }> extends {
+        readonly Type: string;
+    } ? Lowercase<Name> : never : never]?: ShellViewValue<Record[Name]>;
+} : never;
+
+// @public
+export type ShellViewValue<Value> = Exclude<Value, null | {
+    readonly Type: 'TypedNil';
+}> extends infer Present ? Present extends readonly (infer Element)[] ? readonly ShellViewValue<Element>[] : Present extends {
+    readonly Type: string;
+} ? ShellViewOf<Present> : Present extends string | Uint8Array ? string : Present : never;
 
 export { WordResolution }
 

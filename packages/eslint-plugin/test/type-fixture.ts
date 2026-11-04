@@ -38,20 +38,31 @@ function readTestCompilerOptions(): ts.CompilerOptions {
 }
 
 /**
+ * The compiled program for the fixture `test/types/<fixtureName>`, under the
+ * test project's compiler options. For a test that inspects types with the
+ * checker rather than only asserting that the fixture compiles.
+ *
+ * @internal
+ */
+export function typeFixtureProgram(fixtureName: string): ts.Program {
+  const fixturePath = join(testDir, 'types', fixtureName);
+  // `rootDir` only constrains emitted output; this check never emits, and a
+  // fixture necessarily imports from `src/`, outside the test project's root.
+  return ts.createProgram([fixturePath], {
+    ...readTestCompilerOptions(),
+    noEmit: true,
+    rootDir: undefined,
+  });
+}
+
+/**
  * Diagnostics for the fixture `test/types/<fixtureName>`, rendered as
  * `file:line: TSxxxx message` for readable failures.
  *
  * @internal
  */
 export function typeFixtureDiagnostics(fixtureName: string): string[] {
-  const fixturePath = join(testDir, 'types', fixtureName);
-  // `rootDir` only constrains emitted output; this check never emits, and a
-  // fixture necessarily imports from `src/`, outside the test project's root.
-  const program = ts.createProgram([fixturePath], {
-    ...readTestCompilerOptions(),
-    noEmit: true,
-    rootDir: undefined,
-  });
+  const program = typeFixtureProgram(fixtureName);
   return ts.getPreEmitDiagnostics(program).map((diagnostic) => {
     const message = ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n');
     if (!diagnostic.file || diagnostic.start === undefined) {

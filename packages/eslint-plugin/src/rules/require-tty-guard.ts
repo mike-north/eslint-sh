@@ -26,7 +26,7 @@
  *
  * The suggestion wraps the offending statement in `if [ -t 0 ]; then … fi`.
  */
-import type { ShellNode } from '../language/syntax-view.js';
+import type { ShellNode, ShellNodeOf } from '../language/syntax-view.js';
 import type { ShellSourceCode } from '../language/shell-source-code.js';
 import { createRule } from './create-rule.js';
 import { lineBreakOf } from '../language/line-breaks.js';
@@ -85,16 +85,16 @@ function textOf(sourceCode: ShellSourceCode, node: ShellNode | undefined): strin
  * Whether `call` is a `[ … -t 0 … ]` or `test … -t 0 …` command. `-t 0` must
  * appear as two adjacent static words.
  */
-function isCommandTtyTest(call: ShellNode, sourceCode: ShellSourceCode): boolean {
+function isCommandTtyTest(call: ShellNodeOf<'CallExpr'>, sourceCode: ShellSourceCode): boolean {
   const name = sourceCode.getCommandName(call);
   if (name !== '[' && name !== 'test') return false;
-  const words = (call.args as readonly ShellNode[]).map((word) => textOf(sourceCode, word));
+  const words = call.args.map((word) => textOf(sourceCode, word));
   return words.some((word, i) => word === '-t' && words[i + 1] === '0');
 }
 
 /** Whether `test` is a `[[ -t 0 ]]` unary test. */
-function isClauseTtyTest(test: ShellNode, sourceCode: ShellSourceCode): boolean {
-  return test.op === TS_FD_TERM && textOf(sourceCode, test.x as ShellNode) === '0';
+function isClauseTtyTest(test: ShellNodeOf<'UnaryTest'>, sourceCode: ShellSourceCode): boolean {
+  return test.op === TS_FD_TERM && textOf(sourceCode, test.x) === '0';
 }
 
 /** Whether `inner` lies within `outer`, by source range. */
@@ -112,12 +112,12 @@ function listRange(stmts: readonly ShellNode[]): readonly [number, number] | nul
  * Whether a redirect on a statement feeds fd 0 from an explicit source:
  * `< file`, `0< file`, `<<`, `<<<`, `<> file`, or `<&N` for `N` other than 0.
  */
-function redirectsStdin(stmt: ShellNode, sourceCode: ShellSourceCode): boolean {
-  return (stmt.redirs as readonly ShellNode[]).some((redir) => {
-    if (typeof redir.op !== 'number' || !REDIRECT_INPUT_OPS.has(redir.op)) return false;
-    const fd = redir.n === undefined || redir.n === null ? '0' : (redir.n as ShellNode).value;
+function redirectsStdin(stmt: ShellNodeOf<'Stmt'>, sourceCode: ShellSourceCode): boolean {
+  return stmt.redirs.some((redir) => {
+    if (!REDIRECT_INPUT_OPS.has(redir.op)) return false;
+    const fd = redir.n === undefined ? '0' : redir.n.value;
     if (fd !== '0') return false;
-    return redir.op !== DUP_INPUT || textOf(sourceCode, redir.word as ShellNode) !== '0';
+    return redir.op !== DUP_INPUT || textOf(sourceCode, redir.word) !== '0';
   });
 }
 
@@ -127,8 +127,8 @@ function redirectsStdin(stmt: ShellNode, sourceCode: ShellSourceCode): boolean {
  * rule cannot show it is stdin. Option parsing stops at `--` or the first
  * non-option word.
  */
-function readsFromOtherFd(call: ShellNode, sourceCode: ShellSourceCode): boolean {
-  const words = (call.args as readonly ShellNode[]).slice(1);
+function readsFromOtherFd(call: ShellNodeOf<'CallExpr'>, sourceCode: ShellSourceCode): boolean {
+  const words = call.args.slice(1);
   for (let i = 0; i < words.length; i += 1) {
     const text = textOf(sourceCode, words[i]);
     if (text === null || !text.startsWith('-') || text === '-' || text === '--') return false;
@@ -153,12 +153,12 @@ function readsFromOtherFd(call: ShellNode, sourceCode: ShellSourceCode): boolean
  * in `if … fi` would replace its status with the `if`'s (0 when the guard
  * fails), changing which way the construct goes, so no suggestion is offered.
  */
-function isControlFlowOperand(stmt: ShellNode, sourceCode: ShellSourceCode): boolean {
+function isControlFlowOperand(stmt: ShellNodeOf<'Stmt'>, sourceCode: ShellSourceCode): boolean {
   const parent = sourceCode.getParent(stmt);
   if (parent === undefined) return false;
   if (parent.type === 'BinaryCmd') return parent.op === AND_STMT || parent.op === OR_STMT;
   if (parent.type === 'IfClause' || parent.type === 'WhileClause') {
-    return [...(parent.cond as ShellNode[]), ...(parent.condlast as ShellNode[])].includes(stmt);
+    return [...parent.cond, ...parent.condlast].includes(stmt);
   }
   return false;
 }
@@ -203,14 +203,11 @@ export const requireTtyGuard = createRule<[RequireTtyGuardOptions?], RequireTtyG
       let child: ShellNode = node;
       for (let parent = sourceCode.getParent(child); parent; parent = sourceCode.getParent(child)) {
         if (parent.type === 'IfClause') {
-          const cond = listRange([
-            ...(parent.cond as ShellNode[]),
-            ...(parent.condlast as ShellNode[]),
-          ]);
+          const cond = listRange([...parent.cond, ...parent.condlast]);
           const inCond = cond !== null && within(child, cond);
           if (!inCond && guardIn(cond)) return true;
         } else if (parent.type === 'BinaryCmd' && parent.op === AND_STMT) {
-          if (parent.y === child && guardIn((parent.x as ShellNode).range)) return true;
+          if (parent.y === child && parent.x !== undefined && guardIn(parent.x.range)) return true;
         }
         child = parent;
       }
@@ -239,6 +236,7 @@ export const requireTtyGuard = createRule<[RequireTtyGuardOptions?], RequireTtyG
 
     return {
       CallExpr(node) {
+        if (node.type !== 'CallExpr') return;
         if (isCommandTtyTest(node, sourceCode)) guards.push(node);
         const name = sourceCode.getCommandName(node);
         if (name === null || !commands.has(name)) return;
@@ -246,10 +244,10 @@ export const requireTtyGuard = createRule<[RequireTtyGuardOptions?], RequireTtyG
         candidates.push({ node, name });
       },
       UnaryTest(node) {
-        if (isClauseTtyTest(node, sourceCode)) guards.push(node);
+        if (node.type === 'UnaryTest' && isClauseTtyTest(node, sourceCode)) guards.push(node);
       },
       ForClause(node) {
-        if (node.select === true && commands.has('select')) {
+        if (node.type === 'ForClause' && node.select && commands.has('select')) {
           candidates.push({ node, name: 'select' });
         }
       },
@@ -260,9 +258,7 @@ export const requireTtyGuard = createRule<[RequireTtyGuardOptions?], RequireTtyG
           // A statement that runs in the background cannot be wrapped without
           // changing what is backgrounded, so it gets no suggestion.
           const wrappable =
-            stmt?.type === 'Stmt' &&
-            stmt.background !== true &&
-            !isControlFlowOperand(stmt, sourceCode);
+            stmt?.type === 'Stmt' && !stmt.background && !isControlFlowOperand(stmt, sourceCode);
           context.report({
             node,
             messageId: 'unguardedInteractive',
@@ -276,8 +272,8 @@ export const requireTtyGuard = createRule<[RequireTtyGuardOptions?], RequireTtyG
                       // must stay outside the wrapper, so the end is taken from
                       // the command and its redirections.
                       const end = Math.max(
-                        (stmt.cmd as ShellNode).range[1],
-                        ...(stmt.redirs as readonly ShellNode[]).map((redir) => redir.range[1]),
+                        ...(stmt.cmd === undefined ? [] : [stmt.cmd.range[1]]),
+                        ...stmt.redirs.map((redir) => redir.range[1]),
                       );
                       const text = sourceCode.text.slice(stmt.range[0], end);
                       // A multi-line statement may end in a here-document

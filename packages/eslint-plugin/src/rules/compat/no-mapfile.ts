@@ -30,8 +30,7 @@
 import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
 import type { WrapperSpec } from 'sh-ast/analyze';
 import type { ShellSourceCode } from '../../language/shell-source-code.js';
-import { isShellNode } from '../../language/syntax-view.js';
-import type { ShellNode } from '../../language/syntax-view.js';
+import type { ShellNodeOf } from '../../language/syntax-view.js';
 import { BUILTIN_WRAPPER } from '../transparent-wrappers.js';
 import { createCompatRule } from './create-compat-rule.js';
 
@@ -75,14 +74,14 @@ function readLoop(array: string): string {
  * `node` has any other shape (see the module comment), so no suggestion is
  * offered.
  */
-function rewritableArray(sourceCode: ShellSourceCode, node: ShellNode): string | undefined {
+function rewritableArray(
+  sourceCode: ShellSourceCode,
+  node: ShellNodeOf<'CallExpr'>,
+): string | undefined {
   const command = sourceCode.getCommandName(node);
   if (command === null || !MAPFILE_COMMANDS.has(command)) return undefined;
-  if (Array.isArray(node.assigns) && node.assigns.length > 0) return undefined;
-  const args: readonly unknown[] = Array.isArray(node.args) ? node.args : [];
-  const words = args
-    .slice(1)
-    .map((word) => (isShellNode(word) ? sourceCode.resolveWordText(word) : null));
+  if (node.assigns.length > 0) return undefined;
+  const words = node.args.slice(1).map((word) => sourceCode.resolveWordText(word));
   if (words.length === 0 || words.length > 2 || words[0] !== '-t') return undefined;
   const name = words.length === 2 ? words[1] : DEFAULT_ARRAY;
   return name !== null && IDENTIFIER.test(name) ? name : undefined;
@@ -114,6 +113,7 @@ export const noMapfile = createCompatRule<NoMapfileMessageId>({
     const arraysAvailable = sourceCode.dialect !== 'posix';
     return {
       CallExpr(node) {
+        if (node.type !== 'CallExpr') return;
         const invoked = sourceCode.resolveInvokedCommand(node, {
           transparentWrappers: TRANSPARENT_WRAPPERS,
         });

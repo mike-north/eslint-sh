@@ -39,9 +39,12 @@ const packageDir = join(dirname(fileURLToPath(import.meta.url)), '..');
 /**
  * The consumer: one type-only import from each entry point, each used in a typed position so an
  * unresolved or missing name is a compile error rather than an unused-import no-op. `printSync`
- * and `enumerateCommands` also pin that the value exports are declared, not just the types.
+ * and `enumerateCommands` also pin that the value exports are declared, not just the types. The
+ * rule at the end (issue #203) reads lint-view node fields by narrowing and passes `node.range` to
+ * a fixer method, with no cast, under `strict`.
  */
-const CONSUMER_SOURCE = `import type { ShellLanguageOptions, ShellNode } from '@eslint-sh/eslint-plugin';
+const CONSUMER_SOURCE = `import { defineShellRule } from '@eslint-sh/eslint-plugin';
+import type { ShellLanguageOptions, ShellNode, ShellNodeOf } from '@eslint-sh/eslint-plugin';
 import { printSync, type PrintOptions } from '@eslint-sh/eslint-plugin/syntax';
 import { enumerateCommands, type CommandSite } from '@eslint-sh/eslint-plugin/syntax/analyze';
 
@@ -55,6 +58,29 @@ export function siteCount(sites: readonly CommandSite[]): number {
   return sites.length;
 }
 export const enumerate: typeof enumerateCommands = enumerateCommands;
+
+// Issue #203: lint-view nodes are typed without casts, and node.range goes straight into a fixer.
+export function commandType(stmt: ShellNodeOf<'Stmt'>): string | undefined {
+  return stmt.cmd?.type;
+}
+export const firstLiteral = defineShellRule({
+  meta: { type: 'problem', fixable: 'code', schema: [], messages: { found: 'found' } },
+  create(context) {
+    return {
+      CallExpr(node) {
+        if (node.type !== 'CallExpr') return;
+        const first = node.args.at(0)?.parts.at(0);
+        if (first?.type !== 'Lit') return;
+        context.report({
+          node,
+          messageId: 'found',
+          data: { value: first.value },
+          fix: (fixer) => fixer.insertTextBeforeRange(node.range, first.value),
+        });
+      },
+    };
+  },
+});
 `;
 
 /** A strict, ESM, `nodenext` project: the resolution mode that follows `exports` conditions. */

@@ -26,7 +26,6 @@
  */
 import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
 import type { WrapperSpec } from 'sh-ast/analyze';
-import { isShellNode } from '../language/syntax-view.js';
 import { createRule } from './create-rule.js';
 import { BUILTIN_WRAPPER } from './transparent-wrappers.js';
 
@@ -78,6 +77,7 @@ export const noEval = createRule<[], NoEvalMessageId>({
     const { sourceCode } = context;
     return {
       CallExpr(node) {
+        if (node.type !== 'CallExpr') return;
         const invoked = sourceCode.resolveInvokedCommand(node, {
           transparentWrappers: TRANSPARENT_WRAPPERS,
         });
@@ -96,9 +96,8 @@ export const noEval = createRule<[], NoEvalMessageId>({
         // The path is the word right after the effective command, wherever the
         // wrapper chain placed that command in the call's arguments.
         const effectiveIndex = invoked.chainIndices.at(-1);
-        const args = Array.isArray(node.args) ? node.args : [];
-        const path: unknown = effectiveIndex === undefined ? undefined : args[effectiveIndex + 1];
-        if (isShellNode(path) && sourceCode.resolveWordText(path) === null) {
+        const path = effectiveIndex === undefined ? undefined : node.args[effectiveIndex + 1];
+        if (path !== undefined && sourceCode.resolveWordText(path) === null) {
           context.report({ node: path, messageId: 'dynamicSource', data: { command } });
         }
       },

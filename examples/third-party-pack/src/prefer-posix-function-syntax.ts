@@ -2,15 +2,14 @@
  * An autofix rule: `function name { … }` (a bash-ism) becomes the portable `name() { … }`.
  *
  * The fix replaces only the span from the `function` keyword through the name, so the body keeps
- * its exact layout (a printer round trip would reflow it). The span's ends come from the sh-ast
- * record's positions, converted with the plugin's `getIndexFromSyntaxPos`: sh-ast positions count
- * UTF-8 bytes, so using them as string offsets would corrupt the fix whenever non-ASCII text
- * precedes the declaration.
+ * its exact layout (a printer round trip would reflow it). Both ends come from the lint-view
+ * nodes' `range`, which already counts UTF-16 units like the string the fix edits, so non-ASCII
+ * text before the declaration needs no conversion; and the node's fields are typed, so reading
+ * them needs no guard.
  *
  * Only a `function name` declaration with one name and no parentheses is rewritten.
  */
 import { defineShellRule } from '@eslint-sh/eslint-plugin';
-import type { FuncDecl } from '@eslint-sh/eslint-plugin/syntax';
 
 export const preferPosixFunctionSyntax = defineShellRule({
   meta: {
@@ -26,24 +25,17 @@ export const preferPosixFunctionSyntax = defineShellRule({
     },
   },
   create(context) {
-    const { sourceCode } = context;
     return {
       FuncDecl(node) {
-        const record = sourceCode.getSyntax(node);
-        if (record?.Type !== 'FuncDecl') return;
-        const decl: FuncDecl = record;
-        if (!decl.RsrvWord || decl.Parens || decl.Name === null || decl.Names !== null) return;
-        // A name that is not valid UTF-8 arrives as bytes; there is nothing readable to report.
-        const name = decl.Name.Value;
-        if (typeof name !== 'string') return;
+        if (node.type !== 'FuncDecl') return;
+        const { name } = node;
+        if (!node.rsrvword || node.parens || name === undefined || node.names.length > 0) return;
 
-        const keywordStart = sourceCode.getIndexFromSyntaxPos(decl.Position);
-        const nameEnd = sourceCode.getIndexFromSyntaxPos(decl.Name.ValueEnd);
         context.report({
           node,
           messageId: 'useParens',
-          data: { name },
-          fix: (fixer) => fixer.replaceTextRange([keywordStart, nameEnd], `${name}()`),
+          data: { name: name.value },
+          fix: (fixer) => fixer.replaceTextRange([node.range[0], name.range[1]], `${name.value}()`),
         });
       },
     };

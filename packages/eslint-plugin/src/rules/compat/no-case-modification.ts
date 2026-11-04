@@ -18,7 +18,6 @@
  * operators. The report is on the whole expansion.
  */
 import { UpperAll, UpperFirst, LowerAll, LowerFirst } from 'sh-ast';
-import { isShellNode } from '../../language/syntax-view.js';
 import { createCompatRule } from './create-compat-rule.js';
 
 /**
@@ -83,13 +82,12 @@ export const noCaseModification = createCompatRule<NoCaseModificationMessageId>(
   create(context, gate) {
     return {
       ParamExp(node) {
-        const exp = node.exp;
-        const op = isShellNode(exp) ? exp.op : undefined;
-        const spec = typeof op === 'number' ? CASE_OPERATORS.get(op) : undefined;
-        if (spec === undefined) return;
-        const param = node.param;
-        const name = isShellNode(param) && typeof param.value === 'string' ? param.value : 'v';
-        if (isShellNode(exp) && exp.word !== null && exp.word !== undefined) {
+        if (node.type !== 'ParamExp') return;
+        const { exp } = node;
+        const spec = exp === undefined ? undefined : CASE_OPERATORS.get(exp.op);
+        if (exp === undefined || spec === undefined) return;
+        const name = node.param?.value ?? 'v';
+        if (exp.word !== undefined) {
           context.report({
             node,
             messageId: 'caseModificationPattern',

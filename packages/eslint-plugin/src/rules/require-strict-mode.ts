@@ -34,7 +34,7 @@
  * fix, rather than a fix that repeats forever.
  */
 import type { ShellDialect } from '../language/shell-language-options.js';
-import type { ShellNode } from '../language/syntax-view.js';
+import type { ShellFile, ShellNodeOf } from '../language/syntax-view.js';
 import type { ShellSourceCode } from '../language/shell-source-code.js';
 import { createRule } from './create-rule.js';
 import {
@@ -178,13 +178,13 @@ function shebangOptionChanges(text: string): readonly SetOptionChange[] {
  * non-static argument ends the reading).
  */
 function setStatementChanges(
-  stmt: ShellNode,
+  stmt: ShellNodeOf<'Stmt'>,
   sourceCode: ShellSourceCode,
 ): readonly SetOptionChange[] {
-  if (stmt.background === true) return [];
-  const cmd = stmt.cmd as ShellNode | null | undefined;
+  if (stmt.background) return [];
+  const { cmd } = stmt;
   if (cmd?.type !== 'CallExpr' || sourceCode.getCommandName(cmd) !== 'set') return [];
-  const args = (cmd.args as readonly ShellNode[]).slice(1);
+  const args = cmd.args.slice(1);
   return parseSetArguments(args.map((word) => sourceCode.resolveWordText(word))).changes;
 }
 
@@ -211,16 +211,13 @@ function enabledAfter(
  * @internal
  */
 export function prologueEnabledOptions(
-  file: ShellNode,
+  file: ShellFile,
   sourceCode: ShellSourceCode,
   config: { readonly allowShebangOnly?: boolean; readonly withinStatements?: number } = {},
 ): ReadonlySet<string> {
   const shebangChanges =
     config.allowShebangOnly === true ? shebangOptionChanges(sourceCode.text) : [];
-  const statements = (file.stmts as readonly ShellNode[]).slice(
-    0,
-    config.withinStatements ?? DEFAULT_WITHIN_STATEMENTS,
-  );
+  const statements = file.stmts.slice(0, config.withinStatements ?? DEFAULT_WITHIN_STATEMENTS);
   return enabledAfter(
     shebangChanges,
     statements.map((stmt) => setStatementChanges(stmt, sourceCode)),
@@ -282,9 +279,10 @@ export const requireStrictMode = createRule<[RequireStrictModeOptions], 'missing
 
     return {
       File(node) {
+        if (node.type !== 'File') return;
         const text = sourceCode.text;
         const shebangChanges = options.allowShebangOnly === true ? shebangOptionChanges(text) : [];
-        const statements = (node.stmts as readonly ShellNode[]).slice(0, withinStatements);
+        const statements = node.stmts.slice(0, withinStatements);
         const statementChanges = statements.map((stmt) => setStatementChanges(stmt, sourceCode));
 
         const enabled = enabledAfter(shebangChanges, statementChanges);

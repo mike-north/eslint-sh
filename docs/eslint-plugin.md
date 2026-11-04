@@ -210,28 +210,6 @@ Every rule linting a file sees the same sites, so each one is deeply frozen: the
 </td></tr>
 <tr><td>
 
-[ShellComment](./eslint-plugin.shellcomment.md)
-
-
-</td><td>
-
-Directive processing uses the comment text without its leading shell hash.
-
-
-</td></tr>
-<tr><td>
-
-[ShellFile](./eslint-plugin.shellfile.md)
-
-
-</td><td>
-
-The lint root has a statement collection even when upstream represents it as nil.
-
-
-</td></tr>
-<tr><td>
-
 [ShellLanguageOptions](./eslint-plugin.shelllanguageoptions.md)
 
 
@@ -251,17 +229,6 @@ Extends `Record<string, unknown>` (rather than a bare interface) so this type sa
 </td><td>
 
 The plain-data shape [NormalizedShellLanguageOptions.toJSON()](./eslint-plugin.normalizedshelllanguageoptions.tojson.md) returns: `dialect` and `directivePrefix` always present (both defaulted), `shellVersion` present only when the caller supplied one. Keys are always emitted in this fixed order so that two logically-identical inputs serialize identically regardless of the key order the caller happened to use — the property this type exists to guarantee for cache-key stability (see [NormalizedShellLanguageOptions](./eslint-plugin.normalizedshelllanguageoptions.md)<!-- -->). `directivePrefix` is included unconditionally (like `dialect`<!-- -->, unlike `shellVersion`<!-- -->) because — like `dialect` and unlike `shellVersion` — it always has a concrete effect on linting results (which comments the `SourceCode` recognizes as directives) whether or not the caller supplied one, so two configs that differ only in an \*implicit\* default vs. an \*explicit\* `directivePrefix: "eslint"` must still cache-key identically.
-
-
-</td></tr>
-<tr><td>
-
-[ShellNode](./eslint-plugin.shellnode.md)
-
-
-</td><td>
-
-A node in the consumer's lint view. Scalar/child fields use lowercase upstream spellings; syntax fidelity belongs to the associated upstream tree. Auxiliary view nodes may have spans derived from children and are not upstream Nodes.
 
 
 </td></tr>
@@ -383,12 +350,78 @@ Description
 </th></tr></thead>
 <tbody><tr><td>
 
+[ShellComment](./eslint-plugin.shellcomment.md)
+
+
+</td><td>
+
+Directive processing uses the comment text without its leading shell hash.
+
+
+</td></tr>
+<tr><td>
+
 [ShellDialect](./eslint-plugin.shelldialect.md)
 
 
 </td><td>
 
 The dialect labels understood by ESLint configuration, mapped to upstream numeric variants when parsing.
+
+
+</td></tr>
+<tr><td>
+
+[ShellFile](./eslint-plugin.shellfile.md)
+
+
+</td><td>
+
+The lint root has a statement collection even when upstream represents it as nil.
+
+
+</td></tr>
+<tr><td>
+
+[ShellNode](./eslint-plugin.shellnode.md)
+
+
+</td><td>
+
+A node in the consumer's lint view: the union of every node type, so narrowing on `type` gives that node's fields with no cast. Scalar/child fields use lowercase upstream spellings; syntax fidelity belongs to the associated upstream tree. Auxiliary view nodes may have spans derived from children and are not upstream Nodes.
+
+
+</td></tr>
+<tr><td>
+
+[ShellNodeMap](./eslint-plugin.shellnodemap.md)
+
+
+</td><td>
+
+Lint-view node types by their `type` discriminator, one entry per upstream syntax record. It is computed from `sh-ast`<!-- -->'s generated interfaces, so it follows the pinned mvdan/sh version.
+
+
+</td></tr>
+<tr><td>
+
+[ShellNodeOf](./eslint-plugin.shellnodeof.md)
+
+
+</td><td>
+
+The lint-view node whose `type` is `Type`<!-- -->, for example `ShellNodeOf<'Stmt'>`<!-- -->.
+
+
+</td></tr>
+<tr><td>
+
+[ShellNodeType](./eslint-plugin.shellnodetype.md)
+
+
+</td><td>
+
+Every value a lint-view node's `type` can hold.
 
 
 </td></tr>
@@ -433,6 +466,30 @@ The `meta` a rule author writes: every field ESLint's rule `meta` accepts (`type
 </td><td>
 
 The listener map a shell rule's `create()` returns. Keys are node types or esquery selectors written against the lint view's spelling (for example `CallExpr[args.0.parts.0.value='jq']` or the `:command` selector class), optionally suffixed with `:exit`<!-- -->. ESLint calls each listener with the matched node and its parent (the parent is `undefined` for the root `File`<!-- -->).
+
+
+</td></tr>
+<tr><td>
+
+[ShellViewOf](./eslint-plugin.shellviewof.md)
+
+
+</td><td>
+
+The lint-view node for one upstream `sh-ast` record type (or union of them): `type`<!-- -->, `range` and `loc`<!-- -->, plus a lowercase field for each non-position upstream field, typed by [ShellViewValue](./eslint-plugin.shellviewvalue.md)<!-- -->. A field that is a single child that may be nil upstream is optional here, because the view omits the key when the child is absent; a slice is always present.
+
+`range` is a half-open UTF-16 span of the source text and `loc` its ESLint line/column form; both describe the view, not the upstream byte positions. A node whose line ends in CRLF ends before the `\r` (and a text field such as `value` loses that one trailing `\r`<!-- -->), so a CRLF file reads like its LF twin. Auxiliary records (`Expansion`<!-- -->, `Replace`<!-- -->, `Slice`<!-- -->) take their span from their children.
+
+
+</td></tr>
+<tr><td>
+
+[ShellViewValue](./eslint-plugin.shellviewvalue.md)
+
+
+</td><td>
+
+The lint-view type of one upstream field value `Value`<!-- -->: a record becomes the view of that record (a union of records, a union of views), a slice becomes a read-only array of such views with its nil elements removed, a Go string becomes a JavaScript `string`<!-- -->, and booleans and operator values stay as they are. Upstream nil (`null`<!-- -->) and typed nils never reach a view, so neither appears in the result.
 
 
 </td></tr>
