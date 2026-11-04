@@ -51,8 +51,8 @@ the `compat/*` rules. A program has, in order:
 - top-level statements;
 - an optional `exit`.
 
-Statements include assignments, `local` and `declare`, `read`, `mapfile`, arrays and
-associative arrays, `if`, `case` (including `;&` and `;;&`), `for`, bounded `while` and
+Statements include assignments, `local` and `declare`, `read` (unguarded ones too) and
+`select`, `mapfile`, arrays and associative arrays, `if`, `case` (including `;&` and `;;&`), `for`, bounded `while` and
 `until` loops, read loops fed by a pipe, a here-document, a here-string or a process
 substitution, groups and subshells, `cd`, `eval`, background jobs, nested function
 definitions, and ESLint directive comments.
@@ -120,6 +120,11 @@ CRLF and mixed programs run with every `\r\n` written as `\n`. The generator emi
 as part of a line break, so this is exact, and the `line-ending` property checks the
 edits' line breaks separately.
 
+`--fix` is ESLint's own: the same `SourceCodeFixer` and pass loop as `Linter#verifyAndFix`,
+up to ten passes, started from the messages of the first lint rather than linting the
+original twice. The run's summary counts fixes and suggestions per rule
+(`fix:sh/prefer-local=…`), which shows that every rule with an edit was exercised.
+
 ## The sandbox
 
 Each program runs with:
@@ -128,7 +133,8 @@ Each program runs with:
   `C.UTF-8` locale;
 - a private scratch directory as its working directory, holding only the directories the
   generator may enter;
-- fixed standard input;
+- fixed standard input, longer than any program can read, so an unguarded `read` never
+  reaches end of file;
 - a 2-second timeout, after which it is killed.
 
 The script file lives outside the working directory, so globs in the program never see it.

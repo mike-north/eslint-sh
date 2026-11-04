@@ -74,8 +74,15 @@ const BARE_MULTIBYTE_GROUPS = ['latin', 'combining', 'cjk', 'astral', 'sequences
 /** The sandbox's directories (see `sandbox.mjs`), which `cd` may enter. */
 export const SANDBOX_DIRS = ['a', 'a/b', 'dír ü', '日本'];
 
-/** The text a program's standard input carries, for unguarded `read`s. */
-export const STDIN_TEXT = 'stdin line 1 😀\nzweite Zeile é\n三行目\n';
+/**
+ * The text a program's standard input carries, for unguarded `read`s and
+ * `select`s: more lines than any program can consume, so a plain `read` of
+ * standard input never reaches end of file and never fails.
+ */
+export const STDIN_TEXT = Array.from(
+  { length: 4000 },
+  (_, i) => `${['stdin line', 'zweite Zeile é', '三行目', 'ligne 😀'][i % 4]} ${i}\n`,
+).join('');
 
 /** Base names for variables; a program-wide counter makes each one unique. */
 const VAR_BASES = ['name', 'msg', 'item', 'dir', 'tmp', 'result', 'line', 'word', 'val', 'out'];
@@ -582,14 +589,16 @@ class Generator {
     const owner = ctx.func ?? this.main;
     const limit = ctx.func ? FUNCTION_CALL_BUDGET : PROGRAM_CALL_BUDGET;
     const mult = ctx.mult ?? 1;
+    // Where standard input is a read loop's input, no function that reads it.
     return (ctx.func ? ctx.func.callable : this.funcs).filter(
-      (f) => owner.cost + f.cost * mult <= limit,
+      (f) => owner.cost + f.cost * mult <= limit && !(ctx.stdinRedirected && f.readsStdin),
     );
   }
 
   /** The text of a call to function `f`, with exactly as many arguments as it reads. */
   callText(ctx, f, { oneLine = false } = {}) {
     (ctx.func ?? this.main).cost += f.cost * (ctx.mult ?? 1);
+    if (f.readsStdin && ctx.func) ctx.func.readsStdin = true;
     let text = f.name;
     // An empty quoted part makes each argument at least one field, however its
     // expansions split, so the callee always receives every parameter it reads.
@@ -691,6 +700,9 @@ class Generator {
       [funcs.length > 0 ? 6 : 0, 'call'],
       [nested && !ctx.inCd ? 1 : 0, 'cd'],
       [1, 'readStdin'],
+      // A plain read of standard input, which `require-tty-guard` offers to wrap.
+      // Never where standard input is a read loop's input, which runs out.
+      [ctx.stdinRedirected ? 0 : 1, 'readStdinPlain'],
       [opts.noHeredoc ? 1 : 2, 'readInput'],
       [2 * this.weightArrays, 'array'],
       [this.bash ? 1 : 0, 'mapfile'],
@@ -728,6 +740,8 @@ class Generator {
         return this.cdStmt(ctx, out, oneLine);
       case 'readStdin':
         return this.readStdinStmt(ctx, out);
+      case 'readStdinPlain':
+        return this.readStdinPlainStmt(ctx, out, oneLine);
       case 'readInput':
         return this.readInputStmt(ctx, out, opts);
       case 'array':
@@ -1057,7 +1071,11 @@ class Generator {
     const feed = `printf '%s\\n' ${lines.map((l) => this.quote(l)).join(' ')}`;
     if (source === 'pipe') out.w(`${feed} | `);
     out.w(`while ${rng.chance(0.6) ? 'IFS= ' : ''}read -r ${v}; do`);
-    const loop = this.child(ctx, { inLoop: 'read', mult: (ctx.mult ?? 1) * MAX_ITERATIONS });
+    const loop = this.child(ctx, {
+      inLoop: 'read',
+      mult: (ctx.mult ?? 1) * MAX_ITERATIONS,
+      stdinRedirected: true,
+    });
     loop.scope.define(v, 'str');
     this.loopBody(loop, out, oneLine);
     out.w('done');
@@ -1237,6 +1255,39 @@ class Generator {
     ctx.scope.define(v, 'str');
   }
 
+  /**
+   * An unguarded `read` (or Bash `select`) of standard input as a plain
+   * statement, the shape `require-tty-guard`'s suggestion wraps. Standard input
+   * is never exhausted (see `STDIN_TEXT`), so the read succeeds.
+   */
+  readStdinPlainStmt(ctx, out, oneLine) {
+    const { rng } = this;
+    const v = this.freshVar();
+    if (ctx.func) ctx.func.readsStdin = true;
+    const form = rng.weighted([
+      [3, 'read'],
+      [1, 'two'],
+      [this.bash ? 1 : 0, 'prompt'],
+      [this.bash ? 1 : 0, 'select'],
+      [oneLine ? 0 : 1, 'otherFd'],
+    ]);
+    if (form === 'read') out.w(`read -r ${v}`);
+    else if (form === 'two') out.w(`IFS= read -r ${v} ${this.freshVar()}`);
+    else if (form === 'prompt') out.w(`read -r -p ${singleQuoted(`${this.bareValue()}: `)} ${v}`);
+    else if (form === 'select') {
+      // The menu and prompt go to stderr, which the program keeps clean.
+      const items = [this.quote(this.literalValue()), this.quote(this.literalValue())];
+      out.w(
+        `select ${v} in ${items.join(' ')}; do printf '%s\n' "\${${v}-}"; break; done 2>/dev/null`,
+      );
+    } else {
+      // A here-document on another descriptor does not feed the `read`.
+      out.w(`read -r ${v} 3<<'FD3'`);
+      out.heredoc(`${this.literalValue().replace(/\n/gu, ' ')}\nFD3\n`);
+    }
+    ctx.scope.define(v, 'str');
+  }
+
   /** `read` with its input supplied by a redirection, so it is guarded by construction. */
   readInputStmt(ctx, out, opts) {
     const { rng } = this;
@@ -1278,9 +1329,8 @@ class Generator {
       return out.w(`${rng.pick(own)}[${rng.range(0, 1)}]=${this.word(ctx, { oneLine })}`);
     const name = this.freshVar();
     if (kind === 'assoc') {
-      out.w(
-        `declare -A ${name}=([k1]=${this.word(ctx, { oneLine: true })} [k2]=${this.word(ctx, { oneLine: true })})`,
-      );
+      const value = () => this.word(ctx, { oneLine: true, inArray: true });
+      out.w(`declare -A ${name}=([k1]=${value()} [k2]=${value()})`);
       return ctx.scope.define(name, 'assoc');
     }
     // `(x)` with at least one element, which never expands to nothing, so the array is never empty.
@@ -1402,7 +1452,7 @@ class Generator {
       [1, 3],
     ]);
     const callable = nested ? [...ctx.func.callable] : [...this.funcs];
-    const func = { name, arity, callable, cost: 1 };
+    const func = { name, arity, callable, cost: 1, readsStdin: false };
     const scope = new Scope(null, { functionBoundary: true, constants: this.constants });
     const inner = {
       scope,

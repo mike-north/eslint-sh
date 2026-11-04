@@ -36,9 +36,19 @@ const KNOWN_ISSUES = [
       /array element values must be words/u.test(failure.detail),
   },
   {
+    id: 'sh-ast-comment-backslash-after-compound',
+    summary:
+      'sh-ast reads a comment that ends in a backslash after a compound command as a line continuation: the two lines `if :; then :; fi #\\` and `x` fail with "statements must be separated by &, ; or a newline" (likewise after `done` or `}`). Bash and dash end the comment at the newline, as sh-ast does after a simple command.',
+    matches: (failure) =>
+      failure.signature === 'parse|(language)|original' &&
+      /statements must be separated by &, ; or a newline; previous line "[^"]*#[^"]*\\\\(?:\\r)?"$/u.test(
+        failure.detail,
+      ),
+  },
+  {
     id: 'sh-ast-heredoc-crlf-literal-position',
     summary:
-      'In a CRLF here-document body, sh-ast positions the literal that follows an expansion one byte late, after the `\\r` of the line break: in `cat <<EOF\\r\\n$x\\r\\nEOF\\r\\n` the `Lit` after `$x` starts at the `\\n`, splitting the CRLF.',
+      "In a CRLF here-document body, sh-ast starts a literal that follows a line's `\\r` one byte late, at the `\\n`, splitting the line break: in `cat <<A\\r\\n\\r\\nx\\r\\nA\\r\\n` the body starts at byte 10, not 9 (the LF form starts right after `<<A\\n`), and in `cat <<A\\r\\n$x\\r\\nA\\r\\n` the literal after `$x` starts at the `\\n`.",
     matches: (failure) =>
       failure.property === 'boundary' &&
       failure.ruleId === '(language)' &&

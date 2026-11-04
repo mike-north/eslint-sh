@@ -458,11 +458,14 @@ export async function createChecker({ runShells = true } = {}) {
     if (first.fatal) {
       // Valid by construction unless a shell disagrees, which `runOriginal` reports.
       if (!sandbox || runOriginal()) {
+        // The line before the error too: a known-issue match may depend on it.
+        const lines = text.split('\n');
+        const previous = excerpt(lines[first.fatal.line - 2] ?? '', 400);
         fail(
           'parse',
           '(language)',
           'original',
-          `${first.fatal.line}:${first.fatal.column} ${first.fatal.message}`,
+          `${first.fatal.line}:${first.fatal.column} ${first.fatal.message}; previous line ${JSON.stringify(previous)}`,
         );
       }
       return { failures, stats };
@@ -483,6 +486,8 @@ export async function createChecker({ runShells = true } = {}) {
       for (const [kind, edit] of own) {
         if (kind === 'fix') stats.fixes++;
         else stats.suggestions++;
+        const perRule = `${kind}:${ruleId}`;
+        stats[perRule] = (stats[perRule] ?? 0) + 1;
         const key = JSON.stringify(edit);
         if (checkedEdits.has(key)) continue;
         checkedEdits.add(key);
