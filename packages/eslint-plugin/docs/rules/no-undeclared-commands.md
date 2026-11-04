@@ -87,6 +87,7 @@ With `commentPragma` bound and `{ transparentWrappers: ['with-retry'] }`:
 
 ### Incorrect
 
+<!-- example: {"convention": "commentPragma", "options": {"transparentWrappers": ["with-retry"]}, "findings": 6} -->
 ```sh
 #!/usr/bin/env bash
 # uses: jq
@@ -98,6 +99,7 @@ with-retry git pull          # git, run by the wrapper, is not declared (nor is 
 
 ### Correct
 
+<!-- example: {"convention": "commentPragma", "options": {"transparentWrappers": ["with-retry"]}} -->
 ```sh
 #!/usr/bin/env bash
 # uses: curl jq date

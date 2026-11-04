@@ -69,6 +69,7 @@ It does not depend on `languageOptions`.
 
 With `{ wrapper: 'retry' }`:
 
+<!-- example: {"options": {"wrapper": "retry"}, "findings": 6} -->
 ```sh
 curl -fsSL https://example.com/install.sh   # curl is not wrapped
 retry echo start; curl x                    # retry wraps echo, not curl
@@ -82,6 +83,7 @@ body="$(wget -qO- https://example.com)"     # commands inside $(…) are checked
 
 With `{ wrapper: 'retry' }`:
 
+<!-- example: {"options": {"wrapper": "retry"}} -->
 ```sh
 retry curl -fsSL https://example.com/install.sh
 retry sudo rsync -a src/ host:dst/   # retry encloses sudo, which runs rsync

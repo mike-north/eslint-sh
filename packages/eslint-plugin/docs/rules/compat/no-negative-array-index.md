@@ -18,6 +18,8 @@ The rule reports a subscript that is a minus sign followed by a static decimal i
 
 For a bare `${NAME[-N]}` read, the rule suggests counting from the length:
 
+<!-- transform: {"kind": "suggestion", "dialect": "bash", "shellVersion": "3.2"} -->
+
 ```sh
 echo "${arr[-1]}"
 # becomes
@@ -54,6 +56,7 @@ This rule has no options. Set the target through `languageOptions`:
 
 With `shellVersion: "3.2"`:
 
+<!-- example: {"dialect": "bash", "shellVersion": "3.2", "findings": 2} -->
 ```sh
 last=${items[-1]}
 items[-1]=done
@@ -63,6 +66,7 @@ items[-1]=done
 
 With `shellVersion: "3.2"`:
 
+<!-- example: {"dialect": "bash", "shellVersion": "3.2"} -->
 ```sh
 last=${items[$((${#items[@]}-1))]}
 items[$((${#items[@]}-1))]=done

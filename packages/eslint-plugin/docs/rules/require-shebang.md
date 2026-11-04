@@ -76,23 +76,28 @@ Any other key, or any other `style` value, is a configuration error.
 
 ### Incorrect
 
+<!-- example: {"findings": 1, "messageIds": ["missingShebang"]} -->
 ```sh
 echo "hello"            # line 1 is a command: missingShebang
 ```
 
+<!-- example: {"findings": 1, "messageIds": ["missingShebang"]} -->
 ```sh
 # Deploys the site.     # line 1 is an ordinary comment: missingShebang
 echo "hello"
 ```
 
+<!-- example: {"findings": 1, "messageIds": ["unrecognizedInterpreter"]} -->
 ```sh
 #!/usr/bin/python3      # not a shell: unrecognizedInterpreter
 ```
 
+<!-- example: {"findings": 1, "messageIds": ["unrecognizedInterpreter"]} -->
 ```sh
 #!/usr/bin/env node     # env runs a non-shell: unrecognizedInterpreter
 ```
 
+<!-- example: {"findings": 1, "messageIds": ["unrecognizedInterpreter"]} -->
 ```sh
 #!bash                  # relative interpreter path: unrecognizedInterpreter
 ```

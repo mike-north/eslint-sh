@@ -101,7 +101,19 @@ declaration, that report has no fix. A declaration in another file or in configu
 fix: an ESLint fix can only edit the script being linted.
 
 With `commentPragma`, the fix removes the name and the space before or after it, so
-`# uses: jq curl` becomes `# uses: jq` when only `jq` is used. When the last name on a line goes,
+`# uses: jq curl` becomes `# uses: jq` when only `jq` is used:
+
+<!-- transform: {"kind": "fix", "convention": "commentPragma"} -->
+
+```sh
+# uses: jq curl
+jq .
+# becomes
+# uses: jq
+jq .
+```
+
+ When the last name on a line goes,
 the whole line goes with its `\n` or `\r\n`. When several names on one line are unused, their
 edits touch, so ESLint applies one per pass. `eslint --fix` runs passes until nothing changes, so
 a line whose every name is unused is removed entirely.
@@ -146,6 +158,7 @@ With `commentPragma` bound and `{ transparentWrappers: ['with-retry'] }`:
 
 ### Incorrect
 
+<!-- example: {"convention": "commentPragma", "options": {"transparentWrappers": ["with-retry"]}, "findings": 3} -->
 ```sh
 #!/usr/bin/env bash
 # uses: jq curl docker   # docker is never run
@@ -157,6 +170,7 @@ curl -s "$URL" | jq .
 
 ### Correct
 
+<!-- example: {"convention": "commentPragma", "options": {"transparentWrappers": ["with-retry"]}} -->
 ```sh
 #!/usr/bin/env bash
 # uses: jq curl git sudo date with-retry

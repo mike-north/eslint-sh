@@ -42,6 +42,7 @@ This rule has no options. Set the target through `languageOptions`:
 
 With `shellVersion: "3.2"`:
 
+<!-- example: {"dialect": "bash", "shellVersion": "3.2", "findings": 3} -->
 ```sh
 name=${input,,}      # lowercase every character
 title=${word^}       # uppercase the first character
@@ -52,6 +53,7 @@ flag=${arg^^[a-z]}   # with a pattern
 
 With `shellVersion: "3.2"`:
 
+<!-- example: {"dialect": "bash", "shellVersion": "3.2"} -->
 ```sh
 name=$(printf '%s' "$input" | tr '[:upper:]' '[:lower:]')
 title=$(printf '%s' "${word%"${word#?}"}" | tr '[:lower:]' '[:upper:]')"${word#?}"

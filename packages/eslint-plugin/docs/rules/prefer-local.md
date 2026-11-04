@@ -52,6 +52,8 @@ nothing.
 **Autofix.** The fix inserts `local <name>` as the first statement of the function body and leaves
 the assignment untouched:
 
+<!-- transform: {"kind": "fix"} -->
+
 ```sh
 # before
 f() {
@@ -109,6 +111,7 @@ This rule takes one options object:
 
 ### Incorrect
 
+<!-- example: {"findings": 3, "messageIds": ["preferLocal", "preferLocal", "preferLocal"]} -->
 ```sh
 f() {
   tmp=$(mktemp) # reported: tmp is global
@@ -119,6 +122,7 @@ f() {
 }
 ```
 
+<!-- example: {"findings": 1} -->
 ```sh
 f() {
   x=1 # reported: the local comes after the assignment
