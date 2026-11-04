@@ -98,8 +98,10 @@ const BATS_ERREXIT_HOOKS: ReadonlySet<string> = new Set([
  * Walks outward through the constructs that pass a status along unchanged
  * (a list's right side, the last command of a group or subshell) and stops at
  * the first one that tests it or discards it.
+ *
+ * @internal
  */
-function isStatusChecked(
+export function isStatusChecked(
   stmt: ShellNodeOf<'Stmt'>,
   parentOf: (node: ShellNode) => ShellNode | undefined,
 ): boolean {
@@ -144,8 +146,10 @@ function isStatusChecked(
  * `load`s, or in the hook that ran before the test, is not seen.
  *
  * Callers must have established that the file is a `bats` file.
+ *
+ * @internal
  */
-function batsErrexitIsOn(
+export function batsErrexitIsOn(
   stmt: ShellNodeOf<'Stmt'>,
   parentOf: (node: ShellNode) => ShellNode | undefined,
   sourceCode: ShellSourceCode,
