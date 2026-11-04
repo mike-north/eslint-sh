@@ -107,13 +107,15 @@ function isCommandTtyTest(call: ShellNodeOf<'CallExpr'>, sourceCode: ShellSource
   );
 }
 
-/** Whether `test` is a `[[ -t 0 ]]` or `[[ -p /dev/stdin ]]` unary test. */
+/**
+ * Whether `test` is a `[[ -t 0 ]]` or `[[ -p /dev/stdin ]]` unary test. The
+ * operator is checked first: only a file test's operand is a word, while the
+ * operand of `!` is another test expression.
+ */
 function isClauseTtyTest(test: ShellNodeOf<'UnaryTest'>, sourceCode: ShellSourceCode): boolean {
-  const operand = textOf(sourceCode, test.x);
-  return (
-    (test.op === TS_FD_TERM && operand === '0') ||
-    (test.op === TS_NAMED_PIPE && STDIN_PATHS.has(operand))
-  );
+  if (test.op === TS_FD_TERM) return textOf(sourceCode, test.x) === '0';
+  if (test.op === TS_NAMED_PIPE) return STDIN_PATHS.has(textOf(sourceCode, test.x));
+  return false;
 }
 
 /** Whether `inner` lies within `outer`, by source range. */

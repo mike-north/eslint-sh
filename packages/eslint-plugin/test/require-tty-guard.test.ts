@@ -67,6 +67,10 @@ describe('sh/require-tty-guard', () => {
         code: '[[ -p /dev/stdin ]] && read x\n',
       },
       {
+        name: 'a negated [[ ]] test, whose operand is a test expression, is not misread as a word',
+        code: 'if [[ ! -f x ]] && [[ ! -t 0 ]]; then read x; fi\n',
+      },
+      {
         name: 'a pipe test of stdin in an elif guards that branch',
         code: 'if [ -n "$f" ]; then :; elif [[ -p /dev/stdin ]]; then IFS= read -r k; fi\n',
       },
