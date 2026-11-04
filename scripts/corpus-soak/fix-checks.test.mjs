@@ -33,6 +33,18 @@ test('describeShell names the program and its version, and is undefined for a mi
   assert.equal(describeShell('no-such-shell-for-eslint-sh'), undefined);
 });
 
+test('describeShell without --version or dpkg still identifies the binary by path and hash', () => {
+  const none = () => undefined;
+  const shell = describeShell('sh', none);
+  assert.ok(shell);
+  assert.equal(shell.version, 'unknown');
+  assert.match(shell.path, /sh$/);
+  assert.ok(shell.realPath.startsWith('/'));
+  assert.match(shell.sha256, /^[0-9a-f]{64}$/);
+  const fromDpkg = describeShell('sh', (cmd) => (cmd === 'dpkg-query' ? '1.2-3' : undefined));
+  assert.match(fromDpkg.version, /^\S+ 1\.2-3 \(dpkg\)$/);
+});
+
 test('syntaxAccepts accepts valid scripts and reports the first complaint for a broken one', () => {
   const bash = describeShell('bash').path;
   assert.deepEqual(syntaxAccepts(bash, 'echo "你好 🎉"\nif true; then :; fi\n'), { ok: true });
@@ -82,14 +94,20 @@ test('conflictViolations: a lost character of untouched text is reported', () =>
   const text = 'echo 你好\n';
   const edits = [edit(0, 0, 'A\n', 'one'), edit(0, 0, 'B\n', 'two')];
   const lost = conflictViolations(text, edits, 'A\nB\necho 你\n');
-  assert.deepEqual(lost, [{ kind: 'lost-text', rules: ['one', 'two'], range: [0, 0] }]);
+  assert.deepEqual(lost, [
+    { kind: 'not-a-subset-application', rules: ['one', 'two'], range: [0, 0] },
+    { kind: 'lost-text', rules: ['one', 'two'], range: [0, 0] },
+  ]);
 });
 
 test('conflictViolations: an insertion applied twice is reported as duplicated', () => {
   const text = 'echo 🎉\n';
   const edits = [edit(0, 0, 'A\n', 'one'), edit(0, 0, 'B\n', 'two')];
   const duplicated = conflictViolations(text, edits, 'A\nB\nA\necho 🎉\n');
-  assert.deepEqual(duplicated, [{ kind: 'duplicated-text', rules: ['one', 'two'], range: [0, 0] }]);
+  assert.deepEqual(duplicated, [
+    { kind: 'not-a-subset-application', rules: ['one', 'two'], range: [0, 0] },
+    { kind: 'duplicated-text', rules: ['one', 'two'], range: [0, 0] },
+  ]);
 });
 
 test('conflictViolations: text inside a deleting edit may vanish; abutting deletions pass', () => {
@@ -112,10 +130,28 @@ test('idempotenceViolations: identical settled results pass', () => {
   assert.deepEqual(idempotenceViolations(settled, { ...settled }), []);
 });
 
+test('idempotenceViolations: a second pass that changes the text names the rules it applied', () => {
+  const pending = (ruleId) => ({
+    ruleId,
+    message: 'm',
+    line: 1,
+    column: 1,
+    fix: { range: [0, 0], text: 'x' },
+  });
+  const first = { output: 'a\n', messages: [pending('sh/b'), pending('sh/a'), pending('sh/b')] };
+  const second = { output: 'xa\n', messages: [] };
+  assert.deepEqual(
+    idempotenceViolations(first, second).filter((v) => v.kind === 'changed-on-second-pass'),
+    [{ kind: 'changed-on-second-pass', rules: ['sh/a', 'sh/b'] }],
+  );
+});
+
 test('idempotenceViolations: a second pass that changes the text is reported', () => {
   const first = { output: 'a\n', messages: [] };
   const second = { output: 'a\na\n', messages: [] };
-  assert.deepEqual(idempotenceViolations(first, second), [{ kind: 'changed-on-second-pass' }]);
+  assert.deepEqual(idempotenceViolations(first, second), [
+    { kind: 'changed-on-second-pass', rules: [] },
+  ]);
 });
 
 test('idempotenceViolations: a fixable finding the first run left is unsettled; a new one is new', () => {
@@ -239,7 +275,10 @@ test('the shebang and prologue edits: a cut-short or doubled --fix output is cau
   // ...but the file's own text cut short is lost, and a doubled insertion is duplicated.
   assert.deepEqual(
     conflictViolations(code, edits, '#!/usr/bin/env bash\nset -euo pipefail\necho 🎉 "你"\n'),
-    [{ kind: 'lost-text', rules, range: [0, 0] }],
+    [
+      { kind: 'not-a-subset-application', rules, range: [0, 0] },
+      { kind: 'lost-text', rules, range: [0, 0] },
+    ],
   );
   assert.deepEqual(
     conflictViolations(
@@ -247,6 +286,55 @@ test('the shebang and prologue edits: a cut-short or doubled --fix output is cau
       edits,
       '#!/usr/bin/env bash\n#!/usr/bin/env bash\nset -euo pipefail\necho 🎉 "你好"\n',
     ),
-    [{ kind: 'duplicated-text', rules, range: [0, 0] }],
+    [
+      { kind: 'not-a-subset-application', rules, range: [0, 0] },
+      { kind: 'duplicated-text', rules, range: [0, 0] },
+    ],
+  );
+});
+
+test('conflictViolations: outputs that apply no consistent subset of two abutting fixes fail', () => {
+  const text = 'abcdef';
+  const edits = [edit(1, 3, 'X', 'one'), edit(3, 5, 'Y', 'two')];
+  const stuck = { kind: 'not-a-subset-application', rules: ['one', 'two'], range: [1, 5] };
+  // Both fixes (they abut, so they do not overlap), or either alone, or neither: all fine.
+  for (const ok of ['aXYf', 'aXdef', 'abcYf', 'abcdef']) {
+    assert.deepEqual(conflictViolations(text, edits, ok), [], ok);
+  }
+  // Each of these keeps every untouched character and adds no more than the fixes insert,
+  // yet is no subset of the fixes applied: a half-applied pair.
+  for (const bad of ['aXdf', 'aYcf']) {
+    assert.ok(
+      conflictViolations(text, edits, bad).some((v) => v.kind === stuck.kind),
+      bad,
+    );
+  }
+});
+
+test('conflictViolations: truly overlapping fixes may not both be applied', () => {
+  const text = 'abcdef';
+  const edits = [edit(1, 4, 'X', 'one'), edit(3, 5, 'Y', 'two')];
+  for (const ok of ['aXef', 'abcYf', 'abcdef']) {
+    assert.deepEqual(conflictViolations(text, edits, ok), [], ok);
+  }
+  assert.ok(
+    conflictViolations(text, edits, 'aXYf').some((v) => v.kind === 'not-a-subset-application'),
+  );
+});
+
+test('conflictViolations: insertions at one offset may land in either order', () => {
+  const edits = [edit(0, 0, 'A', 'one'), edit(0, 0, 'B', 'two')];
+  assert.deepEqual(conflictViolations('z', edits, 'ABz'), []);
+  assert.deepEqual(conflictViolations('z', edits, 'BAz'), []);
+  assert.ok(
+    conflictViolations('z', edits, 'AAz').some((v) => v.kind === 'not-a-subset-application'),
+  );
+});
+
+test('conflictViolations: the same fix offered twice may be applied once, not twice', () => {
+  const edits = [edit(0, 0, 'L', 'one'), edit(0, 0, 'L', 'one')];
+  assert.deepEqual(conflictViolations('z', edits, 'Lz'), []);
+  assert.ok(
+    conflictViolations('z', edits, 'LLz').some((v) => v.kind === 'not-a-subset-application'),
   );
 });

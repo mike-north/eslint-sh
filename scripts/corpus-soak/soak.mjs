@@ -740,7 +740,9 @@ async function main() {
     };
     for (const [name, shell] of Object.entries(shells)) {
       if (shell === undefined) throw new Error(`--fix-checks needs ${name}, which is not on PATH`);
-      process.stderr.write(`${name}: ${shell.realPath} (${shell.version})\n`);
+      process.stderr.write(
+        `${name}: ${shell.realPath} (${shell.version}) sha256 ${shell.sha256}\n`,
+      );
     }
   }
 
@@ -880,7 +882,8 @@ async function main() {
     ...(shells === undefined
       ? []
       : [
-          `bash: ${shells.bash.realPath} (${shells.bash.version}); sh: ${shells.sh.realPath} (${shells.sh.version})`,
+          `bash: ${shells.bash.realPath} (${shells.bash.version}) sha256 ${shells.bash.sha256}`,
+          `sh: ${shells.sh.realPath} (${shells.sh.version}) sha256 ${shells.sh.sha256}`,
           `real shell: ${results.shellFilesChecked} file-shells accepted by their shell and checked, ${results.shellFilesRejected} already rejected and skipped, ${results.shellFilesSkippedDialect} in a dialect no shell reads (bats) and skipped`,
           `real shell: ${results.shellFixesChecked} autofixes, ${results.shellSuggestionsChecked} suggestions, ${results.shellFixAllChecked} --fix outputs checked; newly rejected: ${results.shellFailures.length}`,
           `idempotence: ${results.idempotenceChecked} --fix outputs re-fixed; violations: ${results.idempotenceFailures.length}`,

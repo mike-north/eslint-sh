@@ -10,10 +10,12 @@
  * or `meta.hasSuggestions` and fail when:
  *
  *   - a fixer has no fixture (a new fixer cannot ship without one);
- *   - a fixture's edit does not have non-ASCII text on both sides of its range
- *     (a fixture that only decorates the file, far from the edit, proves
- *     nothing about range arithmetic). An edit that begins at offset 0 has
- *     nothing before it, so only the text after it is required;
+ *   - a fixture's edit does not have non-ASCII *code* on both sides of its
+ *     range. Code means the words of the AST (`Word` node ranges), so
+ *     non-ASCII that lives only in comments does not count: a comment says
+ *     nothing about range arithmetic over code. An edit that begins at offset
+ *     0 has nothing before it, so only the code after it is required; a
+ *     fixer that can only ever edit a header (`noCodeBefore`) states why;
  *   - a fixer's output differs from the hand-written one;
  *   - a fixture names a rule that has no fixer, or an unknown rule.
  *
@@ -36,6 +38,13 @@ interface Fixture {
   readonly languageOptions?: Record<string, unknown>;
   readonly options?: readonly unknown[];
   readonly settings?: Record<string, unknown>;
+  /**
+   * Why no code can come before the edit, for a fixer whose site is only
+   * ever at the very start of what it reads (a header). Waives the "code
+   * before" requirement, and the gate checks that the fixture really has no
+   * code before the edit. The "code after" requirement is never waived.
+   */
+  readonly noCodeBefore?: string;
   /** The script after the rule's autofix, for a rule that declares `fixable`. */
   readonly fix?: string;
   /** The script after each suggestion, in order, for a rule that declares `hasSuggestions`. */
@@ -55,28 +64,29 @@ const FIXTURES: readonly Fixture[] = [
   },
   {
     rule: 'require-strict-mode',
-    name: 'inserts the prologue after a shebang line that carries emoji, before CJK text',
-    code: '#!/bin/bash 🎉 é\necho "你好"\n',
-    fix: '#!/bin/bash 🎉 é\nset -euo pipefail\necho "你好"\n',
+    name: 'inserts the prologue ahead of a script whose code is multibyte',
+    code: 'echo "你好 🎉"\n',
+    fix: 'set -euo pipefail\necho "你好 🎉"\n',
   },
   {
     rule: 'prefer-local',
     name: 'inserts local before the first statement of a function, among emoji and CJK',
-    code: '# 🎉 é\nf() {\n  x="你好"\n}\necho "日本"\n',
-    fix: '# 🎉 é\nf() {\n  local x\n  x="你好"\n}\necho "日本"\n',
+    code: 'echo "🎉 é"\nf() {\n  x="你好"\n}\necho "日本"\n',
+    fix: 'echo "🎉 é"\nf() {\n  local x\n  x="你好"\n}\necho "日本"\n',
   },
   {
     rule: 'no-unused-declarations',
-    name: 'removes one name from a declaration line between multibyte lines',
-    code: '# 🎉\n# uses: jq curl\necho "你好" | jq .\n',
+    name: 'removes one name from a header declaration ahead of multibyte code',
+    code: '# uses: jq curl\necho "你好" | jq .\n',
+    noCodeBefore: 'commentPragma reads only the header, which holds comments and blank lines',
     settings: { sh: { declarationConvention: commentPragma } },
-    fix: '# 🎉\n# uses: jq\necho "你好" | jq .\n',
+    fix: '# uses: jq\necho "你好" | jq .\n',
   },
   {
     rule: 'no-unchecked-cd',
     name: 'appends || exit after a cd whose path is multibyte, before more multibyte text',
-    code: 'echo 🎉; cd "/tmp/日本" # é\n',
-    suggestions: ['echo 🎉; cd "/tmp/日本" || exit # é\n'],
+    code: 'echo 🎉; cd "/tmp/日本"; echo é\n',
+    suggestions: ['echo 🎉; cd "/tmp/日本" || exit; echo é\n'],
   },
   {
     rule: 'compat/no-negative-array-index',
@@ -87,11 +97,11 @@ const FIXTURES: readonly Fixture[] = [
   },
   {
     rule: 'compat/no-mapfile',
-    name: 'replaces mapfile with a read loop between multibyte comments',
-    code: '# 🎉\nmapfile -t lines < "入力.txt" # é\n',
+    name: 'replaces mapfile with a read loop between multibyte commands',
+    code: 'echo 🎉\nmapfile -t lines < "入力.txt"; echo é\n',
     languageOptions: { dialect: 'bash', shellVersion: '3.2' },
     suggestions: [
-      '# 🎉\n{ lines=(); while IFS= read -r || [ -n "$REPLY" ]; do lines+=("$REPLY"); done; } < "入力.txt" # é\n',
+      'echo 🎉\n{ lines=(); while IFS= read -r || [ -n "$REPLY" ]; do lines+=("$REPLY"); done; } < "入力.txt"; echo é\n',
     ],
   },
   {
@@ -116,9 +126,75 @@ function applyEdit(
   return text.slice(0, edit.range[0]) + edit.text + text.slice(edit.range[1]);
 }
 
-/** Whether `text` holds a character outside ASCII. */
-function hasNonAscii(text: string): boolean {
-  return /[^\u0000-\u007f]/u.test(text);
+/**
+ * The source ranges of `code`'s words, from the language's AST. Comments are
+ * not words, so non-ASCII inside a range here is non-ASCII in code.
+ */
+function codeRanges(code: string, languageOptions?: Record<string, unknown>): [number, number][] {
+  const found: [number, number][] = [];
+  new Linter().verify(
+    code,
+    {
+      files: ['**'],
+      plugins: {
+        sh: shPlugin,
+        probe: {
+          rules: {
+            words: {
+              create: () => ({
+                Word(node: { range: [number, number] }) {
+                  found.push([node.range[0], node.range[1]]);
+                },
+              }),
+            },
+          },
+        },
+      },
+      language: 'sh/sh',
+      ...(languageOptions ? { languageOptions } : {}),
+      rules: { 'probe/words': 'error' },
+    },
+    { filename: 'fixture.sh' },
+  );
+  return found;
+}
+
+/** Whether a character outside ASCII lies in `[from, to)` and inside one of the word `ranges`. */
+function hasNonAsciiCode(
+  code: string,
+  ranges: readonly [number, number][],
+  from: number,
+  to: number,
+): boolean {
+  for (let i = from; i < to; i++) {
+    if (code.charCodeAt(i) < 0x80) continue;
+    if (ranges.some(([start, end]) => start <= i && i < end)) return true;
+  }
+  return false;
+}
+
+/**
+ * Why `fixture`'s edit `range` is not surrounded by multibyte code, or
+ * `undefined` when it is. Non-ASCII in a comment does not count. An edit that
+ * begins at offset 0 has nothing before it, so only the code after is required.
+ */
+function surroundingProblem(
+  fixture: Pick<Fixture, 'code' | 'languageOptions' | 'noCodeBefore'>,
+  range: readonly [number, number],
+): string | undefined {
+  const ranges = codeRanges(fixture.code, fixture.languageOptions);
+  const [start, end] = range;
+  if (fixture.noCodeBefore !== undefined) {
+    if (ranges.some(([wordStart]) => wordStart < start)) {
+      return 'the fixture waives code before the edit but has some';
+    }
+  } else if (start > 0 && !hasNonAsciiCode(fixture.code, ranges, 0, start)) {
+    return 'no non-ASCII code before the edit';
+  }
+  if (!hasNonAsciiCode(fixture.code, ranges, end, fixture.code.length)) {
+    return 'no non-ASCII code after the edit';
+  }
+  return undefined;
 }
 
 /** The registry names of the rules that declare an autofix, and those that declare suggestions. */
@@ -174,6 +250,24 @@ describe('the multibyte gate for fixers', () => {
     }
   });
 
+  it('does not count non-ASCII that is only in comments', () => {
+    // Emoji and CJK sit in comments on both sides of the `$name` edit; the code has none.
+    const fixture = { code: '# 🎉 é\necho a $name b\n# 你好\n' };
+    const [message] = lint({
+      rule: 'quote-expansions',
+      name: 'comments only',
+      code: fixture.code,
+    });
+    const edit = message.suggestions?.[0]?.fix;
+    expect(edit).toBeDefined();
+    expect(surroundingProblem(fixture, edit?.range ?? [0, 0])).toBe(
+      'no non-ASCII code before the edit',
+    );
+    // Code on one side only is still a failure on the other.
+    const oneSided = { code: 'echo é $name b\n# 你好\n' };
+    expect(surroundingProblem(oneSided, [7, 12])).toBe('no non-ASCII code after the edit');
+  });
+
   for (const name of fixerNames) {
     describe(name, () => {
       it('has a multibyte fixture', () => {
@@ -205,15 +299,12 @@ describe('the multibyte gate for fixers', () => {
           expect(messages, 'exactly one report').toHaveLength(1);
           const [message] = messages;
 
-          /** Asserts non-ASCII text surrounds `edit` (before is waived at offset 0). */
+          /** Asserts multibyte code surrounds `edit` (before is waived at offset 0). */
           const surrounded = (edit: { range: [number, number] }) => {
-            const [start, end] = edit.range;
-            if (start > 0) {
-              expect(hasNonAscii(fixture.code.slice(0, start)), 'non-ASCII before the edit').toBe(
-                true,
-              );
+            expect(surroundingProblem(fixture, edit.range)).toBeUndefined();
+            if (fixture.noCodeBefore !== undefined) {
+              expect(fixture.noCodeBefore.length, 'a waiver states its reason').toBeGreaterThan(0);
             }
-            expect(hasNonAscii(fixture.code.slice(end)), 'non-ASCII after the edit').toBe(true);
           };
 
           if (fixture.fix !== undefined) {

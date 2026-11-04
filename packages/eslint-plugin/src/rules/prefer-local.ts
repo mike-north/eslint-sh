@@ -30,8 +30,10 @@
  * Only the first assignment to a name in a function is reported: the
  * declaration that fixes it covers the rest.
  *
- * **Autofix.** The fix inserts `local <name>` as the first statement of the
- * function body and leaves the assignment alone. Rewriting `x=$(cmd)` into
+ * **Autofix.** The fix inserts one `local <name> <name> …` statement, naming
+ * every name the function leaks, as the first statement of the function body
+ * and leaves the assignments alone. Every report in the function carries that
+ * same fix, so one pass settles the function whatever its number of names. Rewriting `x=$(cmd)` into
  * `local x=$(cmd)` would make the statement's exit status that of `local`,
  * masking a failure of `cmd` (shellcheck SC2155); a separate declaration keeps
  * the assignment's own status. A function whose body is not a `{ … }` block
@@ -310,8 +312,18 @@ export const preferLocal = createRule<[PreferLocalOptions], 'preferLocal'>({
       );
     };
 
-    /** The `local` declaration's insertion: `[index, text]`, or `null` with no block body. */
-    const insertionFor = (func: ShellNode, name: string): readonly [number, string] | null => {
+    /**
+     * The one `local` declaration that covers `names`, as `[index, text]`, or
+     * `null` when the function has no `{ … }` block with a first statement to
+     * insert before. Every report of a function carries this same insertion
+     * (with the function's whole name list), because fixes that insert at one
+     * offset conflict: ESLint applies one per pass and stops after 10, so a
+     * function with more than 10 names would otherwise never settle.
+     */
+    const insertionFor = (
+      func: ShellNode,
+      names: readonly string[],
+    ): readonly [number, string] | null => {
       const body = func.body;
       const block = isShellNode(body) ? body.cmd : undefined;
       if (!isShellNode(block) || block.type !== 'Block') return null;
@@ -323,7 +335,7 @@ export const preferLocal = createRule<[PreferLocalOptions], 'preferLocal'>({
       );
       const indent = text.slice(lineStart + 1, first.range[0]);
       const separator = /^[ \t]*$/u.test(indent) ? lineBreakOf(text) + indent : '; ';
-      return [first.range[0], `local ${name}${separator}`];
+      return [first.range[0], `local ${names.join(' ')}${separator}`];
     };
 
     return {
@@ -334,6 +346,7 @@ export const preferLocal = createRule<[PreferLocalOptions], 'preferLocal'>({
         const global = topLevelBefore(func.range[0]);
         const declared = new Set<string>();
         const functionName = literalValue(func, 'name') ?? '';
+        const leaks: Binding[] = [];
         for (const binding of scopeBindings(body, sourceCode, lastpipe)) {
           const { name } = binding;
           if (binding.kind !== 'assign') {
@@ -349,7 +362,15 @@ export const preferLocal = createRule<[PreferLocalOptions], 'preferLocal'>({
             continue;
           }
           declared.add(name);
-          const insertion = insertionFor(func, name);
+          leaks.push(binding);
+        }
+        if (leaks.length === 0) return;
+        const insertion = insertionFor(
+          func,
+          leaks.map((binding) => binding.name),
+        );
+        for (const binding of leaks) {
+          const { name } = binding;
           context.report({
             node: binding.node,
             messageId: 'preferLocal',

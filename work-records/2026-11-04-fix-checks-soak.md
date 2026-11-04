@@ -23,13 +23,13 @@ below used `--jobs 3`, default `--batch-size 100`.
 
 ## The shells
 
-| Shell | Path it resolved to | Version                                                          |
-| ----- | ------------------- | ---------------------------------------------------------------- |
-| bash  | `/usr/bin/bash`     | GNU bash, version 5.2.21(1)-release (x86_64-pc-linux-gnu)        |
-| sh    | `/usr/bin/dash`     | dash 0.5.12-6ubuntu5 (dash has no `--version`; read from `dpkg`) |
+| Shell | Path it resolved to | Version                                                                                            | SHA-256 of the binary |
+| ----- | ------------------- | -------------------------------------------------------------------------------------------------- | --------------------- |
+| bash  | `/usr/bin/bash`     | GNU bash, version 5.2.21(1)-release (x86_64-pc-linux-gnu)                                          | `bc5945fe…aaef1`      |
+| sh    | `/usr/bin/dash`     | dash 0.5.12-6ubuntu5 (dash has no `--version`; read from `dpkg`, `unknown` on a system without it) | `86d31f6f…f4f42`      |
 
-`results.json` records both (`shells`), so a result is tied to the program
-that produced it. The shell is chosen by the run's dialect: `bash` for a
+`results.json` records both (`shells`: path, resolved path, version, SHA-256), so a
+result is tied to the program that produced it even where the version is unknown. The shell is chosen by the run's dialect: `bash` for a
 `bash` config, `sh` for a `posix` config. `bats` has no shell: a bats file is
 not valid bash as written, so file-runs in the `bats` dialect are counted and
 skipped.
@@ -46,7 +46,8 @@ edit, and the shell's first line of complaint.
 **2. Idempotence.** For each config, `--fix` is run on the original and then
 again on its output (ESLint's `verifyAndFix`, which is what `eslint --fix`
 does, including its limit of 10 passes). A violation is one of:
-`changed-on-second-pass` (the second run changes the text),
+`changed-on-second-pass` (the second run changes the text; the record names the
+rules whose fixes it applied),
 `new-fixable-finding` (a finding with a fix remains after the second run that
 the first run did not leave), or `unsettled-fixable-finding` (a fixable
 finding remains after the first run itself). Each is reported with the config,
@@ -58,19 +59,23 @@ range and inserts its `text`, and changes nothing else. Two fixes _conflict_
 when their closed ranges meet (`a.start <= b.end && b.start <= a.end`),
 directly or through a chain, so two insertions at one offset, or a deletion
 beside an insertion, conflict as well as two edits over the same characters.
-In a file with at least one such group the `--fix` output `O` must satisfy:
+In a file with at least one such group the `--fix` output `O` must be
+_consistent with applying a subset_ of the fixes: `O` equals `T` with some
+pairwise non-overlapping subset of the fixes applied (abutting is not
+overlapping; insertions at one offset may land in either order; a fix offered
+twice counts once). A fix may be dropped, because its rule stopped reporting once
+another fix landed, but it may not be half-applied, merged with a neighbour's or
+applied twice. For example, with `abcdef` and fixes `[1,3)->X` and `[3,5)->Y`,
+`aXYf`, `aXdef`, `abcYf` and `abcdef` pass, and `aXdf` and `aYcf` fail. Two
+diagnoses are also reported when they hold: _lost text_ (a character of `T` in
+no fix's range is missing from `O`, or out of order) and _duplicated text_ (`O`
+is longer than the untouched characters plus, per fix, the longer of its text
+and its range).
 
-- _no lost text_: the characters of `T` that lie in no fix's range
-  ("survivors") are all in `O`, in order (a subsequence);
-- _no duplicated text_: `len(O) <= len(survivors) + the sum of len(fix.text)`,
-  since each fix applied once adds at most its own text.
-
-This is exactly "compared with applying each fix alone": the alone-results
-fix what each edit may remove and add, and `--fix` may do no more. It checks
-the first lint pass's fixes against the final output, so a conflict that only
-shows up when a later pass re-reports (the second shebang a rule adds
-because an earlier fix moved the first) is seen only as growth in `O`, not
-as a conflict group of its own.
+The check looks at the first lint pass's fixes against the final output, so a
+fix that only appears in a later pass (the second shebang a rule adds because an
+earlier fix moved the first) is seen as an output no subset explains, or as
+growth in `O`, not as a conflict group of its own.
 
 ## Results
 
@@ -91,42 +96,29 @@ as a conflict group of its own.
 
 The real-shell counts are lower than the parse counts (20,708 and 65,376)
 because the same edit recurs across the four configs and is checked once per
-file and shell, and because the 573 `bats` file-runs are skipped.
+file and shell, and because the 573 `bats` file-runs are skipped. The autofix
+count is lower than in the first run of this check (10,843) because
+`sh/prefer-local` now offers one fix per function, not one per name.
 
-### Idempotence: all 113 violations are `sh/prefer-local`
+### Idempotence: `sh/prefer-local` fixed
 
-All are in the `agent-authored` run (the only config that enables the rule),
-in 11 files: 11 `changed-on-second-pass` and 102 `unsettled-fixable-finding`.
+The first run of this check found 113 violations in 11 files, all
+`sh/prefer-local`: every report in a function carried its own fix, all inserting
+at one offset, so ESLint applied one per pass and stopped after 10. A function
+with 11 to 29 undeclared names (vagrant.completion.bash, pack.plugin.bash,
+dehydrated, dokku's docker-args-process-deploy, git's test-lib.sh, three
+kubernetes scripts, sh2ju.sh, pi-hole's basic-install.sh, podman's test-apiv2)
+was left with fixable findings, and a second `--fix` changed the file.
 
-| File                                                      | Most names undeclared in one function |
-| --------------------------------------------------------- | ------------------------------------- |
-| bash-it/completion/available/vagrant.completion.bash      | 11                                    |
-| bash-it/plugins/available/pack.plugin.bash                | 11                                    |
-| dehydrated/dehydrated                                     | 29                                    |
-| dokku/plugins/openresty-vhosts/docker-args-process-deploy | 14                                    |
-| git/t/test-lib.sh                                         | 20                                    |
-| kubernetes/cluster/gce/upgrade.sh                         | 12                                    |
-| kubernetes/cluster/log-dump/log-dump.sh                   | 12                                    |
-| kubernetes/test/cmd/authentication.sh                     | 12                                    |
-| kubernetes/third_party/forked/shell2junit/sh2ju.sh        | 16                                    |
-| pi-hole/automated install/basic-install.sh                | 15                                    |
-| podman/test/apiv2/test-apiv2                              | 11                                    |
-
-The cause is the one `docs/rules/prefer-local.md` describes: every report in
-a function carries its own fix, and all of them insert at the same offset, so
-ESLint applies one per pass. ESLint stops after 10 passes, so a function with
-more than 10 undeclared names is left with fixable findings, and a second
-`--fix` changes the file. Run to a fixpoint, each of the 11 files settles in 3
-to 4 runs, and no other rule is involved. The shell check shows the
-intermediate outputs are all valid shell.
-
-That behaviour is documented and was chosen deliberately: the docs reject
-merging every name into one declaration because it would also declare a name
-whose report a user suppressed with a directive, silently making a variable
-they chose to leave global into a local. Making `--fix` converge in one run
-means giving up that guarantee, or moving each `local` next to its first
-assignment, which changes where the fix inserts. That is a spec decision, so
-this change leaves the rule alone and reports the finding.
+The rule's autofix now declares all of a function's reported names in one
+`local a b c` statement and every report in the function carries that same fix,
+so a function settles in one pass. Findings, messages and positions are
+unchanged (`soak.mjs compare` of the two runs shows only the removed
+idempotence violations). The trade-off is the one the docs described:
+the declaration also covers a name whose report a directive suppressed. Fixtures
+for 1, 2 and 12 names, multibyte text, CRLF, nested functions and a one-line
+function are in `test/prefer-local.test.ts`. Re-run: 0 idempotence violations
+over 16,382 `--fix` outputs.
 
 ### Real shell and conflicts
 
@@ -134,11 +126,11 @@ Nothing was newly rejected by `bash -n` or `sh -n`, for any of the 51,295
 edits and outputs checked. Of the 2,232 conflict groups, 1,706 are
 `sh/require-shebang` with `sh/require-strict-mode`, which both insert at
 offset 0 of a file that has neither, and 526 are `sh/prefer-local`
-declarations that all insert at one offset in a function. No corpus file has a
+declarations that all carry the same insertion in a function. No corpus file has a
 `# uses:` pragma, so `sh/no-unused-declarations` contributes none; its adjacent
 whole-line removals are covered by the fixtures in `fix-checks.test.mjs`. In
-no group did `--fix` lose a character of the file's own text or add more than
-the fixes insert.
+every group the `--fix` output was `T` with a non-overlapping subset of the
+fixes applied.
 
 ## Each check catches a broken fixer
 
@@ -146,15 +138,19 @@ A fixer was broken in `dist` (then restored) and the soak run over the
 rbenv and n projects (74 files; clean baseline: 0 shell, 0 idempotence, 0
 conflict violations):
 
-| Broken fixer                                                                  | Check that fired                                                                 |
-| ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| `sh/quote-expansions` suggestion drops the closing quote                      | real shell: 16 newly rejected (`n/bin/n` and others), with the shell's complaint |
-| `sh/require-strict-mode` always inserts `set -e`, so the rule keeps reporting | idempotence: 342 violations; conflicts: 8                                        |
-| `sh/require-shebang` always reports, so every pass adds a shebang             | idempotence: 296 violations; conflicts: 8 (`duplicated-text`)                    |
-| `sh/require-shebang` replaces the first character instead of inserting        | conflicts: 6 (`duplicated-text`, `rbenv/completions/rbenv.bash`)                 |
+| Broken fixer                                                                  | Check that fired                                                                                                                |
+| ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `sh/quote-expansions` suggestion drops the closing quote                      | real shell: 16 newly rejected (`n/bin/n` and others), with the shell's complaint                                                |
+| `sh/require-strict-mode` always inserts `set -e`, so the rule keeps reporting | idempotence: 342 violations, naming `sh/require-strict-mode`; conflicts: 16 (8 `not-a-subset-application`, 8 `duplicated-text`) |
+| `sh/require-shebang` always reports, so every pass adds a shebang             | idempotence: 296 violations, naming `sh/require-shebang`; conflicts: 16 (8 `not-a-subset-application`, 8 `duplicated-text`)     |
+| `sh/require-shebang` replaces the first character instead of inserting        | conflicts: 12 (6 `not-a-subset-application`, 6 `duplicated-text`, `rbenv/completions/rbenv.bash`)                               |
 
 The multibyte gate (`packages/eslint-plugin/test/fixer-multibyte-gate.test.ts`)
-was shown failing on three breakages, each reverted:
+counts only non-ASCII _code_: the AST's `Word` ranges, not comments, so
+`'# 🎉 é\necho a $name b\n# 你好\n'` fails it (a test asserts that). Only
+`sh/no-unused-declarations` waives the code-before requirement
+(`noCodeBefore`), because `commentPragma` reads only a header of comments, and
+the gate checks that its fixture has no code before the edit. It was shown failing on three breakages, each reverted:
 
 - A fixture removed (`compat/no-mapfile`): "has no multibyte fixture".
 - `sh/no-eval` given `fixable: 'code'` with no fixture: "no-eval has no
@@ -168,15 +164,6 @@ None from these checks. No fix was accepted by the parser and rejected by a
 real shell, or the reverse, in this corpus. (Valid bash the parser rejects is
 a separate finding, listed in `2026-11-04-corpus-soak.md`.)
 
-## Open question
-
-`sh/prefer-local`'s fix does not converge within `eslint --fix`'s 10 passes in
-functions with more than 10 undeclared names (11 of the 6,447 corpus files).
-Whether to change the fix is a decision for the rule's spec, as above; no
-change was made.
-
 ## Not done
 
-- Compare mode (`soak.mjs compare`) does not read the new failure lists
-  (`shellFailures`, `idempotenceFailures`, `conflictFailures`).
 - The soak is not part of CI.
