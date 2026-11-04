@@ -22,8 +22,10 @@ target.
 | [`sh/compat/no-negative-array-index`](./rules/compat/no-negative-array-index.md) | `${arr[-1]}`, `arr[-1]=x` | 4.3 | no |
 
 The Bash column is the oldest Bash release that has the feature, taken from the Bash release notes
-([NEWS](https://tiswww.case.edu/php/chet/bash/NEWS)). Bash 4.2 NEWS already lets a negative array subscript be read;
-4.3 NEWS adds assigning and unsetting, and the table uses 4.3, the first release where every use works. The `bash-3.2` and `posix-portable` presets enable them; see
+([NEWS](https://tiswww.case.edu/php/chet/bash/NEWS)) and checked against real shells built from
+source; see [Evidence](#evidence). Bash 4.2 already reads a negative array subscript (`${arr[-1]}`), but
+it rejects the element length `${#arr[-1]}`, assigning and unsetting; the table uses 4.3, the first
+release where every use works. The `bash-3.2` and `posix-portable` presets enable them; see
 [Presets](#presets).
 
 ## Setting the target
@@ -101,3 +103,64 @@ overrides them key by key. To run these rules beside shellcheck, see [shellcheck
 The `compat/*` rules never autofix, because the portable alternative can change how a script
 behaves. Where a rewrite with the same behavior exists, the rule offers it as an editor
 suggestion that you apply by choice. Each rule's page says when it offers one.
+
+## Evidence
+
+Every row of the table above, and the alternative each rule's message recommends, has been run on
+real shells. [`scripts/compat-matrix/run.sh`](https://github.com/mike-north/eslint-sh/blob/main/scripts/compat-matrix/run.sh) downloads the
+GNU Bash release tarballs and dash, builds each one under the gitignored `scratch/` folder (nothing
+is installed system-wide), and runs every probe in
+[`scripts/compat-matrix/probes/`](https://github.com/mike-north/eslint-sh/tree/main/scripts/compat-matrix/probes) under each shell:
+
+```sh
+scripts/compat-matrix/run.sh
+```
+
+A probe is a short script that uses one feature, or one recommended alternative, and prints a known
+value. "yes" means the shell ran it, exited 0, and printed exactly that value; "no" means it did not.
+Each Bash column is the x.y release tarball with no upstream patches applied, pinned by SHA-256 in
+the script. The `dash` column is the evidence for the POSIX sh column.
+
+| Probe | Checks | bash-3.2 | bash-4.0 | bash-4.1 | bash-4.2 | bash-4.3 | bash-4.4 | bash-5.0 | bash-5.1 | bash-5.2 | bash-5.3 | dash-0.5.12 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `associative-arrays-alt-jq` | the message's `jq -r --arg k "$key" '.[$k]' map.json` lookup (needs `jq` on PATH) | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes |
+| `associative-arrays-typeset` | `typeset -A m` keeps two string keys apart | no | yes | yes | yes | yes | yes | yes | yes | yes | yes | no |
+| `associative-arrays` | `declare -A m` keeps two string keys apart | no | yes | yes | yes | yes | yes | yes | yes | yes | yes | no |
+| `case-modification-alt-pattern-tr` | the pattern message's `tr a A` advice, spelling out the matched characters | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes |
+| `case-modification-alt-tr` | the four `tr` examples the message prints, written exactly as it prints them | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes |
+| `case-modification-pattern` | the pattern forms `${v^^l}` and `${v,,L}` | no | yes | yes | yes | yes | yes | yes | yes | yes | yes | no |
+| `case-modification` | `${v^}`, `${v^^}`, `${v,}`, `${v,,}` | no | yes | yes | yes | yes | yes | yes | yes | yes | yes | no |
+| `coproc-alt-mkfifo` | the message's named-pipe pattern: `mkfifo`, a background reader/writer, the script opening both pipes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes |
+| `coproc` | `coproc cat`, writing to and reading back from `${COPROC[@]}` | no | yes | yes | yes | yes | yes | yes | yes | yes | yes | no |
+| `declare-g-alt-assign` | the message's plain `name=value` and `export name=value` inside a function | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes |
+| `declare-g-typeset` | `typeset -g` inside a function sets a global | no | no | no | yes | yes | yes | yes | yes | yes | yes | no |
+| `declare-g` | `declare -g` inside a function sets a global | no | no | no | yes | yes | yes | yes | yes | yes | yes | no |
+| `lastpipe-alt-posix-heredoc` | the POSIX message's here-document feeding the loop | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes |
+| `lastpipe-alt-posix-tmpfile` | the POSIX message's `cmd > "$tmp"` then `while read -r line; do …; done < "$tmp"` | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes |
+| `lastpipe-alt-procsub` | the message's `while read -r line; do …; done < <(cmd)` | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | no |
+| `lastpipe` | `shopt -s lastpipe` runs the last pipeline element in the current shell | no | no | no | yes | yes | yes | yes | yes | yes | yes | no |
+| `mapfile-alt-posix-read-loop` | the message's `while IFS= read -r` loop, with a named variable as POSIX requires | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes |
+| `mapfile-alt-suggestion` | the suggestion's exact rewrite of `mapfile -t a < in.txt`, from a pipeline too | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | no |
+| `mapfile-readarray` | the `readarray -t a < file` synonym | no | yes | yes | yes | yes | yes | yes | yes | yes | yes | no |
+| `mapfile` | `mapfile -t a < file`, including a last line with no newline | no | yes | yes | yes | yes | yes | yes | yes | yes | yes | no |
+| `negative-index-alt-length` | the message's `${arr[$((${#arr[@]}-1))]}`, the suggestion's `-2` form, and the docs' assignment form | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | no |
+| `negative-index-assign` | assigning `a[-1]=Z` | no | no | no | no | yes | yes | yes | yes | yes | yes | no |
+| `negative-index-length` | the element length `${#a[-1]}` | no | no | no | no | yes | yes | yes | yes | yes | yes | no |
+| `negative-index-read` | reading `${a[-1]}` and `${a[-2]}` | no | no | no | yes | yes | yes | yes | yes | yes | yes | no |
+| `negative-index-unset` | `unset 'a[-1]'` | no | no | no | no | yes | yes | yes | yes | yes | yes | no |
+
+How to read it:
+
+- **Gates.** Each feature probe turns from "no" to "yes" at exactly the release in the Bash column
+  of the rule table, and is "no" under dash, matching every `POSIX sh: no`. Bash 4.1 is in the
+  matrix because it is the release just before the 4.2 boundary of `declare -g` and `lastpipe`.
+- **Negative subscripts.** Bash 4.2 reads `${a[-1]}`, but rejects `${#a[-1]}`, `a[-1]=Z` and
+  `unset 'a[-1]'` with `bad array subscript`. 4.3 is the first release where every form works.
+- **Alternatives.** Every alternative a message recommends for a Bash target works on Bash 3.2.
+  The ones that are "no" under dash (`< <(cmd)`, the `mapfile` suggestion's array loop, the
+  `${arr[$((${#arr[@]}-1))]}` count) use Bash syntax and appear only in Bash-target messages; the
+  alternatives the POSIX-target messages give (`tr`, a named pipe, a temporary file or here-document,
+  a `while IFS= read -r line` loop, a plain assignment) all work under dash.
+- **`jq`.** The `no-associative-arrays` advice runs an external program, so its row shows that the
+  command as written works wherever `jq` is installed, not that a shell provides it.
+

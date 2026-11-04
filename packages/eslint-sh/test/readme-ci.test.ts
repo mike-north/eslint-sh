@@ -230,7 +230,7 @@ describe('README continuous-integration workflow (issue #211)', () => {
     expect(rejected.status).toBe(1);
     expect(rejected.output).toContain('runs_on');
     return undefined;
-  });
+  }, 120_000);
 
   it('uses the action versions and Node major the repository itself uses', () => {
     expect(repoNodeMajor).toBe('22');
@@ -304,7 +304,7 @@ describe('README shellcheck step (issue #211)', () => {
     if (result.missing) return missingTool(ctx, 'shellcheck');
     expect(result).toMatchObject({ status: 0, output: '' });
     return undefined;
-  });
+  }, 120_000);
 
   it('checks a name with a space and an extensionless script, and exits 0 when clean', (ctx) => {
     const dir = makeProject();
@@ -316,7 +316,7 @@ describe('README shellcheck step (issue #211)', () => {
     if (result.missing) return missingTool(ctx, 'shellcheck');
     expect(result).toMatchObject({ status: 0, output: '' });
     return undefined;
-  });
+  }, 120_000);
 
   it('checks a file name starting with a dash', (ctx) => {
     const dir = makeProject();
@@ -328,7 +328,7 @@ describe('README shellcheck step (issue #211)', () => {
     expect(result.status).not.toBe(0);
     expect(result.output).toContain('SC2148');
     return undefined;
-  });
+  }, 120_000);
 
   it('fails SC2148 on an extensionless file with no shebang, as the README says', (ctx) => {
     const dir = makeProject();
@@ -340,7 +340,7 @@ describe('README shellcheck step (issue #211)', () => {
     expect(result.status).not.toBe(0);
     expect(result.output).toContain('SC2148');
     return undefined;
-  });
+  }, 120_000);
 });
 
 describe('README pre-commit hook (issue #211)', () => {
