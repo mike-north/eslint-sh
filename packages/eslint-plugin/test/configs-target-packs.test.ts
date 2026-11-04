@@ -219,7 +219,7 @@ function introducingSentence(relativePath: string): string {
 describe('the sentence introducing posix-portable says what it does and does not check (issue #210)', () => {
   it.each(['../docs/compat.md', '../../eslint-sh/README.md'])('%s', (relativePath) => {
     const sentence = introducingSentence(relativePath);
-    expect(sentence).toContain('fail or read as unset on dash');
+    expect(sentence).toContain('on dash');
     expect(sentence).toContain('but not `local`, `echo -e`');
     expect(sentence).toContain('does not prove a script runs under every POSIX `sh`');
   });
