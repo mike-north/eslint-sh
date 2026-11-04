@@ -22,9 +22,9 @@ recipes. Four shared configs ship, each supplying `plugins: { sh }` and `languag
 `sh/no-secret-env-reads`, `sh/no-undeclared-commands`, `sh/no-unused-declarations`,
 `sh/require-network-wrapper`, `sh/require-tty-guard`, `sh/prefer-local`) and
 `sh/max-script-complexity`, with every rule at `error`. Its convention and wrapper rules report nothing until you bind a declaration
-convention or a wrapper. The [rules index](./docs/rules/README.md) lists all twenty-two built-in rules,
+convention or a wrapper. The [rules index](./docs/rules/README.md) lists all thirty-six built-in rules,
 their presets, and
-autofix availability. The version-gated rules `sh/compat/no-associative-arrays`, `sh/compat/no-case-modification`, `sh/compat/no-coproc`, `sh/compat/no-declare-g`, `sh/compat/no-lastpipe-semantics`, `sh/compat/no-mapfile` and `sh/compat/no-negative-array-index`, report features your target shell version
+autofix availability. The version-gated rules `sh/compat/no-append-all-redirect`, `sh/compat/no-associative-arrays`, `sh/compat/no-case-attributes`, `sh/compat/no-case-fallthrough`, `sh/compat/no-case-modification`, `sh/compat/no-coproc`, `sh/compat/no-declare-g`, `sh/compat/no-epoch-variables`, `sh/compat/no-fd-variable`, `sh/compat/no-globstar`, `sh/compat/no-lastpipe-semantics`, `sh/compat/no-mapfile`, `sh/compat/no-nameref`, `sh/compat/no-negative-array-index`, `sh/compat/no-nounset-empty-array`, `sh/compat/no-parameter-transformation`, `sh/compat/no-pipe-all`, `sh/compat/no-printf-time-format`, `sh/compat/no-test-v`, `sh/compat/no-unicode-escape` and `sh/compat/no-wait-n`, report features your target shell version
 lacks; `configs['bash-3.2']` (`shellVersion: '3.2'`) and `configs['posix-portable']` (`dialect: 'posix'`, with
 `sh/require-strict-mode` as `set -eu`) enable them for those targets; see [version compatibility](./docs/compat.md). Run shellcheck alongside eslint-sh: shellcheck catches shell correctness
 problems; eslint-sh enforces project policy. [Running eslint-sh beside shellcheck](./docs/shellcheck.md)
@@ -98,10 +98,11 @@ ShellLanguage }, rules, configs: { recommended, 'agent-authored', 'bash-3.2', 'p
   projecting the view does not run live bounds operations on every syntax subtree. `ShellNode` is
   the union of every node type, so narrowing on `node.type` gives that node's fields, typed, with
   no cast. See [Reading nodes](./docs/reading-nodes.md).
-- `ShellNodeOf` / `ShellNodeType` / `ShellNodeMap` — the types behind the union.
+- `ShellNodeOf` / `ShellNodeType` / `ShellNodeMap` / `ShellNodeField` — the types behind the union.
   `ShellNodeOf<'Stmt'>` is one node type by name, `ShellNodeType` is every name, and
   `ShellNodeMap` maps one to the other. They are computed from `sh-ast`'s generated typings, so
-  they follow the pinned mvdan/sh version.
+  they follow the pinned mvdan/sh version. `ShellNodeField<T>` is the type of one node field
+  (`ShellNodeField<ShellNodeOf<'Stmt'>['cmd']>`), for a helper that takes or returns field values.
 - `ShellCommandSite` / `CommandContext` / `ResolveArgv0Options` — one command in a file as `getCommandSites()` reports it:
   its `CallExpr` node (`node`), the `context` path of enclosing constructs from the file root
   (each frame a `CommandContext`, discriminated by `kind`: `and`, `or`, `pipeline`, `subshell`,
@@ -138,12 +139,14 @@ ShellLanguage }, rules, configs: { recommended, 'agent-authored', 'bash-3.2', 'p
   the convention in your own
   rule](./docs/declaration-conventions.md#reading-the-convention-in-your-own-rule).
 - `defineShellRule` / `ShellRule` / `ShellRuleSpec` / `ShellRuleMeta` / `ShellRuleContext` /
-  `ShellRuleVisitor` — the rule-authoring helper and its types. `defineShellRule({ meta, create })`
+  `ShellRuleVisitor` / `ShellListener` / `ShellTypedListeners` — the rule-authoring helper and its types. `defineShellRule({ meta, create })`
   returns an ordinary ESLint rule with `meta.languages: ['sh/sh']` set, so ESLint refuses to run it
   on another language; `context.sourceCode` is typed `ShellSourceCode`, a listener keyed by a node
   type (`CallExpr`, `Word:exit`) receives that node type, and any other selector's listener receives
   `ShellNode`. Writing `meta.languages` yourself is a type error. The built-in rules are made with
-  it too. See [Writing your own rules](#writing-your-own-rules).
+  it too. `ShellListener<Node>` is the type of one listener, so a helper that builds listeners for
+  several rules can name its return type; `ShellTypedListeners` is the node-type-keyed half of
+  `ShellRuleVisitor`. See [Writing your own rules](#writing-your-own-rules).
 - `resolveDeclarationConvention` / `DeclarationConventionBindingContext` — resolves the declaration
   convention bound for a rule (its `declarationConvention` option, else
   `settings.sh.declarationConvention`, else `null`) with the validation and error messages the

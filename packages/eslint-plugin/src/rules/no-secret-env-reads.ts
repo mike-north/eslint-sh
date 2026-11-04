@@ -29,6 +29,7 @@
  */
 import { AlternateUnset, AlternateUnsetOrNull } from 'sh-ast/analyze';
 import { createRule } from './create-rule.js';
+import { compileUserPattern } from './user-pattern.js';
 import type { ShellNode, ShellNodeOf } from '../language/syntax-view.js';
 
 /**
@@ -114,14 +115,16 @@ export const noSecretEnvReads = createRule<[NoSecretEnvReadsOptions?], 'secretEn
   },
   create(context) {
     const options = context.options[0];
-    const patterns = (options?.patterns ?? DEFAULT_PATTERNS).map((source) => new RegExp(source));
+    const patterns = (options?.patterns ?? DEFAULT_PATTERNS).map((source, index) =>
+      compileUserPattern('sh/no-secret-env-reads', `patterns[${String(index)}]`, source, ''),
+    );
     const allowedSinks = new Set(options?.allowedSinks ?? []);
     const { sourceCode } = context;
 
     const isSecretName = (name: string): boolean => patterns.some((pattern) => pattern.test(name));
 
     /** Whether the command that `callExpr` runs, wrappers followed, is an allowed sink. */
-    function isAllowedSink(callExpr: ShellNode): boolean {
+    function isAllowedSink(callExpr: ShellNodeOf<'CallExpr'>): boolean {
       if (allowedSinks.size === 0) return false;
       const effective = sourceCode.resolveInvokedCommand(callExpr)?.effective;
       if (!effective?.static) return false;
