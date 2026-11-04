@@ -4,7 +4,7 @@
  * invariants the `behaviour` property relies on, checked in real shells.
  */
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
+import { after, describe, it } from 'node:test';
 import { STDIN_TEXT, generateProgram, runnableText } from './generator.mjs';
 import { Rng } from './rng.mjs';
 import { SHELLS, createSandbox } from './sandbox.mjs';
@@ -134,5 +134,5 @@ describe('generated programs are well-behaved in real shells', () => {
     const result = sandbox.run(['bash'], 'command -v ls || printf "%s\\n" none\n');
     assert.equal(result.stdout, 'none\n');
   });
-  it('after', () => sandbox.dispose());
+  after(() => sandbox.dispose());
 });

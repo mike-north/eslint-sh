@@ -160,9 +160,10 @@ function summarize({ failures, stats, seconds }, { seed, count }) {
  * from large runs to single lines, until no deletion keeps the failure.
  */
 function shrinkProgram(program, stillFails) {
-  const breakAt = program.text.includes('\r\n') ? '\r\n' : '\n';
-  let lines = program.text.split(breakAt);
-  const textOf = (ls) => ls.join(breakAt);
+  // Each line keeps its own terminator, so a mixed-ending program keeps every
+  // remaining line break exactly as it was.
+  let lines = program.text.split(/(?<=\n)/u);
+  const textOf = (ls) => ls.join('');
   for (let changed = true; changed;) {
     changed = false;
     for (let size = Math.max(1, lines.length >> 1); size >= 1; size >>= 1) {
@@ -178,6 +179,17 @@ function shrinkProgram(program, stillFails) {
     }
   }
   return { ...program, text: textOf(lines) };
+}
+
+/** `value` as an integer of at least `min`, or a usage error naming `name`. */
+function integerArg(name, value, min) {
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < min || n > 0xffffffff) {
+    throw new Error(
+      `${name} must be an integer from ${min} to 4294967295; got ${JSON.stringify(value)}`,
+    );
+  }
+  return n;
 }
 
 async function main() {
@@ -199,11 +211,11 @@ async function main() {
   const runShells = !args['no-shells'];
 
   if (command === 'show') {
-    process.stdout.write(generateProgram(Number(positionals[0])).text);
+    process.stdout.write(generateProgram(integerArg('SEED', positionals[0], 0)).text);
     return;
   }
   if (command === 'check' || command === 'shrink') {
-    const seed = Number(positionals[0]);
+    const seed = integerArg('SEED', positionals[0], 0);
     const program = generateProgram(seed);
     const checker = await createChecker({ runShells });
     try {
@@ -241,9 +253,9 @@ async function main() {
     return;
   }
 
-  const seed = Number(args.seed);
-  const count = Number(args.count);
-  const jobs = Math.max(1, Math.min(Number(args.jobs), count));
+  const seed = integerArg('--seed', args.seed, 0);
+  const count = integerArg('--count', args.count, 1);
+  const jobs = Math.min(integerArg('--jobs', args.jobs, 1), count);
   const result = await runSeeds({ seed, count, jobs, runShells });
   const { text, fresh } = summarize(result, { seed, count });
   process.stdout.write(`${text}\n`);
