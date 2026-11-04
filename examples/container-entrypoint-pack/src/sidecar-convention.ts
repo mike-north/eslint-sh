@@ -3,7 +3,8 @@
  *
  * A container image usually has one entrypoint script and one list of the commands the image is
  * built to provide. `entrypoint.commands` is that list: one command name per line or several
- * separated by whitespace, with `#` starting a comment that runs to the end of the line. The file
+ * separated by whitespace. A word that begins with `#` starts a comment that runs to the end of the
+ * line; a `#` inside a word does not, so `nginx#x` is one name. The file
  * is read once, when the convention is created (while the ESLint config is loading), so linting
  * never touches the file system and an unreadable or malformed list fails the config, not a lint
  * run.

@@ -13,7 +13,8 @@
  * Anything else is not a hand-off. In particular a branch that ends in `exit` or in an ordinary
  * command is not one: the question is whether the shell is replaced, not whether it stops.
  */
-import type { ShellNode, ShellSourceCode } from '@eslint-sh/eslint-plugin';
+import type { ShellNode, ShellSourceCode, WrapperSpec } from '@eslint-sh/eslint-plugin';
+import { DEFAULT_TRANSPARENT_WRAPPERS } from '@eslint-sh/eslint-plugin/syntax/analyze';
 import { nodeOf, nodesOf } from './lint-view.js';
 
 /** Words that may precede `exec` without changing what it does. */
@@ -32,9 +33,16 @@ function functionsOf(statements: readonly ShellNode[]): ReadonlyMap<string, Shel
   return functions;
 }
 
+/**
+ * The wrappers followed when looking for `exec`: the defaults, which know `command`, plus
+ * `builtin`, which they do not. Without it `builtin exec nginx` would resolve to the command
+ * `builtin` and look like a script that never hands off.
+ */
+const WRAPPERS: readonly WrapperSpec[] = [...DEFAULT_TRANSPARENT_WRAPPERS, { names: ['builtin'] }];
+
 /** Whether `call` is `exec` (possibly behind `command`/`builtin`) with a command to run. */
 function isExecWithCommand(sourceCode: ShellSourceCode, call: ShellNode): boolean {
-  const resolution = sourceCode.resolveInvokedCommand(call);
+  const resolution = sourceCode.resolveInvokedCommand(call, { transparentWrappers: WRAPPERS });
   if (resolution === null) return false;
   const { chain } = resolution;
   const execIndex = chain.findIndex((word) => word.static && word.text === 'exec');

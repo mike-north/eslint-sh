@@ -5,7 +5,7 @@ documentation of `@eslint-sh/eslint-plugin` alone to pressure-test its extension
 friction it ran into is recorded in
 [`work-records/2026-11-04-container-entrypoint-pack-friction-log.md`](../../work-records/2026-11-04-container-entrypoint-pack-friction-log.md).
 
-The boundary it tests: nothing about containers, `exec`, or a `entrypoint.commands` file exists in
+The boundary it tests: nothing about containers, `exec`, or an `entrypoint.commands` file exists in
 eslint-sh. The pack imports only the plugin's documented entry points (`.`, `./syntax/analyze`) and
 `eslint` for config types.
 
@@ -31,8 +31,9 @@ export default [
 ];
 ```
 
-`entrypoint.commands` lists the commands the image provides, one or more per line; `#` starts a
-comment:
+`entrypoint.commands` lists the commands the image provides, one or more per line. A word that
+begins with `#` starts a comment that runs to the end of the line; a `#` inside a word does not
+(`nginx#x` is one name):
 
 ```
 # Commands the web image provides.

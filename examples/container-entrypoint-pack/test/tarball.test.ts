@@ -312,11 +312,11 @@ describe('entrypoint/require-exec-handoff', () => {
   });
 
   it('is clean when every branch hands off, through case, if/elif/else, a function, or command', () => {
-    const names = ['case-dispatch', 'if-else', 'function-wrapper', 'command-exec'];
+    const names = ['case-dispatch', 'if-else', 'function-wrapper', 'command-exec', 'builtin-exec'];
     const run = runEslint(names.map((name) => `docker/handoff/${name}.sh`));
 
     // `case "$1" in web) exec ./web ;; *) exec "$@" ;; esac`; an `if`/`elif`/`else` of three
-    // execs; `main() { exec app; }` then `main "$@"`; and `command exec app`.
+    // execs; `main() { exec app; }` then `main "$@"`; and `command exec app` and `builtin exec app`.
     for (const name of names) {
       const file = `docker/handoff/${name}.sh`;
       expect([name, fromRule(run, file, 'entrypoint/require-exec-handoff')]).toEqual([name, []]);
@@ -462,7 +462,9 @@ describe('entrypoint/no-root-commands', () => {
     const root = fromRule(run, 'docker/root/entrypoint.sh', 'entrypoint/no-root-commands');
 
     // Line → length of the command (the report ends one column after it). Not reported:
-    // line 6 `apt-get --version` and line 9 `apk info`, which have no listed subcommand.
+    // line 6 `apt-get --version` and line 9 `apk info`, which have no listed subcommand, and
+    // line 12 `/usr/bin/env /usr/sbin/useradd bob`: `env` run by path is not recognised as a
+    // transparent wrapper, so the command it runs is not seen (a known gap, friction entry 9).
     expect(
       root.map(({ line, column, endColumn, message }) => [line, column, endColumn, message]),
     ).toEqual([

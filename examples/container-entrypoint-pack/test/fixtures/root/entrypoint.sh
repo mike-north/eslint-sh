@@ -9,4 +9,5 @@ apk -X http://x del curl
 apk info
 /usr/sbin/useradd bob
 /usr/bin/sudo true
+/usr/bin/env /usr/sbin/useradd bob
 exec "$@"

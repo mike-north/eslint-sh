@@ -111,7 +111,31 @@ is in this PR.
   because every convention that reads a file at config time has this trap, and the convention docs
   do not mention it.
 
-## 9. What worked without friction
+## 9. Wrappers run by path are not transparent, and `builtin` is not a default wrapper
+
+- **Tried.** `no-root-commands` on `/usr/bin/env /usr/sbin/useradd bob`, then `builtin exec app`
+  in `require-exec-handoff`.
+- **Happened.** `env useradd bob` resolves through `env` to `useradd` and is reported, but
+  `/usr/bin/env /usr/sbin/useradd bob` is not: `resolveInvokedCommand` matches wrapper names
+  exactly, so `env` run by path is the effective command and the command behind it is never seen.
+  The `WrapperSpec` docs state this on purpose. The pack handles a path-run privilege wrapper
+  (`/usr/bin/sudo`) by checking the effective command's basename, which covers `sudo` because the
+  wrapper itself is the finding, but it cannot do the same for `env`, whose finding is the command
+  behind it. That case stays a known false negative. Separately, `builtin` is not in
+  `DEFAULT_TRANSPARENT_WRAPPERS` while `command` is, so `builtin exec app` was reported until the
+  pack added `{ names: ['builtin'] }` to its own table.
+- **Expected.** The built-in `no-unused-declarations` follows path forms of shells and `env` for
+  its completeness check; a documented helper for "follow these wrappers by basename" would let a
+  pack do the same instead of listing path spellings.
+
+## 10. `case` fall-through arms are treated conservatively
+
+`case` arms ending in `;&` or `;;&` continue into the next arm's commands. `require-exec-handoff`
+does not model that: it requires every arm to end in a hand-off on its own, so an arm that relies
+on falling through into a later `exec` arm is reported. This errs toward a report, which a
+project can fix by repeating the `exec`, and fall-through arms are rare in entrypoints.
+
+## 11. What worked without friction
 
 - `defineShellRule` with options and message ids: typed `context.options` and `context.report`
   needed no extra imports (tutorial step 10 was enough).
@@ -155,4 +179,4 @@ below are changes to eslint-sh that would remove a workaround. None is made in t
 5. **Low.** Document or stop re-exporting `WordResolution` (entry 6).
 6. **Low, docs only.** Say when `createWrapperRule` does not fit, how declared names are compared,
    and that a convention reading a file at config time resolves relative paths against the working
-   directory (entries 3, 7 and 8).
+   directory (entries 3, 7 and 8), and that wrappers run by path are not followed (entry 9).
