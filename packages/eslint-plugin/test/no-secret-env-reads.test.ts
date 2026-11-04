@@ -143,6 +143,29 @@ describe('criterion 3: reads report, assignments do not', () => {
   });
 });
 
+describe('expansions that never yield the value are not reads', () => {
+  runShellRuleTests('no-secret-env-reads', noSecretEnvReads, {
+    valid: [
+      { name: 'a length expands to a number', code: 'echo "${#API_KEY}"' },
+      { name: 'an alternate value expands to its word', code: 'curl ${GH_TOKEN:+--netrc} x' },
+      { name: 'the unset-only alternate form', code: '[ -n "${API_KEY+set}" ]' },
+    ],
+    invalid: [
+      {
+        name: 'a read nested in the alternate word is still a read',
+        // `curl ${GH_TOKEN:+-H "Authorization: ` is 36 units, so `$GH_TOKEN` starts at column 37.
+        code: 'curl ${GH_TOKEN:+-H "Authorization: $GH_TOKEN"}',
+        errors: [read('GH_TOKEN', 37, 46)],
+      },
+      {
+        name: 'a default value expands the variable when it is set',
+        code: 'echo "${API_KEY:-none}" "${API_KEY-}"',
+        errors: [read('API_KEY', 7, 23), read('API_KEY', 26, 37)],
+      },
+    ],
+  });
+});
+
 describe('multibyte text before the read', () => {
   runShellRuleTests('no-secret-env-reads', noSecretEnvReads, {
     valid: [],

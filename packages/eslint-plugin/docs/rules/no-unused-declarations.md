@@ -144,7 +144,9 @@ a line whose every name is unused is removed entirely.
   wrapper takes no flags, so `with-retry -n 3 curl` is incomplete usage too: the rule stops at
   `-n` and can't tell what runs. Give this option the same value as
   `sh/no-undeclared-commands`' option of the same name, or the two rules will disagree about what
-  the script uses.
+  the script uses. Your network wrapper doesn't need listing here when it is set in
+  `settings.sh.networkWrapper`: this rule looks through it, with the options its spec declares
+  (see [`sh/require-network-wrapper`](./require-network-wrapper.md#declaring-the-wrapper-once-settingsshnetworkwrapper)).
 
 The convention is not a rule option. Bind it in `settings`, because ESLint copies rule options
 with `structuredClone`, which cannot copy a convention's methods.

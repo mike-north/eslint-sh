@@ -114,5 +114,5 @@ layer. Run shellcheck beside it.
 
 shellcheck reports Bash-only features in scripts it treats as POSIX sh (the SC3xxx checks), but
 it cannot target a Bash version, so it cannot report `mapfile` in a script that must run on
-Bash 3.2. shellcheck does recommend `mapfile` over `read` loops in some cases (SC2207), which is
+Bash 3.2. shellcheck 0.11.0 does recommend `mapfile` or `read -a` over `a=($(cmd))` splitting (SC2207) under `-s bash`, which is
 the opposite advice for a Bash 3.2 target. This rule exists for that target.

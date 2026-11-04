@@ -17,14 +17,14 @@ this package directly.
 [selector cookbook](./docs/selectors.md) (shipped with this package) for ready-made selector
 recipes. Four shared configs ship, each supplying `plugins: { sh }` and `language: 'sh/sh'`:
 `configs.recommended` enables the convention-free rules (`sh/require-strict-mode`,
-`sh/require-shebang`, `sh/no-eval`, `sh/no-unchecked-cd`, `sh/compat/shebang-matches-dialect` at `error`; `sh/no-secret-flags`, `sh/quote-expansions` at `warn`), and
+`sh/require-shebang`, `sh/no-eval`, `sh/no-unchecked-cd`, `sh/shebang-matches-dialect` at `error`; `sh/no-secret-flags`, `sh/quote-expansions` at `warn`), and
 `configs['agent-authored']` adds the contract rules (`sh/no-dynamic-invocation`,
 `sh/no-secret-env-reads`, `sh/no-undeclared-commands`, `sh/no-unused-declarations`,
 `sh/require-network-wrapper`, `sh/require-tty-guard`, `sh/prefer-local`) and
 `sh/max-script-complexity`, with every rule at `error`. Its convention and wrapper rules report nothing until you bind a declaration
-convention or a wrapper. The [rules index](./docs/rules/README.md) lists all twenty-two built-in rules,
+convention or a wrapper. The [rules index](./docs/rules/README.md) lists all thirty-six built-in rules,
 their presets, and
-autofix availability. The version-gated rules `sh/compat/no-associative-arrays`, `sh/compat/no-case-modification`, `sh/compat/no-coproc`, `sh/compat/no-declare-g`, `sh/compat/no-lastpipe-semantics`, `sh/compat/no-mapfile` and `sh/compat/no-negative-array-index`, report features your target shell version
+autofix availability. The version-gated rules `sh/compat/no-append-all-redirect`, `sh/compat/no-associative-arrays`, `sh/compat/no-case-attributes`, `sh/compat/no-case-fallthrough`, `sh/compat/no-case-modification`, `sh/compat/no-coproc`, `sh/compat/no-declare-g`, `sh/compat/no-epoch-variables`, `sh/compat/no-fd-variable`, `sh/compat/no-globstar`, `sh/compat/no-lastpipe-semantics`, `sh/compat/no-mapfile`, `sh/compat/no-nameref`, `sh/compat/no-negative-array-index`, `sh/compat/no-nounset-empty-array`, `sh/compat/no-parameter-transformation`, `sh/compat/no-pipe-all`, `sh/compat/no-printf-time-format`, `sh/compat/no-test-v`, `sh/compat/no-unicode-escape` and `sh/compat/no-wait-n`, report features your target shell version
 lacks; `configs['bash-3.2']` (`shellVersion: '3.2'`) and `configs['posix-portable']` (`dialect: 'posix'`, with
 `sh/require-strict-mode` as `set -eu`) enable them for those targets; see [version compatibility](./docs/compat.md). Run shellcheck alongside eslint-sh: shellcheck catches shell correctness
 problems; eslint-sh enforces project policy. [Running eslint-sh beside shellcheck](./docs/shellcheck.md)
@@ -102,10 +102,11 @@ ShellLanguage }, rules, configs: { recommended, 'agent-authored', 'bash-3.2', 'p
   projecting the view does not run live bounds operations on every syntax subtree. `ShellNode` is
   the union of every node type, so narrowing on `node.type` gives that node's fields, typed, with
   no cast. See [Reading nodes](./docs/reading-nodes.md).
-- `ShellNodeOf` / `ShellNodeType` / `ShellNodeMap` — the types behind the union.
+- `ShellNodeOf` / `ShellNodeType` / `ShellNodeMap` / `ShellNodeField` — the types behind the union.
   `ShellNodeOf<'Stmt'>` is one node type by name, `ShellNodeType` is every name, and
   `ShellNodeMap` maps one to the other. They are computed from `sh-ast`'s generated typings, so
-  they follow the pinned mvdan/sh version.
+  they follow the pinned mvdan/sh version. `ShellNodeField<T>` is the type of one node field
+  (`ShellNodeField<ShellNodeOf<'Stmt'>['cmd']>`), for a helper that takes or returns field values.
 - `ShellCommandSite` / `CommandContext` / `ResolveArgv0Options` — one command in a file as `getCommandSites()` reports it:
   its `CallExpr` node (`node`), the `context` path of enclosing constructs from the file root
   (each frame a `CommandContext`, discriminated by `kind`: `and`, `or`, `pipeline`, `subshell`,
@@ -142,12 +143,14 @@ ShellLanguage }, rules, configs: { recommended, 'agent-authored', 'bash-3.2', 'p
   the convention in your own
   rule](./docs/declaration-conventions.md#reading-the-convention-in-your-own-rule).
 - `defineShellRule` / `ShellRule` / `ShellRuleSpec` / `ShellRuleMeta` / `ShellRuleContext` /
-  `ShellRuleVisitor` — the rule-authoring helper and its types. `defineShellRule({ meta, create })`
+  `ShellRuleVisitor` / `ShellListener` / `ShellTypedListeners` — the rule-authoring helper and its types. `defineShellRule({ meta, create })`
   returns an ordinary ESLint rule with `meta.languages: ['sh/sh']` set, so ESLint refuses to run it
   on another language; `context.sourceCode` is typed `ShellSourceCode`, a listener keyed by a node
   type (`CallExpr`, `Word:exit`) receives that node type, and any other selector's listener receives
   `ShellNode`. Writing `meta.languages` yourself is a type error. The built-in rules are made with
-  it too. See [Writing your own rules](#writing-your-own-rules).
+  it too. `ShellListener<Node>` is the type of one listener, so a helper that builds listeners for
+  several rules can name its return type; `ShellTypedListeners` is the node-type-keyed half of
+  `ShellRuleVisitor`. See [Writing your own rules](#writing-your-own-rules).
 - `resolveDeclarationConvention` / `DeclarationConventionBindingContext` — resolves the declaration
   convention bound for a rule (its `declarationConvention` option, else
   `settings.sh.declarationConvention`, else `null`) with the validation and error messages the
@@ -157,6 +160,10 @@ ShellLanguage }, rules, configs: { recommended, 'agent-authored', 'bash-3.2', 'p
   factory for "command X must be run through wrapper Y" rules a rule pack
   binds to its own commands and wrapper. `sh/require-network-wrapper` is the built-in rule made
   with it. See [wrapper rules](./docs/wrapper-rules.md).
+- `WrapperRuleLocalInvocation` / `WrapperRuleLocalOperand` — the `localInvocations` entry of a
+  `createWrapperRule` config: invocations of a listed command that only act locally and are not
+  reported, such as `curl --version` or `git clone ./x`. See
+  [wrapper rules](./docs/wrapper-rules.md#local-only-invocations).
 
 ## Faithful syntax: `@eslint-sh/eslint-plugin/syntax`
 
@@ -191,7 +198,37 @@ import {
   new `sh-ast` version.
 
 Syntax failures surface as fatal lint messages at mvdan/sh's reported byte offset, converted to
-the source's UTF-16 location. Failures without a valid syntax position use a 1:1 fallback.
+the source's UTF-16 location. Failures without a valid syntax position use a 1:1 fallback. A
+failure of the parser runtime itself (an abort, or a failure of the bridge to it) is not a
+syntax error, and the file may be perfectly valid. It is reported at 1:1 as
+`Parsing error: eslint-sh parser runtime failure (not a syntax error in this file): <detail>`.
+ESLint adds the `Parsing error: ` prefix to every message a language returns from `parse`, and a
+language cannot remove it, so look for the marker text `eslint-sh parser runtime failure` to tell
+this apart from a real syntax error, which has no marker and sits at the offending position. Linting
+the file again, or in a fresh process, usually gets past a runtime failure.
+
+### Known parser gaps
+
+The parser is the upstream `sh-ast`, and it rejects three valid Bash forms. Each is reported as a
+syntax error. Until the parser accepts them, write the workaround in the right-hand column.
+
+| Valid Bash form          | Workaround                 |
+| ------------------------ | -------------------------- |
+| `x=$((a \|\| b) \| c)`   | `x=$( (a \|\| b) \| c )`   |
+| `x=(${y}[0])`            | `word=${y}[0]; x=($word)`  |
+| `declare -A m=([a.b]=1)` | `declare -A m=(["a.b"]=1)` |
+
+- `x=$((a || b) | c)`: the parser reads `$((` as the start of arithmetic. A space after `$(` makes
+  it a command substitution containing a subshell.
+- `x=(${y}[0])`: inside an array literal, any element word that ends in an unquoted `[…]` is read
+  as an indexed element (`[0]=value`) and must be followed by `=`. It is not limited to a word
+  that starts with an expansion: `x=(a[0])`, `x=(a${y}[0])` and `x=("${y}"[0])` are rejected too
+  (a `[0]` that is meant as a glob character class). Building the word in its own statement keeps
+  the same splitting and globbing.
+- An associative-array subscript containing a `.` that is not quoted: the parser reads the
+  subscript as arithmetic and rejects the dot ("floating point arithmetic is a zsh feature"). The
+  gap is wider than the `declare` form above. It also rejects `m[a.b]=1` and `${m[a.b]}`, which
+  parse once quoted: `m["a.b"]=1` and `${m["a.b"]}`.
 
 ## Writing your own rules
 

@@ -31,7 +31,7 @@ A UTF-8 byte order mark before `#!` does not stop the shebang from counting.
 
 The rule does **not** check that the shebang agrees with `languageOptions.dialect`.
 `#!/bin/sh` in a file linted with `dialect: 'bash'` is accepted here. That mismatch belongs
-to [`sh/compat/shebang-matches-dialect`](./compat/shebang-matches-dialect.md), so one problem is never reported under two rule names.
+to [`sh/shebang-matches-dialect`](./shebang-matches-dialect.md), so one problem is never reported under two rule names.
 
 ### Autofix
 
@@ -121,7 +121,7 @@ echo "hello"
 
 ```sh
 #!/bin/sh
-# Accepted even under dialect: 'bash'; see compat/shebang-matches-dialect.
+# Accepted even under dialect: 'bash'; see shebang-matches-dialect.
 echo "hello"
 ```
 
