@@ -22,7 +22,10 @@ for who owns what, and the
 
 ## Installation
 
-Requires `eslint@^10.2.0` (ESLint 10.2 or any later 10.x release) as a peer dependency (already
+Requires Node.js 22.13 or later on the 22 line, or Node.js 24 or later (`engines.node` is
+`^22.13.0 || >=24`, the range ESLint 10 itself supports, without the end-of-life Node 20 line).
+
+Also requires `eslint@^10.2.0` (ESLint 10.2 or any later 10.x release) as a peer dependency (already
 listed as a peer in `eslint-sh`'s `package.json`, so a compatible `eslint` install satisfies it
 automatically):
 
