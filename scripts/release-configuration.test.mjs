@@ -75,6 +75,106 @@ test('OIDC publishing retains its workflow identity without static token overrid
   assert.equal(root.scripts.release, 'pnpm build && changeset publish');
 });
 
+/**
+ * Issue #222. Every `uses:` names a full 40-character commit SHA with the release it was taken
+ * from as a trailing `# vX.Y.Z` comment, so a moved tag cannot change what runs. Returns the
+ * offending lines; empty means every action is pinned.
+ */
+function unpinnedUses(source) {
+  return source
+    .split('\n')
+    .filter((line) => /^\s*(-\s+)?uses:/.test(line))
+    .filter((line) => !/uses:\s*[\w.-]+\/[\w./-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+\s*$/.test(line));
+}
+
+/** Top-level `permissions:` block of a workflow, as text (`{}` when written inline as empty). */
+function workflowPermissions(source) {
+  const match = /^permissions:(.*)\n((?: {2}.*\n)*)/m.exec(source);
+  return match ? `${match[1].trim()}\n${match[2]}`.trim() : undefined;
+}
+
+/** Each job's source text keyed by job id, splitting `jobs:` at its two-space-indented keys. */
+function jobs(source) {
+  const body = source.split(/^jobs:\n/m)[1] ?? '';
+  return Object.fromEntries(
+    body
+      .split(/^(?= {2}[\w-]+:\s*$)/m)
+      .filter((chunk) => chunk.trim())
+      .map((chunk) => [chunk.match(/^ {2}([\w-]+):/)[1], chunk]),
+  );
+}
+
+const workflows = {
+  'ci.yml': read('.github/workflows/ci.yml'),
+  'release.yml': workflow,
+};
+
+for (const [file, source] of Object.entries(workflows)) {
+  test(`${file} pins every action to a commit SHA with its release version`, () => {
+    assert.ok(/uses:/.test(source), `${file} must use at least one action`);
+    assert.deepEqual(unpinnedUses(source), []);
+  });
+}
+
+test('the pin check rejects tag refs, short SHAs and SHAs without a version comment', () => {
+  const sha = 'a'.repeat(40);
+  const fixture = [
+    '      - uses: actions/checkout@v4',
+    `      - uses: actions/checkout@${sha.slice(0, 7)} # v4.4.0`,
+    `      - uses: actions/checkout@${sha}`,
+    `      - uses: actions/checkout@${sha} # v4`,
+    `      - uses: actions/checkout@${sha} # v4.4.0`,
+  ].join('\n');
+  assert.deepEqual(unpinnedUses(fixture), fixture.split('\n').slice(0, 4));
+});
+
+test('ci.yml defaults its token to read-only contents', () => {
+  assert.equal(workflowPermissions(workflows['ci.yml']), 'contents: read');
+});
+
+test('release.yml grants nothing at the workflow level and id-token only to the publishing job', () => {
+  assert.equal(workflowPermissions(workflow), '{}');
+  const releaseJobs = jobs(workflow);
+  assert.deepEqual(Object.keys(releaseJobs), ['release']);
+  for (const [id, job] of Object.entries(releaseJobs)) {
+    const publishes =
+      /- uses: changesets\/action@/.test(job) && /publish:\s*pnpm release/.test(job);
+    assert.equal(/id-token:\s*write/.test(job), publishes, `${id}: id-token iff it publishes`);
+  }
+  const release = releaseJobs.release;
+  assert.match(release, /^ {4}environment: npm-publish$/m);
+  for (const permission of ['contents: write', 'pull-requests: write', 'id-token: write']) {
+    assert.match(release, new RegExp(`^ {6}${permission}$`, 'm'));
+  }
+});
+
+test('the permission checks see workflow-level grants and a non-publishing id-token', () => {
+  const widened = 'on: push\npermissions:\n  id-token: write\njobs:\n  release:\n';
+  assert.equal(workflowPermissions(widened), 'id-token: write');
+  const extraJob = `${workflow}  lint:\n    permissions:\n      id-token: write\n    steps: []\n`;
+  const lint = jobs(extraJob).lint;
+  assert.ok(lint, 'the extra job is parsed');
+  assert.match(lint, /id-token:\s*write/);
+  assert.doesNotMatch(lint, /changesets\/action/);
+});
+
+test('the release job restores no dependency cache', () => {
+  assert.doesNotMatch(setupNode, /^\s*cache:/m);
+  assert.doesNotMatch(workflow, /actions\/cache@|cache-dependency-path/);
+  assert.match(
+    actionStep(
+      '- uses: actions/setup-node@x\n        with:\n          cache: pnpm\n',
+      'actions/setup-node',
+    ),
+    /^\s*cache:/m,
+  );
+});
+
+test('the release checkout does not persist the token; changesets/action supplies its own', () => {
+  assert.match(actionStep(workflow, 'actions/checkout'), /persist-credentials:\s*false/);
+  assert.doesNotMatch(changesets, /setupGitUser:\s*false/);
+});
+
 for (const directory of ['eslint-plugin', 'eslint-sh']) {
   test(`${directory} identifies the actual GitHub repository and package directory`, () => {
     const manifest = JSON.parse(read(`packages/${directory}/package.json`));
