@@ -45,8 +45,7 @@ shell features that your target shell lacks, as set by `languageOptions.shellVer
 `dialect`. They report nothing when `shellVersion` is unset, so the `bash-3.2` preset sets it to `3.2`
 and the `posix-portable` preset sets `dialect: "posix"`; each enables all of them.
 See [version compatibility](../compat.md). `compat/*` means version gates only; `shebang-matches-dialect`
-compares the file with your config whatever the target, so it lives outside that namespace
-(it was `compat/shebang-matches-dialect` before 0.6). `posix-portable` also enables
+compares the file with your config whatever the target, so it lives outside that namespace. `posix-portable` also enables
 `shebang-matches-dialect` and `require-strict-mode` (as `set -eu`).
 To run these rules beside shellcheck, see [shellcheck](../shellcheck.md).
 
