@@ -41,22 +41,46 @@ interface FeatureGate {
  * @internal
  */
 export type CompatFeature =
+  | 'appendAllRedirect'
   | 'associativeArrays'
+  | 'caseAttributes'
+  | 'caseFallthrough'
   | 'caseModification'
   | 'coproc'
   | 'declareGlobal'
   | 'doubleBracket'
+  | 'epochVariables'
+  | 'fdVariable'
+  | 'globstar'
   | 'lastpipe'
   | 'letCommand'
   | 'mapfile'
+  | 'nameref'
   | 'negativeArrayIndex'
-  | 'sourceCommand';
+  | 'nounsetEmptyArray'
+  | 'parameterTransformation'
+  | 'parameterTransformationCase'
+  | 'parameterTransformationKeys'
+  | 'parameterTransformationQuotedKeys'
+  | 'pipeAll'
+  | 'printfTimeFormat'
+  | 'sourceCommand'
+  | 'testVariableSet'
+  | 'unicodeEscape'
+  | 'unicodeEscapeLatin1'
+  | 'waitNext';
 
 /**
  * Every gated feature, keyed by the name rules pass to
  * {@link isFeatureAvailable}.
  */
 const FEATURE_GATES: Readonly<Record<CompatFeature, FeatureGate>> = Object.freeze({
+  /**
+   * The `&>>` redirection, appending both stdout and stderr: Bash 4.0 NEWS,
+   * "the new `&>>` redirection operator". Bash 3.2 rejects it as a syntax
+   * error, so the whole script fails to parse.
+   */
+  appendAllRedirect: Object.freeze({ bash: '4.0', posix: false }),
   /** `declare -A` / `typeset -A`: Bash 4.0 NEWS, "associative arrays". */
   associativeArrays: Object.freeze({ bash: '4.0', posix: false }),
   /**
@@ -64,6 +88,18 @@ const FEATURE_GATES: Readonly<Record<CompatFeature, FeatureGate>> = Object.freez
    * 4.0 NEWS, "new case-modifying word expansions".
    */
   caseModification: Object.freeze({ bash: '4.0', posix: false }),
+  /**
+   * The case-converting attributes `declare -l` / `-u` (and through
+   * `typeset` and `local`): Bash 4.0 NEWS, "new `-l` and `-u` options to
+   * declare/typeset/local".
+   */
+  caseAttributes: Object.freeze({ bash: '4.0', posix: false }),
+  /**
+   * The `case` terminators `;&` (fall through) and `;;&` (test the next
+   * pattern): Bash 4.0 NEWS. POSIX.1-2024 adds `;&`, but dash 0.5.12 still
+   * rejects it, so a POSIX target does not have it.
+   */
+  caseFallthrough: Object.freeze({ bash: '4.0', posix: false }),
   /** The `coproc` reserved word: Bash 4.0 NEWS, "a new `coproc` reserved word". */
   coproc: Object.freeze({ bash: '4.0', posix: false }),
   /**
@@ -77,6 +113,15 @@ const FEATURE_GATES: Readonly<Record<CompatFeature, FeatureGate>> = Object.freez
    * as a command that does not exist.
    */
   doubleBracket: Object.freeze({ bash: null, posix: false }),
+  /** `$EPOCHSECONDS` and `$EPOCHREALTIME`: Bash 5.0 NEWS. */
+  epochVariables: Object.freeze({ bash: '5.0', posix: false }),
+  /**
+   * A `{varname}` redirection that allocates a descriptor into a variable
+   * (`exec {fd}>file`): Bash 4.1 NEWS. Bash 4.0 runs `{fd}` as a command.
+   */
+  fdVariable: Object.freeze({ bash: '4.1', posix: false }),
+  /** `shopt -s globstar` (recursive `**`): Bash 4.0 NEWS. */
+  globstar: Object.freeze({ bash: '4.0', posix: false }),
   /** `shopt -s lastpipe`: Bash 4.2 NEWS, "a new `lastpipe` shell option". */
   lastpipe: Object.freeze({ bash: '4.2', posix: false }),
   /**
@@ -87,6 +132,8 @@ const FEATURE_GATES: Readonly<Record<CompatFeature, FeatureGate>> = Object.freez
   letCommand: Object.freeze({ bash: null, posix: false }),
   /** The `mapfile` builtin and its `readarray` synonym: Bash 4.0 NEWS. */
   mapfile: Object.freeze({ bash: '4.0', posix: false }),
+  /** Namerefs, `declare -n` / `typeset -n` / `local -n`: Bash 4.3 NEWS. */
+  nameref: Object.freeze({ bash: '4.3', posix: false }),
   /**
    * Negative indexed-array subscripts (`${a[-1]}`, `a[-1]=x`): Bash 4.3 NEWS,
    * "assigning, referencing, and unsetting elements of indexed arrays using
@@ -96,11 +143,56 @@ const FEATURE_GATES: Readonly<Record<CompatFeature, FeatureGate>> = Object.freez
    */
   negativeArrayIndex: Object.freeze({ bash: '4.3', posix: false }),
   /**
+   * Expanding an empty array (`"${a[@]}"`, `${a[*]}`) while `set -u` is on:
+   * the syntax is in every Bash, but through 4.3 it aborts with "unbound
+   * variable"; Bash 4.4 is the first release where it expands to nothing.
+   */
+  nounsetEmptyArray: Object.freeze({ bash: '4.4', posix: false }),
+  /**
+   * The parameter transformations `${v@Q}`, `${v@E}`, `${v@P}`, `${v@A}` and
+   * `${v@a}`: Bash 4.4 NEWS.
+   */
+  parameterTransformation: Object.freeze({ bash: '4.4', posix: false }),
+  /** The case transformations `${v@U}`, `${v@u}` and `${v@L}`: Bash 5.1 NEWS. */
+  parameterTransformationCase: Object.freeze({ bash: '5.1', posix: false }),
+  /** `${a[@]@k}`, key-value pairs as separate words: Bash 5.2 NEWS. */
+  parameterTransformationKeys: Object.freeze({ bash: '5.2', posix: false }),
+  /** `${a[@]@K}`, quoted key-value pairs: Bash 5.1 NEWS. */
+  parameterTransformationQuotedKeys: Object.freeze({ bash: '5.1', posix: false }),
+  /**
+   * The `|&` pipe, shorthand for `2>&1 |`: Bash 4.0 NEWS. Bash 3.2 rejects
+   * it as a syntax error.
+   */
+  pipeAll: Object.freeze({ bash: '4.0', posix: false }),
+  /** `printf`'s `%(fmt)T` date format: Bash 4.2 NEWS. */
+  printfTimeFormat: Object.freeze({ bash: '4.2', posix: false }),
+  /**
    * The `source` builtin, Bash's name for `.`. POSIX section 2.9.1.4 lists
    * `source` among the command names whose results are unspecified; every Bash
    * has it, and dash has no such command.
    */
   sourceCommand: Object.freeze({ bash: null, posix: false }),
+  /**
+   * The `-v name` test (`[[ -v x ]]`, `test -v x`, `[ -v x ]`): Bash 4.2
+   * NEWS. In older Bash, `[[ -v x ]]` is a syntax error.
+   */
+  testVariableSet: Object.freeze({ bash: '4.2', posix: false }),
+  /**
+   * The `\u`/`\U` escapes in `$'…'` strings: Bash 4.2 NEWS. Earlier releases
+   * leave the escape as literal text. See `unicodeEscapeLatin1` for the one
+   * range the 4.2 release decodes wrongly.
+   */
+  unicodeEscape: Object.freeze({ bash: '4.2', posix: false }),
+  /**
+   * A `\u`/`\U` escape for a code point from U+0080 to U+00FF: the Bash 4.2
+   * release tarball writes these as a single Latin-1 byte even in a UTF-8
+   * locale (observed: `e9` for U+00E9, where UTF-8 is `c3 a9`), while every
+   * other code point is UTF-8. Bash 4.3 is the first release that writes all
+   * of them as UTF-8.
+   */
+  unicodeEscapeLatin1: Object.freeze({ bash: '4.3', posix: false }),
+  /** `wait -n`, waiting for the next job to finish: Bash 4.3 NEWS. */
+  waitNext: Object.freeze({ bash: '4.3', posix: false }),
 });
 
 /**

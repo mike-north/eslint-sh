@@ -63,9 +63,9 @@ Probing beyond the reproduction found more constructs that pass under `posix-por
 
 | Construct | dash | BusyBox ash | `bash --posix` | shellcheck |
 |---|---|---|---|---|
-| `declare x=1`, other than `-A` and `-g` | 127 | 127 | works | SC3044 |
-| `typeset x=1`, other than `-A` and `-g` | 127 | 127 | works | SC3044 |
-| `shopt -s nullglob`, any option but `lastpipe` | 127 | 127 | works | SC3044 |
+| `declare x=1`, other than `-A`, `-g`, `-n`, `-l` and `-u` | 127 | 127 | works | SC3044 |
+| `typeset x=1`, other than `-A`, `-g`, `-n`, `-l` and `-u` | 127 | 127 | works | SC3044 |
+| `shopt -s nullglob`, any option but `lastpipe` and `globstar` | 127 | 127 | works | SC3044 |
 | `(( 1 + 1 ))` | 127 (runs `1`) | 127 (runs `1`) | works | SC3006 |
 | `x+=2` | 127 | 127 | appends | SC3024 |
 | `[ a == a ]` | status 2 | works | works | SC3014 |

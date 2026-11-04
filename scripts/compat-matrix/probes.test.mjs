@@ -28,18 +28,36 @@ test('the gate table has exactly the features this test knows', () => {
     'utf8',
   );
   const union = /export type CompatFeature =([^;]*);/.exec(source)?.[1] ?? '';
-  const features = [...union.matchAll(/'([A-Za-z]+)'/g)].map((m) => m[1]).sort();
+  const features = [...union.matchAll(/'([A-Za-z][A-Za-z0-9]*)'/g)].map((m) => m[1]).sort();
   assert.deepEqual(features, [
+    'appendAllRedirect',
     'associativeArrays',
+    'caseAttributes',
+    'caseFallthrough',
     'caseModification',
     'coproc',
     'declareGlobal',
     'doubleBracket',
+    'epochVariables',
+    'fdVariable',
+    'globstar',
     'lastpipe',
     'letCommand',
     'mapfile',
+    'nameref',
     'negativeArrayIndex',
+    'nounsetEmptyArray',
+    'parameterTransformation',
+    'parameterTransformationCase',
+    'parameterTransformationKeys',
+    'parameterTransformationQuotedKeys',
+    'pipeAll',
+    'printfTimeFormat',
     'sourceCommand',
+    'testVariableSet',
+    'unicodeEscape',
+    'unicodeEscapeLatin1',
+    'waitNext',
   ]);
 });
 
@@ -48,16 +66,34 @@ test('every gate row has a feature probe', () => {
     probeFiles.map((name) => header(readFileSync(join(probesDir, name), 'utf8'), 'feature')),
   );
   for (const feature of [
+    'appendAllRedirect',
     'associativeArrays',
+    'caseAttributes',
+    'caseFallthrough',
     'caseModification',
     'coproc',
     'declareGlobal',
     'doubleBracket',
+    'epochVariables',
+    'fdVariable',
+    'globstar',
     'lastpipe',
     'letCommand',
     'mapfile',
+    'nameref',
     'negativeArrayIndex',
+    'nounsetEmptyArray',
+    'parameterTransformation',
+    'parameterTransformationCase',
+    'parameterTransformationKeys',
+    'parameterTransformationQuotedKeys',
+    'pipeAll',
+    'printfTimeFormat',
     'sourceCommand',
+    'testVariableSet',
+    'unicodeEscape',
+    'unicodeEscapeLatin1',
+    'waitNext',
   ]) {
     assert.ok(covered.has(feature), `no probe has "# feature: ${feature}"`);
   }
@@ -71,16 +107,30 @@ test('every compat rule with message advice has an advice probe', () => {
       .map((feature) => feature.split(' ')[0]),
   );
   assert.deepEqual([...advised].sort(), [
+    'compat/no-append-all-redirect',
     'compat/no-associative-arrays',
+    'compat/no-case-attributes',
+    'compat/no-case-fallthrough',
     'compat/no-case-modification',
     'compat/no-coproc',
     'compat/no-declare-g',
     'compat/no-double-bracket',
+    'compat/no-epoch-variables',
+    'compat/no-fd-variable',
+    'compat/no-globstar',
     'compat/no-lastpipe-semantics',
     'compat/no-let',
     'compat/no-mapfile',
+    'compat/no-nameref',
     'compat/no-negative-array-index',
+    'compat/no-nounset-empty-array',
+    'compat/no-parameter-transformation',
+    'compat/no-pipe-all',
+    'compat/no-printf-time-format',
     'compat/no-source',
+    'compat/no-test-v',
+    'compat/no-unicode-escape',
+    'compat/no-wait-n',
   ]);
 });
 
