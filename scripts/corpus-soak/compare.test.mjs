@@ -11,7 +11,14 @@ import { test } from 'node:test';
 import { compareResults, formatReport, runCompare, validateResults } from './compare.mjs';
 
 /** A finding of `ruleId` in `path` at `line` under config `run`. */
-const finding = (ruleId, path, line, run = 'recommended', message = `${ruleId} here`) => ({
+const finding = (
+  ruleId,
+  path,
+  line,
+  run = 'recommended',
+  message = `${ruleId} here`,
+  extra = {},
+) => ({
   run,
   path,
   inScope: true,
@@ -24,6 +31,7 @@ const finding = (ruleId, path, line, run = 'recommended', message = `${ruleId} h
   message,
   fix: false,
   suggestions: 0,
+  ...extra,
 });
 
 /** A results value with the given overrides over an empty, one-project run. */
@@ -63,7 +71,7 @@ test('an added finding is reported under its config and rule with file and line'
   );
   assert.equal(
     formatReport(comparison),
-    '[bash-3.2] findings for sh/no-eval: +1 -0\n  + proj/a.sh:3:1 sh/no-eval here\n',
+    '[bash-3.2] findings for sh/no-eval: +1 -0\n  + proj/a.sh:3:1 sh/no-eval here [fix: no, suggestions: 0]\n',
   );
 });
 
@@ -75,7 +83,7 @@ test('a removed finding is reported, and one rule does not mask another', () => 
   const comparison = compareResults(before, after);
   assert.equal(
     formatReport(comparison),
-    '[recommended] findings for sh/no-eval: +0 -1\n  - proj/a.sh:3:1 sh/no-eval here\n',
+    '[recommended] findings for sh/no-eval: +0 -1\n  - proj/a.sh:3:1 sh/no-eval here [fix: no, suggestions: 0]\n',
   );
 });
 
@@ -193,9 +201,9 @@ test('a finding that changes rule is removed under one rule and added under the 
     formatReport(compareResults(before, after)),
     [
       '[recommended] findings for sh/no-eval: +0 -1',
-      '  - proj/a.sh:3:1 m',
+      '  - proj/a.sh:3:1 m [fix: no, suggestions: 0]',
       '[recommended] findings for sh/prefer-local: +1 -0',
-      '  + proj/a.sh:3:1 m',
+      '  + proj/a.sh:3:1 m [fix: no, suggestions: 0]',
       '',
     ].join('\n'),
   );
@@ -208,9 +216,9 @@ test('a finding that moves to another config is removed from one and added to th
     formatReport(compareResults(before, after)),
     [
       '[bash-3.2] findings for sh/no-eval: +1 -0',
-      '  + proj/a.sh:3:1 sh/no-eval here',
+      '  + proj/a.sh:3:1 sh/no-eval here [fix: no, suggestions: 0]',
       '[recommended] findings for sh/no-eval: +0 -1',
-      '  - proj/a.sh:3:1 sh/no-eval here',
+      '  - proj/a.sh:3:1 sh/no-eval here [fix: no, suggestions: 0]',
       '',
     ].join('\n'),
   );
@@ -321,4 +329,69 @@ test('the command exits 0 on a match, 1 on a difference and 2 on unusable input'
     assert.equal(out, '');
     assert.notEqual(err, '');
   }
+});
+
+test('a finding that loses its autofix, or gains one, is reported', () => {
+  const at = (extra) =>
+    results({
+      findings: [finding('sh/quote-expansions', 'proj/a.sh', 3, 'recommended', 'm', extra)],
+    });
+  assert.equal(
+    formatReport(compareResults(at({ fix: true }), at({ fix: false }))),
+    [
+      '[recommended] findings for sh/quote-expansions: +1 -1',
+      '  + proj/a.sh:3:1 m [fix: no, suggestions: 0]',
+      '  - proj/a.sh:3:1 m [fix: yes, suggestions: 0]',
+      '',
+    ].join('\n'),
+  );
+  assert.equal(compareResults(at({ fix: false }), at({ fix: true })).equal, false);
+});
+
+test('a finding whose suggestion count changes is reported', () => {
+  const at = (suggestions) =>
+    results({
+      findings: [finding('sh/no-eval', 'proj/a.sh', 3, 'recommended', 'm', { suggestions })],
+    });
+  assert.equal(
+    formatReport(compareResults(at(2), at(1))),
+    [
+      '[recommended] findings for sh/no-eval: +1 -1',
+      '  + proj/a.sh:3:1 m [fix: no, suggestions: 1]',
+      '  - proj/a.sh:3:1 m [fix: no, suggestions: 2]',
+      '',
+    ].join('\n'),
+  );
+});
+
+test('CRLF mismatches that differ only in message are different mismatches', () => {
+  const mismatch = (message) => ({
+    run: 'recommended',
+    path: 'proj/a.sh',
+    kind: 'missing-finding',
+    ruleId: 'sh/no-eval',
+    line: 6,
+    column: 2,
+    message,
+  });
+  const comparison = compareResults(
+    results({ crlfMismatches: [mismatch('first')] }),
+    results({ crlfMismatches: [mismatch('second')] }),
+  );
+  assert.equal(comparison.equal, false);
+  assert.equal(
+    formatReport(comparison),
+    '[recommended] CRLF mismatches: +1 -1\n  + proj/a.sh:6 second\n  - proj/a.sh:6 first\n',
+  );
+});
+
+test('a finding without fix and suggestions fields is rejected', () => {
+  const { fix, ...noFix } = finding('sh/no-eval', 'proj/a.sh', 3);
+  const { suggestions, ...noSuggestions } = finding('sh/no-eval', 'proj/a.sh', 3);
+  assert.equal(typeof fix + typeof suggestions, 'booleannumber');
+  assert.throws(() => validateResults(results({ findings: [noFix] }), 'input'), /boolean "fix"/);
+  assert.throws(
+    () => validateResults(results({ findings: [noSuggestions] }), 'input'),
+    /integer "suggestions"/,
+  );
 });

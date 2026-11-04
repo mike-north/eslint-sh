@@ -27,7 +27,21 @@ import { pathToFileURL } from 'node:url';
 const CATEGORIES = {
   findings: {
     label: 'findings',
-    key: (r) => [r.run, r.ruleId, r.path, r.line, r.column, r.endLine, r.endColumn, r.message],
+    // `fix` and `suggestions` are part of a finding's identity: a parser
+    // change that loses an autofix leaves the finding in place and must
+    // still be reported.
+    key: (r) => [
+      r.run,
+      r.ruleId,
+      r.path,
+      r.line,
+      r.column,
+      r.endLine,
+      r.endColumn,
+      r.message,
+      r.fix,
+      r.suggestions,
+    ],
   },
   parseFailures: {
     label: 'parse failures',
@@ -85,6 +99,12 @@ export function validateResults(value, label) {
       const needsRule = category === 'findings' || category === 'fixFailures';
       if (needsRule && typeof r.ruleId !== 'string') {
         fail(`"${category}[${i}]" needs a string "ruleId"`);
+      }
+      if (category === 'findings') {
+        if (typeof r.fix !== 'boolean') fail(`"${category}[${i}]" needs a boolean "fix"`);
+        if (!Number.isInteger(r.suggestions)) {
+          fail(`"${category}[${i}]" needs an integer "suggestions"`);
+        }
       }
     });
   }
@@ -206,7 +226,7 @@ function describe(category, record) {
   const where = `${record.path}:${record.line ?? '?'}`;
   switch (category) {
     case 'findings':
-      return `${where}:${record.column} ${record.message}`;
+      return `${where}:${record.column} ${record.message} [fix: ${record.fix ? 'yes' : 'no'}, suggestions: ${record.suggestions}]`;
     case 'crashes':
       return `${record.path} ${firstLine(record.message)}`;
     case 'fixFailures':
