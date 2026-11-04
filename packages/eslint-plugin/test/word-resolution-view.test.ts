@@ -44,6 +44,7 @@ it('rejects a fabricated lint word without associated upstream syntax', () => {
       type: 'Word',
       range: [0, 0],
       loc: { start: { line: 1, column: 1 }, end: { line: 1, column: 1 } },
+      parts: [],
     }),
   ).toThrow('parsed shell Word');
 });

@@ -37,7 +37,7 @@
  */
 import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
 import type { WrapperSpec } from 'sh-ast/analyze';
-import type { ShellNode } from '../language/syntax-view.js';
+import type { ShellNode, ShellNodeOf } from '../language/syntax-view.js';
 import { createRule } from './create-rule.js';
 import { prologueEnabledOptions } from './require-strict-mode.js';
 import { BUILTIN_WRAPPER } from './transparent-wrappers.js';
@@ -67,12 +67,6 @@ const TRANSPARENT_WRAPPERS: readonly WrapperSpec[] = [
   BUILTIN_WRAPPER,
 ];
 
-/** The statements of a node's list-valued field, or `[]` when it is absent. */
-function statementsOf(node: ShellNode, key: string): readonly ShellNode[] {
-  const value: unknown = node[key];
-  return Array.isArray(value) ? (value as readonly ShellNode[]) : [];
-}
-
 /**
  * Whether the exit status of `stmt` is observed by the construct around it.
  * Walks outward through the constructs that pass a status along unchanged
@@ -80,10 +74,10 @@ function statementsOf(node: ShellNode, key: string): readonly ShellNode[] {
  * the first one that tests it or discards it.
  */
 function isStatusChecked(
-  stmt: ShellNode,
+  stmt: ShellNodeOf<'Stmt'>,
   parentOf: (node: ShellNode) => ShellNode | undefined,
 ): boolean {
-  if (stmt.background === true) return false;
+  if (stmt.background) return false;
   const parent = parentOf(stmt);
   if (parent === undefined) return false;
 
@@ -91,17 +85,17 @@ function isStatusChecked(
     if (parent.x === stmt) return parent.op === AND_OP || parent.op === OR_OP;
     // The right side's status is the whole list's status.
     const listStmt = parentOf(parent);
-    return listStmt !== undefined && isStatusChecked(listStmt, parentOf);
+    return listStmt?.type === 'Stmt' && isStatusChecked(listStmt, parentOf);
   }
 
   if (parent.type === 'IfClause' || parent.type === 'WhileClause') {
-    return statementsOf(parent, 'cond').at(-1) === stmt;
+    return parent.cond.at(-1) === stmt;
   }
 
   if (parent.type === 'Block' || parent.type === 'Subshell') {
-    if (statementsOf(parent, 'stmts').at(-1) !== stmt) return false;
+    if (parent.stmts.at(-1) !== stmt) return false;
     const groupStmt = parentOf(parent);
-    return groupStmt !== undefined && isStatusChecked(groupStmt, parentOf);
+    return groupStmt?.type === 'Stmt' && isStatusChecked(groupStmt, parentOf);
   }
 
   return false;
@@ -111,8 +105,8 @@ function isStatusChecked(
  * The index just past the command and its redirections, excluding the
  * statement's trailing separator (`;`, `&`), which `Stmt.range` includes.
  */
-function commandEnd(stmt: ShellNode): number {
-  const parts = [stmt.cmd as ShellNode, ...(stmt.redirs as readonly ShellNode[])];
+function commandEnd(stmt: ShellNodeOf<'Stmt'>): number {
+  const parts = [...(stmt.cmd === undefined ? [] : [stmt.cmd]), ...stmt.redirs];
   return Math.max(...parts.map((part) => part.range[1]));
 }
 
@@ -167,12 +161,9 @@ export const noUncheckedCd = createRule<[NoUncheckedCdOptions], NoUncheckedCdMes
         if (isStatusChecked(stmt, parentOf)) return;
 
         const container = parentOf(stmt);
-        const hasHeredoc = (stmt.redirs as readonly ShellNode[]).some((r) => r.hdoc != null);
+        const hasHeredoc = stmt.redirs.some((r) => r.hdoc !== undefined);
         const canAppend =
-          stmt.background !== true &&
-          stmt.negated !== true &&
-          !hasHeredoc &&
-          container?.type !== 'BinaryCmd';
+          !stmt.background && !stmt.negated && !hasHeredoc && container?.type !== 'BinaryCmd';
 
         context.report({
           node,

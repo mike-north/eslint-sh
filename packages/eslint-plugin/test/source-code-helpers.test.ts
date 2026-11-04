@@ -128,6 +128,7 @@ const fabricated: ShellNode = {
   range: [0, 0],
   loc: { start: { line: 1, column: 1 }, end: { line: 1, column: 1 } },
   args: [],
+  assigns: [],
 };
 
 describe('criterion 1: resolveWordText returns literal text only for static words', () => {

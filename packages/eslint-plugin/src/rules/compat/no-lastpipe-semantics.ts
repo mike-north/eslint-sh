@@ -21,7 +21,6 @@
  */
 import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
 import type { WrapperSpec } from 'sh-ast/analyze';
-import { isShellNode } from '../../language/syntax-view.js';
 import { BUILTIN_WRAPPER } from '../transparent-wrappers.js';
 import { createCompatRule } from './create-compat-rule.js';
 
@@ -76,8 +75,7 @@ export const noLastpipeSemantics = createCompatRule<NoLastpipeSemanticsMessageId
         });
         if (invoked?.effective.static !== true || invoked.effective.text !== 'shopt') return;
         // `chainIndices` index `node.args` directly, so slice before filtering.
-        const args: readonly unknown[] = Array.isArray(node.args) ? node.args : [];
-        const words = args.slice((invoked.chainIndices.at(-1) ?? 0) + 1).filter(isShellNode);
+        const words = node.args.slice((invoked.chainIndices.at(-1) ?? 0) + 1);
 
         let enables = false;
         let disables = false;

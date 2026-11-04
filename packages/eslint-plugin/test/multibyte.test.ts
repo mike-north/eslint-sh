@@ -22,7 +22,7 @@
  * @see design/ARCHITECTURE.md — "Normalized node shape" and "Byte→UTF-16 conversion"
  */
 import { describe, expect, it } from 'vitest';
-import type { ShellNode as ShNode } from '../src/index.js';
+import type { ShellNode as ShNode, ShellNodeOf } from '../src/index.js';
 import { verifyShell } from './helpers.js';
 
 const sh = String.raw;
@@ -33,8 +33,8 @@ const fixture = sh`echo "🎉" 你好
 const multibyteProbeRule = {
   create(context: { report: (descriptor: { node: ShNode; message: string }) => void }) {
     return {
-      Lit(node: ShNode) {
-        context.report({ node, message: `lit:${String(node.value)}` });
+      Lit(node: ShellNodeOf<'Lit'>) {
+        context.report({ node, message: `lit:${node.value}` });
       },
     };
   },
@@ -78,8 +78,8 @@ describe('UTF-16 line/column positions through real ESLint reporting (criterion 
       create() {
         return {
           Lit(node: ShNode) {
-            if (node.value === '🎉' || node.value === '你好') {
-              echoArgRanges.push(node.range as [number, number]);
+            if (node.type === 'Lit' && (node.value === '🎉' || node.value === '你好')) {
+              echoArgRanges.push(node.range);
             }
           },
         };

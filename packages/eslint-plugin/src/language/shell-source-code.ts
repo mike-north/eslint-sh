@@ -5,11 +5,10 @@ import {
   VisitNodeStep,
 } from '@eslint/plugin-kit';
 import {
+  childNodes,
   isShellComment,
-  isShellNode,
   projectedComments,
   projectedCoordinates,
-  shellVisitorKeys,
   syntaxForNode,
   viewForSyntax,
   walkShell,
@@ -79,12 +78,9 @@ function buildDirectiveLabels(directivePrefix: string): ReadonlyMap<string, Dire
  * call: the leading `#` is already excluded, e.g. the source
  * `# eslint-disable-next-line sh/foo -- reason` produces
  * `comment.text === " eslint-disable-next-line sh/foo -- reason"`).
- * `ShNode`'s index signature types every field `unknown`, so this narrows
- * defensively rather than assuming the shape.
  */
-function getCommentText(comment: ShNode): string {
-  const { text } = comment;
-  return typeof text === 'string' ? text : '';
+function getCommentText(comment: ShellComment): string {
+  return comment.text;
 }
 
 /**
@@ -177,7 +173,7 @@ function newlineLengthAt(text: string, index: number): 0 | 1 | 2 {
  * — the pre-existing, but never behavior-changing, whitespace-only-line
  * outcome — rather than risk corrupting the script.
  */
-function computeUnusedDirectiveFixRange(comment: ShNode, text: string): readonly [number, number] {
+function computeUnusedDirectiveFixRange(comment: ShNode, text: string): [number, number] {
   const [start, end] = comment.range;
   const lineStart = text.lastIndexOf('\n', start - 1) + 1;
   const textBeforeOnLine = text.slice(lineStart, start);
@@ -897,18 +893,8 @@ export class ShellSourceCode extends TextSourceCodeBase<{
       }
       steps.push(new VisitNodeStep({ target: node, phase: 1, args: [node, parent] }));
 
-      const keys = shellVisitorKeys[node.type] ?? [];
-      for (const key of keys) {
-        const value = node[key];
-        if (Array.isArray(value)) {
-          for (const child of value) {
-            if (isShellNode(child)) {
-              visit(child, node);
-            }
-          }
-        } else if (isShellNode(value)) {
-          visit(value, node);
-        }
+      for (const child of childNodes(node)) {
+        visit(child, node);
       }
 
       steps.push(new VisitNodeStep({ target: node, phase: 2, args: [node, parent] }));

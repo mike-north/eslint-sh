@@ -13,21 +13,20 @@
  * Anything else is not a hand-off. In particular a branch that ends in `exit` or in an ordinary
  * command is not one: the question is whether the shell is replaced, not whether it stops.
  */
-import type { ShellNode, ShellSourceCode, WrapperSpec } from '@eslint-sh/eslint-plugin';
+import type { ShellNodeOf, ShellSourceCode, WrapperSpec } from '@eslint-sh/eslint-plugin';
 import { DEFAULT_TRANSPARENT_WRAPPERS } from '@eslint-sh/eslint-plugin/syntax/analyze';
-import { nodeOf, nodesOf } from './lint-view.js';
 
 /** Words that may precede `exec` without changing what it does. */
 const TRANSPARENT_BEFORE_EXEC: ReadonlySet<string> = new Set(['command', 'builtin']);
 
 /** The top-level shell functions of a script by name; a later definition replaces an earlier one. */
-function functionsOf(statements: readonly ShellNode[]): ReadonlyMap<string, ShellNode> {
-  const functions = new Map<string, ShellNode>();
-  for (const statement of statements) {
-    const declaration = nodeOf(statement.cmd);
-    const name = nodeOf(declaration?.name)?.value;
-    if (declaration?.type === 'FuncDecl' && typeof name === 'string') {
-      functions.set(name, declaration);
+function functionsOf(
+  statements: readonly ShellNodeOf<'Stmt'>[],
+): ReadonlyMap<string, ShellNodeOf<'FuncDecl'>> {
+  const functions = new Map<string, ShellNodeOf<'FuncDecl'>>();
+  for (const { cmd } of statements) {
+    if (cmd?.type === 'FuncDecl' && cmd.name !== undefined) {
+      functions.set(cmd.name.value, cmd);
     }
   }
   return functions;
@@ -41,7 +40,7 @@ function functionsOf(statements: readonly ShellNode[]): ReadonlyMap<string, Shel
 const WRAPPERS: readonly WrapperSpec[] = [...DEFAULT_TRANSPARENT_WRAPPERS, { names: ['builtin'] }];
 
 /** Whether `call` is `exec` (possibly behind `command`/`builtin`) with a command to run. */
-function isExecWithCommand(sourceCode: ShellSourceCode, call: ShellNode): boolean {
+function isExecWithCommand(sourceCode: ShellSourceCode, call: ShellNodeOf<'CallExpr'>): boolean {
   const resolution = sourceCode.resolveInvokedCommand(call, { transparentWrappers: WRAPPERS });
   if (resolution === null) return false;
   const { chain } = resolution;
@@ -57,7 +56,7 @@ function isExecWithCommand(sourceCode: ShellSourceCode, call: ShellNode): boolea
 /** The decision procedure for one script; create it once per file. */
 export class HandoffAnalysis {
   readonly #sourceCode: ShellSourceCode;
-  readonly #functions: ReadonlyMap<string, ShellNode>;
+  readonly #functions: ReadonlyMap<string, ShellNodeOf<'FuncDecl'>>;
 
   constructor(sourceCode: ShellSourceCode) {
     this.#sourceCode = sourceCode;
@@ -70,16 +69,16 @@ export class HandoffAnalysis {
   }
 
   /** Whether the statement `statement` ends in a hand-off on every path through it. */
-  endsInHandoff(statement: ShellNode, calling: ReadonlySet<string> = new Set()): boolean {
-    if (statement.background === true || statement.negated === true) return false;
-    const command = nodeOf(statement.cmd);
-    if (command === null) return false;
+  endsInHandoff(statement: ShellNodeOf<'Stmt'>, calling: ReadonlySet<string> = new Set()): boolean {
+    if (statement.background || statement.negated) return false;
+    const command = statement.cmd;
+    if (command === undefined) return false;
 
     switch (command.type) {
       case 'CallExpr':
         return this.#callEndsInHandoff(command, calling);
       case 'Block':
-        return this.#sequenceEndsInHandoff(nodesOf(command.stmts), calling);
+        return this.#sequenceEndsInHandoff(command.stmts, calling);
       case 'IfClause':
         return this.#ifEndsInHandoff(command, calling);
       case 'CaseClause':
@@ -90,45 +89,46 @@ export class HandoffAnalysis {
   }
 
   /** A sequence ends in a hand-off when its last statement does; an empty one does not. */
-  #sequenceEndsInHandoff(statements: readonly ShellNode[], calling: ReadonlySet<string>): boolean {
+  #sequenceEndsInHandoff(
+    statements: readonly ShellNodeOf<'Stmt'>[],
+    calling: ReadonlySet<string>,
+  ): boolean {
     const last = statements.at(-1);
     return last !== undefined && this.endsInHandoff(last, calling);
   }
 
   /** `exec …`, or a call of a same-file function that itself ends in a hand-off. */
-  #callEndsInHandoff(call: ShellNode, calling: ReadonlySet<string>): boolean {
+  #callEndsInHandoff(call: ShellNodeOf<'CallExpr'>, calling: ReadonlySet<string>): boolean {
     if (isExecWithCommand(this.#sourceCode, call)) return true;
     const name = this.#sourceCode.getCommandName(call);
     const declaration = name === null ? undefined : this.#functions.get(name);
     // A function that is already being followed is recursion, which never reaches an `exec`.
     if (name === null || declaration === undefined || calling.has(name)) return false;
-    const body = nodeOf(declaration.body);
-    return body !== null && this.endsInHandoff(body, new Set([...calling, name]));
+    const { body } = declaration;
+    return body !== undefined && this.endsInHandoff(body, new Set([...calling, name]));
   }
 
   /**
    * `if` ends in a hand-off when it has an `else` (or an `elif` chain ending in one) and each
    * branch does. Without an `else`, the shell falls through when the condition fails.
    */
-  #ifEndsInHandoff(clause: ShellNode, calling: ReadonlySet<string>): boolean {
-    if (!this.#sequenceEndsInHandoff(nodesOf(clause.then), calling)) return false;
-    const otherwise = nodeOf(clause.else);
-    if (otherwise === null) return false;
+  #ifEndsInHandoff(clause: ShellNodeOf<'IfClause'>, calling: ReadonlySet<string>): boolean {
+    if (!this.#sequenceEndsInHandoff(clause.then, calling)) return false;
+    const otherwise = clause.else;
+    if (otherwise === undefined) return false;
     // A plain `else` is an `IfClause` with no condition; an `elif` has one and continues the chain.
-    return nodesOf(otherwise.cond).length === 0
-      ? this.#sequenceEndsInHandoff(nodesOf(otherwise.then), calling)
+    return otherwise.cond.length === 0
+      ? this.#sequenceEndsInHandoff(otherwise.then, calling)
       : this.#ifEndsInHandoff(otherwise, calling);
   }
 
   /**
    * `case` ends in a hand-off when a `*` arm exists and every arm does. */
-  #caseEndsInHandoff(clause: ShellNode, calling: ReadonlySet<string>): boolean {
-    const items = nodesOf(clause.items);
+  #caseEndsInHandoff(clause: ShellNodeOf<'CaseClause'>, calling: ReadonlySet<string>): boolean {
+    const { items } = clause;
     const hasDefault = items.some((item) =>
-      nodesOf(item.patterns).some((pattern) => this.#sourceCode.getText(pattern) === '*'),
+      item.patterns.some((pattern) => this.#sourceCode.getText(pattern) === '*'),
     );
-    return (
-      hasDefault && items.every((item) => this.#sequenceEndsInHandoff(nodesOf(item.stmts), calling))
-    );
+    return hasDefault && items.every((item) => this.#sequenceEndsInHandoff(item.stmts, calling));
   }
 }

@@ -2,101 +2,14 @@
 
 [Home](./index.md) &gt; [@eslint-sh/eslint-plugin](./eslint-plugin.md) &gt; [ShellNode](./eslint-plugin.shellnode.md)
 
-## ShellNode interface
+## ShellNode type
 
-A node in the consumer's lint view. Scalar/child fields use lowercase upstream spellings; syntax fidelity belongs to the associated upstream tree. Auxiliary view nodes may have spans derived from children and are not upstream Nodes.
+A node in the consumer's lint view: the union of every node type, so narrowing on `type` gives that node's fields with no cast. Scalar/child fields use lowercase upstream spellings; syntax fidelity belongs to the associated upstream tree. Auxiliary view nodes may have spans derived from children and are not upstream Nodes.
 
 **Signature:**
 
 ```typescript
-export interface ShellNode 
+export type ShellNode = ShellNodeMap[ShellNodeType];
 ```
-
-## Properties
-
-<table><thead><tr><th>
-
-Property
-
-
-</th><th>
-
-Modifiers
-
-
-</th><th>
-
-Type
-
-
-</th><th>
-
-Description
-
-
-</th></tr></thead>
-<tbody><tr><td>
-
-[loc](./eslint-plugin.shellnode.loc.md)
-
-
-</td><td>
-
-`readonly`
-
-
-</td><td>
-
-{ readonly start: [ShellPosition](./eslint-plugin.shellposition.md)<!-- -->; readonly end: [ShellPosition](./eslint-plugin.shellposition.md)<!-- -->; }
-
-
-</td><td>
-
-Source-derived endpoints for ESLint diagnostics.
-
-
-</td></tr>
-<tr><td>
-
-[range](./eslint-plugin.shellnode.range.md)
-
-
-</td><td>
-
-`readonly`
-
-
-</td><td>
-
-readonly \[number, number\]
-
-
-</td><td>
-
-Half-open UTF-16 span used to slice source and place fixes.
-
-
-</td></tr>
-<tr><td>
-
-[type](./eslint-plugin.shellnode.type.md)
-
-
-</td><td>
-
-`readonly`
-
-
-</td><td>
-
-string
-
-
-</td><td>
-
-Original syntax kind retained as the discriminator for lint selectors.
-
-
-</td></tr>
-</tbody></table>
+**References:** [ShellNodeMap](./eslint-plugin.shellnodemap.md)<!-- -->, [ShellNodeType](./eslint-plugin.shellnodetype.md)
 

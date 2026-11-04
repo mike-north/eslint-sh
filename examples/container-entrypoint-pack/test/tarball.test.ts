@@ -267,7 +267,7 @@ describe('documented exports', () => {
       'FileDeclaredCommand',
       'LintedFile',
       'ShellCommandSite',
-      'ShellNode',
+      'ShellNodeOf',
       'ShellSourceCode',
       'WrapperSpec',
       'defineShellRule',

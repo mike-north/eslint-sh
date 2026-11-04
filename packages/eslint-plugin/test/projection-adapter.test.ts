@@ -14,7 +14,7 @@
 import type { Linter as LinterNS } from 'eslint';
 import { parseWithPositionsSync } from 'sh-ast';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { ShellFile, ShellNode } from '../src/index.js';
+import type { ShellComment, ShellFile, ShellNode, ShellNodeOf } from '../src/index.js';
 import { ShellSourceCode } from '../src/language/shell-source-code.js';
 import { adaptSyntaxFile, projectedComments, walkShell } from '../src/language/syntax-view.js';
 import { verifyShell } from './helpers.js';
@@ -75,7 +75,7 @@ function reportX(code: string): LinterNS.LintMessage[] {
             create: (context: {
               report: (descriptor: { node: ShellNode; message: string }) => void;
             }) => ({
-              Lit(node: ShellNode) {
+              Lit(node: ShellNodeOf<'Lit'>) {
                 if (node.value === 'x') {
                   context.report({ node, message: 'x' });
                 }
@@ -151,10 +151,11 @@ describe('projection plans keep the view unchanged (#112 criterion 1)', () => {
     // `Stmt` with no redirections or comments: nil slices become [].
     expect(stmt.comments).toEqual([]);
     expect(stmt.redirs).toEqual([]);
-    const call = stmt.cmd as ShellNode;
+    const call = stmt.cmd;
+    if (call?.type !== 'CallExpr') throw new Error('expected a CallExpr');
     expect(call.assigns).toEqual([]);
-    const word = (call.args as ShellNode[])[0];
-    const lit = (word.parts as ShellNode[])[0];
+    const word = call.args[0];
+    const lit = word.parts[0];
     expect(lit).toEqual({
       value: 'echo',
       type: 'Lit',
@@ -215,7 +216,7 @@ echo two
   });
 
   it('still finds comments in a tree that was not built by the parser', () => {
-    const comment: ShellNode = {
+    const comment: ShellComment = {
       text: ' eslint-disable-next-line probe/a',
       type: 'Comment',
       range: [0, 34],
@@ -223,6 +224,7 @@ echo two
     };
     const ast: ShellFile = {
       type: 'File',
+      name: '',
       stmts: [],
       last: [comment],
       range: [0, 35],

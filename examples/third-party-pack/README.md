@@ -9,7 +9,7 @@ only the documented entry points of `@eslint-sh/eslint-plugin` (`.`, `./syntax`,
 | `pack/require-retry`                | `createWrapperRule`                       |
 | `depLinesConvention`                | `DeclarationConvention` (with edit hook)  |
 | `pack/no-world-writable-chmod`      | `ShellSourceCode.getCommandSites()`       |
-| `pack/prefer-posix-function-syntax` | An autofix over sh-ast positions          |
+| `pack/prefer-posix-function-syntax` | An autofix over typed lint-view nodes     |
 | Both rules above                    | `defineShellRule` and its types           |
 | `configs.recommended`               | A shared config that binds the convention |
 

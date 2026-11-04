@@ -14,7 +14,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import type { ShellNode as ShNode } from '../src/index.js';
+import type { ShellNode as ShNode, ShellNodeOf } from '../src/index.js';
 import { verifyShell } from './helpers.js';
 
 const fixturesDir = join(dirname(fileURLToPath(import.meta.url)), 'fixtures');
@@ -35,11 +35,11 @@ const litProbeRule = {
     sourceCode: unknown;
   }) {
     return {
-      Lit(node: ShNode) {
-        context.report({ node, message: `enter:Lit:${String(node.value)}` });
+      Lit(node: ShellNodeOf<'Lit'>) {
+        context.report({ node, message: `enter:Lit:${node.value}` });
       },
-      'Lit:exit': (node: ShNode) => {
-        context.report({ node, message: `exit:Lit:${String(node.value)}` });
+      'Lit:exit': (node: ShellNodeOf<'Lit'>) => {
+        context.report({ node, message: `exit:Lit:${node.value}` });
       },
       CallExpr(node: ShNode) {
         context.report({ node, message: 'enter:CallExpr' });
@@ -77,7 +77,7 @@ describe('real ESLint 10 Linter.verify — nested traversal (criterion 1)', () =
     const ancestryProbeRule = {
       create(context: { sourceCode: { getAncestors: (node: ShNode) => ShNode[] } }) {
         return {
-          Lit(node: ShNode) {
+          Lit(node: ShellNodeOf<'Lit'>) {
             if (node.value === 'hello') {
               capturedAncestorTypes = context.sourceCode.getAncestors(node).map((n) => n.type);
             }

@@ -27,7 +27,7 @@ The parser as a library, published from its own repository (github.com/mike-nort
 
 The 0.4 line supplies faithful upstream-shaped records: `Type` discriminators, original field spellings, explicit nil/default values, and upstream position values. `parseSync` accepts source text or bytes and the upstream-named `Filename`, `KeepComments`, `Variant`, `StopAt`, and `RecoverErrors` options. `nodePos` and `nodeEnd` observe the current syntax tree. Position offsets and columns remain byte-based; the parser does not provide ESLint ranges or locations.
 
-The plugin owns the separate `ShellNode` / `ShellFile` / `ShellComment` / `ShellPosition` view types. They retain the existing `type`, lowercase fields, UTF-16 `range`, and one-based UTF-16 `loc` conventions. A WeakMap associates real view nodes with their unmodified parser records. Auxiliary records have explicit synthetic view nodes for selector reachability, but do not become upstream Nodes. The plugin derives its visitor relationships from the parser's complete `SYNTAX_SCHEMA`; this consumer traversal does not claim upstream Walk behavior.
+The plugin owns the separate `ShellNode` / `ShellFile` / `ShellComment` / `ShellPosition` view types. They retain the existing `type`, lowercase fields, UTF-16 `range`, and one-based UTF-16 `loc` conventions. A WeakMap associates real view nodes with their unmodified parser records. Auxiliary records have explicit synthetic view nodes for selector reachability, but do not become upstream Nodes. The plugin derives its visitor relationships from the parser's complete `SYNTAX_SCHEMA`; this consumer traversal does not claim upstream Walk behavior. `ShellNode` is the union of per-record node types, `ShellNodeOf<'Stmt'>` and friends, computed at the type level from `sh-ast`'s generated record interfaces by the same rules the runtime projection applies to `SYNTAX_SCHEMA` (lowercase keys, positions dropped, a nilable single child optional, a slice always an array, a Go string a `string`); no field list is restated, and `lint-view-types-drift.test.ts` fails when types and schema disagree. `range` is typed as the mutable tuple ESLint's fixer methods take, so `node.range` needs no cast.
 
 The plugin uses `parseWithPositionsSync`, explicitly requests `KeepComments: true`, maps its string dialect configuration to exported upstream constants, and converts byte offsets against the original source. It consumes the returned `PositionSnapshot` once per real node, so deriving ESLint locations does not retransmit every descendant subtree. These immutable bounds are observations of the original parse; the source view is built before any raw edits, and missing node observations are rejected. `resolveWord` accepts parsed lint Word views and delegates to `sh-ast/analyze` using the associated raw Word. Fabricated views are rejected because they lack an authoritative syntax association.
 
@@ -119,7 +119,11 @@ The package-root `resolveWord` adapts a parsed lint Word to the original syntax 
 The public way to build a shell rule, built-in or third-party. One implementation owns `meta.languages`, so a rule built with it cannot omit the declaration (see ARCHITECTURE.md, "Missing `language: 'sh/sh'`"), and its types give rule authors the shell-typed context without a direct `@eslint/core` dependency.
 
 ```ts
-type ShellRuleVisitor = Record<string, ((node: ShellNode, parent: ShellNode | undefined) => void) | undefined>;
+// A key that is exactly a node type (or `<type>:exit`) types its listener's node as `ShellNodeOf<type>`;
+// any other selector string receives the `ShellNode` union.
+interface ShellRuleVisitor extends { [Type in ShellNodeType as Type | `${Type}:exit`]?: (node: ShellNodeOf<Type>, parent: ShellNode | undefined) => void } {
+  [selector: string]: ((node: ShellNode, parent: ShellNode | undefined) => void) | undefined;
+}
 type ShellRuleContext<RuleOptions extends unknown[] = [], MessageIds extends string = string> =
   RuleContext<{ LangOptions: ShellLanguageOptions; Code: ShellSourceCode; RuleOptions; Node: ShellNode; MessageIds }>;
 type ShellRuleMeta<RuleOptions, MessageIds> = Omit<RulesMeta<MessageIds, RuleOptions>, 'languages' | 'language'> & {

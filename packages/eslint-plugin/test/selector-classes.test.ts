@@ -50,11 +50,13 @@ const EXPECTED_CLASS_MEMBERS: Record<SelectorClassName, readonly string[]> = {
 
 /** Builds a minimal, structurally valid `ShNode` of the given `type`. */
 function fakeNode(type: string): ShNode {
+  // Only the discriminator, range and loc matter to selector matching, so the type's other
+  // fields are left out; the cast is the point of a *minimal* node.
   return {
     type,
     range: [0, 0],
     loc: { start: { line: 1, column: 1 }, end: { line: 1, column: 1 } },
-  };
+  } as ShNode;
 }
 
 describe('matchesSelectorClass (criterion 1)', () => {
