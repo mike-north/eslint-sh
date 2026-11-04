@@ -15,7 +15,7 @@
  *
  * Deliberately out of scope: whether a recognized shebang agrees with the
  * configured dialect (`#!/bin/sh` under `dialect: "bash"`). That mismatch is
- * owned by `compat/shebang-matches-dialect`; reporting it here as well would
+ * owned by `shebang-matches-dialect`; reporting it here as well would
  * double-report one problem under two rule names.
  *
  * The shebang is a comment as far as the shell grammar is concerned, so this

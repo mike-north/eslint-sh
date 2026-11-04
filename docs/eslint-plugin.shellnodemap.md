@@ -28,15 +28,15 @@ export type ShellNodeMap = {
             readonly Type: 'TypedNil';
         }> extends {
             readonly Type: string;
-        } ? never : Lowercase<Name> : Lowercase<Name>]: ViewValue<Record[Name]>;
+        } ? never : Lowercase<Name> : Lowercase<Name>]: ShellNodeField<Record[Name]>;
     } & {
         readonly [Name in keyof Record & string as null extends Record[Name] ? Exclude<Record[Name], null | {
             readonly Type: 'TypedNil';
         }> extends {
             readonly Type: string;
-        } ? Lowercase<Name> : never : never]?: ViewValue<Record[Name]>;
+        } ? Lowercase<Name> : never : never]?: ShellNodeField<Record[Name]>;
     };
 };
 ```
-**References:** [ShellPosition](./eslint-plugin.shellposition.md)
+**References:** [ShellPosition](./eslint-plugin.shellposition.md)<!-- -->, [ShellNodeField](./eslint-plugin.shellnodefield.md)
 

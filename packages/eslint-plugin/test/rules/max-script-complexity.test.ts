@@ -1,6 +1,6 @@
 /**
  * `sh/max-script-complexity` (issue #159): three independent limits, each
- * reported once under its own message id, each disabled by `0`.
+ * reported once under its own message id, each disabled by `null`; `0` is a real limit (issue #252).
  *
  * Each case is named after the acceptance criterion it proves. Expected
  * positions are counted by hand from the fixture text (1-based columns,
@@ -117,18 +117,33 @@ describe('sh/max-script-complexity', () => {
         options: [{ maxStatements: 2 }],
       },
       {
-        name: 'criterion 3: maxFunctions 0 disables the function check',
+        name: 'criterion 3: maxFunctions null disables the function check',
         code: functions(50),
+        options: [{ maxFunctions: null }],
+      },
+      {
+        name: 'criterion 3: maxNesting null disables the nesting check',
+        code: '( ( ( ( ( ( echo hi ) ) ) ) ) )\n',
+        options: [{ maxNesting: null }],
+      },
+      {
+        name: 'criterion 3: maxStatements null disables the statement check',
+        code: statements(400),
+        options: [{ maxStatements: null }],
+      },
+      {
+        name: 'zero limit: maxFunctions 0 allows a script with no functions',
+        code: 'echo hi\n',
         options: [{ maxFunctions: 0 }],
       },
       {
-        name: 'criterion 3: maxNesting 0 disables the nesting check',
-        code: '( ( ( ( ( ( echo hi ) ) ) ) ) )\n',
+        name: 'zero limit: maxNesting 0 allows a script with no nested constructs',
+        code: 'echo hi\n',
         options: [{ maxNesting: 0 }],
       },
       {
-        name: 'criterion 3: maxStatements 0 disables the statement check',
-        code: statements(400),
+        name: 'zero limit: maxStatements 0 allows an empty script',
+        code: '',
         options: [{ maxStatements: 0 }],
       },
       {
@@ -138,6 +153,35 @@ describe('sh/max-script-complexity', () => {
       },
     ],
     invalid: [
+      {
+        name: 'zero limit: maxFunctions 0 reports two functions at the file level',
+        code: 'f() { :; }\ng() { :; }\n',
+        options: [{ maxFunctions: 0 }],
+        errors: [
+          {
+            messageId: 'tooManyFunctions',
+            data: { count: '2', max: '0' },
+            line: 1,
+            column: 1,
+            endLine: 1,
+            endColumn: 11,
+          },
+        ],
+      },
+      {
+        name: 'zero limit: maxNesting 0 reports the first construct',
+        code: 'if a; then :; fi\n',
+        options: [{ maxNesting: 0 }],
+        errors: [
+          { messageId: 'tooMuchNesting', data: { depth: '1', max: '0' }, line: 1, column: 1 },
+        ],
+      },
+      {
+        name: 'zero limit: maxStatements 0 reports the first statement',
+        code: 'echo hi\necho hi\n',
+        options: [{ maxStatements: 0 }],
+        errors: [{ messageId: 'tooManyStatements', data: { max: '0' }, line: 1, column: 1 }],
+      },
       {
         name: 'nesting: true deep nesting still reports after sibling constructs',
         code: 'if a; then :; fi\nfor x in 1; do :; done\nwhile a; do :; done\nif a; then\n  for x in 1; do\n    ( { : ; } )\n  done\nfi\n',

@@ -412,6 +412,8 @@ declares `jq`<!-- -->, `curl`<!-- -->, and `git`<!-- -->. The header is the run 
 
 Its `removeDeclaration` hook deletes one name and the whitespace that separated it, or the whole pragma line (with its `\n` or `\r\n`<!-- -->) when that name was the line's last.
 
+Its `declarationHint` hook tells a person exactly what to add: the line `# uses: curl`<!-- -->, on a line below the shebang, or as the first line of the file when there is no shebang. A name a pragma cannot express (one with whitespace, or starting with `#`<!-- -->) gets no hint.
+
 Bind it with `settings: { sh: { declarationConvention: commentPragma } }`<!-- -->.
 
 
@@ -427,7 +429,7 @@ The `@eslint-sh/eslint-plugin` plugin object, this package's default export (`im
 
 `rules` holds the plugin's built-in rules, each built with `defineShellRule` (so each declares `meta.languages: ["sh/sh"]`<!-- -->) and linking its docs page from `meta.docs.url`<!-- -->. Consumers can also supply their own rules, built with the same `defineShellRule`<!-- -->, while sharing parsing, selectors, source coordinates, and directive semantics.
 
-`configs.recommended` is the `sh/recommended` preset: a single config object carrying `plugins: { sh }` and `language: "sh/sh"` but no `files`<!-- -->, so it inherits the globs of the entry that extends it: `{ files: [...], extends: [sh.configs.recommended] }`<!-- -->. It enables the convention-free policy rules. The rules index at https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-plugin/docs/rules/README.md describes preset membership and available autofixes. `configs['agent-authored']` is the strict `sh/agent-authored` preset for machine-written, human-reviewed scripts: every `recommended` rule plus the contract rules, all at `error`<!-- -->. `configs['bash-3.2']` and `configs['posix-portable']` are deployment-target packs: the first sets `languageOptions.shellVersion: "3.2"` and enables every version-gated `compat/*` rule; the second sets `languageOptions.dialect: "posix"`<!-- -->, enables the `compat/*` rules and the shebang/dialect check, and requires `set -eu`<!-- -->. Every shipped config is a single object with no `files`<!-- -->; the two packs also carry `languageOptions`<!-- -->, because the target they name is their meaning.
+`configs.recommended` is the `sh/recommended` preset: a single config object carrying `plugins: { sh }` and `language: "sh/sh"` but no `files`<!-- -->, so it inherits the globs of the entry that extends it: `{ files: [...], extends: [sh.configs.recommended] }`<!-- -->. It enables the convention-free policy rules. The rules index at https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-plugin/docs/rules/README.md describes preset membership and available autofixes. `configs['agent-authored']` is the strict `sh/agent-authored` preset for machine-written, human-reviewed scripts: every `recommended` rule plus the contract rules, all at `error`<!-- -->. `configs['bash-3.2']` and `configs['posix-portable']` are deployment-target packs: the first sets `languageOptions.shellVersion: "3.2"` and enables every version-gated `compat/*` rule; the second sets `languageOptions.dialect: "posix"`<!-- -->, enables the `compat/*` rules and the shebang/dialect check, and requires `set -eu`<!-- -->; it reports named constructs that fail on dash, not every non-POSIX construct, and leaves `local`<!-- -->, `echo -e` and the rest of shellcheck's SC3xxx catalog to shellcheck. Every shipped config is a single object with no `files`<!-- -->; the two packs also carry `languageOptions`<!-- -->, because the target they name is their meaning.
 
 Re-exported, unchanged, as the default export of the `eslint-sh` umbrella package: importing this package or the umbrella package both yield the same plugin object.
 
@@ -494,12 +496,38 @@ The lint root has a statement collection even when upstream represents it as nil
 </td></tr>
 <tr><td>
 
+[ShellListener](./eslint-plugin.shelllistener.md)
+
+
+</td><td>
+
+A listener for a node of type `Node`<!-- -->. It is declared with method syntax on purpose: method parameters are checked bivariantly, which lets a listener for one node type sit alongside the union-typed listener every other selector key gets (see [ShellRuleVisitor](./eslint-plugin.shellrulevisitor.md)<!-- -->) without a type error.
+
+Exported so a helper that builds listeners for several rules can name the type it returns; `node` is the matched node and `parent` its parent (`undefined` for the root `File`<!-- -->).
+
+
+</td></tr>
+<tr><td>
+
 [ShellNode](./eslint-plugin.shellnode.md)
 
 
 </td><td>
 
 A node in the consumer's lint view: the union of every node type, so narrowing on `type` gives that node's fields with no cast. Scalar/child fields use lowercase upstream spellings; syntax fidelity belongs to the associated upstream tree. Auxiliary view nodes may have spans derived from children and are not upstream Nodes.
+
+
+</td></tr>
+<tr><td>
+
+[ShellNodeField](./eslint-plugin.shellnodefield.md)
+
+
+</td><td>
+
+The lint-view type of one upstream field value `Value`<!-- -->: a record becomes the node type of that record (a union of records, a union of node types), a slice becomes a read-only array of such nodes with its nil elements removed, a Go string becomes a JavaScript `string`<!-- -->, and booleans and operator values stay as they are. Upstream nil (`null`<!-- -->) and typed nils never reach a view, so neither appears in the result.
+
+It is the type of every field of every [ShellNodeMap](./eslint-plugin.shellnodemap.md) entry, exported so a helper that takes or returns a node's field value can name it.
 
 
 </td></tr>
@@ -558,7 +586,9 @@ A finished shell rule, as [defineShellRule()](./eslint-plugin.defineshellrule.md
 
 </td><td>
 
-The `context` a shell rule's `create()` receives: ESLint's rule context specialized to the shell language, so `context.sourceCode` is [ShellSourceCode](./eslint-plugin.shellsourcecode.md)<!-- -->, `context.languageOptions` is [ShellLanguageOptions](./eslint-plugin.shelllanguageoptions.md)<!-- -->, `context.options` is `RuleOptions`<!-- -->, and `context.report` takes [ShellNode](./eslint-plugin.shellnode.md)<!-- -->s and only the `MessageIds` the rule declares. Name it when a helper outside `create()` needs the context.
+The `context` a shell rule's `create()` receives: ESLint's rule context specialized to the shell language, so `context.sourceCode` is [ShellSourceCode](./eslint-plugin.shellsourcecode.md)<!-- -->, `context.languageOptions` is [NormalizedShellLanguageOptions](./eslint-plugin.normalizedshelllanguageoptions.md)<!-- -->, `context.options` is `RuleOptions`<!-- -->, and `context.report` takes [ShellNode](./eslint-plugin.shellnode.md)<!-- -->s and only the `MessageIds` the rule declares. Name it when a helper outside `create()` needs the context.
+
+`context.languageOptions` is the object `ShellLanguage.normalizeLanguageOptions` returned, not the user's config input, so `dialect` is always set (`"bash"` by default) and needs no fallback. `context.sourceCode.dialect` carries that same normalized value; read whichever is closer to hand.
 
 
 </td></tr>
@@ -570,6 +600,19 @@ The `context` a shell rule's `create()` receives: ESLint's rule context speciali
 </td><td>
 
 The `meta` a rule author writes: every field ESLint's rule `meta` accepts (`type`<!-- -->, `docs`<!-- -->, `schema`<!-- -->, `messages`<!-- -->, `fixable`<!-- -->, `defaultOptions`<!-- -->, …) except the language fields, which [defineShellRule()](./eslint-plugin.defineshellrule.md) owns. `languages` and its deprecated singular predecessor `language` are typed `never`<!-- -->, so writing either — in particular a language other than `sh/sh` — is a compile error rather than a value the helper silently replaces.
+
+
+</td></tr>
+<tr><td>
+
+[ShellTypedListeners](./eslint-plugin.shelltypedlisteners.md)
+
+
+</td><td>
+
+The listeners whose key names one node type, or that node type with the `:exit` suffix, each receiving exactly that node type. The key is unambiguous in both forms (`CallExpr`<!-- -->, `CallExpr:exit`<!-- -->), so a listener needs no `node.type` guard. Wildcard (`*`<!-- -->, `*:exit`<!-- -->) and attribute or class selectors name no single type and fall under the index signature.
+
+Exported because [ShellRuleVisitor](./eslint-plugin.shellrulevisitor.md) extends it.
 
 
 </td></tr>

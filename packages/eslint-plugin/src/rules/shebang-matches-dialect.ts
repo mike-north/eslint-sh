@@ -1,5 +1,5 @@
 /**
- * `sh/compat/shebang-matches-dialect`: the shebang and the configured
+ * `sh/shebang-matches-dialect`: the shebang and the configured
  * `languageOptions.dialect` must describe the same family of shell.
  *
  * Every other dialect-sensitive rule reads the dialect from configuration, not
@@ -20,9 +20,9 @@
  * guess breaks a working script. A file without a shebang is clean here;
  * `require-shebang` owns that.
  */
-import type { ShellDialect } from '../../language/shell-language-options.js';
-import { createRule } from '../create-rule.js';
-import { shebangShell } from '../shebang-interpreter.js';
+import type { ShellDialect } from '../language/shell-language-options.js';
+import { createRule } from './create-rule.js';
+import { shebangShell } from './shebang-interpreter.js';
 
 /**
  * The rule's report kinds, one per direction of the bash/POSIX mismatch.
@@ -61,12 +61,12 @@ function mismatchFor(
 }
 
 /**
- * The rule module registered as `compat/shebang-matches-dialect`.
+ * The rule module registered as `shebang-matches-dialect`.
  *
  * @internal
  */
-export const compatShebangMatchesDialect = createRule<[], ShebangMatchesDialectMessageIds>({
-  name: 'compat/shebang-matches-dialect',
+export const shebangMatchesDialect = createRule<[], ShebangMatchesDialectMessageIds>({
+  name: 'shebang-matches-dialect',
   meta: {
     type: 'problem',
     docs: {

@@ -24,6 +24,7 @@ export type {
   ShellComment,
   ShellFile,
   ShellNode,
+  ShellNodeField,
   ShellNodeMap,
   ShellNodeOf,
   ShellNodeType,
@@ -45,11 +46,13 @@ export { resolveDeclarationConvention } from './rules/resolve-declaration-conven
 export type { DeclarationConventionBindingContext } from './rules/resolve-declaration-convention.js';
 export { defineShellRule } from './rules/define-shell-rule.js';
 export type {
+  ShellListener,
   ShellRule,
   ShellRuleContext,
   ShellRuleMeta,
   ShellRuleSpec,
   ShellRuleVisitor,
+  ShellTypedListeners,
 } from './rules/define-shell-rule.js';
 export { createWrapperRule } from './rules/create-wrapper-rule.js';
 export type {
@@ -90,7 +93,10 @@ export type { WrapperSpec } from 'sh-ast/analyze';
  * packs: the first sets `languageOptions.shellVersion: "3.2"` and enables
  * every version-gated `compat/*` rule; the second sets
  * `languageOptions.dialect: "posix"`, enables the `compat/*` rules and the
- * shebang/dialect check, and requires `set -eu`. Every shipped config is a
+ * shebang/dialect check, and requires `set -eu`; it reports named constructs
+ * that fail on dash, not every non-POSIX construct, and leaves `local`,
+ * `echo -e` and the rest of shellcheck's SC3xxx catalog to shellcheck. Every
+ * shipped config is a
  * single object with no `files`; the two packs also carry `languageOptions`,
  * because the target they name is their meaning.
  *

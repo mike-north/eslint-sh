@@ -87,7 +87,8 @@ function describeValue(value: unknown): string {
 /**
  * Checks that `value`, configured at `setting`, implements
  * {@link DeclarationConvention}: a `declaredCommands` function, and, when a
- * `removeDeclaration` hook is present at all, a function there too. Throws an
+ * `removeDeclaration` or `declarationHint` hook is present at all, a function
+ * there too. Throws an
  * error naming `setting` otherwise.
  */
 function assertDeclarationConvention(
@@ -99,10 +100,12 @@ function assertDeclarationConvention(
   if (!isObjectLike(value) || typeof value.declaredCommands !== 'function') {
     throw new Error(`Invalid ${setting}: ${expected}, but got ${describeValue(value)}.`);
   }
-  if (value.removeDeclaration !== undefined && typeof value.removeDeclaration !== 'function') {
-    throw new Error(
-      `Invalid ${setting}: its optional \`removeDeclaration\` hook must be a function when present, but got ${typeof value.removeDeclaration}.`,
-    );
+  for (const hook of ['removeDeclaration', 'declarationHint'] as const) {
+    if (value[hook] !== undefined && typeof value[hook] !== 'function') {
+      throw new Error(
+        `Invalid ${setting}: its optional \`${hook}\` hook must be a function when present, but got ${typeof value[hook]}.`,
+      );
+    }
   }
 }
 

@@ -13,7 +13,12 @@ import {
   viewForSyntax,
   walkShell,
 } from './syntax-view.js';
-import type { ShellFile as ShFile, ShellNode as ShNode, ShellComment } from './syntax-view.js';
+import type {
+  ShellFile as ShFile,
+  ShellNode as ShNode,
+  ShellNodeOf,
+  ShellComment,
+} from './syntax-view.js';
 import { SourceCoordinates } from './source-coordinates.js';
 import type {
   Directive as IDirective,
@@ -559,7 +564,7 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    * @returns The resolved text, or `null` when the word is not static.
    * @throws TypeError when `word` is not a parsed shell `Word`.
    */
-  resolveWordText(word: ShNode, options?: ResolveWordOptions): string | null {
+  resolveWordText(word: ShellNodeOf<'Word'>, options?: ResolveWordOptions): string | null {
     const resolution = resolveWord(word, options ?? this.#defaultWordOptions(word));
     return resolution.static ? resolution.text : null;
   }
@@ -569,7 +574,7 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    * caller supplies none: command-argument context for a `CallExpr` argument,
    * otherwise `resolveWord`'s own conservative default.
    */
-  #defaultWordOptions(word: ShNode): ResolveWordOptions | undefined {
+  #defaultWordOptions(word: ShellNodeOf<'Word'>): ResolveWordOptions | undefined {
     const parent = this.getParent(word);
     const isCommandArgument =
       parent?.type === 'CallExpr' && Array.isArray(parent.args) && parent.args.includes(word);
@@ -596,7 +601,7 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    * nesting exceeds analysis's recursion guard; see
    * {@link ShellSourceCode.resolveInvokedCommand}.
    */
-  getCommandName(callExpr: ShNode): string | null {
+  getCommandName(callExpr: ShellNodeOf<'CallExpr'>): string | null {
     const argv0 = this.#commandSiteFor(callExpr)?.argv0;
     return argv0?.static ? argv0.text : null;
   }
@@ -639,7 +644,10 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    * @throws `ShAnalyzeInvalidWrapperSpecError` (from `sh-ast/analyze`) when
    * `options.transparentWrappers` contains a malformed entry.
    */
-  resolveInvokedCommand(callExpr: ShNode, options?: ResolveArgv0Options): Argv0Resolution | null {
+  resolveInvokedCommand(
+    callExpr: ShellNodeOf<'CallExpr'>,
+    options?: ResolveArgv0Options,
+  ): Argv0Resolution | null {
     const site = this.#commandSiteFor(callExpr);
     return site ? resolveArgv0(site, options) : null;
   }

@@ -27,8 +27,12 @@ import { createCompatRule } from './create-compat-rule.js';
  */
 export type NoCaseModificationMessageId = 'caseModification' | 'caseModificationPattern';
 
-/** What `tr` is given to convert, and to which case, for one operator. */
-interface CaseOperator {
+/**
+ * What `tr` is given to convert, and to which case, for one operator.
+ *
+ * @internal
+ */
+export interface CaseOperator {
   /** The operator as written after the name. */
   readonly operator: string;
   /** Whether the operator converts every character (`^^`, `,,`) or the first. */
@@ -37,8 +41,10 @@ interface CaseOperator {
   readonly tr: string;
 }
 
-const TO_UPPER = "tr '[:lower:]' '[:upper:]'";
-const TO_LOWER = "tr '[:upper:]' '[:lower:]'";
+/** `tr` arguments that convert to upper case. @internal */
+export const TO_UPPER = "tr '[:lower:]' '[:upper:]'";
+/** `tr` arguments that convert to lower case. @internal */
+export const TO_LOWER = "tr '[:upper:]' '[:lower:]'";
 
 /** The four case operators, keyed by the parser's operator constant. */
 const CASE_OPERATORS: ReadonlyMap<number, CaseOperator> = new Map([
@@ -50,8 +56,10 @@ const CASE_OPERATORS: ReadonlyMap<number, CaseOperator> = new Map([
 
 /**
  * The `tr` replacement shown in the message for `name` under `spec`.
+ *
+ * @internal
  */
-function trExample(name: string, spec: CaseOperator): string {
+export function trExample(name: string, spec: CaseOperator): string {
   const whole = `"$${name}"`;
   return spec.all
     ? `$(printf '%s' ${whole} | ${spec.tr})`

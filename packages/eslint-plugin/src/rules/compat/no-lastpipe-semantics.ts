@@ -19,10 +19,8 @@
  * `-s`), `shopt -o` names `set -o` options, and a `lastpipe` that is not a static word cannot be read, so none
  * of those reports.
  */
-import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
-import type { WrapperSpec } from 'sh-ast/analyze';
-import { BUILTIN_WRAPPER } from '../transparent-wrappers.js';
 import { createCompatRule } from './create-compat-rule.js';
+import { shoptEnableVisitor } from './shopt-options.js';
 
 /**
  * Message ids this rule reports with.
@@ -30,15 +28,6 @@ import { createCompatRule } from './create-compat-rule.js';
  * @internal
  */
 export type NoLastpipeSemanticsMessageId = 'lastpipe' | 'lastpipePosix';
-
-/**
- * The wrappers followed to find the `shopt` command: `sh-ast/analyze`'s
- * defaults (which include `command`) plus Bash's `builtin`.
- */
-const TRANSPARENT_WRAPPERS: readonly WrapperSpec[] = [
-  ...DEFAULT_TRANSPARENT_WRAPPERS,
-  BUILTIN_WRAPPER,
-];
 
 /** The `shopt` option this rule gates. */
 const LASTPIPE = 'lastpipe';
@@ -68,38 +57,8 @@ export const noLastpipeSemantics = createCompatRule<NoLastpipeSemanticsMessageId
     // Process substitution is a Bash feature, so a POSIX target gets advice
     // that uses only POSIX constructs.
     const messageId = sourceCode.dialect === 'posix' ? 'lastpipePosix' : 'lastpipe';
-    return {
-      CallExpr(node) {
-        const invoked = sourceCode.resolveInvokedCommand(node, {
-          transparentWrappers: TRANSPARENT_WRAPPERS,
-        });
-        if (invoked?.effective.static !== true || invoked.effective.text !== 'shopt') return;
-        // `chainIndices` index `node.args` directly, so slice before filtering.
-        const words = node.args.slice((invoked.chainIndices.at(-1) ?? 0) + 1);
-
-        let enables = false;
-        let disables = false;
-        let namesShellOptions = false;
-        let index = 0;
-        for (; index < words.length; index++) {
-          const text = sourceCode.resolveWordText(words[index]);
-          if (text === null || !/^-./u.test(text)) break;
-          if (text === '--') {
-            index++;
-            break;
-          }
-          enables ||= text.includes('s');
-          disables ||= text.includes('u');
-          namesShellOptions ||= text.includes('o');
-        }
-        if (!enables || disables || namesShellOptions) return;
-
-        for (const word of words.slice(index)) {
-          if (sourceCode.resolveWordText(word) === LASTPIPE) {
-            context.report({ node: word, messageId, data: { ...gate } });
-          }
-        }
-      },
-    };
+    return shoptEnableVisitor(context, LASTPIPE, (word) => {
+      context.report({ node: word, messageId, data: { ...gate } });
+    });
   },
 });
