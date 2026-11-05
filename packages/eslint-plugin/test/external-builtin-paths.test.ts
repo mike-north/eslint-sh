@@ -25,10 +25,10 @@ describe.each(['command', 'exec', 'builtin'])('external program named %s', (base
   it.each(POLICIES)('does not acquire %s semantics from its arguments', (rule, args) => {
     expect(
       verifyShell(`${program} ${args}`, {
-        languageOptions: {
-          dialect: rule === 'compat/no-source' ? 'posix' : 'bash',
-          shellVersion: '3.2',
-        },
+        languageOptions:
+          rule === 'compat/no-source'
+            ? { dialect: 'posix' }
+            : { dialect: 'bash', minBashVersion: '3.2' },
         rules: { [`sh/${rule}`]: 'error' },
       }),
     ).toEqual([]);

@@ -1,6 +1,6 @@
 # `sh/compat/no-wait-n`
 
-Disallow `wait -n` in scripts whose target shell lacks it: Bash older than 4.3, including the
+Disallow `wait -n` in scripts that must support a shell lacking it: Bash older than 4.3, including the
 Bash 3.2 that macOS ships as `/bin/bash`, and POSIX sh.
 
 | Configs | Fixable | Languages |
@@ -20,19 +20,19 @@ The portable alternative is to wait for one job at a time by its PID: keep each 
 This is a version-compat rule. Whether it reports depends only on `languageOptions`, as
 described in [version compatibility](../../compat.md):
 
-- `shellVersion` unset: never reports. An unset version means the newest Bash.
-- `dialect: "bash"` (the default) or `"bats"`: reports when `shellVersion` is older than `4.3`.
-- `dialect: "posix"`: reports at any `shellVersion`; POSIX `wait` has no options.
+- `minBashVersion` unset: no Bash version constraint, so no report under `bash` or `bats`.
+- `dialect: "bash"` (the default) or `"bats"`: reports when `minBashVersion` is older than `4.3`.
+- `dialect: "posix"`: reports regardless of Bash releases; POSIX `wait` has no options.
 - `dialect: "mksh"` or `"zsh"`: never reports.
 
 ## Options
 
-This rule has no options. Set the target through `languageOptions`:
+This rule has no options. Set the required support through `languageOptions`:
 
 ```js
 // eslint.config.js
 {
-  languageOptions: { dialect: 'bash', shellVersion: '3.2' },
+  languageOptions: { dialect: 'bash', minBashVersion: '3.2' },
   rules: {
     'sh/compat/no-wait-n': 'error',
   },
@@ -43,9 +43,9 @@ This rule has no options. Set the target through `languageOptions`:
 
 ### Incorrect
 
-With `shellVersion: "3.2"`:
+With `minBashVersion: "3.2"`:
 
-<!-- example: {"dialect": "bash", "shellVersion": "3.2", "findings": 1} -->
+<!-- example: {"dialect": "bash", "minBashVersion": "3.2", "findings": 1} -->
 ```sh
 for job in a b c d; do
   run "$job" &
@@ -56,9 +56,9 @@ wait
 
 ### Correct
 
-With `shellVersion: "3.2"`:
+With `minBashVersion: "3.2"`:
 
-<!-- example: {"dialect": "bash", "shellVersion": "3.2"} -->
+<!-- example: {"dialect": "bash", "minBashVersion": "3.2"} -->
 ```sh
 pids=
 for job in a b c d; do
@@ -70,11 +70,11 @@ for pid in $pids; do
 done
 ```
 
-With `shellVersion: "4.3"` or newer, or with no `shellVersion`, `wait -n` is fine.
+With `minBashVersion: "4.3"` or newer, or with no `minBashVersion`, `wait -n` is fine.
 
 ## When not to use it
 
-Turn the rule off when your scripts never run on Bash older than 4.3, or leave `shellVersion`
+Turn the rule off when your scripts never run on Bash older than 4.3, or leave `minBashVersion`
 unset, which makes the rule report nothing.
 
 ## Relationship to shellcheck
@@ -82,4 +82,4 @@ unset, which makes the rule report nothing.
 eslint-sh is a convention and contract linter: a policy layer, where shellcheck is the gotcha
 layer. Run shellcheck beside it.
 
-shellcheck reports `wait` options only for a script it treats as POSIX `sh` (its SC3xxx portability checks). It does not know which Bash release a script must run on, so it cannot report `wait -n` for a Bash 4.2 target. This rule exists for that target.
+shellcheck reports `wait` options only for a script it treats as POSIX `sh` (its SC3xxx portability checks). It does not know which Bash release a script must run on, so it cannot report `wait -n` for a script that must support Bash 4.2. This rule checks that support requirement.

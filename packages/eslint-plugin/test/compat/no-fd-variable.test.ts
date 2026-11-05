@@ -10,7 +10,7 @@ import { describe } from 'vitest';
 import { noFdVariable } from '../../src/rules/compat/no-fd-variable.js';
 import { runShellRuleTests } from '../rule-tester.js';
 
-const BASH_3_2 = { dialect: 'bash', shellVersion: '3.2' } as const;
+const BASH_3_2 = { dialect: 'bash', minBashVersion: '3.2' } as const;
 
 /** One report on line 1, columns `column`..`endColumn`. */
 function reported(name: string, target: string, column: number, endColumn: number) {
@@ -27,8 +27,8 @@ function reported(name: string, target: string, column: number, endColumn: numbe
 describe('sh/compat/no-fd-variable', () => {
   runShellRuleTests('compat/no-fd-variable', noFdVariable, {
     valid: [
-      { name: '(b) bash 4.1', code: 'exec {fd}>out\n', languageOptions: { shellVersion: '4.1' } },
-      { name: '(b) shellVersion unset', code: 'exec {fd}>out\n' },
+      { name: '(b) bash 4.1', code: 'exec {fd}>out\n', languageOptions: { minBashVersion: '4.1' } },
+      { name: '(b) minBashVersion unset', code: 'exec {fd}>out\n' },
       {
         name: '(c) a fixed descriptor',
         code: 'exec 3>out\necho hi >&3\nexec 3>&-\n',
@@ -53,7 +53,7 @@ describe('sh/compat/no-fd-variable', () => {
       {
         name: '(a) closing a variable descriptor at bash 4.0',
         code: 'exec {log_fd}>&-\n',
-        languageOptions: { shellVersion: '4.0' },
+        languageOptions: { minBashVersion: '4.0' },
         errors: [reported('log_fd', 'bash 4.0', 6, 17)],
       },
       {

@@ -1,6 +1,6 @@
 # `sh/compat/no-nameref`
 
-Disallow namerefs (`declare -n`, `typeset -n`, `local -n`) in scripts whose target shell lacks
+Disallow namerefs (`declare -n`, `typeset -n`, `local -n`) in scripts that must support a shell lacking
 them: Bash older than 4.3, including the Bash 3.2 that macOS ships as `/bin/bash`, and POSIX sh.
 
 | Configs | Fixable | Languages |
@@ -18,19 +18,19 @@ The portable alternative is to pass the variable's name and use it directly. On 
 This is a version-compat rule. Whether it reports depends only on `languageOptions`, as
 described in [version compatibility](../../compat.md):
 
-- `shellVersion` unset: never reports. An unset version means the newest Bash.
-- `dialect: "bash"` (the default) or `"bats"`: reports when `shellVersion` is older than `4.3`.
-- `dialect: "posix"`: reports at any `shellVersion`, with the `eval` advice.
+- `minBashVersion` unset: no Bash version constraint, so no report under `bash` or `bats`.
+- `dialect: "bash"` (the default) or `"bats"`: reports when `minBashVersion` is older than `4.3`.
+- `dialect: "posix"`: reports regardless of Bash releases, with the `eval` advice.
 - `dialect: "mksh"` or `"zsh"`: never reports.
 
 ## Options
 
-This rule has no options. Set the target through `languageOptions`:
+This rule has no options. Set the required support through `languageOptions`:
 
 ```js
 // eslint.config.js
 {
-  languageOptions: { dialect: 'bash', shellVersion: '3.2' },
+  languageOptions: { dialect: 'bash', minBashVersion: '3.2' },
   rules: {
     'sh/compat/no-nameref': 'error',
   },
@@ -41,9 +41,9 @@ This rule has no options. Set the target through `languageOptions`:
 
 ### Incorrect
 
-With `shellVersion: "3.2"`:
+With `minBashVersion: "3.2"`:
 
-<!-- example: {"dialect": "bash", "shellVersion": "3.2", "findings": 2} -->
+<!-- example: {"dialect": "bash", "minBashVersion": "3.2", "findings": 2} -->
 ```sh
 set_result() {
   local -n out=$1
@@ -54,9 +54,9 @@ declare -n alias=target
 
 ### Correct
 
-With `shellVersion: "3.2"`:
+With `minBashVersion: "3.2"`:
 
-<!-- example: {"dialect": "bash", "shellVersion": "3.2"} -->
+<!-- example: {"dialect": "bash", "minBashVersion": "3.2"} -->
 ```sh
 set_result() {
   printf -v "$1" '%s' done
@@ -66,11 +66,11 @@ read_by_name() {
 }
 ```
 
-With `shellVersion: "4.3"` or newer, or with no `shellVersion`, namerefs are fine.
+With `minBashVersion: "4.3"` or newer, or with no `minBashVersion`, namerefs are fine.
 
 ## When not to use it
 
-Turn the rule off when your scripts never run on Bash older than 4.3, or leave `shellVersion`
+Turn the rule off when your scripts never run on Bash older than 4.3, or leave `minBashVersion`
 unset, which makes the rule report nothing.
 
 ## Relationship to shellcheck
@@ -78,4 +78,4 @@ unset, which makes the rule report nothing.
 eslint-sh is a convention and contract linter: a policy layer, where shellcheck is the gotcha
 layer. Run shellcheck beside it.
 
-Under `-s sh`, shellcheck 0.11.0 reports the command, not the option: `local -n` draws SC3043 (`local` is undefined in POSIX sh), and `declare -n` and `typeset -n` draw SC3044. Under `-s bash` it reports nothing for a nameref. It does not know which Bash release a script must run on, so it reports nothing for a nameref in a Bash 4.2 or 3.2 target. This rule exists for that target.
+Under `-s sh`, shellcheck 0.11.0 reports the command, not the option: `local -n` draws SC3043 (`local` is undefined in POSIX sh), and `declare -n` and `typeset -n` draw SC3044. Under `-s bash` it reports nothing for a nameref. It does not know which Bash release a script must run on, so it reports nothing for a nameref in a script that must support Bash 4.2 or 3.2. This rule checks that support requirement.

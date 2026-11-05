@@ -1,7 +1,7 @@
 /**
  * `ShellSourceCode` rule-author helpers (issue #90): `resolveWordText`,
  * `getCommandName`, `resolveInvokedCommand`, and the `dialect` /
- * `shellVersion` accessors. Every case runs through a real ESLint `Linter`
+ * `minBashVersion` accessors. Every case runs through a real ESLint `Linter`
  * with an in-test rule that reads `context.sourceCode`, so the helpers are
  * exercised on the exact objects a custom rule receives.
  *
@@ -347,19 +347,25 @@ describe('criterion 3: resolveInvokedCommand follows transparent wrappers via re
   });
 });
 
-describe('criterion 4: dialect and shellVersion mirror the normalized language options', () => {
+describe('criterion 4: dialect and minBashVersion mirror the normalized language options', () => {
   const readOptions = (sourceCode: ShellSourceCode): [string, string | undefined] => [
     sourceCode.dialect,
-    sourceCode.shellVersion,
+    sourceCode.minBashVersion,
   ];
 
-  it('reports a bash file and its configured shellVersion', () => {
+  it('reports a bash file and its configured minBashVersion', () => {
     expect(
-      observe('echo hi\n', 'File', readOptions, { dialect: 'bash', shellVersion: '3.2' }),
+      observe('echo hi\n', 'File', readOptions, { dialect: 'bash', minBashVersion: '3.2' }),
     ).toEqual([['bash', '3.2']]);
   });
 
-  it('reports a posix file with no shellVersion configured', () => {
+  it('exposes no legacy shellVersion getter', () => {
+    expect(observe('echo hi\n', 'File', (sourceCode) => 'shellVersion' in sourceCode)).toEqual([
+      false,
+    ]);
+  });
+
+  it('reports a posix file with no minBashVersion configured', () => {
     expect(observe('echo hi\n', 'File', readOptions, { dialect: 'posix' })).toEqual([
       ['posix', undefined],
     ]);

@@ -88,9 +88,9 @@ async function runExample(
         language: 'sh/sh',
         languageOptions: {
           ...(annotation.dialect === undefined ? {} : { dialect: annotation.dialect }),
-          ...(annotation.shellVersion === undefined
+          ...(annotation.minBashVersion === undefined
             ? {}
-            : { shellVersion: annotation.shellVersion }),
+            : { minBashVersion: annotation.minBashVersion }),
         },
         ...(annotation.convention === undefined
           ? {}

@@ -5,7 +5,7 @@ import { verifyShell } from '../helpers.js';
 /** Reports under Bash 3.2; computed, invalid and zero literals must stay outside this check. */
 function messages(code: string) {
   return verifyShell(code, {
-    languageOptions: { dialect: 'bash', shellVersion: '3.2' },
+    languageOptions: { dialect: 'bash', minBashVersion: '3.2' },
     rules: { 'sh/compat/no-negative-array-index': 'error' },
   });
 }
@@ -52,7 +52,7 @@ describe('negative integer radices', () => {
   it('allows negative radix literals for a shell that supports them', () => {
     expect(
       verifyShell('echo "${arr[-0x1]}"\n', {
-        languageOptions: { shellVersion: '4.3' },
+        languageOptions: { minBashVersion: '4.3' },
         rules: { 'sh/compat/no-negative-array-index': 'error' },
       }),
     ).toEqual([]);

@@ -225,7 +225,7 @@ export const noTestV = createCompatRule<NoTestVMessageId>({
     },
     messages: {
       testV:
-        '`-v {{name}}` needs {{required}}, but this file targets {{target}}. Test whether the variable is set with `[ -n "${{{name}}+set}" ]` instead.',
+        '`-v {{name}}` needs {{required}}, but this file must support {{target}}. Test whether the variable is set with `[ -n "${{{name}}+set}" ]` instead.',
     },
   },
   create(context, gate) {

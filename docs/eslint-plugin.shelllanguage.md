@@ -182,7 +182,7 @@ Description
 
 </td><td>
 
-Creates the `ShellSourceCode` ESLint uses to run rules against `ast`<!-- -->. `context.languageOptions` is ESLint's already-normalized copy (see `packages/eslint-plugin/test/language-options.test.ts` and `eslint`<!-- -->'s `Config#finalize`<!-- -->, which replaces `languageOptions` with `normalizeLanguageOptions`<!-- -->'s return value before either `parse` or `createSourceCode` is called) — `directivePrefix` is therefore always present, but `?? 'eslint'` stays as an explicit, honest fallback for direct construction (e.g. tests that skip the `Language` normalization step), mirroring `parse()`<!-- -->'s `dialect` default above. `dialect` and `shellVersion` are forwarded so rules read the same normalized values through `sourceCode.dialect` / `sourceCode.shellVersion`<!-- -->.
+Creates the `ShellSourceCode` ESLint uses to run rules against `ast`<!-- -->. `context.languageOptions` is ESLint's already-normalized copy (see `packages/eslint-plugin/test/language-options.test.ts` and `eslint`<!-- -->'s `Config#finalize`<!-- -->, which replaces `languageOptions` with `normalizeLanguageOptions`<!-- -->'s return value before either `parse` or `createSourceCode` is called) — `directivePrefix` is therefore always present, but `?? 'eslint'` stays as an explicit, honest fallback for direct construction (e.g. tests that skip the `Language` normalization step), mirroring `parse()`<!-- -->'s `dialect` default above. `dialect` and `minBashVersion` are forwarded so rules read the same normalized values through `sourceCode.dialect` / `sourceCode.minBashVersion`<!-- -->.
 
 
 </td></tr>
@@ -240,7 +240,7 @@ A file whose extension marks it as a known non-shell source type (for example `.
 
 </td><td>
 
-Validates `languageOptions.dialect` (must be one of the five supported dialects, if present), `languageOptions.shellVersion` (must be a string matching the `MAJOR[.MINOR]` numeric shape, if present), and `languageOptions.directivePrefix` (must be a valid directive-comment label, if present). Unknown keys are silently ignored, per the `Language` contract. See `shell-language-options.ts`<!-- -->'s `validateShellLanguageOptions` for the full rationale.
+Validates `languageOptions.dialect` (must be one of the five supported dialects, if present), `languageOptions.minBashVersion` (must be a string matching the `MAJOR[.MINOR]` numeric shape, if present, and applies only to `bash` and `bats`<!-- -->), and `languageOptions.directivePrefix` (must be a valid directive-comment label, if present). The removed `shellVersion` key throws with migration guidance; other unknown keys are silently ignored. See `shell-language-options.ts`<!-- -->'s `validateShellLanguageOptions` for the full rationale.
 
 
 </td></tr>

@@ -4,7 +4,7 @@
 
 ## ShellLanguage.validateLanguageOptions() method
 
-Validates `languageOptions.dialect` (must be one of the five supported dialects, if present), `languageOptions.shellVersion` (must be a string matching the `MAJOR[.MINOR]` numeric shape, if present), and `languageOptions.directivePrefix` (must be a valid directive-comment label, if present). Unknown keys are silently ignored, per the `Language` contract. See `shell-language-options.ts`<!-- -->'s `validateShellLanguageOptions` for the full rationale.
+Validates `languageOptions.dialect` (must be one of the five supported dialects, if present), `languageOptions.minBashVersion` (must be a string matching the `MAJOR[.MINOR]` numeric shape, if present, and applies only to `bash` and `bats`<!-- -->), and `languageOptions.directivePrefix` (must be a valid directive-comment label, if present). The removed `shellVersion` key throws with migration guidance; other unknown keys are silently ignored. See `shell-language-options.ts`<!-- -->'s `validateShellLanguageOptions` for the full rationale.
 
 **Signature:**
 

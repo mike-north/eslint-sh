@@ -60,8 +60,8 @@ describes edits available through `eslint --fix`. `quote-expansions` suggests qu
 fixing because only the script's author knows whether the splitting was intended.
 
 The version-gated `compat/*` rules (`compat/no-append-all-redirect`, `compat/no-associative-arrays`, `compat/no-brace-sequence-padding-step`, `compat/no-case-attributes`, `compat/no-case-fallthrough`, `compat/no-case-modification`, `compat/no-coproc`, `compat/no-declare-g`, `compat/no-epoch-variables`, `compat/no-fd-variable`, `compat/no-globstar`, `compat/no-lastpipe-semantics`, `compat/no-mapfile`, `compat/no-nameref`, `compat/no-negative-array-index`, `compat/no-nounset-empty-array`, `compat/no-parameter-transformation`, `compat/no-pipe-all`, `compat/no-printf-time-format`, `compat/no-test-v`, `compat/no-unicode-escape`, `compat/no-wait-n`) report
-shell features that your target shell lacks, as set by `languageOptions.shellVersion` and
-`dialect`. They report nothing when `shellVersion` is unset, so the `bash-3.2` preset sets it to `3.2`
+shell features that your target shell lacks, as set by `languageOptions.minBashVersion` and
+`dialect`. They report nothing when `minBashVersion` is unset, so the `bash-3.2` preset sets it to `3.2`
 and the `posix-portable` preset sets `dialect: "posix"`. `bash-3.2` enables all except
 `compat/no-nounset-empty-array`, which is opt-in for scripts using `set -u` on Bash below 4.4
 with arrays that can really be empty; `posix-portable` retains all of them.

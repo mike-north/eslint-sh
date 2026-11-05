@@ -3,7 +3,7 @@
  * POSIX `sh` rather than for Bash.
  *
  * It sets `languageOptions.dialect: 'posix'`, which makes every Bash-only
- * feature unavailable at any `shellVersion`, and enables the `compat/*` rules
+ * feature unavailable at any `minBashVersion`, and enables the `compat/*` rules
  * that report those features. The dialect is also what every dialect-aware
  * rule reads, so the preset is one switch rather than a list of settings that
  * could drift apart.

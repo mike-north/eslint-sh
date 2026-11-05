@@ -35,11 +35,11 @@ function reported(line: number, column: number, output?: string) {
 describe('sh/compat/no-source', () => {
   runShellRuleTests('compat/no-source', noSource, {
     valid: [
-      { name: '(b) bash with no shellVersion', code: 'source ./lib.sh\n' },
+      { name: '(b) bash with no minBashVersion', code: 'source ./lib.sh\n' },
       {
         name: '(b) every bash has it, so bash 3.2 is clean',
         code: 'source ./lib.sh\n',
-        languageOptions: { dialect: 'bash', shellVersion: '3.2' },
+        languageOptions: { dialect: 'bash', minBashVersion: '3.2' },
       },
       { name: '(b) bats', code: 'source ./lib.sh\n', languageOptions: { dialect: 'bats' } },
       { name: '(b) mksh', code: 'source ./lib.sh\n', languageOptions: { dialect: 'mksh' } },
@@ -78,12 +78,6 @@ describe('sh/compat/no-source', () => {
         name: '(a) a relative path, as in the issue',
         code: 'source ./lib.sh\n',
         languageOptions: POSIX,
-        errors: [reported(1, 1, '. ./lib.sh\n')],
-      },
-      {
-        name: '(a) a shellVersion does not make it available',
-        code: 'source ./lib.sh\n',
-        languageOptions: { dialect: 'posix', shellVersion: '5.2' },
         errors: [reported(1, 1, '. ./lib.sh\n')],
       },
       {

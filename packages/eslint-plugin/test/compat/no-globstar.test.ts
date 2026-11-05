@@ -11,7 +11,7 @@ import { describe } from 'vitest';
 import { noGlobstar } from '../../src/rules/compat/no-globstar.js';
 import { runShellRuleTests } from '../rule-tester.js';
 
-const BASH_3_2 = { dialect: 'bash', shellVersion: '3.2' } as const;
+const BASH_3_2 = { dialect: 'bash', minBashVersion: '3.2' } as const;
 
 /** One report on line 1, columns `column`..`endColumn`. */
 function reported(column: number, endColumn: number, target = 'bash 3.2') {
@@ -31,9 +31,9 @@ describe('sh/compat/no-globstar', () => {
       {
         name: '(b) bash 4.0',
         code: 'shopt -s globstar\n',
-        languageOptions: { shellVersion: '4.0' },
+        languageOptions: { minBashVersion: '4.0' },
       },
-      { name: '(b) shellVersion unset', code: 'shopt -s globstar\n' },
+      { name: '(b) minBashVersion unset', code: 'shopt -s globstar\n' },
       {
         name: '(c) the suggested find',
         code: "find dir -name '*.txt'\n",
@@ -73,7 +73,7 @@ describe('sh/compat/no-globstar', () => {
       {
         name: '(a) posix, any version',
         code: 'shopt -s globstar\n',
-        languageOptions: { dialect: 'posix', shellVersion: '5.2' },
+        languageOptions: { dialect: 'posix' },
         errors: [reported(10, 18, 'POSIX sh')],
       },
       {

@@ -42,7 +42,7 @@ After such a change, a seed recorded earlier reproduces only against the older v
 ## The grammar
 
 `generator.mjs` writes Bash programs (about 60%) and POSIX programs. Each Bash program is also
-linted against one of three targets: no target, Bash 3.2 or Bash 4.2. The 3.2 target turns on
+linted with one of three Bash floors: unset, Bash 3.2 or Bash 4.2. The 3.2 floor turns on
 the `compat/*` rules. A program has, in order:
 
 - an optional shebang and header (comments, blank lines, `# uses:` pragmas);

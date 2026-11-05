@@ -5,7 +5,7 @@
  * (including ESLint's `meta.languages` check), not a hand-built approximation.
  *
  * Each test case may carry its own `languageOptions` (`dialect`,
- * `shellVersion`, `directivePrefix`), typed as {@link ShellLanguageOptions}, so
+ * `minBashVersion`, `directivePrefix`), typed as {@link ShellLanguageOptions}, so
  * dialect- and version-sensitive rules can be exercised case by case.
  *
  * `RuleTester` defines its suites through `describe`/`it`; this module wires

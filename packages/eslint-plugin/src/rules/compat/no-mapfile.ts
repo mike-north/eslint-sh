@@ -103,7 +103,7 @@ export const noMapfile = createCompatRule<NoMapfileMessageId>({
     },
     messages: {
       mapfile:
-        '`{{command}}` needs {{required}}, but this file targets {{target}}. Read the lines with a `while IFS= read -r` loop instead.',
+        '`{{command}}` needs {{required}}, but this file must support {{target}}. Read the lines with a `while IFS= read -r` loop instead.',
       useReadLoop:
         'Replace with a `while IFS= read -r` loop that appends each line to `{{array}}` (the loop also sets `REPLY` to the empty string).',
     },
