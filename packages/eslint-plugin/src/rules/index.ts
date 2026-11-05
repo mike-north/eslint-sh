@@ -19,6 +19,7 @@
 import type { RuleDefinition } from '@eslint/core';
 import { noAppendAllRedirect } from './compat/no-append-all-redirect.js';
 import { noAssociativeArrays } from './compat/no-associative-arrays.js';
+import { noBraceSequencePaddingStep } from './compat/no-brace-sequence-padding-step.js';
 import { noCaseAttributes } from './compat/no-case-attributes.js';
 import { noCaseFallthrough } from './compat/no-case-fallthrough.js';
 import { noCaseModification } from './compat/no-case-modification.js';
@@ -67,6 +68,7 @@ import { shebangMatchesDialect } from './shebang-matches-dialect.js';
 export const rules: Record<string, RuleDefinition> = {
   'compat/no-append-all-redirect': noAppendAllRedirect,
   'compat/no-associative-arrays': noAssociativeArrays,
+  'compat/no-brace-sequence-padding-step': noBraceSequencePaddingStep,
   'compat/no-case-attributes': noCaseAttributes,
   'compat/no-case-fallthrough': noCaseFallthrough,
   'compat/no-case-modification': noCaseModification,

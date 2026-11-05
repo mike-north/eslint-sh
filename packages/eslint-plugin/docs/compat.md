@@ -31,6 +31,7 @@ fi
 | ---- | ------- | ---- | -------- |
 | [`sh/compat/no-append-all-redirect`](./rules/compat/no-append-all-redirect.md) | `&>>` | 4.0 | no |
 | [`sh/compat/no-associative-arrays`](./rules/compat/no-associative-arrays.md) | `declare -A`, `typeset -A` | 4.0 | no |
+| [`sh/compat/no-brace-sequence-padding-step`](./rules/compat/no-brace-sequence-padding-step.md) | `{01..10}`, `{1..10..2}`, `{a..e..2}` | 4.0 | no |
 | [`sh/compat/no-case-attributes`](./rules/compat/no-case-attributes.md) | `declare -l`, `declare -u` (and `typeset`, `local`) | 4.0 | no |
 | [`sh/compat/no-case-fallthrough`](./rules/compat/no-case-fallthrough.md) | `;&`, `;;&` in `case` | 4.0 | no |
 | [`sh/compat/no-case-modification`](./rules/compat/no-case-modification.md) | `${v^}`, `${v^^}`, `${v,}`, `${v,,}` | 4.0 | no |
@@ -63,9 +64,9 @@ reports each operator against its own release. `sh/compat/no-unicode-escape` nee
 points but 4.3 for U+0080 to U+00FF, because the Bash 4.2 release writes those as a single Latin-1 byte
 instead of UTF-8. `sh/compat/no-nounset-empty-array` gates a behavior, not syntax: every Bash has
 `"${a[@]}"`, but through 4.3 an empty array aborts the script under `set -u`. `every` means every Bash release has the feature, so only
-`dialect: "posix"` can lack it: those three are the POSIX-only gates, and the other twenty-one are
+`dialect: "posix"` can lack it: those three are the POSIX-only gates, and the other twenty-two are
 the version gates. The `bash-3.2` preset enables the version gates and the `posix-portable` preset
-enables all twenty-four; see
+enables all twenty-five; see
 [Presets](#presets).
 
 ## Setting the target
@@ -112,13 +113,13 @@ Two presets name a deployment target and enable every rule that enforces it, so 
 the rules yourself:
 
 - **`sh.configs['bash-3.2']`** sets `languageOptions: { dialect: 'bash', shellVersion: '3.2' }`
-  and enables all twenty-one version-gated `compat/*` rules at `error`. Use it for scripts that must run on the Bash
+  and enables all twenty-two version-gated `compat/*` rules at `error`. Use it for scripts that must run on the Bash
   3.2 that macOS ships as `/bin/bash`.
 - **`sh.configs['posix-portable']`** reports the Bash-only constructs in the table above, which
   fail or read as unset on dash, but not `local`, `echo -e` or the others listed under
   [What `posix-portable` does not report](#what-posix-portable-does-not-report), so a clean run does
   not prove a script runs under every POSIX `sh`. It sets `languageOptions: { dialect: 'posix' }` and
-  enables all twenty-four `compat/*` rules, `sh/shebang-matches-dialect`, and
+  enables all twenty-five `compat/*` rules, `sh/shebang-matches-dialect`, and
   `sh/require-strict-mode` configured as `set -eu`, all at `error`. Strict mode is `set -eu` and not
   `set -euo pipefail` because `pipefail` joined POSIX only in POSIX.1-2024, and older `dash` and
   BusyBox `ash` reject it, so a `pipefail` requirement would make the autofix break a working
@@ -205,10 +206,6 @@ suggestion that you apply by choice. Each rule's page says when it offers one.
 
 ## Not covered
 
-- **Zero-padded and stepped brace sequences** (`{01..10}`, `{1..10..2}`, Bash 4.0). Bash 3.2 drops
-  the padding and leaves the stepped form unexpanded, with no error. The parser keeps a brace
-  expansion as part of a word's literal text and gives it no node of its own, so a rule could find
-  one only by matching text, which would also match literal braces. No rule reports it.
 - **Bash syntax that the POSIX parser rejects.** Under `dialect: "posix"`, `|&`, `&>>`, `;&`, `;;&`,
   `{fd}` redirections, `${v@op}` and arrays are parse errors, so a POSIX file that uses them is
   reported as unparsable, and the rules for those features never run on it. `$'…'` is read as a
@@ -236,6 +233,8 @@ the script. The `dash` column is the evidence for the POSIX sh column.
 | `associative-arrays-alt-jq` | the message's `jq -r --arg k "$key" '.[$k]' map.json` lookup (needs `jq` on PATH) | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes |
 | `associative-arrays-typeset` | `typeset -A m` keeps two string keys apart | no | yes | yes | yes | yes | yes | yes | yes | yes | yes | no |
 | `associative-arrays` | `declare -A m` keeps two string keys apart | no | yes | yes | yes | yes | yes | yes | yes | yes | yes | no |
+| `brace-pad-step` | zero-padded `{01..03}` and stepped `{1..9..4}` brace expansion | no | yes | yes | yes | yes | yes | yes | yes | yes | yes | no |
+| `brace-sequence-alt-loop` | the messages' counting loops, the padded one with `printf '%02d\n'` and the stepped one by `i + 4`, each written exactly as printed | not run | not run | not run | not run | not run | not run | not run | not run | not run | not run | not run |
 | `case-attributes-alt-tr` | the message's `$(printf '%s' "$v" \| tr '[:upper:]' '[:lower:]')` and its upper-case twin | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes |
 | `case-fallthrough-alt` | the message's rewrites: the next branch's commands repeated for `;&`, and a second `case` for `;;&` | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes |
 | `case-fallthrough` | `;&` runs the next branch without testing its pattern | no | yes | yes | yes | yes | yes | yes | yes | yes | yes | no |
@@ -331,6 +330,14 @@ How to read it:
   which a minimum-version gate cannot express, so the rule does not report them.
 - **Negative subscripts.** Bash 4.2 reads `${a[-1]}`, but rejects `${#a[-1]}`, `a[-1]=Z` and
   `unset 'a[-1]'` with `bad array subscript`. 4.3 is the first release where every form works.
+- **Brace sequences.** `brace-pad-step` is "no" on Bash 3.2, which prints `1 2 3 {1..9..4}` with
+  no error, and on dash, which prints `{01..03} {1..9..4}`; it is "yes" from 4.0. That row records
+  the `run.sh` result reported in issue #237; the probe was also re-run on `/bin/bash` (3.2.57),
+  Homebrew's Bash 5.3.9 and the system `dash`, with the same outcomes. The
+  `brace-sequence-alt-loop` row has not been run through `run.sh`: its probe was run only on macOS's
+  `/bin/bash` (3.2.57), Homebrew's Bash 5.3.9 and the system `dash`, which are distribution builds,
+  not the tarball releases in the other columns, and each printed the expected line. Fill the row by
+  running `scripts/compat-matrix/run.sh`.
 - **Alternatives.** Every alternative a message recommends for a Bash target works on Bash 3.2,
   except `param-transform-alt-case-operators` (`"${v^^}"` and its twins), which the
   `no-parameter-transformation` message offers only for a target from 4.0 to 5.0, where it works.
