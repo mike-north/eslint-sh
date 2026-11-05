@@ -12,7 +12,8 @@ import type { WrapperSpec } from 'sh-ast/analyze';
 /**
  * Bash's `builtin [shell-builtin [args …]]`: runs the named builtin, bypassing
  * any function of the same name. It takes no options of its own, so the word
- * after it is the command it runs.
+ * after it is the command it runs. Only the exact builtin name has these
+ * semantics; an executable path with the same basename is an ordinary program.
  *
  * `sh-ast/analyze`'s default wrapper table leaves `builtin` out, so
  * `builtin "$x"` would otherwise resolve to the static command `builtin`.
@@ -20,7 +21,7 @@ import type { WrapperSpec } from 'sh-ast/analyze';
  * @see https://www.gnu.org/software/bash/manual/bash.html#Bash-Builtins — `builtin`
  * @internal
  */
-export const BUILTIN_WRAPPER: WrapperSpec = { names: ['builtin'] };
+export const BUILTIN_WRAPPER: WrapperSpec = { names: ['builtin'], shellBuiltin: true };
 
 /**
  * The single-letter shell options that take no operand when a shell is

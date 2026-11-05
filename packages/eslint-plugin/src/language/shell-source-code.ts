@@ -664,7 +664,9 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    * command's own index. For an interpreter command string the final chain
    * index instead locates the selector flag; the interpreter is in `chain.at(-2)`.
    * `embeddedCommandInterpreters: []` retains the interpreter as the static
-   * effective command when a policy needs program identity.
+   * effective command when a policy needs program identity. Utility wrappers
+   * can match absolute-path basenames; `shellBuiltin: true` entries require
+   * exact names, so external paths do not acquire in-process semantics.
    *
    * Enumeration runs once per file, the first time any command helper is
    * called. If the file's nesting exceeds `enumerateCommands`'s recursion

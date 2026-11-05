@@ -85,7 +85,7 @@
  * split into the declaration, the assignment, then `readonly <names>`.
  */
 import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
-import type { Argv0Resolution, WrapperSpec } from 'sh-ast/analyze';
+import type { WrapperSpec } from 'sh-ast/analyze';
 import type { ShellFile, ShellNode, ShellNodeOf } from '../language/syntax-view.js';
 import { childNodes } from '../language/syntax-view.js';
 import type { ShellSourceCode } from '../language/shell-source-code.js';
@@ -169,41 +169,6 @@ const TRANSPARENT_WRAPPERS: readonly WrapperSpec[] = [
   ...DEFAULT_TRANSPARENT_WRAPPERS.filter((spec) => spec.names.includes('command')),
   BUILTIN_WRAPPER,
 ];
-
-/**
- * Resolves a program for this shell's declaration policy. Only bare `command`
- * and `builtin` preserve in-process builtin semantics; a path names an external
- * program even when its basename is one of those words. Upstream follows path
- * wrappers too, so stop this policy's resolution at the first path word while
- * retaining its corresponding argv index and preceding bare wrappers.
- *
- * Command strings do not change the launched program's identity. Their scope
- * policy stays separate from dynamic program lookup and in-process eval/source.
- */
-function resolveInProcessInvocation(
-  node: ShellNodeOf<'CallExpr'>,
-  sourceCode: ShellSourceCode,
-): Argv0Resolution | null {
-  const resolution = sourceCode.resolveInvokedCommand(node, {
-    transparentWrappers: TRANSPARENT_WRAPPERS,
-    embeddedCommandInterpreters: [],
-  });
-  if (resolution === null) {
-    return null;
-  }
-  const externalIndex = resolution.chain.findIndex(
-    (word) => word.static && word.text.includes('/'),
-  );
-  if (externalIndex === -1) {
-    return resolution;
-  }
-  return {
-    ...resolution,
-    effective: resolution.chain[externalIndex],
-    chain: resolution.chain.slice(0, externalIndex + 1),
-    chainIndices: resolution.chainIndices.slice(0, externalIndex + 1),
-  };
-}
 
 /**
  * One `name=value` operand of a declaration, as the rule reads it.
@@ -308,7 +273,12 @@ function runsUnseenCode(
   sourceCode: ShellSourceCode,
 ): boolean {
   if (node.type === 'CallExpr' && node.args.length > 0) {
-    const invoked = resolveInProcessInvocation(node, sourceCode);
+    // This check names the launched program; opaque child-interpreter text
+    // does not turn its program identity into dynamic lookup.
+    const invoked = sourceCode.resolveInvokedCommand(node, {
+      transparentWrappers: TRANSPARENT_WRAPPERS,
+      embeddedCommandInterpreters: [],
+    });
     if (invoked?.effective.static !== true) return true;
     const name = invoked.effective.text;
     if (CODE_RUNNING_BUILTINS.has(name) || functionNames.has(name)) return true;
@@ -796,7 +766,10 @@ export const noMaskedExitStatus = createRule<
         check(node, declaration.variant, declaration, true);
       },
       CallExpr(node) {
-        const invoked = resolveInProcessInvocation(node, sourceCode);
+        const invoked = sourceCode.resolveInvokedCommand(node, {
+          transparentWrappers: TRANSPARENT_WRAPPERS,
+          embeddedCommandInterpreters: [],
+        });
         if (invoked?.effective.static !== true) return;
         const builtin = invoked.effective.text;
         if (!ALL_BUILTINS.includes(builtin)) return;

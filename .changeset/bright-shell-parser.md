@@ -3,10 +3,8 @@
 'eslint-sh': minor
 ---
 
-Adopt sh-ast 0.8.0, based on mvdan/sh v3.13.1 with maintained patches and built with Go 1.26.10. Unicode characters U+0080 and U+0081 now preserve the full source instead of causing truncation or false syntax errors. Excessive native parser nesting produces a fatal resource-limit diagnostic without a partial tree; flat comment runs have no comment-count limit.
+Adopt sh-ast 0.9.0, based on mvdan/sh v3.13.1 with maintained patches and built with Go 1.26.10. Unicode U+0080 and U+0081 preserve later source text; excessive native nesting produces a fatal resource-limit diagnostic without a partial tree, and flat comment runs have no comment-count limit. Pending here-document bodies attach to their original command when the operator line opens a subshell, including `( :`; command-substitution scope is unchanged.
 
-Command analysis follows absolute-path transparent wrappers and exposes interpreter command strings as `embedded-command`, retaining the interpreter in the chain. This adds findings for previously missed absolute wrappers and interpreter paths, including `no-eval`, `no-unchecked-cd`, compatibility rules and `no-dynamic-invocation`, and lets later commands after Unicode text be linted. Interpreter dependencies, configured secret sinks and existing declaration-splitting suggestions remain intact. The recommended preset's findings and parser diagnostics match on the pinned 16-project corpus.
+Command analysis follows absolute-path utility wrappers, while `command`, `exec`, and wrappers marked `shellBuiltin: true` require exact names. An executable with a builtin's basename keeps its arguments opaque, preventing false command-policy and dependency findings. Interpreter command strings remain `embedded-command`, with interpreter dependencies, explicit secret-sink allowances, declaration-splitting suggestions and configured interpreter policies preserved.
 
-The container entrypoint example retains privilege-wrapper warnings and configured interpreter policies, and now detects root-only commands through absolute `env` wrappers.
-
-Declaration-status checks retain bare in-process `command` and `builtin` semantics; an external executable with either basename is not treated as a declaration wrapper.
+The container entrypoint example retains absolute privilege-wrapper warnings and finds root-only commands through absolute `env`. Recommended, bash-3.2 and posix-portable findings and parser diagnostics are unchanged on the same pinned 16-project corpus. Changes to findings on hand-written fixtures and the parser minor require minor releases of both packages.

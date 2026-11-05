@@ -371,9 +371,10 @@ function staticText(word: Argv0ChainWord | undefined): string | null {
  * `resolveArgv0` follows absolute wrapper paths directly. Relative wrapper
  * paths also count for this policy: when the chain ends at a static word
  * with a slash whose basename names a table
- * entry, the site is resolved again with that entry also recognized under the
+ * utility entry, the site is resolved again with that entry also recognized under the
  * exact path text, so its options and wrapped command are located by the
- * same analysis. Each pass adds one new name drawn from the site's own argv,
+ * same analysis. Shell builtin entries require exact names and never gain
+ * path spellings from this policy. Each pass adds one new name drawn from the site's own argv,
  * so the loop ends.
  */
 function resolveChain(compiled: CompiledWrapperRule, site: ShellCommandSite): Argv0Resolution {
@@ -383,7 +384,7 @@ function resolveChain(compiled: CompiledWrapperRule, site: ShellCommandSite): Ar
     const last = staticText(resolution.chain.at(-1));
     if (last === null || table.some((spec) => spec.names.includes(last))) return resolution;
     const spec = compiled.transparentWrappers.find(
-      (entry) => matchName(last, new Set(entry.names)) !== null,
+      (entry) => entry.shellBuiltin !== true && matchName(last, new Set(entry.names)) !== null,
     );
     if (spec === undefined) return resolution;
     table = [{ ...spec, names: [last] }, ...table];

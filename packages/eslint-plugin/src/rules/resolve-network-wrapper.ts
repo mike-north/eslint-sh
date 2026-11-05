@@ -37,6 +37,7 @@ const KNOWN_FIELDS = new Set([
   ...STRING_LIST_FIELDS,
   'positionalOperandsBeforeCommand',
   'assignmentOperands',
+  'shellBuiltin',
 ]);
 
 /** `true` when `value` is an array of non-empty strings. */
@@ -76,6 +77,9 @@ function validate(value: unknown): string | WrapperSpec {
     if (spec[field] !== undefined && !isStringList(spec[field])) {
       invalid(`\`${field}\` must be an array of non-empty strings.`);
     }
+  }
+  if (spec.shellBuiltin !== undefined && typeof spec.shellBuiltin !== 'boolean') {
+    invalid('`shellBuiltin` must be a boolean.');
   }
   const positional = spec.positionalOperandsBeforeCommand;
   if (positional !== undefined && !(Number.isInteger(positional) && (positional as number) >= 0)) {

@@ -231,6 +231,7 @@ const WRAPPER_SPEC_SCHEMA = {
     stopsChainFlags: STRING_LIST_SCHEMA,
     positionalOperandsBeforeCommand: { type: 'integer', minimum: 0 },
     assignmentOperands: { enum: ['shell-identifier', 'env', 'sudo'] },
+    shellBuiltin: { type: 'boolean' },
   },
   required: ['names'],
   additionalProperties: false,

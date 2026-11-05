@@ -160,9 +160,9 @@ export class ShellLanguage implements Language {
    * A file whose extension marks it as a known non-shell source type (for
    * example `.js` or `.json`) is never shell-parsed: it fails with a single
    * diagnostic explaining that a `language: 'sh/sh'` config entry without
-   * `files` reached it, and how to scope that entry. A source in which
-   * the parser silently drops text at a U+0080 fails at that character; a
-   * U+0080 the parser reads as an ordinary character does not.
+   * `files` reached it, and how to scope that entry. Unicode characters remain
+   * source text. A native nesting-budget refusal returns no partial tree and
+   * becomes a fatal resource diagnostic at 1:1.
    */
   parse(file: File, context: { languageOptions: ShellLanguageOptions }): ParseResult<ShellFile> {
     const misappliedError = nonShellFileError(file.path);

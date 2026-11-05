@@ -35,9 +35,13 @@ function functionsOf(
 /**
  * The wrappers followed when looking for `exec`: the defaults, which know `command`, plus
  * `builtin`, which they do not. Without it `builtin exec nginx` would resolve to the command
- * `builtin` and look like a script that never hands off.
+ * `builtin` and look like a script that never hands off. Marking it as a shell
+ * builtin keeps an external executable with that basename from gaining its grammar.
  */
-const WRAPPERS: readonly WrapperSpec[] = [...DEFAULT_TRANSPARENT_WRAPPERS, { names: ['builtin'] }];
+const WRAPPERS: readonly WrapperSpec[] = [
+  ...DEFAULT_TRANSPARENT_WRAPPERS,
+  { names: ['builtin'], shellBuiltin: true },
+];
 
 /** Whether `call` is `exec` (possibly behind `command`/`builtin`) with a command to run. */
 function isExecWithCommand(sourceCode: ShellSourceCode, call: ShellNodeOf<'CallExpr'>): boolean {
