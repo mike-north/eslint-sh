@@ -35,7 +35,7 @@
     "shell"
   ],
   "license": "MIT",
-  "packageManager": "pnpm@11.12.0",
+  "packageManager": "pnpm@12.16.1",
   "private": true,
   "scripts": {
     "build": "NX_TUI=false nx run-many -t build --exclude=eslint-sh-workspace",

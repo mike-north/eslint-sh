@@ -257,6 +257,7 @@ function provenanceSetting(document) {
  * Query the installed package manager without publishing or authenticating. Clearing inherited
  * provenance settings prevents a user's shell from masking a workflow key that pnpm ignores.
  * JSON output distinguishes boolean false from an unset value or a truthy string "false".
+ * An unset value is empty output in pnpm 11 and JSON null in pnpm 12; both mean absence.
  */
 function pnpmProvenance(name, value) {
   const env = Object.fromEntries(
@@ -270,7 +271,7 @@ function pnpmProvenance(name, value) {
   });
   assert.ifError(result.error);
   assert.equal(result.status, 0, result.stderr);
-  return result.stdout.trim() ? JSON.parse(result.stdout) : undefined;
+  return result.stdout.trim() ? (JSON.parse(result.stdout) ?? undefined) : undefined;
 }
 
 test('provenance is explicitly requested only for a public source repository', () => {
@@ -432,6 +433,11 @@ test('a Version Packages merge leaves no changesets and selects unpublished publ
   assert.ok(
     fixture.requests.every((request) => request.startsWith('GET ')),
     'no registry writes are allowed',
+  );
+  assert.deepEqual(
+    [...new Set(fixture.requests.map((request) => decodeURIComponent(request)))].sort(),
+    ['GET /@eslint-sh/eslint-plugin', 'GET /eslint-sh'],
+    'release planning must query package metadata without bootstrapping a package manager',
   );
 });
 

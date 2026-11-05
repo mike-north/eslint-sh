@@ -2,14 +2,16 @@
  * Disposable release projects exercise the installed Changesets CLI against local Git and npm
  * services. They never use the developer's credentials or accept registry writes. Each project
  * owns its history, home directory, and network listeners, which are removed by the test context.
+ * Toolchain installation belongs to the repository runner; fixtures verify and consume its
+ * installed pnpm without asking the release-metadata registry to bootstrap a package manager.
  */
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { delimiter, dirname, join } from 'node:path';
+import { delimiter, dirname, isAbsolute, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 
@@ -18,6 +20,12 @@ const require = createRequire(import.meta.url);
 const cli = require.resolve('@changesets/cli/bin.js');
 const fromCli = createRequire(require.resolve('@changesets/cli/package.json'));
 const execute = promisify(execFile);
+
+/**
+ * The repository pin is the acceptance contract for the installed toolchain, rather than a pin
+ * on disposable projects that never install dependencies or package managers.
+ */
+const { packageManager } = require('../package.json');
 
 /** Returns failed child results as data so negative controls can assert their actual diagnostics. */
 async function command(file, args, cwd, env) {
@@ -31,6 +39,13 @@ async function command(file, args, cwd, env) {
 
 /** Makes a local repository with pending public releases and a private, versioned workspace package. */
 export async function releaseFixture(t) {
+  // Resolve the launching package manager before isolating PATH, so a competing shim cannot
+  // silently substitute a different toolchain for Changesets' package-manager subprocesses.
+  assert.ok(
+    process.env.npm_execpath && isAbsolute(process.env.npm_execpath),
+    'run release fixtures through the repository pnpm so its installed executable is explicit',
+  );
+  const pnpm = await realpath(process.env.npm_execpath);
   const root = await mkdtemp(join(tmpdir(), 'eslint-sh-release-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const source = join(root, 'source');
@@ -39,7 +54,7 @@ export async function releaseFixture(t) {
   await mkdir(join(source, '.changeset'), { recursive: true });
   /** An isolated home and allowlisted environment prevent real Git/npm credentials from being read. */
   const env = {
-    PATH: `${dirname(process.execPath)}${delimiter}${process.env.PATH}`,
+    PATH: `${dirname(pnpm)}${delimiter}${dirname(process.execPath)}${delimiter}${process.env.PATH}`,
     HOME: home,
     XDG_CONFIG_HOME: home,
     CI: 'true',
@@ -74,9 +89,18 @@ export async function releaseFixture(t) {
     JSON.stringify({
       name: 'release-fixture',
       private: true,
-      packageManager: 'pnpm@11.12.0',
     }),
   );
+  // An unpinned fixture consumes the verified runner. A manifest pin would make native pnpm
+  // resolve bootstrap metadata from the fake registry even when that version is already running.
+  const installed = await command(pnpm, ['--version'], source, env);
+  assert.equal(installed.status, 0, installed.stdout + installed.stderr);
+  assert.equal(
+    `pnpm@${installed.stdout.trim()}`,
+    packageManager,
+    'installed pnpm must match the repository pin',
+  );
+  t.diagnostic(`release fixture toolchain: ${pnpm} (${installed.stdout.trim()})`);
   await writeFile(join(source, 'pnpm-workspace.yaml'), 'packages:\n  - packages/*\n');
   await writeFile(
     join(source, '.changeset/config.json'),
@@ -201,7 +225,16 @@ Preserve release history.
           JSON.stringify({
             name,
             'dist-tags': { latest: publishedVersion },
-            versions: { [publishedVersion]: { name, version: publishedVersion } },
+            versions: {
+              [publishedVersion]: {
+                name,
+                version: publishedVersion,
+                // Published metadata needs an artifact URL; this registry never serves artifacts.
+                dist: {
+                  tarball: `${registry}metadata-only-artifacts/${encodeURIComponent(name)}.tgz`,
+                },
+              },
+            },
           }),
         );
       }
@@ -257,7 +290,7 @@ Preserve release history.
     /** Package-manager dry runs exercise publishable fixtures while the registry refuses all writes. */
     dryRun(cwd, directory) {
       return command(
-        'pnpm',
+        pnpm,
         ['publish', '--dry-run', '--no-git-checks', '--json'],
         join(cwd, 'packages', directory),
         { ...env, pnpm_config_registry: registry },
