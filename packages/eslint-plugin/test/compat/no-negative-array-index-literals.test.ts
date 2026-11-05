@@ -1,7 +1,7 @@
 /**
  * Which subscripts `sh/compat/no-negative-array-index` treats as a literal
- * negative index: only a unary minus applied to a static decimal integer
- * other than zero. A unary plus, a parenthesized operand, a variable, and
+ * negative index: only a unary minus applied to a static integer
+ * other than zero (radix spellings have their own suite). A unary plus, a parenthesized operand, a variable, and
  * `-0` are not negative literals. For `unset`, every operand after the
  * command is read, and only an element name with a nonzero negative
  * subscript reports; the same text as an argument to another command does

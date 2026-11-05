@@ -223,11 +223,14 @@ export function shebangOptionChanges(text: string): readonly SetOptionChange[] {
     .trim()
     .split(/\s+/u);
   const [interpreter = '', ...rest] = words;
-  const isEnv = interpreter === 'env' || interpreter.endsWith('/env');
+  // Relative interpreters are resolved against the caller's directory, never through PATH.
+  if (!interpreter.startsWith('/')) return [];
+  const isEnv = interpreter.endsWith('/env');
   let flagWords: readonly string[];
   if (isEnv) {
     const [split, , ...shellArgs] = rest;
-    if (split !== '-S' && split !== '--split-string') return [];
+    // The kernel's single argument makes `--split-string bash -eu` an unknown long option.
+    if (split !== '-S') return [];
     flagWords = shellArgs;
   } else {
     if (rest.length !== 1) return [];

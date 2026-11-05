@@ -142,6 +142,10 @@ This rule takes one options object:
   `bash script.sh`, so a `set` line is the only prologue that applies however the script is
   started.
 
+Relative interpreters such as `#!env -S bash -eu` receive no credit. Neither does
+`#!/usr/bin/env --split-string bash -eu`: GNU env rejects the space-separated long
+option when invoked through a kernel shebang. Use an absolute env path and `-S`.
+
 ```js
 // eslint.config.js
 {

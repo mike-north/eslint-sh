@@ -4,7 +4,7 @@
 
 ## FormatSyntaxError.cause property
 
-The underlying `sh-ast` failure, whose message describes what the parser rejected.
+The underlying parse or content-preservation failure, describing why input was refused.
 
 **Signature:**
 

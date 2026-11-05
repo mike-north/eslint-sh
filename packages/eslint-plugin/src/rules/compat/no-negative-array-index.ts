@@ -15,12 +15,13 @@
  * so the two agree only for arrays without holes; the suggestion message says
  * so. Assignments and other expansion forms are reported without a suggestion.
  *
- * What is read: an `Index` that is a unary minus applied to a static decimal
- * integer, on a `ParamExp` or an `Assign`. A computed subscript such as
+ * What is read: an `Index` that is a unary minus applied to a static
+ * integer (decimal, octal, hexadecimal or base#digits), on a `ParamExp` or an `Assign`.
+ * A computed subscript such as
  * `-$n` is not a literal and is not reported, and neither is `-0`, which is
  * zero. A `ParamExp` or `Assign` subscript is read from the syntax tree, so
  * its operand can be any arithmetic node (`-(1)` holds a parenthesized one);
- * only a plain word is resolved.
+ * only a plain word is resolved. Arithmetic expressions are never evaluated.
  *
  * Unsetting an element (`unset arr[-1]`, quoted or not) is reported from the
  * `unset` command's operand text, since the parser keeps that operand as an
@@ -54,7 +55,28 @@ const TRANSPARENT_WRAPPERS: readonly WrapperSpec[] = [
 ];
 
 /** An `unset` operand naming an element by a literal negative subscript. */
-const UNSET_NEGATIVE = /^[A-Za-z_][A-Za-z0-9_]*\[\s*-\s*\d+\s*\]$/u;
+const UNSET_NEGATIVE = /^[A-Za-z_][A-Za-z0-9_]*\[\s*-\s*([^\s\]]+)\s*\]$/u;
+
+/**
+ * Recognizes a nonzero integer token using Bash's digit alphabets, without evaluating expressions.
+ * Leading zero means octal, and base#digits supports bases 2..64; variables and invalid digits
+ * provide no static evidence. Machine-integer overflow is outside this lexical recognizer.
+ */
+function isNonzeroInteger(text: string): boolean {
+  if (/^0[xX][0-9a-fA-F]+$/u.test(text)) return /[1-9a-fA-F]/u.test(text.slice(2));
+  if (/^0[0-7]*$/u.test(text)) return /[1-7]/u.test(text);
+  if (/^[1-9][0-9]*$/u.test(text)) return true;
+  const based = /^(\d{1,2})#([0-9a-zA-Z@_]+)$/u.exec(text);
+  if (based === null) return false;
+  const base = Number(based[1]);
+  if (base < 2 || base > 64) return false;
+  const digits = base <= 36 ? based[2].toLowerCase() : based[2];
+  const alphabet = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ@_'.slice(
+    0,
+    base,
+  );
+  return [...digits].every((digit) => alphabet.includes(digit)) && /[^0]/u.test(digits);
+}
 
 /**
  * The `sh/compat/no-negative-array-index` rule module.
@@ -81,7 +103,7 @@ export const noNegativeArrayIndex = createCompatRule<NoNegativeArrayIndexMessage
   create(context, gate) {
     const { sourceCode } = context;
 
-    /** Whether `index` is a unary minus on a static decimal integer. */
+    /** Whether `index` is a unary minus on a nonzero static integer token. */
     function isNegativeLiteral(index: ShellNode | undefined): boolean {
       if (index?.type !== 'UnaryArithm' || index.op !== Minus) return false;
       const operand = index.x;
@@ -89,7 +111,7 @@ export const noNegativeArrayIndex = createCompatRule<NoNegativeArrayIndexMessage
       // only a Word can be resolved, and `-0` is zero, not a negative index.
       if (operand?.type !== 'Word') return false;
       const digits = sourceCode.resolveWordText(operand) ?? '';
-      return /^\d+$/u.test(digits) && /[1-9]/u.test(digits);
+      return isNonzeroInteger(digits);
     }
 
     return {
@@ -104,7 +126,8 @@ export const noNegativeArrayIndex = createCompatRule<NoNegativeArrayIndexMessage
           // written text is what names the element.
           const text = sourceCode.resolveWordText(word) ?? sourceCode.getText(word);
           if (text === '--') continue;
-          if (UNSET_NEGATIVE.test(text) && /[1-9]/u.test(text)) {
+          const match = UNSET_NEGATIVE.exec(text);
+          if (match !== null && isNonzeroInteger(match[1])) {
             context.report({ node: word, messageId: 'negativeIndex', data: { ...gate } });
           }
         }
