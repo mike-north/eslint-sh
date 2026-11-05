@@ -85,3 +85,7 @@ reason given, and each rule's page has a "Relationship to shellcheck" section. T
 | [`sh/compat/no-lastpipe-semantics`](./rules/compat/no-lastpipe-semantics.md) | SC2030, SC2031 | shellcheck explains the subshell effect of lastpipe; the rule reports `shopt -s lastpipe` on a Bash that lacks it. |
 | [`sh/shebang-matches-dialect`](./rules/shebang-matches-dialect.md) | SC3xxx | shellcheck judges the syntax against the shebang. This rule compares the shebang with your configured dialect, a different question. |
 | [`sh/require-strict-mode`](./rules/require-strict-mode.md) | none directly (SC2164, an unchecked `cd`, is one consequence) | shellcheck has no check that requires strict mode. |
+
+`sh/compat/no-nounset-empty-array` requires explicit opt-in for `bash-3.2`. Enable it when a
+script runs with `set -u` on Bash below 4.4 and its arrays can really be empty. Local checks
+cannot prove safety across every caller or helper contract. `posix-portable` still enables it.
