@@ -156,9 +156,9 @@ const SOURCE_COMMANDS: ReadonlySet<string> = new Set(['.', 'source']);
 /**
  * The wrappers whose path forms (`/bin/bash`, `/usr/bin/env`) the completeness
  * check also follows, by basename: shells invoked as commands and `env`,
- * the wrappers that can run an embedded command string. sh-ast matches
- * wrapper names exactly, so without this `/bin/bash -c '…'` would resolve to
- * the static command `/bin/bash`.
+ * the wrappers that can run an embedded command string. sh-ast already follows
+ * absolute wrapper paths; these entries also preserve the policy for relative
+ * paths such as `./bin/bash -c '…'`.
  */
 const PATH_FOLLOWED_WRAPPERS: readonly WrapperSpec[] = [
   SHELL_WRAPPER,

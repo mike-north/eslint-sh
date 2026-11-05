@@ -76,5 +76,5 @@ The editing session.
 
 ## Exceptions
 
-The `sh-ast` `ParseError`<!-- -->, `LangError` or `InputError` when `text` cannot be parsed.  A `ParseError` is also thrown when the parser would silently drop text at a U+0080, its  internal end-of-input marker: a tree that omitted everything after it is never returned.  A U+0080 the parser reads as an ordinary character (in a quoted-delimiter heredoc body,  after a backslash) is accepted.
+The `sh-ast` `ParseError`<!-- -->, `LangError` or `InputError` when `text` cannot be parsed.  Native nesting refusals (`ShParseMaxDepthError`<!-- -->) also propagate unchanged;  no editor or partial tree is returned. Unicode source characters are preserved.
 

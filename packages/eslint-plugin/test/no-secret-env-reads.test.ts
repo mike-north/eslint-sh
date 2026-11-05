@@ -39,6 +39,21 @@ describe('criterion 1: default pattern outside allowed sinks', () => {
         options: [{ allowedSinks: ['vault'] }],
       },
       {
+        name: 'an allowed interpreter sink stays allowed for an embedded command',
+        code: 'bash -c "$APP_SECRET"',
+        options: [{ allowedSinks: ['bash'] }],
+      },
+      {
+        name: 'an allowed interpreter sink stays allowed behind sudo',
+        code: 'sudo bash -c "$APP_SECRET"',
+        options: [{ allowedSinks: ['bash'] }],
+      },
+      {
+        name: 'an allowed interpreter sink run by absolute path stays allowed',
+        code: '/bin/bash -c "$APP_SECRET"',
+        options: [{ allowedSinks: ['bash'] }],
+      },
+      {
         name: 'a custom pattern replaces the default',
         code: 'echo "$API_KEY"',
         options: [{ patterns: ['_PAT$'] }],
@@ -74,6 +89,12 @@ describe('criterion 1: default pattern outside allowed sinks', () => {
         code: 'curl "$X_TOKEN"',
         options: [{ allowedSinks: ['vault'] }],
         errors: [read('X_TOKEN', 7, 15)],
+      },
+      {
+        name: 'an interpreter command string remains a secret read without a matching sink',
+        code: 'bash -c "$APP_SECRET"',
+        options: [{ allowedSinks: ['vault'] }],
+        errors: [read('APP_SECRET', 10, 21)],
       },
       {
         name: 'a test expression is a read',

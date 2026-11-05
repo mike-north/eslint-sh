@@ -196,7 +196,7 @@ import {
   `…/syntax/analyze` takes a faithful `Node`. That is why the subpaths are kept apart from the
   root.
 - **Versioning.** `…/syntax` and `…/syntax/analyze` track this plugin's pinned `sh-ast` minor
-  (currently `sh-ast@^0.7.0`). Under 0.x, a different `sh-ast` minor is a breaking change, so
+  (currently `sh-ast@^0.9.0`). Under 0.x, a different `sh-ast` minor is a breaking change, so
   an `sh-ast` 0.x minor bump is a minor bump of this plugin, and the changelog entry names the
   new `sh-ast` version.
 

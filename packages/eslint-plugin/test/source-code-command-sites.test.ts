@@ -21,7 +21,7 @@
  * @see https://www.gnu.org/software/bash/manual/html_node/Quoting.html
  */
 import type { Rule } from 'eslint';
-import { DEFAULT_TRANSPARENT_WRAPPERS, ShAnalyzeMaxDepthError } from 'sh-ast/analyze';
+import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
 import type * as Analyze from 'sh-ast/analyze';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import type {
@@ -131,6 +131,25 @@ describe('criterion 1: one view-aware entry per command site', () => {
       sourceCode.resolveInvokedCommand(sudo.node, options),
     );
   });
+
+  it.each(['bash -c "echo x"', 'sh -c "echo x"', 'sudo bash -c "echo x"'])(
+    'keeps the interpreter in the chain while exposing embedded code: %s',
+    (code) => {
+      const { sites, sourceCode } = lintObservingSites(code);
+      const site = sites[0];
+      const resolution = site.resolveInvokedCommand();
+      expect(resolution.effective).toEqual({ static: false, reason: 'embedded-command' });
+      expect(resolution.chain.at(-2)).toEqual({
+        static: true,
+        text: code.startsWith('sh ') ? 'sh' : 'bash',
+      });
+      expect(site.node.args[resolution.chainIndices.at(-1) ?? 0]?.range).toEqual([
+        code.indexOf('-c'),
+        code.indexOf('-c') + 2,
+      ]);
+      expect(sourceCode.resolveInvokedCommand(site.node)).toEqual(resolution);
+    },
+  );
 
   it('returns an empty array for a file with no commands', () => {
     expect(lintObservingSites('# only a comment\n').sites).toEqual([]);
@@ -345,15 +364,19 @@ describe('criterion 4: assignment-only commands have no entry', () => {
   });
 });
 
-describe('criterion 5: the enumerateCommands depth guard fails closed', () => {
-  // `enumerateCommands` refuses more than 500 levels of genuine nesting; each
-  // `elif` nests one level deeper, while the parser's own guard does not count
-  // an elif chain as nesting, so this file parses but cannot be enumerated.
+describe('native parser depth refusals precede command helpers', () => {
   const deeplyNested = `if a; then b; ${'elif c; then d; '.repeat(600)}fi\n`;
 
-  it('propagates ShAnalyzeMaxDepthError, as the per-node command helpers do', () => {
-    expect(() => lintObservingSites(deeplyNested)).toThrow(ShAnalyzeMaxDepthError);
-  });
+  it.each([{}, { 'sh/no-dynamic-invocation': 'error' }])(
+    'returns one fatal diagnostic with or without command analysis: %j',
+    (rules) => {
+      const messages = verifyShell(deeplyNested, { rules });
+      expect(messages).toHaveLength(1);
+      expect(messages[0]).toMatchObject({ fatal: true, ruleId: null });
+      expect(messages[0]?.message).toContain('128');
+      expect(messages[0]?.message).not.toContain('parser runtime failure');
+    },
+  );
 });
 
 describe('criterion 6: multibyte text keeps exact ranges and argv texts', () => {

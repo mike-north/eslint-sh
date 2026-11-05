@@ -102,6 +102,12 @@ describe('sh/no-undeclared-commands', () => {
         settings: withPragma,
         languageOptions: { dialect: 'bats' },
       },
+      ...['/tmp/run', './run', 'tools/run'].map((path) => ({
+        name: `bats: declared external ${path} does not execute its argument`,
+        code: `# uses: ${path}\n${path} foo\n`,
+        settings: withPragma,
+        languageOptions: { dialect: 'bats' as const },
+      })),
     ],
     invalid: [
       {

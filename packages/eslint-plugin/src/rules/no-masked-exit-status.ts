@@ -15,7 +15,8 @@
  * Real shells give a plain assignment the status of a substitution in any of
  * those places, so the declaration hides it from all of them. A process
  * substitution (`<(…)`) is not looked into: it expands to a path. The builtin
- * is also read behind the transparent wrappers `builtin` and `command`. One
+ * is also read behind the bare in-process wrappers `builtin` and `command`;
+ * paths to external executables are not declaration wrappers. One
  * report is made per operand, on the operand. An array value
  * (`local -a a=($(cmd))`) is not reported: shellcheck 0.11.0 does not report
  * it either, and a status-bearing scalar is the construct the rule exists for.
@@ -272,8 +273,11 @@ function runsUnseenCode(
   sourceCode: ShellSourceCode,
 ): boolean {
   if (node.type === 'CallExpr' && node.args.length > 0) {
+    // This check names the launched program; opaque child-interpreter text
+    // does not turn its program identity into dynamic lookup.
     const invoked = sourceCode.resolveInvokedCommand(node, {
       transparentWrappers: TRANSPARENT_WRAPPERS,
+      embeddedCommandInterpreters: [],
     });
     if (invoked?.effective.static !== true) return true;
     const name = invoked.effective.text;
@@ -764,6 +768,7 @@ export const noMaskedExitStatus = createRule<
       CallExpr(node) {
         const invoked = sourceCode.resolveInvokedCommand(node, {
           transparentWrappers: TRANSPARENT_WRAPPERS,
+          embeddedCommandInterpreters: [],
         });
         if (invoked?.effective.static !== true) return;
         const builtin = invoked.effective.text;

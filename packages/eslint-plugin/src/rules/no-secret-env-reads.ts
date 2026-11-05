@@ -126,7 +126,12 @@ export const noSecretEnvReads = createRule<[NoSecretEnvReadsOptions?], 'secretEn
     /** Whether the command that `callExpr` runs, wrappers followed, is an allowed sink. */
     function isAllowedSink(callExpr: ShellNodeOf<'CallExpr'>): boolean {
       if (allowedSinks.size === 0) return false;
-      const effective = sourceCode.resolveInvokedCommand(callExpr)?.effective;
+      // Sink policy names the program receiving these arguments. An interpreter's
+      // command-string selector does not change that recipient; judging its code
+      // belongs to no-dynamic-invocation rather than this explicit allowance.
+      const effective = sourceCode.resolveInvokedCommand(callExpr, {
+        embeddedCommandInterpreters: [],
+      })?.effective;
       if (!effective?.static) return false;
       return allowedSinks.has(effective.text) || allowedSinks.has(basename(effective.text));
     }

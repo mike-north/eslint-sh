@@ -204,3 +204,8 @@ command runs after its own options, located the way a wrapped command is located
 `noArgFlags` and `argFlags` are skipped, and an option in `stopsChainFlags` means no subcommand
 runs. The message names the command with its subcommand: `` `git fetch` must be run through
 `retry`. ``
+
+A `WrapperSpec` may set `shellBuiltin: true` for a wrapper that runs inside the current shell.
+Such entries match exact names: an executable such as `/tmp/command` is not the `command`
+builtin and its argument words remain opaque. Omitted or false retains utility-wrapper path
+matching. The same boolean field is accepted in the network-wrapper option and setting.
