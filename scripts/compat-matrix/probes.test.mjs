@@ -154,3 +154,21 @@ test('the Evidence table in docs/compat.md has a row for every probe, and no oth
   const rows = [...evidence.matchAll(/^\| `([a-z0-9-]+)` +\|/gm)].map((m) => `${m[1]}.sh`).sort();
   assert.deepEqual(rows, probeFiles);
 });
+
+test("every Evidence Checks cell matches its probe's checks header", () => {
+  const doc = readFileSync(join(repoRoot, 'packages/eslint-plugin/docs/compat.md'), 'utf8');
+  const rows = doc.slice(doc.indexOf('## Evidence')).split('\n');
+  for (const name of probeFiles) {
+    // Compare the rendered cell, including escaped pipes: a raw pipe would
+    // silently split a description into extra table columns.
+    const checks = header(readFileSync(join(probesDir, name), 'utf8'), 'checks').replaceAll(
+      '|',
+      '\\|',
+    );
+    const prefix = `| \`${name.slice(0, -3)}\` |`;
+    assert.ok(
+      rows.find((row) => row.startsWith(prefix))?.startsWith(`${prefix} ${checks} |`),
+      `${name}: Evidence Checks differs from # checks:`,
+    );
+  }
+});

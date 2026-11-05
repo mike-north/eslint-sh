@@ -4,7 +4,7 @@
 
 ## FormatSyntaxError.filename property
 
-The `Filename` option the caller passed to `format`<!-- -->, if any.
+The `Filename` option decoded as UTF-8 when passed as bytes, if any.
 
 **Signature:**
 

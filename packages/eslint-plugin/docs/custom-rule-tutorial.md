@@ -421,6 +421,11 @@ with, so you don't install `sh-ast` and its version always matches the records `
 They track the plugin's pinned `sh-ast` minor: an `sh-ast` 0.x minor bump is a minor release of the
 plugin.
 
+The low-level `/syntax` export `printSync` retains upstream behavior: literal vertical tabs and
+form feeds can change during printing, including inside quotes. It does not apply the high-level
+content refusal used by `format` or `getPrintedReplacement`. For an ESLint printed fix, use
+`getPrintedReplacement`, which refuses these values with `TypeError`.
+
 ## 8. Printed fixes
 
 Some fixes are easier to describe as an edit to the syntax than as new text. Turning
@@ -437,7 +442,8 @@ into an ESLint fix:
   returns `{ range, text }`, ready for `fixer.replaceTextRange(range, text)`. The range is
   `node.range`, or the whole file when `edited` is a `File`. `edited` must be a root `printSync`
   accepts (`File`, `Stmt`, `Word`, `Assign`, a `Command` or a `WordPart`), and output that is not
-  valid UTF-8 throws a `TypeError` instead of becoming a fix.
+  valid UTF-8 or edited syntax containing literal vertical tabs or form feeds throws a `TypeError`
+  instead of becoming a fix. A `File`'s `Name` is unprinted metadata and does not trigger that refusal.
 
 `docs/examples/no-backticks-rule.mjs` reports backtick command substitution and fixes it to `$(…)`:
 

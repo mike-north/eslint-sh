@@ -50,9 +50,9 @@ A node's position is only meaningful against the text it was parsed from. Applyi
 
 </td><td>
 
-Thrown by `format` when the input is not valid shell for the selected dialect.
+Thrown by `format` when input is invalid shell or cannot be formatted without losing content.
 
-It exists so callers can tell "your script is malformed" from every other failure and can point at the problem, without depending on how `sh-ast` reports parse failures. Formatting never returns partial output: a syntax error always surfaces as this error, never as text.
+It exists so callers can distinguish input that cannot be safely formatted from other failures and can point at the problem, without depending on how `sh-ast` reports parse failures. Formatting never returns partial output: a syntax error always surfaces as this error, never as text.
 
 `offset`<!-- -->, `line` and `column` are measured in the input string the caller passed, using the same UTF-16 units as ESLint locations, so they index that string directly even when it holds multibyte characters. `byteOffset` is the parser's own UTF-8 offset, kept for tools that address the source as bytes.
 

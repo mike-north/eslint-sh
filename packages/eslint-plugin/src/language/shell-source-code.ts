@@ -43,6 +43,42 @@ import type { CommandSiteIndex, ShellCommandSite } from './command-resolution.js
 import { resolveWord } from './word-resolution.js';
 
 /**
+ * Refuses edited syntax whose string or byte values the upstream printer treats as layout.
+ * Checking the edited tree also catches controls introduced by a rule, without refusing ordinary
+ * text edits elsewhere in a file. The input filename is metadata, never printer output.
+ * Iteration tolerates shared/cyclic records; sh-ast still validates
+ * the printable syntax itself.
+ */
+// format.ts's refusePrinterControlCharacters independently guards the formatter's source text.
+function refusePrinterControlCharacters(root: SyntaxNode): void {
+  const pending: unknown[] = [root.Type === 'File' ? { ...root, Name: '' } : root];
+  const seen = new Set<object>();
+  while (pending.length > 0) {
+    const current = pending.pop();
+    const unsafe =
+      (typeof current === 'string' && /[\v\f]/u.test(current)) ||
+      (current instanceof Uint8Array && current.some((byte) => byte === 0x0b || byte === 0x0c));
+    if (unsafe) {
+      throw new TypeError(
+        'cannot print a text fix containing literal vertical tabs and form feeds: ' +
+          'the printer changes their value',
+      );
+    }
+    // A checked byte-valued string is a leaf; its individual numbers are not syntax children.
+    if (current instanceof Uint8Array) {
+      continue;
+    }
+    if (current !== null && typeof current === 'object' && !seen.has(current)) {
+      seen.add(current);
+      const children: unknown[] = Object.values(current);
+      for (const child of children) {
+        pending.push(child);
+      }
+    }
+  }
+}
+
+/**
  * Shared instance — `ConfigCommentParser` is stateless (see
  * `@eslint/plugin-kit`'s implementation), so every `ShellSourceCode`
  * instance can safely reuse one parser rather than constructing its own.
@@ -811,8 +847,9 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    * @throws TypeError when `node` has no original record in this file (see
    * {@link ShellSourceCode.getEditableSyntax}), when `edited` is not a
    * printable root (the message names its type), or when the printer's output
-   * is not valid UTF-8. Non-UTF-8 output comes back from `printSync` as a
-   * `Uint8Array` and is never decoded lossily into a fix.
+   * is not valid UTF-8, or the edited syntax contains literal vertical tabs or
+   * form feeds that the printer cannot preserve. Non-UTF-8 output comes back
+   * from `printSync` as a `Uint8Array` and is never decoded lossily into a fix.
    * @throws `PrintError` or `PrintPanicError` (from sh-ast) when upstream's
    * printer fails for `edited` or `options`.
    */
@@ -824,6 +861,7 @@ export class ShellSourceCode extends TextSourceCodeBase<{
     const original = this.#originalSyntaxFor(node);
     const rootType = printableRootType(edited);
     const root = edited.Type === 'Stmt' ? { ...edited, Comments: null } : edited;
+    refusePrinterControlCharacters(root);
     const printed = printSync(root, options);
     if (typeof printed !== 'string') {
       throw new TypeError(
