@@ -65,7 +65,7 @@ describe("sh.configs['bash-3.2'] membership and shape (criterion 1)", () => {
     expect(pack.rules).toEqual(Object.fromEntries(COMPAT_GATES.map((rule) => [rule, 'error'])));
   });
 
-  it('targets Bash 3.2 and nothing else through languageOptions', () => {
+  it('requires Bash 3.2 support through languageOptions', () => {
     expect(pack.languageOptions).toEqual({ dialect: 'bash', minBashVersion: '3.2' });
   });
 

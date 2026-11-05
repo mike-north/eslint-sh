@@ -42,10 +42,10 @@ describe.each(NAME_POLICIES)('%s and embedded commands', (rule, inner, messageId
 
   it('preserves its command policy behind an absolute transparent wrapper', () => {
     const messages = verifyShell(`/usr/bin/sudo ${inner}`, {
-      languageOptions: {
-        dialect: rule === 'compat/no-source' ? 'posix' : 'bash',
-        minBashVersion: '3.2',
-      },
+      languageOptions:
+        rule === 'compat/no-source'
+          ? { dialect: 'posix' }
+          : { dialect: 'bash', minBashVersion: '3.2' },
       rules: { [`sh/${rule}`]: 'error' },
     });
     // Declaration status is a property of in-process builtins; that rule
