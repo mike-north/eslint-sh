@@ -1662,7 +1662,7 @@ class Generator {
     if (lineEnding === 'crlf') text = text.replace(/\n/gu, '\r\n');
     else if (lineEnding === 'mixed')
       text = text.replace(/\n/gu, () => (rng.chance(0.5) ? '\r\n' : '\n'));
-    const shellVersion = this.bash
+    const minBashVersion = this.bash
       ? rng.weighted([
           [5, undefined],
           [3, '3.2'],
@@ -1671,7 +1671,7 @@ class Generator {
       : undefined;
     return {
       dialect: this.dialect,
-      shellVersion,
+      minBashVersion,
       lineEnding,
       text,
       expectedStatus,
@@ -1681,9 +1681,9 @@ class Generator {
 }
 
 /**
- * The program for `seed`: `{ seed, dialect, shellVersion, lineEnding, text,
- * expectedStatus }`. `dialect` is `bash` or `posix`; `shellVersion` is the
- * Bash version the program is linted as targeting (which activates the
+ * The program for `seed`: `{ seed, dialect, minBashVersion, lineEnding, text,
+ * expectedStatus }`. `dialect` is `bash` or `posix`; `minBashVersion` is the
+ * minimum Bash version the program must support (which activates the
  * `compat/*` rules), or undefined. `text` may use CRLF line endings; with
  * every `\r\n` written `\n` it is the program a shell runs.
  */

@@ -98,7 +98,7 @@ export const noNegativeArrayIndex = createCompatRule<NoNegativeArrayIndexMessage
     },
     messages: {
       negativeIndex:
-        'Negative array subscripts need {{required}}, but this file targets {{target}}. Count from the length instead, for example `${arr[$((${#arr[@]}-1))]}`.',
+        'Negative array subscripts need {{required}}, but this file must support {{target}}. Count from the length instead, for example `${arr[$((${#arr[@]}-1))]}`.',
       useArrayLength:
         'Replace with `${{{name}}[$((${#{{name}}[@]}-{{n}}))]}` (the two differ only for an array with unset elements).',
     },

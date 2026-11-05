@@ -51,9 +51,9 @@ export const noCaseFallthrough = createCompatRule<NoCaseFallthroughMessageId>({
     },
     messages: {
       fallthrough:
-        "`;&` needs {{required}}, but this file targets {{target}}. Repeat the next branch's commands at the end of this branch and end it with `;;` instead.",
+        "`;&` needs {{required}}, but this file must support {{target}}. Repeat the next branch's commands at the end of this branch and end it with `;;` instead.",
       resume:
-        '`;;&` needs {{required}}, but this file targets {{target}}. End this branch with `;;` and test the patterns that follow it in a second `case` statement instead.',
+        '`;;&` needs {{required}}, but this file must support {{target}}. End this branch with `;;` and test the patterns that follow it in a second `case` statement instead.',
     },
   },
   create(context, gate) {

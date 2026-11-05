@@ -13,7 +13,7 @@
  * - `validateShellLanguageOptions` rejects a `directivePrefix` that is not a
  *   string, even one whose string form would be a valid label, and lists the
  *   supported dialects as a readable, comma-separated list.
- * - `normalizeShellLanguageOptions` omits `shellVersion` entirely when the
+ * - `normalizeShellLanguageOptions` omits `minBashVersion` entirely when the
  *   caller supplied none, rather than carrying an `undefined` key.
  *
  * @see ../src/language/shell-language.ts — TSDoc of `parse` and `createSourceCode`
@@ -88,7 +88,7 @@ describe('validateShellLanguageOptions', () => {
 });
 
 describe('normalizeShellLanguageOptions', () => {
-  it('has no shellVersion key at all when none was supplied', () => {
-    expect(Object.hasOwn(normalizeShellLanguageOptions({}), 'shellVersion')).toBe(false);
+  it('has no minBashVersion key at all when none was supplied', () => {
+    expect(Object.hasOwn(normalizeShellLanguageOptions({}), 'minBashVersion')).toBe(false);
   });
 });

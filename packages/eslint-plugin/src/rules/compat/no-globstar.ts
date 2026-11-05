@@ -37,7 +37,7 @@ export const noGlobstar = createCompatRule<NoGlobstarMessageId>({
     },
     messages: {
       globstar:
-        "`shopt -s globstar` needs {{required}}, but this file targets {{target}}, where `**` matches like `*`. Search the tree with `find` instead, for example `find dir -name '*.txt'`.",
+        "`shopt -s globstar` needs {{required}}, but this file must support {{target}}, where `**` matches like `*`. Search the tree with `find` instead, for example `find dir -name '*.txt'`.",
     },
   },
   create(context, gate) {

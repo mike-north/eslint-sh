@@ -56,7 +56,7 @@ type ShellVersionTest = 'set' | 'unset';
  * `-z` forms (`unset`) for a version variable `V`, not negated. Anything else
  * is `undefined`.
  */
-function shellVersionTest(
+function minBashVersionTest(
   sourceCode: ShellSourceCode,
   stmt: ShellNode | undefined,
 ): ShellVersionTest | undefined {
@@ -78,7 +78,7 @@ function shellVersionTest(
 function leavesUnlessVersioned(sourceCode: ShellSourceCode, stmt: ShellNode): boolean {
   if (stmt.type !== 'Stmt' || stmt.cmd?.type !== 'BinaryCmd') return false;
   const { op, x, y } = stmt.cmd;
-  const test = shellVersionTest(sourceCode, x);
+  const test = minBashVersionTest(sourceCode, x);
   if (!((op === OR_STMT && test === 'set') || (op === AND_STMT && test === 'unset'))) return false;
   if (y?.cmd?.type !== 'CallExpr') return false;
   const name = sourceCode.getCommandName(y.cmd);
@@ -98,11 +98,11 @@ function isGuarded(sourceCode: ShellSourceCode, node: ShellNode): boolean {
   let child = node;
   for (let parent = sourceCode.getParent(child); parent; parent = sourceCode.getParent(child)) {
     if (parent.type === 'IfClause' && parent.cond.length === 1) {
-      const test = shellVersionTest(sourceCode, parent.cond[0]);
+      const test = minBashVersionTest(sourceCode, parent.cond[0]);
       if (test === 'set' && parent.then.some((stmt) => stmt === child)) return true;
       if (test === 'unset' && parent.else === child) return true;
     } else if (parent.type === 'BinaryCmd' && parent.y === child) {
-      const test = shellVersionTest(sourceCode, parent.x);
+      const test = minBashVersionTest(sourceCode, parent.x);
       if (
         (parent.op === AND_STMT && test === 'set') ||
         (parent.op === OR_STMT && test === 'unset')

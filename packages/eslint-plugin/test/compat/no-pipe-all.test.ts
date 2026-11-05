@@ -10,7 +10,7 @@ import { describe } from 'vitest';
 import { noPipeAll } from '../../src/rules/compat/no-pipe-all.js';
 import { runShellRuleTests } from '../rule-tester.js';
 
-const BASH_3_2 = { dialect: 'bash', shellVersion: '3.2' } as const;
+const BASH_3_2 = { dialect: 'bash', minBashVersion: '3.2' } as const;
 
 /** One report on `line`, columns `column`..`endColumn`, with its suggestion's output. */
 function reported(line: number, column: number, endColumn: number, output: string) {
@@ -28,8 +28,8 @@ function reported(line: number, column: number, endColumn: number, output: strin
 describe('sh/compat/no-pipe-all', () => {
   runShellRuleTests('compat/no-pipe-all', noPipeAll, {
     valid: [
-      { name: '(b) bash 4.0', code: 'a |& b\n', languageOptions: { shellVersion: '4.0' } },
-      { name: '(b) shellVersion unset', code: 'a |& b\n' },
+      { name: '(b) bash 4.0', code: 'a |& b\n', languageOptions: { minBashVersion: '4.0' } },
+      { name: '(b) minBashVersion unset', code: 'a |& b\n' },
       { name: '(b) zsh is not gated', code: 'a |& b\n', languageOptions: { dialect: 'zsh' } },
       { name: '(c) the suggested spelling', code: 'a 2>&1 | b\n', languageOptions: BASH_3_2 },
       { name: 'a plain pipe', code: 'a | b\n', languageOptions: BASH_3_2 },
@@ -75,7 +75,7 @@ describe('sh/compat/no-pipe-all', () => {
       {
         name: '(a) bats is gated as bash',
         code: 'a |& b\n',
-        languageOptions: { dialect: 'bats', shellVersion: '3.2' },
+        languageOptions: { dialect: 'bats', minBashVersion: '3.2' },
         errors: [reported(1, 3, 5, 'a 2>&1 | b\n')],
       },
       {

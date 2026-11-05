@@ -1,6 +1,6 @@
 # `sh/compat/no-mapfile`
 
-Disallow the `mapfile` builtin and its synonym `readarray` in scripts whose target shell lacks
+Disallow the `mapfile` builtin and its synonym `readarray` in scripts that must support a shell lacking
 them: Bash older than 4.0, including the Bash 3.2 that macOS ships as `/bin/bash`, and POSIX sh.
 
 | Configs | Fixable     | Languages |
@@ -16,9 +16,9 @@ never filled.
 This is a version-compat rule. Whether it reports depends only on `languageOptions`, as
 described in [version compatibility](../../compat.md):
 
-- `shellVersion` unset: never reports. An unset version means the newest Bash.
-- `dialect: "bash"` (the default) or `"bats"`: reports when `shellVersion` is older than `4.0`.
-- `dialect: "posix"`: reports at any `shellVersion`.
+- `minBashVersion` unset: no Bash version constraint, so no report under `bash` or `bats`.
+- `dialect: "bash"` (the default) or `"bats"`: reports when `minBashVersion` is older than `4.0`.
+- `dialect: "posix"`: reports regardless of Bash releases.
 - `dialect: "mksh"` or `"zsh"`: never reports.
 
 The rule reports every command whose effective command is `mapfile` or `readarray`, after
@@ -31,7 +31,7 @@ For `mapfile -t NAME` or `readarray -t NAME`, written directly (no wrapper and n
 `VAR=value`) in a Bash or Bats file, the rule suggests a `while IFS= read -r` loop that fills
 the same array the same way:
 
-<!-- transform: {"kind": "suggestion", "dialect": "bash", "shellVersion": "3.2"} -->
+<!-- transform: {"kind": "suggestion", "dialect": "bash", "minBashVersion": "3.2"} -->
 
 ```sh
 mapfile -t lines < in.txt
@@ -57,12 +57,12 @@ assignment, a wrapper, and every file under `dialect: "posix"`.
 
 ## Options
 
-This rule has no options. Set the target through `languageOptions`:
+This rule has no options. Set the required support through `languageOptions`:
 
 ```js
 // eslint.config.js
 {
-  languageOptions: { dialect: 'bash', shellVersion: '3.2' },
+  languageOptions: { dialect: 'bash', minBashVersion: '3.2' },
   rules: {
     'sh/compat/no-mapfile': 'error',
   },
@@ -73,9 +73,9 @@ This rule has no options. Set the target through `languageOptions`:
 
 ### Incorrect
 
-With `shellVersion: "3.2"`:
+With `minBashVersion: "3.2"`:
 
-<!-- example: {"dialect": "bash", "shellVersion": "3.2", "findings": 3} -->
+<!-- example: {"dialect": "bash", "minBashVersion": "3.2", "findings": 3} -->
 ```sh
 mapfile -t lines < in.txt          # mapfile needs Bash 4.0
 git ls-files | readarray -t files  # readarray is the same builtin
@@ -84,9 +84,9 @@ command mapfile -t lines < in.txt  # reached through the command wrapper
 
 ### Correct
 
-With `shellVersion: "3.2"`:
+With `minBashVersion: "3.2"`:
 
-<!-- example: {"dialect": "bash", "shellVersion": "3.2"} -->
+<!-- example: {"dialect": "bash", "minBashVersion": "3.2"} -->
 ```sh
 { lines=(); while IFS= read -r || [ -n "$REPLY" ]; do lines+=("$REPLY"); done; } < in.txt
 
@@ -95,16 +95,16 @@ while IFS= read -r line; do
 done < in.txt
 ```
 
-With `shellVersion: "4.0"` or newer, or with no `shellVersion`:
+With `minBashVersion: "4.0"` or newer, or with no `minBashVersion`:
 
-<!-- example: {"dialect": "bash", "shellVersion": "4.0"} -->
+<!-- example: {"dialect": "bash", "minBashVersion": "4.0"} -->
 ```sh
 mapfile -t lines < in.txt
 ```
 
 ## When not to use it
 
-Turn the rule off when your scripts never run on Bash older than 4.0, or leave `shellVersion`
+Turn the rule off when your scripts never run on Bash older than 4.0, or leave `minBashVersion`
 unset, which makes the rule report nothing.
 
 ## Relationship to shellcheck
@@ -113,6 +113,6 @@ eslint-sh is a convention and contract linter: a policy layer, where shellcheck 
 layer. Run shellcheck beside it.
 
 shellcheck reports Bash-only features in scripts it treats as POSIX sh (the SC3xxx checks), but
-it cannot target a Bash version, so it cannot report `mapfile` in a script that must run on
+it cannot check support for a minimum Bash version, so it cannot report `mapfile` in a script that must run on
 Bash 3.2. shellcheck 0.11.0 does recommend `mapfile` or `read -a` over `a=($(cmd))` splitting (SC2207) under `-s bash`, which is
-the opposite advice for a Bash 3.2 target. This rule exists for that target.
+the opposite advice for a script that must support Bash 3.2. This rule checks that support requirement.

@@ -11,7 +11,7 @@ import { describe } from 'vitest';
 import { noPrintfTimeFormat } from '../../src/rules/compat/no-printf-time-format.js';
 import { runShellRuleTests } from '../rule-tester.js';
 
-const BASH_3_2 = { dialect: 'bash', shellVersion: '3.2' } as const;
+const BASH_3_2 = { dialect: 'bash', minBashVersion: '3.2' } as const;
 
 /** One report on line 1, columns `column`..`endColumn`. */
 function reported(format: string, column: number, endColumn: number, target = 'bash 3.2') {
@@ -31,9 +31,9 @@ describe('sh/compat/no-printf-time-format', () => {
       {
         name: '(b) bash 4.2',
         code: "printf '%(%Y)T\\n' 0\n",
-        languageOptions: { shellVersion: '4.2' },
+        languageOptions: { minBashVersion: '4.2' },
       },
-      { name: '(b) shellVersion unset', code: "printf '%(%Y)T\\n' 0\n" },
+      { name: '(b) minBashVersion unset', code: "printf '%(%Y)T\\n' 0\n" },
       { name: '(c) the suggested date', code: "date '+%Y'\n", languageOptions: BASH_3_2 },
       { name: 'an escaped percent sign', code: "printf '%%(%Y)T\\n'\n", languageOptions: BASH_3_2 },
       {
@@ -60,7 +60,7 @@ describe('sh/compat/no-printf-time-format', () => {
       {
         name: '(a) after -v name, at bash 4.1',
         code: "printf -v now '%(%F %T)T' -1\n",
-        languageOptions: { shellVersion: '4.1' },
+        languageOptions: { minBashVersion: '4.1' },
         errors: [reported('%F %T', 15, 26, 'bash 4.1')],
       },
       {
@@ -78,7 +78,7 @@ describe('sh/compat/no-printf-time-format', () => {
       {
         name: '(a) posix, any version',
         code: "printf '%(%Y)T'\n",
-        languageOptions: { dialect: 'posix', shellVersion: '5.2' },
+        languageOptions: { dialect: 'posix' },
         errors: [reported('%Y', 8, 16, 'POSIX sh')],
       },
       {

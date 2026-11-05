@@ -11,7 +11,7 @@ import { describe } from 'vitest';
 import { noParameterTransformation } from '../../src/rules/compat/no-parameter-transformation.js';
 import { runShellRuleTests } from '../rule-tester.js';
 
-const BASH_3_2 = { dialect: 'bash', shellVersion: '3.2' } as const;
+const BASH_3_2 = { dialect: 'bash', minBashVersion: '3.2' } as const;
 
 /** One report with an alternative, on line 1, columns `column`..`endColumn`. */
 function withAlternative(
@@ -59,19 +59,19 @@ describe('sh/compat/no-parameter-transformation', () => {
       {
         name: '(b) bash 5.2 has every operator',
         code: 'echo "${v@Q}" "${v@U}" "${a[@]@k}"\n',
-        languageOptions: { shellVersion: '5.2' },
+        languageOptions: { minBashVersion: '5.2' },
       },
       {
         name: '(b) bash 4.4 has @Q',
         code: 'echo "${v@Q}"\n',
-        languageOptions: { shellVersion: '4.4' },
+        languageOptions: { minBashVersion: '4.4' },
       },
       {
         name: '(b) bash 5.1 has @U and @K',
         code: 'echo "${v@U}" "${a[@]@K}"\n',
-        languageOptions: { shellVersion: '5.1' },
+        languageOptions: { minBashVersion: '5.1' },
       },
-      { name: '(b) shellVersion unset', code: 'echo "${v@Q}"\n' },
+      { name: '(b) minBashVersion unset', code: 'echo "${v@Q}"\n' },
       {
         name: '(c) the suggested printf %q',
         code: 'printf \'%q\' "$v"\n',
@@ -92,7 +92,7 @@ describe('sh/compat/no-parameter-transformation', () => {
       {
         name: '(a) @E suggests printf %b',
         code: 'echo "${e@E}"\n',
-        languageOptions: { shellVersion: '4.3' },
+        languageOptions: { minBashVersion: '4.3' },
         errors: [
           withAlternative('E', 'bash 4.4 or newer', 'bash 4.3', '`printf \'%b\' "$e"`', 7, 13),
         ],
@@ -155,7 +155,7 @@ describe('sh/compat/no-parameter-transformation', () => {
       {
         name: '(a) the case operators at bash 5.0 suggest the 4.0 case expansions; @Q is fine there',
         code: 'echo "${v@Q}" "${s@U}" "${s@u}" "${s@L}"\n',
-        languageOptions: { shellVersion: '5.0' },
+        languageOptions: { minBashVersion: '5.0' },
         errors: [
           withAlternative('U', 'bash 5.1 or newer', 'bash 5.0', '`"${s^^}"`', 16, 22),
           withAlternative('u', 'bash 5.1 or newer', 'bash 5.0', '`"${s^}"`', 25, 31),
@@ -165,13 +165,13 @@ describe('sh/compat/no-parameter-transformation', () => {
       {
         name: '(a) @K at bash 5.0 and @k at bash 5.1',
         code: 'echo "${a[@]@K}"\n',
-        languageOptions: { shellVersion: '5.0' },
+        languageOptions: { minBashVersion: '5.0' },
         errors: [withoutAlternative('K', 'bash 5.1 or newer', 'bash 5.0', 7, 16)],
       },
       {
         name: '(a) @k needs bash 5.2',
         code: 'echo "${a[@]@K}" "${a[@]@k}"\n',
-        languageOptions: { shellVersion: '5.1' },
+        languageOptions: { minBashVersion: '5.1' },
         errors: [withoutAlternative('k', 'bash 5.2 or newer', 'bash 5.1', 19, 28)],
       },
       {

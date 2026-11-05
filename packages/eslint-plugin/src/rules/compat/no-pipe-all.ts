@@ -41,7 +41,7 @@ export const noPipeAll = createCompatRule<NoPipeAllMessageId>({
     },
     messages: {
       pipeAll:
-        '`|&` needs {{required}}, but this file targets {{target}}. Write `cmd 2>&1 | other` instead.',
+        '`|&` needs {{required}}, but this file must support {{target}}. Write `cmd 2>&1 | other` instead.',
       useStderrRedirect: 'Replace `|&` with `2>&1 |`.',
     },
   },

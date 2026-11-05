@@ -11,7 +11,7 @@ import { describe } from 'vitest';
 import { noNameref } from '../../src/rules/compat/no-nameref.js';
 import { runShellRuleTests } from '../rule-tester.js';
 
-const BASH_3_2 = { dialect: 'bash', shellVersion: '3.2' } as const;
+const BASH_3_2 = { dialect: 'bash', minBashVersion: '3.2' } as const;
 
 /** One report on line 1, columns `column`..`endColumn`. */
 function reported(
@@ -37,9 +37,9 @@ describe('sh/compat/no-nameref', () => {
       {
         name: '(b) bash 4.3',
         code: 'f() { local -n ref=$1; }\n',
-        languageOptions: { shellVersion: '4.3' },
+        languageOptions: { minBashVersion: '4.3' },
       },
-      { name: '(b) shellVersion unset', code: 'declare -n ref=x\n' },
+      { name: '(b) minBashVersion unset', code: 'declare -n ref=x\n' },
       {
         name: '(c) the suggested printf -v and indirect read',
         code: 'f() { printf -v "$1" \'%s\' value; }\ng() { echo "${!1}"; }\n',
@@ -67,7 +67,7 @@ describe('sh/compat/no-nameref', () => {
       {
         name: '(a) declare -n at bash 4.2',
         code: 'declare -n r=target\n',
-        languageOptions: { shellVersion: '4.2' },
+        languageOptions: { minBashVersion: '4.2' },
         errors: [reported('declare', 9, 11, 'bash 4.2')],
       },
       {

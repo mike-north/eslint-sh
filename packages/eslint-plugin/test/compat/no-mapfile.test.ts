@@ -17,7 +17,7 @@ import { describe, expect, it } from 'vitest';
 import { noMapfile } from '../../src/rules/compat/no-mapfile.js';
 import { runShellRuleTests } from '../rule-tester.js';
 
-const BASH_3_2 = { dialect: 'bash', shellVersion: '3.2' } as const;
+const BASH_3_2 = { dialect: 'bash', minBashVersion: '3.2' } as const;
 const POSIX = { dialect: 'posix' } as const;
 
 /** The loop the suggestion writes for `array`, as the rule spells it. */
@@ -54,18 +54,21 @@ describe('sh/compat/no-mapfile', () => {
       {
         name: '(b) mapfile at bash 4.0',
         code: 'mapfile -t lines < in.txt\n',
-        languageOptions: { shellVersion: '4.0' },
+        languageOptions: { minBashVersion: '4.0' },
       },
       {
         name: '(b) readarray at bash 5',
         code: 'readarray -t lines < in.txt\n',
-        languageOptions: { shellVersion: '5' },
+        languageOptions: { minBashVersion: '5' },
       },
-      { name: '(b) shellVersion unset means the newest bash', code: 'mapfile -t lines < in.txt\n' },
+      {
+        name: '(b) minBashVersion unset means the newest bash',
+        code: 'mapfile -t lines < in.txt\n',
+      },
       {
         name: '(b) zsh has no gate data, so no report',
         code: 'mapfile -t lines < in.txt\n',
-        languageOptions: { dialect: 'zsh', shellVersion: '3.2' },
+        languageOptions: { dialect: 'zsh' },
       },
       // (c) the suggested alternative → clean.
       {
@@ -117,7 +120,7 @@ describe('sh/compat/no-mapfile', () => {
       {
         name: '(a) mapfile -t with no name fills MAPFILE',
         code: 'mapfile -t <<< "$text"\n',
-        languageOptions: { shellVersion: '3' },
+        languageOptions: { minBashVersion: '3' },
         errors: [
           reported(
             'mapfile',
@@ -162,7 +165,7 @@ describe('sh/compat/no-mapfile', () => {
       {
         name: '(a) bats files are gated as bash',
         code: 'mapfile -t lines < in.txt\n',
-        languageOptions: { dialect: 'bats', shellVersion: '3.2' },
+        languageOptions: { dialect: 'bats', minBashVersion: '3.2' },
         errors: [
           reported(
             'mapfile',
@@ -212,7 +215,7 @@ describe('sh/compat/no-mapfile', () => {
       {
         name: '(a) posix has no arrays: reported at any version, no suggestion',
         code: 'mapfile -t lines < in.txt\n',
-        languageOptions: { dialect: 'posix', shellVersion: '5.2' },
+        languageOptions: { dialect: 'posix' },
         errors: [reported('mapfile', 'POSIX sh', [1, 1, 17])],
       },
     ],

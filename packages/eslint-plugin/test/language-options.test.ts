@@ -1,7 +1,7 @@
 /**
  * Criterion 4 of https://github.com/mike-north/eslint-sh/issues/20:
  * `validateLanguageOptions` rejects an invalid dialect with a helpful
- * message; accepts all five dialects plus `shellVersion`;
+ * message; accepts all five dialects, with a Bash floor only for bash/bats;
  * `normalizeLanguageOptions(...).toJSON()` is stable for ESLint's config
  * caching regardless of the input object's key order.
  *
@@ -11,12 +11,12 @@
  * end-to-end half (a custom prefix actually suppressing through a real
  * `Linter.verify()`) lives in `directives.test.ts`.
  *
- * Also covers `shellVersion` shape validation for
- * https://github.com/mike-north/eslint-sh/issues/34 — `shellVersion` no
+ * Also covers `minBashVersion` shape validation for
+ * https://github.com/mike-north/eslint-sh/issues/34 — `minBashVersion` no
  * longer silently accepts garbage; see the "issue #34" describe block below.
  *
  * @see design/PACKAGES.md — `languageOptions` schema (`dialect`,
- *   `shellVersion`)
+ *   `minBashVersion`)
  * @see design/ARCHITECTURE.md — "SourceCode and Language objects" (directive
  *   prefix configurability)
  * @see https://eslint.org/docs/latest/extend/languages —
@@ -40,9 +40,9 @@ describe('validateShellLanguageOptions', () => {
     }).not.toThrow();
   });
 
-  it('accepts a shellVersion string alongside a dialect', () => {
+  it('accepts a minBashVersion string alongside a dialect', () => {
     expect(() => {
-      validateShellLanguageOptions({ dialect: 'bash', shellVersion: '3.2' });
+      validateShellLanguageOptions({ dialect: 'bash', minBashVersion: '3.2' });
     }).not.toThrow();
   });
 
@@ -72,14 +72,14 @@ describe('validateShellLanguageOptions', () => {
     }
   });
 
-  it('negative: rejects a non-string shellVersion', () => {
+  it('negative: rejects a non-string minBashVersion', () => {
     expect(() => {
-      validateShellLanguageOptions({ shellVersion: 3.2 });
-    }).toThrow(/shellVersion/);
+      validateShellLanguageOptions({ minBashVersion: 3.2 });
+    }).toThrow(/minBashVersion/);
   });
 
   /**
-   * https://github.com/mike-north/eslint-sh/issues/34: `shellVersion`
+   * https://github.com/mike-north/eslint-sh/issues/34: `minBashVersion`
    * accepted any string — `'99.99'`, `'not-a-version'`, `''` — with exit 0
    * and zero feedback. These cases pin the fix: shape-valid values (MAJOR or
    * MAJOR.MINOR, numeric) continue to normalize exactly as before, and each
@@ -87,54 +87,54 @@ describe('validateShellLanguageOptions', () => {
    * shape-valid but nonexistent version like `'99.99'` remains accepted —
    * the check is shape, not a known-versions list).
    */
-  describe('issue #34: shellVersion shape validation', () => {
+  describe('issue #34: minBashVersion shape validation', () => {
     it.each(['3.2', '5', '10.14', '0', '0.0'])(
-      'accepts shape-valid shellVersion %j',
-      (shellVersion) => {
+      'accepts shape-valid minBashVersion %j',
+      (minBashVersion) => {
         expect(() => {
-          validateShellLanguageOptions({ shellVersion });
+          validateShellLanguageOptions({ minBashVersion });
         }).not.toThrow();
       },
     );
 
     it('accepts "99.99" — shape-valid though not a real known version', () => {
       expect(() => {
-        validateShellLanguageOptions({ shellVersion: '99.99' });
+        validateShellLanguageOptions({ minBashVersion: '99.99' });
       }).not.toThrow();
     });
 
     it('negative: rejects "not-a-version" with a message naming the option, value, and accepted shape', () => {
       expect.assertions(4);
       try {
-        validateShellLanguageOptions({ shellVersion: 'not-a-version' });
+        validateShellLanguageOptions({ minBashVersion: 'not-a-version' });
       } catch (error) {
         const message = (error as Error).message;
-        expect(message).toContain('shellVersion');
+        expect(message).toContain('minBashVersion');
         expect(message).toContain('not-a-version');
         expect(message).toMatch(/MAJOR/);
         expect(error).toBeInstanceOf(TypeError);
       }
     });
 
-    it('negative: rejects an empty-string shellVersion', () => {
+    it('negative: rejects an empty-string minBashVersion', () => {
       expect(() => {
-        validateShellLanguageOptions({ shellVersion: '' });
-      }).toThrow(/shellVersion/);
+        validateShellLanguageOptions({ minBashVersion: '' });
+      }).toThrow(/minBashVersion/);
     });
 
     it.each(['3.', '.2', '3.2.1', 'v3.2', '3.2-rc1', ' 3.2', '3.2 '])(
-      'negative: rejects malformed shellVersion shape %j',
-      (shellVersion) => {
+      'negative: rejects malformed minBashVersion shape %j',
+      (minBashVersion) => {
         expect(() => {
-          validateShellLanguageOptions({ shellVersion });
+          validateShellLanguageOptions({ minBashVersion });
         }).toThrow(TypeError);
       },
     );
 
-    it('negative: rejects a non-string shellVersion (null)', () => {
+    it('negative: rejects a non-string minBashVersion (null)', () => {
       expect(() => {
-        validateShellLanguageOptions({ shellVersion: null });
-      }).toThrow(/shellVersion/);
+        validateShellLanguageOptions({ minBashVersion: null });
+      }).toThrow(/minBashVersion/);
     });
   });
 
@@ -174,19 +174,19 @@ describe('normalizeShellLanguageOptions', () => {
     expect(normalizeShellLanguageOptions({}).dialect).toBe('bash');
   });
 
-  it('preserves an explicit dialect and shellVersion', () => {
-    const normalized = normalizeShellLanguageOptions({ dialect: 'posix', shellVersion: '5.2' });
-    expect(normalized.dialect).toBe('posix');
-    expect(normalized.shellVersion).toBe('5.2');
+  it('preserves an explicit dialect and minBashVersion', () => {
+    const normalized = normalizeShellLanguageOptions({ dialect: 'bats', minBashVersion: '5.2' });
+    expect(normalized.dialect).toBe('bats');
+    expect(normalized.minBashVersion).toBe('5.2');
   });
 
   it("toJSON() output has a fixed key order regardless of the input object's own key order (cache-key stability)", () => {
     const optionsInOneOrder = normalizeShellLanguageOptions({
       dialect: 'bash',
-      shellVersion: '3.2',
+      minBashVersion: '3.2',
     });
     const optionsInAnotherOrder = normalizeShellLanguageOptions({
-      shellVersion: '3.2',
+      minBashVersion: '3.2',
       dialect: 'bash',
     });
 
@@ -194,11 +194,11 @@ describe('normalizeShellLanguageOptions', () => {
     // exactly the mechanism ESLint's config-caching machinery relies on.
     expect(JSON.stringify(optionsInOneOrder)).toBe(JSON.stringify(optionsInAnotherOrder));
     expect(JSON.stringify(optionsInOneOrder)).toBe(
-      '{"dialect":"bash","directivePrefix":"eslint","shellVersion":"3.2"}',
+      '{"dialect":"bash","directivePrefix":"eslint","minBashVersion":"3.2"}',
     );
   });
 
-  it('toJSON() omits shellVersion entirely when it was never set (not present as `undefined`), but always includes directivePrefix', () => {
+  it('toJSON() omits minBashVersion entirely when it was never set (not present as `undefined`), but always includes directivePrefix', () => {
     const normalized = normalizeShellLanguageOptions({});
     expect(JSON.stringify(normalized)).toBe('{"dialect":"bash","directivePrefix":"eslint"}');
     expect(Object.keys(normalized.toJSON())).toEqual(['dialect', 'directivePrefix']);

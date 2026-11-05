@@ -393,7 +393,7 @@ function withUnusedDirectiveFixRange(comment: ShNode, text: string): ShNode {
  * the string `jq`?", "which command does this invocation run?", and "which
  * commands does this file run, and where?" by delegating to
  * `sh-ast/analyze`. They never reinterpret words themselves, so every rule
- * gets the same answer for the same syntax. `dialect` and `shellVersion`
+ * gets the same answer for the same syntax. `dialect` and `minBashVersion`
  * expose the file's normalized language options.
  *
  * Syntax access (`getSyntax`, `getViewNode`, `getIndexFromSyntaxPos`,
@@ -466,8 +466,8 @@ export class ShellSourceCode extends TextSourceCodeBase<{
   /** The normalized `languageOptions.dialect` this file was parsed with. */
   readonly #dialect: ShellDialect;
 
-  /** The configured `languageOptions.shellVersion`, if the config supplied one. */
-  readonly #shellVersion: string | undefined;
+  /** The configured `languageOptions.minBashVersion`, if the config supplied one. */
+  readonly #minBashVersion: string | undefined;
 
   /** This file's coordinate index; see `#textCoordinates`. */
   #ownCoordinates: SourceCoordinates | undefined;
@@ -492,7 +492,7 @@ export class ShellSourceCode extends TextSourceCodeBase<{
     ast: ShFile;
     directivePrefix?: string;
     dialect?: ShellDialect;
-    shellVersion?: string;
+    minBashVersion?: string;
   }) {
     super(options);
     // Defensive defaults for direct construction outside the `ShellLanguage`
@@ -500,7 +500,7 @@ export class ShellSourceCode extends TextSourceCodeBase<{
     // supplies the already-normalized, defaulted values.
     this.#directivePrefix = options.directivePrefix ?? 'eslint';
     this.#dialect = options.dialect ?? 'bash';
-    this.#shellVersion = options.shellVersion;
+    this.#minBashVersion = options.minBashVersion;
     this.#directiveLabels = buildDirectiveLabels(this.#directivePrefix);
     this.#inlineConfigPattern = buildInlineConfigPattern(this.#directivePrefix);
   }
@@ -515,12 +515,13 @@ export class ShellSourceCode extends TextSourceCodeBase<{
   }
 
   /**
-   * The configured `languageOptions.shellVersion` (a `MAJOR[.MINOR]` string
+   * The configured `languageOptions.minBashVersion` (a `MAJOR[.MINOR]` string
    * such as `"3.2"`), or `undefined` when the config does not set one. The
-   * parser never reads it; it exists for rules that gate on shell version.
+   * script must support this Bash and every newer release. The parser never
+   * reads it; compatibility rules use it as a floor with no upper limit.
    */
-  get shellVersion(): string | undefined {
-    return this.#shellVersion;
+  get minBashVersion(): string | undefined {
+    return this.#minBashVersion;
   }
 
   /**

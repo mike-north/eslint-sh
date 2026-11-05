@@ -48,7 +48,7 @@ export const noAppendAllRedirect = createCompatRule<NoAppendAllRedirectMessageId
     },
     messages: {
       appendAll:
-        '`&>>` needs {{required}}, but this file targets {{target}}. Append both streams with `>> file 2>&1` instead.',
+        '`&>>` needs {{required}}, but this file must support {{target}}. Append both streams with `>> file 2>&1` instead.',
       useAppendRedirects: 'Replace `&>> {{file}}` with `>> {{file}} 2>&1`.',
     },
   },

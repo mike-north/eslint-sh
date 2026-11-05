@@ -41,26 +41,20 @@ function isValidDirectivePrefix(value: unknown): value is string {
 }
 
 /**
- * Matches the `MAJOR[.MINOR]` numeric shape {@link validateShellLanguageOptions}
- * requires `shellVersion` to have (issue #34: the sibling `dialect` option throws
- * an exemplary enum-listing TypeError, while `shellVersion` accepted any
- * string — including `''` and `'not-a-version'` — with zero feedback). This
- * validates *shape only*, not membership in a known-versions list: a
- * shape-valid but nonexistent version like `'99.99'` is intentionally
- * accepted, per this issue's acceptance criteria and non-goals (per-dialect
- * known-version allowlists are out of scope). How rules consume
- * `shellVersion` is defined by the `compat/*` rules' gate
- * (`src/rules/compat/version-gates.ts`, documented in `docs/compat.md`).
+ * The Bash floor accepts numeric MAJOR[.MINOR] values, including future
+ * releases. Validation checks shape rather than a release allowlist;
+ * compatibility rules compare the floor with each feature's first release.
  */
-const SHELL_VERSION_PATTERN = /^\d+(?:\.\d+)?$/u;
+const MIN_BASH_VERSION_PATTERN = /^\d+(?:\.\d+)?$/u;
 
-function isValidShellVersionShape(value: string): boolean {
-  return SHELL_VERSION_PATTERN.test(value);
+/** Whether a Bash floor has the numeric shape required for comparison. */
+function isValidMinBashVersionShape(value: string): boolean {
+  return MIN_BASH_VERSION_PATTERN.test(value);
 }
 
 /**
  * `languageOptions` accepted by {@link ShellLanguage}: `dialect` selects
- * mvdan/sh's `LangVariant` through a consumer-owned mapping (default `"bash"`); `shellVersion`
+ * mvdan/sh's `LangVariant` through a consumer-owned mapping (default `"bash"`); `minBashVersion`
  * is consumed by the rule layer (e.g. the bash-3.2 compatibility pack),
  * never by the parser itself.
  *
@@ -77,13 +71,14 @@ export interface ShellLanguageOptions extends Record<string, unknown> {
   readonly dialect?: ShellDialect;
 
   /**
-   * The Bash version (`MAJOR[.MINOR]`, such as `"3.2"`) the scripts must run
-   * on. The parser ignores it. The `compat/*` rules read it: unset means the
-   * newest version, versions compare numerically by major then minor, and
-   * under `dialect: "posix"` Bash-only features are unavailable at any
-   * version.
+   * The minimum Bash version (`MAJOR[.MINOR]`, such as `"3.2"`) the
+   * script must support, including every newer Bash. Only valid with the
+   * `bash` or `bats` dialect (the default is `bash`). The parser ignores
+   * it; `compat/*` rules report features unavailable at this floor. Unset
+   * means no Bash version constraint. Versions compare numerically by
+   * major then minor, with no upper version limit.
    */
-  readonly shellVersion?: string;
+  readonly minBashVersion?: string;
 
   /**
    * The prefix directive/inline-config comments must start with — e.g. the
@@ -98,14 +93,14 @@ export interface ShellLanguageOptions extends Record<string, unknown> {
 
 /**
  * The plain-data shape {@link NormalizedShellLanguageOptions.toJSON} returns:
- * `dialect` and `directivePrefix` always present (both defaulted), `shellVersion`
+ * `dialect` and `directivePrefix` always present (both defaulted), `minBashVersion`
  * present only when the caller supplied one. Keys are always emitted in this
  * fixed order so that two logically-identical inputs serialize identically
  * regardless of the key order the caller happened to use — the property this
  * type exists to guarantee for cache-key stability (see
  * {@link NormalizedShellLanguageOptions}). `directivePrefix` is included
- * unconditionally (like `dialect`, unlike `shellVersion`) because — like
- * `dialect` and unlike `shellVersion` — it always has a concrete effect on
+ * unconditionally (like `dialect`, unlike `minBashVersion`) because — like
+ * `dialect` and unlike `minBashVersion` — it always has a concrete effect on
  * linting results (which comments the `SourceCode` recognizes as directives)
  * whether or not the caller supplied one, so two configs that differ only in
  * an *implicit* default vs. an *explicit* `directivePrefix: "eslint"` must
@@ -116,7 +111,7 @@ export interface ShellLanguageOptions extends Record<string, unknown> {
 export interface ShellLanguageOptionsJSON {
   readonly dialect: ShellDialect;
   readonly directivePrefix: string;
-  readonly shellVersion?: string;
+  readonly minBashVersion?: string;
 }
 
 /**
@@ -134,20 +129,22 @@ export interface ShellLanguageOptionsJSON {
 export interface NormalizedShellLanguageOptions extends Record<string, unknown> {
   readonly dialect: ShellDialect;
   readonly directivePrefix: string;
-  readonly shellVersion?: string;
+  readonly minBashVersion?: string;
   toJSON(): ShellLanguageOptionsJSON;
 }
 
 /**
  * Validates `languageOptions` for {@link ShellLanguage}. Throws a
  * `TypeError` when `dialect` is present but not one of the five supported
- * dialects, when `shellVersion` is present but not a string or does not
- * match the `MAJOR[.MINOR]` numeric shape (see {@link SHELL_VERSION_PATTERN};
+ * dialects, when `minBashVersion` is present but not a string or does not
+ * match the `MAJOR[.MINOR]` numeric shape (see {@link MIN_BASH_VERSION_PATTERN};
  * e.g. `''` and `'not-a-version'` are rejected, but a shape-valid,
  * nonexistent version like `'99.99'` is accepted — shape is validated, not
  * membership in a known-versions list), or when `directivePrefix` is present
  * but not a valid directive-comment label (see {@link DIRECTIVE_PREFIX_PATTERN}).
- * Unknown keys are silently ignored, per the ESLint `Language` contract.
+ * The Bash floor is rejected for dialects other than `bash` and `bats`.
+ * The removed `shellVersion` key throws with migration guidance, even if
+ * its value is undefined. Other unknown keys are silently ignored.
  *
  * The parameter is treated as `Record<string, unknown>` internally (rather
  * than trusting {@link ShellLanguageOptions}'s declared field types) because
@@ -157,7 +154,14 @@ export interface NormalizedShellLanguageOptions extends Record<string, unknown> 
  * @public
  */
 export function validateShellLanguageOptions(languageOptions: Record<string, unknown>): void {
-  const { dialect, shellVersion, directivePrefix } = languageOptions;
+  // A removed key must not disappear during normalization: that would
+  // silently disable the consumer's compatibility requirement.
+  if ('shellVersion' in languageOptions) {
+    throw new TypeError(
+      '@eslint-sh/eslint-plugin: languageOptions.shellVersion has been removed. Use languageOptions.minBashVersion with dialect "bash" or "bats" instead.',
+    );
+  }
+  const { dialect, minBashVersion, directivePrefix } = languageOptions;
   if (dialect !== undefined && !isShellDialect(dialect)) {
     throw new TypeError(
       `@eslint-sh/eslint-plugin: languageOptions.dialect must be one of ${SUPPORTED_SHELL_DIALECTS.join(
@@ -165,17 +169,27 @@ export function validateShellLanguageOptions(languageOptions: Record<string, unk
       )}; received ${JSON.stringify(dialect)}.`,
     );
   }
-  if (shellVersion !== undefined && typeof shellVersion !== 'string') {
+  if (
+    minBashVersion !== undefined &&
+    dialect !== undefined &&
+    dialect !== 'bash' &&
+    dialect !== 'bats'
+  ) {
     throw new TypeError(
-      `@eslint-sh/eslint-plugin: languageOptions.shellVersion must be a string (e.g. "3.2"); received ${JSON.stringify(
-        shellVersion,
+      `@eslint-sh/eslint-plugin: languageOptions.minBashVersion applies only to bash and bats; dialect is "${dialect}". Remove minBashVersion or set dialect to "bash" or "bats".`,
+    );
+  }
+  if (minBashVersion !== undefined && typeof minBashVersion !== 'string') {
+    throw new TypeError(
+      `@eslint-sh/eslint-plugin: languageOptions.minBashVersion must be a string (e.g. "3.2"); received ${JSON.stringify(
+        minBashVersion,
       )}.`,
     );
   }
-  if (typeof shellVersion === 'string' && !isValidShellVersionShape(shellVersion)) {
+  if (typeof minBashVersion === 'string' && !isValidMinBashVersionShape(minBashVersion)) {
     throw new TypeError(
-      `@eslint-sh/eslint-plugin: languageOptions.shellVersion must match the shape MAJOR[.MINOR] (e.g. "3.2", "5"); received ${JSON.stringify(
-        shellVersion,
+      `@eslint-sh/eslint-plugin: languageOptions.minBashVersion must match the shape MAJOR[.MINOR] (e.g. "3.2", "5"); received ${JSON.stringify(
+        minBashVersion,
       )}.`,
     );
   }
@@ -204,18 +218,18 @@ export function normalizeShellLanguageOptions(
   const dialect = (languageOptions.dialect as ShellDialect | undefined) ?? 'bash';
   const directivePrefix =
     (languageOptions.directivePrefix as string | undefined) ?? DEFAULT_DIRECTIVE_PREFIX;
-  const shellVersion = languageOptions.shellVersion as string | undefined;
+  const minBashVersion = languageOptions.minBashVersion as string | undefined;
   return {
     dialect,
     directivePrefix,
     // `exactOptionalPropertyTypes` forbids assigning `undefined` to an
     // optional property directly — omit the key entirely rather than set it
-    // to `undefined` when the caller didn't supply a shellVersion.
-    ...(shellVersion === undefined ? {} : { shellVersion }),
+    // to `undefined` when the caller didn't supply a minBashVersion.
+    ...(minBashVersion === undefined ? {} : { minBashVersion }),
     toJSON(): ShellLanguageOptionsJSON {
-      return shellVersion === undefined
+      return minBashVersion === undefined
         ? { dialect, directivePrefix }
-        : { dialect, directivePrefix, shellVersion };
+        : { dialect, directivePrefix, minBashVersion };
     },
   };
 }

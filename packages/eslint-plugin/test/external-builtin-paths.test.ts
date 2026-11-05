@@ -27,7 +27,7 @@ describe.each(['command', 'exec', 'builtin'])('external program named %s', (base
       verifyShell(`${program} ${args}`, {
         languageOptions: {
           dialect: rule === 'compat/no-source' ? 'posix' : 'bash',
-          shellVersion: '3.2',
+          minBashVersion: '3.2',
         },
         rules: { [`sh/${rule}`]: 'error' },
       }),

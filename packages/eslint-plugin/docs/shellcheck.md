@@ -33,7 +33,7 @@ For a complete GitHub Actions job, exit codes, a pre-commit hook and editor setu
 
 Give them the same target shell, since each reads its own configuration. shellcheck takes it
 from the shebang, a `# shellcheck shell=…` directive, or a `.bash`, `.bats` or `.ksh` extension;
-eslint-sh takes it from `languageOptions.dialect` and `languageOptions.shellVersion`. The `bash-3.2` and
+eslint-sh takes it from `languageOptions.dialect` and `languageOptions.minBashVersion`. The `bash-3.2` and
 `posix-portable` presets set the latter for you, and
 [`sh/shebang-matches-dialect`](./rules/shebang-matches-dialect.md) reports a
 shebang that disagrees with the configured dialect, so the two tools do not end up advising for

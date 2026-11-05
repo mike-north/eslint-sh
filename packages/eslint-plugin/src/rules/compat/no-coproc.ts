@@ -37,7 +37,7 @@ export const noCoproc = createCompatRule<NoCoprocMessageId>({
     },
     messages: {
       coproc:
-        '`coproc` needs {{required}}, but this file targets {{target}}. Use a named pipe instead: create it with `mkfifo`, start the coprocess in the background reading or writing the pipe, and open the pipe from the script.',
+        '`coproc` needs {{required}}, but this file must support {{target}}. Use a named pipe instead: create it with `mkfifo`, start the coprocess in the background reading or writing the pipe, and open the pipe from the script.',
     },
   },
   create(context, gate) {
