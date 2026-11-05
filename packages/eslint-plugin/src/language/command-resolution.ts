@@ -118,8 +118,9 @@ const commandSiteIndexes = new WeakMap<ShellFile, CommandSiteIndex>();
  * @throws `ShAnalyzeMaxDepthError` (from `sh-ast/analyze`) when the file's
  * nesting exceeds analysis's recursion guard. It propagates unchanged: a
  * partial index would silently omit real commands, so callers fail closed.
- * `ShellLanguage.parse` calls this first and turns that error into the file's
- * fatal message, so no rule ever meets it on a file ESLint parsed.
+ * Parsing calls this first for potentially deep syntax trees and turns that
+ * error into the file's fatal message. Shallow trees cannot hit the structural
+ * limit and keep lazy enumeration, so no rule meets a depth refusal.
  * @internal
  */
 export function buildCommandSiteIndex(file: ShellFile): CommandSiteIndex {

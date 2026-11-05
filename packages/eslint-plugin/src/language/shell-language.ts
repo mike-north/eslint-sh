@@ -13,7 +13,7 @@ import {
 } from 'sh-ast';
 import type { File, FileError, Language, OkParseResult, ParseResult } from '@eslint/core';
 import { ShAnalyzeMaxDepthError } from 'sh-ast/analyze';
-import { buildCommandSiteIndex } from './command-resolution.js';
+import { validateCommandAnalysis } from './command-analysis-validation.js';
 import { firstDroppedTextIndex } from './end-of-input-marker.js';
 import { nonShellFileError } from './non-shell-file-guard.js';
 import { findParseDepthViolation, type ParseDepthViolation } from './parse-depth-guard.js';
@@ -83,7 +83,7 @@ function depthViolationError(violation: ParseDepthViolation, source: string): Fi
 
 /**
  * The fatal message for a file `enumerateCommands` refuses. Rules reach that
- * analysis through {@link buildCommandSiteIndex}, and an exception thrown from a
+ * analysis through command helpers, and an exception thrown from a
  * rule ends the whole ESLint run, so the refusal has to happen here, while one
  * file can still fail on its own. There is no position: the analysis reports
  * only that the limit was passed.
@@ -307,7 +307,7 @@ export class ShellLanguage implements Language {
       }
       const parsed = parseWithPositionsSync(text, parseOptions);
       const ast = adaptSyntaxFile(parsed.File, text, parsed.Positions);
-      buildCommandSiteIndex(ast);
+      validateCommandAnalysis(ast);
       return { ok: true, ast };
     } catch (error) {
       if (error instanceof ShAnalyzeMaxDepthError) {

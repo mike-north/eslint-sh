@@ -438,9 +438,9 @@ export class ShellSourceCode extends TextSourceCodeBase<{
 
   /**
    * Every command site in this file, from one `enumerateCommands` call over
-   * the original syntax, built the first time a command helper needs it and
-   * reused for the rest of the lint run. Files whose rules never ask a
-   * command question never pay for (or fail on) enumeration.
+   * the original syntax, acquired on the first command question and reused.
+   * Parsing already builds it for potentially deep trees so a depth refusal
+   * stays a per-file diagnostic; shallow trees keep lazy enumeration.
    */
   #commandSites: CommandSiteIndex | undefined;
 
@@ -912,14 +912,14 @@ export class ShellSourceCode extends TextSourceCodeBase<{
     return coordinates.fromByteOffset(exactByteOffset(pos));
   }
 
-  /** This file's command-site index, built by one `enumerateCommands` call on first use. */
+  /** Acquires the shared index, reusing any preflight analysis performed while parsing. */
   #getCommandSiteIndex(): CommandSiteIndex {
     this.#commandSites ??= buildCommandSiteIndex(this.ast);
     return this.#commandSites;
   }
 
   /**
-   * Looks up `callExpr`'s `CommandSite` in this file's lazily built index.
+   * Looks up `callExpr`'s `CommandSite` in this file's shared index.
    * The `CallExpr` is validated before the index is built, so a misuse
    * reports `TypeError` rather than an unrelated analysis error.
    */

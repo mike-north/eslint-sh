@@ -1,6 +1,7 @@
 /**
- * `ShellSourceCode` builds its command-site index with one
- * `enumerateCommands` call per linted file, lazily, keyed by the raw
+ * Ordinary files build a command-site index lazily; potentially deep files
+ * validate it during parsing so depth refusals cannot escape from a rule.
+ * The single `enumerateCommands` call per linted file is keyed by the raw
  * `CallExpr` identity analysis reports as `CommandSite.node` (issue #90,
  * criterion 3). `enumerateCommands` is wrapped in a counting spy here, in a
  * file of its own so the module mock does not reach any other suite.

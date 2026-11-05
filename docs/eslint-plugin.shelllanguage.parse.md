@@ -6,7 +6,7 @@
 
 Parses `file.body` (guaranteed to be a `string`<!-- -->, since `fileType` is `"text"`<!-- -->) with one synchronous parse and its original-position snapshot, mapping the result to the `{ok: true, ast}` / `{ok: false, errors}` shape `Language.parse` is required to return. Never throws — parse failures are reported as fatal lint messages, per the `Language` contract.
 
-A file whose extension marks it as a known non-shell source type (for example `.js` or `.json`<!-- -->) is never shell-parsed: it fails with a single diagnostic explaining that a `language: 'sh/sh'` config entry without `files` reached it, and how to scope that entry.
+A file whose extension marks it as a known non-shell source type (for example `.js` or `.json`<!-- -->) is never shell-parsed: it fails with a single diagnostic explaining that a `language: 'sh/sh'` config entry without `files` reached it, and how to scope that entry. A source in which the parser silently drops text at a U+0080 fails at that character; a U+0080 the parser reads as an ordinary character does not.
 
 A file too deep for the parser or for command analysis fails here too, with a message that says so, so that one file can never end the run for the rest. Once the parser has run out of call stack inside its own code, it is not used again in this process, and each later file fails with a message naming the file that caused it.
 
