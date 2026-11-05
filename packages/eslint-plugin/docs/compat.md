@@ -223,6 +223,14 @@ is installed system-wide), and runs every probe in
 scripts/compat-matrix/run.sh
 ```
 
+Builds use at most two compiler jobs and retry serially if parallel `make` fails. Bash 3.2–4.2
+use `config.guess` and `config.sub` from the checksum-pinned Bash 5.3 archive so their configure
+scripts recognize aarch64, including Linux containers on Apple Silicon. Only platform-detection
+helpers are replaced; the shell sources retain their pinned release checksums. The script keeps
+running other shells after a failure, labels the affected column `download failed`,
+`checksum mismatch`, or `build failed`, and exits 1 after printing the table. Invalid arguments,
+including an inaccessible `--probes` directory, exit 2.
+
 A probe is a short script that uses one feature, or one recommended alternative, and prints a known
 value. "yes" means the shell ran it, exited 0, and printed exactly that value; "no" means it did not.
 Each Bash column is the x.y release tarball with no upstream patches applied, pinned by SHA-256 in
@@ -351,4 +359,9 @@ How to read it:
   `date`. `%s` is not in POSIX `date`; the message says so.
 - **`jq`.** The `no-associative-arrays` advice runs an external program, so its row shows that the
   command as written works wherever `jq` is installed, not that a shell provides it.
+- **Plain assignments.** `declare-g-alt-assign` confirms that `name=value` and `export name=value`
+  inside a function leave values visible after the function returns when no caller has a
+  same-named local. It is not a discriminating test of `declare -g`: ordinary assignment follows
+  a caller's local scope, whereas `declare -g` explicitly targets the global. The row does not
+  establish that the plain-assignment advice is interchangeable with `declare -g` in that case.
 
