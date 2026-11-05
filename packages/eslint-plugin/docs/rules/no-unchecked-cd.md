@@ -31,7 +31,8 @@ read as `cd`.
 by itself, so the rule is quiet there. "Prologue" is read exactly as
 [`require-strict-mode`](./require-strict-mode.md) reads it: the first five top-level statements,
 tracked in order, so a later `set +e` undoes an earlier `set -e`, and a `set -e` outside that
-window does not count. Set `ignoreWhenErrexit` to `false` to report anyway.
+window does not count. Only `set` statements count; shebang flags do not. Set
+`ignoreWhenErrexit` to `false` to report anyway.
 
 **Files run by bats.** With `languageOptions.dialect` set to `"bats"`, a bare `cd` (or `pushd` or
 `popd`) written directly in the body of a `@test` block, or of a top-level `setup`, `teardown`,
@@ -143,4 +144,6 @@ shellcheck overlaps with SC2164 ("Use `cd ... || exit` in case `cd` fails"), and
 enforces the same practice. It exists anyway because it offers a suggestion, covers `pushd` and
 `popd`, can be turned off per file by `set -e` detection that follows the same prologue reading as
 `require-strict-mode`, and is part of the shipped presets, so the policy applies without running
-shellcheck. If you already run shellcheck with SC2164 enabled, the two agree on the common cases.
+shellcheck. The checks differ when errexit comes from a shebang such as `#!/bin/bash -e`:
+shellcheck treats it as `set -e` and suppresses SC2164, while `ignoreWhenErrexit` reads only
+`set` statements in the prologue, so this rule still reports an unchecked `cd`.

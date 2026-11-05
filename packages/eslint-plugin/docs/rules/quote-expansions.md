@@ -137,7 +137,8 @@ exec "$@"                 # "$@" keeps every argument intact
 
 ## When not to use it
 
-Disable the rule if you run shellcheck, which already reports the same problem as SC2086
+Disable the rule if you run shellcheck and want to avoid double reports. This also drops
+its checks in command-name position and `for … in` lists, which SC2086 does not report
 (see below). For one line that relies on splitting on purpose, such as passing `$CFLAGS` to a
 compiler, disable it on that line (`# eslint-disable-next-line sh/quote-expansions`) or rewrite
 the value as an array (`"${cflags[@]}"`).
@@ -147,11 +148,13 @@ the value as an array (`"${cflags[@]}"`).
 eslint-sh is a convention and contract linter: a policy layer, where shellcheck is the gotcha
 layer. Run shellcheck beside it.
 
-This rule is one of eslint-sh's two deliberate overlaps with shellcheck. It covers the same
+This rule is one of eslint-sh's
+[deliberate overlaps with shellcheck](../shellcheck.md#deliberate-overlaps). It covers the same
 problem as SC2086 (double quote to prevent globbing and word splitting), and SC2068 for unquoted
 `$@`. It exists for teams that run eslint-sh without shellcheck, so that this common mistake is
-still caught. **If you run shellcheck, disable this rule**, so the same line is not reported
-twice. The rule does not try to match SC2086's heuristics: shellcheck skips some expansions it
-can prove are safe, such as a variable it saw assigned a number, and this rule reports them
+still caught. **Disabling this rule when you run shellcheck avoids double reports**, but also
+drops checks in command-name position (`$cmd arg`) and `for … in` lists (`for x in $LIST`),
+which SC2086 never reports. The rule does not try to match SC2086's heuristics: shellcheck skips
+some expansions it can prove are safe, such as a variable it saw assigned a number, and this rule reports them
 because it does no dataflow analysis. That is why `recommended` enables it at `warn` instead of
 `error`.

@@ -155,8 +155,9 @@ eslint-sh is a convention and contract linter: a policy layer, where shellcheck 
 layer. Run shellcheck beside it.
 
 shellcheck's SC2148 ("Tips depend on target shell and yours is unknown") fires when a file has
-no shebang and no `shell=` directive. shellcheck's aim is to know which shell to analyze for,
-so a `# shellcheck shell=bash` directive or a `--shell` flag silences it. This rule enforces
-the policy that the script itself names its interpreter, which a directive or a command-line
-flag does not satisfy. It also autofixes the missing line from your configured dialect.
+no shebang and it cannot otherwise infer the shell. A `.bash`, `.bats` or `.ksh` extension,
+a `# shellcheck shell=bash` directive or a `--shell` flag supplies that information and
+silences SC2148. This rule requires the script itself to name its interpreter, so it still
+reports a missing shebang in those files. It also autofixes the missing line from your configured
+dialect.
 shellcheck's SC1008 ("This shebang was unrecognized") overlaps `unrecognizedInterpreter`.
