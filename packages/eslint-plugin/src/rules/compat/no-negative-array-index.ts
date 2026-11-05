@@ -75,7 +75,10 @@ function isNonzeroInteger(text: string): boolean {
     0,
     base,
   );
-  return [...digits].every((digit) => alphabet.includes(digit)) && /[^0]/u.test(digits);
+  for (const digit of digits) {
+    if (!alphabet.includes(digit)) return false;
+  }
+  return /[^0]/u.test(digits);
 }
 
 /**

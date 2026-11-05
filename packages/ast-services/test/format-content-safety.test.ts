@@ -11,10 +11,11 @@ describe('format content safety', () => {
       try {
         format(source, options);
       } catch (error) {
+        if (!(error instanceof FormatSyntaxError)) throw error;
+        expect(error.message).toContain('日本語.sh:2:15:');
         expect(error).toMatchObject({
           code: 'ESLINT_SH_FORMAT_SYNTAX',
           filename: '日本語.sh',
-          message: expect.stringContaining('日本語.sh:2:15:'),
           offset: 20,
           byteOffset: 26,
           line: 2,
