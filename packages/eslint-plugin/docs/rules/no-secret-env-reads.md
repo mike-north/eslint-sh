@@ -63,8 +63,11 @@ The rule matches parameter expansions only. These reads are not reported:
 ## Options
 
 - `patterns` (`string[]`, at least one entry). Regular-expression sources tested against each
-  variable's name. They **replace** the default list. Sources are compiled case-sensitively. An
-  invalid source fails config validation.
+  variable's name. They **replace** the default list. Sources use `u` (Unicode, case-sensitive):
+  `patterns: ['token']` does not catch `$GITHUB_TOKEN`, while `patterns: ['TOKEN']` does.
+  Lowercase names such as `$sort_key` do not match the uppercase default patterns.
+  See [regular-expression options](./README.md#regular-expression-options) for compilation and
+  configuration errors, which name the rule, option index and source.
 
   Default: `["(_TOKEN|_SECRET|_PASSWORD|_KEY)$"]`.
 
@@ -83,6 +86,22 @@ The rule matches parameter expansions only. These reads are not reported:
   },
 }
 ```
+
+Regex syntax errors fail when this rule first runs on a file, naming the rule, option and
+pattern. `--print-config` will not catch any regex syntax errors. See the
+[shared compilation contract](./README.md#regular-expression-options).
+
+### Matching examples
+
+These examples use only this rule; `patterns` replaces the defaults. Option values below are JSON.
+
+| Option value | Shell input | Findings |
+| --- | --- | --- |
+| `{"patterns":["token"]}` | `echo "$GITHUB_TOKEN"` | 0 |
+| `{"patterns":["TOKEN"]}` | `echo "$GITHUB_TOKEN"` | 1 |
+| `{}` | `echo "$sort_key"` | 0 |
+| `{"patterns":["^\\p{Lu}+$"]}` | `echo "$TOKEN"` | 1 |
+| `{"patterns":["^\\p{Lu}+$"]}` | `echo "$token"` | 0 |
 
 ### Patterns run against script-controlled text
 

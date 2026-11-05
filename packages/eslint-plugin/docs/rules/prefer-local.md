@@ -88,9 +88,11 @@ This rule takes one options object:
 - `allow` (`string[]`, default `[]`): variable names that may be assigned in a function without
   `local`.
 - `allowPattern` (`string`, default `"^[A-Z][A-Z0-9_]*$"`): a regular expression, compiled with the
-  `u` flag, that exempts every name it matches. A value that is not a valid regular expression is a
+  `u` flag (Unicode, case-sensitive), that exempts every name it matches. A value that is not a valid regular expression is a
   configuration error. Setting it replaces the default, so `allowPattern: '^g_'` stops exempting
-  UPPER_CASE names.
+  UPPER_CASE names. For example, `'^g_'` exempts `g_cache` but not `G_cache`.
+  See [regular-expression options](./README.md#regular-expression-options) for the shared
+  compilation and configuration-error contract.
 
 ```js
 // eslint.config.js
@@ -103,6 +105,22 @@ This rule takes one options object:
   },
 }
 ```
+
+Regex syntax errors fail when this rule first runs on a file, naming the rule, option and
+pattern. `--print-config` will not catch any regex syntax errors. See the
+[shared compilation contract](./README.md#regular-expression-options).
+
+### Matching examples
+
+These examples use only this rule; a finding means the assignment needs `local`.
+Option values below are JSON.
+
+| Option value | Shell input | Findings |
+| --- | --- | --- |
+| `{"allowPattern":"^g_"}` | `f(){ g_cache=1; }` | 0 |
+| `{"allowPattern":"^g_"}` | `f(){ G_cache=1; }` | 1 |
+| `{"allowPattern":"^\\p{Lu}+$"}` | `f(){ CACHE=1; }` | 0 |
+| `{"allowPattern":"^\\p{Lu}+$"}` | `f(){ cache=1; }` | 1 |
 
 ### Patterns run against script-controlled text
 

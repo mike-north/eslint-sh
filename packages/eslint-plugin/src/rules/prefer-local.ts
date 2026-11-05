@@ -256,9 +256,6 @@ export const preferLocal = createRule<[PreferLocalOptions], 'preferLocal'>({
   },
   create(context) {
     const { sourceCode } = context;
-    // `local` is not POSIX: under `posix` there is nothing to declare with.
-    if (sourceCode.dialect === 'posix') return {};
-
     const [options] = context.options;
     const allowed = new Set(options.allow ?? []);
     const allowPattern = compileUserPattern(
@@ -267,6 +264,10 @@ export const preferLocal = createRule<[PreferLocalOptions], 'preferLocal'>({
       options.allowPattern ?? DEFAULT_ALLOW_PATTERN,
       'u',
     );
+    // Validate configuration in every dialect, even where the rule is inert.
+    // `local` is not POSIX: under `posix` there is nothing to declare with.
+    if (sourceCode.dialect === 'posix') return {};
+
     const text = sourceCode.text;
     const lastpipe = enablesLastpipe(sourceCode.ast, sourceCode);
 

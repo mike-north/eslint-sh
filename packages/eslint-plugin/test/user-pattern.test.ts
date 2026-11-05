@@ -69,10 +69,10 @@ describe('findNestedRepetition rejects a repetition of a group that already repe
 });
 
 describe('compileUserPattern', () => {
-  it('returns a RegExp compiled with the given flags for an accepted source', () => {
+  it('adds Unicode semantics to the given flags for an accepted source', () => {
     const pattern = compileUserPattern('sh/x', 'patterns[0]', '^[A-Z0-9_]*_KEY$', 'i');
     expect(pattern.source).toBe('^[A-Z0-9_]*_KEY$');
-    expect(pattern.flags).toBe('i');
+    expect(pattern.flags).toBe('iu');
     expect(pattern.test('api_key')).toBe(true);
   });
 
