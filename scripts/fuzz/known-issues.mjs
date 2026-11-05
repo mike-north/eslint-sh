@@ -13,6 +13,9 @@
 /** A here-document operator whose delimiter, quoted or not, starts with a non-ASCII character. */
 const NON_ASCII_HEREDOC_DELIMITER = /<<-?[ \t]*['"\\]?[^\x00-\x7f]/u;
 
+/** A line that opens a here-document and ends inside a `(` it opened after the operator. */
+const HEREDOC_BEFORE_OPEN_PAREN = /<<-?[^\n]*\([^)\n]*\r?$/mu;
+
 /** A comment (a `#` at a word start) whose line ends in a backslash. */
 const COMMENT_ENDING_IN_BACKSLASH = /(?:^|[ \t;])#[^\n]*\\\r?$/mu;
 
@@ -54,6 +57,16 @@ const KNOWN_ISSUES = [
       failure.signature === 'parse|(language)|original' &&
       program !== undefined &&
       COMMENT_ENDING_IN_BACKSLASH.test(program.text),
+  },
+  {
+    id: 'sh-ast-heredoc-body-inside-open-paren',
+    summary:
+      'sh-ast does not read a here-document body that starts inside a `(` left open on the operator\'s line: `cat <<X; (`, then `body`, `X`, `echo in`, `)` on the next lines fails with "unclosed here-document `X`" (the same with `$(` or `( :`), while bash and dash print `body` then `in`. After `{` or `then` it parses.',
+    // The swallowed lines can surface as any later parse error.
+    matches: (failure, program) =>
+      failure.signature === 'parse|(language)|original' &&
+      program !== undefined &&
+      HEREDOC_BEFORE_OPEN_PAREN.test(program.text),
   },
   {
     id: 'sh-ast-heredoc-crlf-literal-position',

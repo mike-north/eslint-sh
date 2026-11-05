@@ -201,3 +201,24 @@ describe('knownIssueOf, non-ASCII here-document delimiters', () => {
     assert.equal(knownIssueOf(parseFailure, { text: 'cat <<EOF\nEOF\n' }), undefined);
   });
 });
+
+describe('knownIssueOf, a here-document body inside an open parenthesis', () => {
+  const parseFailure = {
+    signature: 'parse|(language)|original',
+    detail: '1:5 unclosed here-document `X`',
+  };
+
+  it('matches when the operator line ends inside a `(` it opened', () => {
+    for (const text of [
+      'cat <<X; (\nbody\nX\n)\n',
+      'cat <<X; y=$(\nbody\nX\n)\n',
+      'cat <<X; ( :\r\nbody\r\nX\r\n)\r\n',
+    ]) {
+      assert.equal(
+        knownIssueOf(parseFailure, { text })?.id,
+        'sh-ast-heredoc-body-inside-open-paren',
+      );
+    }
+    assert.equal(knownIssueOf(parseFailure, { text: 'cat <<X; (echo a)\nbody\nX\n' }), undefined);
+  });
+});
