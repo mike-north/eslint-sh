@@ -1,85 +1,354 @@
 /**
- * Publishing depends on the workflow identity and the package's repository identity.
- * These checks keep OIDC credentials available to the existing Changesets path and
- * keep publishing independent of long-lived credentials; they do not authenticate to npm.
+ * Release checks cover workflow authority, installed Changesets behavior, and package identity.
+ * Local Git and registry fixtures exercise versioning and read-only publish planning; no test
+ * runs a release, authenticates to GitHub/npm, or allows a registry write.
  */
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { parse } from 'yaml';
+import { releaseFixture } from './release-configuration.fixtures.mjs';
 
-/** Repository-relative reads keep these configuration checks independent of the caller's cwd. */
+/** Repository-relative reads keep these checks independent of the caller's cwd. */
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const workflow = read('.github/workflows/release.yml');
+const release = parse(workflow);
 
-/** Selects one uses action and stops at the next list entry, excluding later workflow steps. */
-function actionStep(source, action) {
-  return source.split(`- uses: ${action}@`)[1]?.split(/\n\s+- /)[0] ?? '';
+/** Finds an action in one job; later steps and other jobs cannot supply its inputs or environment. */
+function actionStep(job, action) {
+  return job?.steps?.find((step) => step.uses?.startsWith(`${action}@`));
 }
 
-/** The publish command and its credentials/provenance must belong to the Changesets step. */
-function assertChangesetsConfiguration(step) {
-  assert.match(step, /publish:\s*pnpm release/);
-  assert.match(step, /GITHUB_TOKEN:\s*\$\{\{ secrets\.GITHUB_TOKEN \}\}/);
-  assert.match(step, /NPM_CONFIG_PROVENANCE:\s*true/);
+/**
+ * Allowed inputs from each sub-action's action.yml at the pinned v2.1.2 commit. The sub-actions
+ * use `script`, unlike the combined action's `publish-script`/`version-script` inputs.
+ */
+const CHANGESETS_ACTION_INPUTS = {
+  'select-mode': ['cwd'],
+  version: [
+    'github-token',
+    'script',
+    'commit-message',
+    'pr-title',
+    'pr-draft',
+    'pr-base-branch',
+    'push-with-git-cli',
+    'cwd',
+  ],
+  publish: [
+    'github-token',
+    'script',
+    'pack-dir-artifact-id',
+    'create-github-releases',
+    'push-git-tags',
+    'cwd',
+  ],
+};
+
+/** Checks actual YAML keys, including those after comments, blank lines, or differently ordered inputs. */
+function assertChangesetsConfiguration(step, mode) {
+  assert.ok(step, `missing changesets/action/${mode}`);
+  for (const input of Object.keys(step.with ?? {})) {
+    assert.ok(CHANGESETS_ACTION_INPUTS[mode].includes(input), `${input} is not a ${mode} input`);
+  }
+  if (mode !== 'select-mode') {
+    assert.equal(step.with?.['github-token'], '${{ secrets.GITHUB_TOKEN }}');
+  }
+  assert.equal(step.env?.GITHUB_TOKEN, undefined, 'v2 authenticates through github-token');
+  if (mode === 'publish') {
+    assert.equal(step.with?.script, 'pnpm release');
+    // The existing provenance configuration is retained here; its pnpm 11 replacement is separate.
+    assert.equal(step.env?.NPM_CONFIG_PROVENANCE, true);
+  }
 }
 
-const setupNode = actionStep(workflow, 'actions/setup-node');
-const changesets = actionStep(workflow, 'changesets/action');
+/**
+ * The mode selector owns routing only. Versioning can write the generated PR, while publishing
+ * alone can request OIDC and use the npm-publish environment. Exact grants reject privilege drift.
+ */
+function assertReleaseJobs(document) {
+  assert.deepEqual(document.permissions, {});
+  assert.deepEqual(Object.keys(document.jobs), ['select-mode', 'version', 'publish']);
+  const selection = document.jobs['select-mode'];
+  const selector = actionStep(selection, 'changesets/action/select-mode');
+  assert.equal(selector?.id, 'select-mode');
+  assert.deepEqual(selection.outputs, { mode: '${{ steps.select-mode.outputs.mode }}' });
+  assert.deepEqual(selection.permissions, { contents: 'read' });
+  assert.equal(selection.environment, undefined);
+  assertChangesetsConfiguration(selector, 'select-mode');
+  for (const mode of ['version', 'publish']) {
+    const job = document.jobs[mode];
+    assert.equal(job.needs, 'select-mode');
+    assert.equal(job.if, `needs.select-mode.outputs.mode == '${mode}'`);
+    assertChangesetsConfiguration(actionStep(job, `changesets/action/${mode}`), mode);
+  }
+  assert.deepEqual(document.jobs.version.permissions, {
+    contents: 'write',
+    'pull-requests': 'write',
+  });
+  assert.equal(document.jobs.version.environment, undefined);
+  assert.deepEqual(document.jobs.publish.permissions, { contents: 'write', 'id-token': 'write' });
+  assert.equal(document.jobs.publish.environment, 'npm-publish');
+}
 
-// Each required setting appears only in the following step for its adversarial case.
-for (const setting of [
-  'publish: pnpm release',
-  'GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}',
-  'NPM_CONFIG_PROVENANCE: true',
-]) {
-  test(`Changesets rejects ${setting.split(':')[0]} supplied only by a later step`, () => {
-    const fixture = `steps:
-      - uses: changesets/action@v1
-        with:
-          publish: pnpm release
-        env:
-          GITHUB_TOKEN: \${{ secrets.GITHUB_TOKEN }}
-          NPM_CONFIG_PROVENANCE: true
-      - uses: unrelated/action@v1
-        env:
-          ${setting}
-`;
-    const missingFromChangesets = fixture.replace(setting, 'unrelated: true');
+/** The selector and both writing jobs share one lock; publication must finish before another run starts. */
+function assertReleaseConcurrency(document) {
+  assert.deepEqual(document.concurrency, {
+    group: '${{ github.workflow }}-${{ github.ref }}',
+    'cancel-in-progress': false,
+    queue: 'max',
+  });
+}
+
+test('release concurrency serializes the entire workflow without cancelling publication', () => {
+  assertReleaseConcurrency(release);
+});
+
+test('release concurrency rejects a missing lock, cancellation, or a per-run lock', () => {
+  const fixture = {
+    concurrency: {
+      group: '${{ github.workflow }}-${{ github.ref }}',
+      'cancel-in-progress': false,
+      queue: 'max',
+    },
+  };
+  assert.doesNotThrow(() => assertReleaseConcurrency(fixture));
+  assert.throws(() => assertReleaseConcurrency({}));
+  for (const change of [
+    { 'cancel-in-progress': true },
+    { group: '${{ github.run_id }}' },
+    { queue: 'single' },
+  ]) {
     assert.throws(() =>
-      assertChangesetsConfiguration(actionStep(missingFromChangesets, 'changesets/action')),
+      assertReleaseConcurrency({ concurrency: { ...fixture.concurrency, ...change } }),
+    );
+  }
+});
+
+/** Every admitted event must inspect its own snapshot, even if a newer main commit exists. */
+function assertEventSelection(document) {
+  const selection = document.jobs['select-mode'];
+  assert.equal(selection.if, undefined, 'a queued event must reach selection');
+  assert.equal(actionStep(selection, 'actions/checkout').with?.ref, undefined);
+  assert.deepEqual(
+    selection.steps.map((step) => step.uses?.split('@')[0] ?? step.run),
+    [
+      'actions/checkout',
+      'pnpm/action-setup',
+      'actions/setup-node',
+      'pnpm install --frozen-lockfile',
+      'changesets/action/select-mode',
+    ],
+    'selection must use the upstream setup and selector without an event-suppression step',
+  );
+  for (const step of selection.steps) {
+    assert.equal(
+      step.if,
+      undefined,
+      'each admitted event must execute the selector setup and action',
+    );
+  }
+}
+
+test('every queued event selects from its triggering commit without a freshness guard', () => {
+  assertEventSelection(release);
+});
+
+test('event selection rejects branch-tip checkout or conditional suppression', () => {
+  assert.doesNotThrow(() => assertEventSelection(release));
+  for (const mutate of [
+    (document) => {
+      document.jobs['select-mode'].if = 'github.sha == vars.CURRENT_MAIN';
+    },
+    (document) => {
+      actionStep(document.jobs['select-mode'], 'actions/checkout').with.ref = '${{ github.ref }}';
+    },
+    (document) => {
+      actionStep(document.jobs['select-mode'], 'changesets/action/select-mode').if =
+        "steps.fresh.outputs.current == 'true'";
+    },
+    (document) => {
+      document.jobs['select-mode'].steps.unshift({ run: 'exit 0', id: 'freshness' });
+    },
+  ]) {
+    const changed = structuredClone(release);
+    mutate(changed);
+    assert.throws(() => assertEventSelection(changed));
+  }
+});
+
+for (const mode of ['version', 'publish']) {
+  test(`${mode} rejects token or command inputs supplied only by a later step`, () => {
+    const job = {
+      steps: [
+        { uses: `changesets/action/${mode}@v2`, with: {} },
+        {
+          uses: 'unrelated/action@v1',
+          with: { 'github-token': '${{ secrets.GITHUB_TOKEN }}', script: 'pnpm release' },
+        },
+      ],
+    };
+    assert.throws(() =>
+      assertChangesetsConfiguration(actionStep(job, `changesets/action/${mode}`), mode),
     );
   });
 }
 
-test('release pins its validated Node runtime independently of compatibility CI', () => {
-  const version = setupNode.match(/node-version:\s*['"]?(\d+)\.(\d+)\.(\d+)/);
-  assert.ok(version, 'release must pin its own Node version instead of the compatibility baseline');
-  const [major, minor] = version.slice(1).map(Number);
-  assert.ok(
-    major > 24 || (major === 24 && minor >= 14),
-    'release runtime must be Node 24.14 or newer',
+test('Changesets rejects unsupported inputs after comments and blank lines', () => {
+  const fixture = parse(`steps:
+  - uses: changesets/action/version@v2
+    with:
+      github-token: \${{ secrets.GITHUB_TOKEN }}
+      # Comments must not hide the following input.
+
+      unsupported-input: true
+`);
+  assert.throws(() =>
+    assertChangesetsConfiguration(actionStep(fixture, 'changesets/action/version'), 'version'),
   );
-  assert.doesNotMatch(setupNode, /node-version-file:/);
 });
 
-test('OIDC publishing retains its workflow identity without static token overrides', () => {
-  assert.match(workflow, /on:\s*\n\s+push:\s*\n\s+branches:\s*\[main\]/);
-  assert.match(workflow, /id-token:\s*write/);
-  assert.match(workflow, /environment:\s*npm-publish/);
-  assertChangesetsConfiguration(changesets);
+test('Changesets rejects combined-action inputs and ignored token variables on sub-actions', () => {
+  const valid = {
+    with: { 'github-token': '${{ secrets.GITHUB_TOKEN }}', script: 'pnpm release' },
+    env: { NPM_CONFIG_PROVENANCE: true },
+  };
+  assert.doesNotThrow(() => assertChangesetsConfiguration(valid, 'publish'));
+  for (const input of ['publish', 'publish-script', 'commitMode']) {
+    assert.throws(() =>
+      assertChangesetsConfiguration(
+        { ...valid, with: { ...valid.with, [input]: true } },
+        'publish',
+      ),
+    );
+  }
+  assert.throws(() =>
+    assertChangesetsConfiguration(
+      { ...valid, env: { ...valid.env, GITHUB_TOKEN: 'ignored' } },
+      'publish',
+    ),
+  );
+});
+
+test('release routing separates version authority from publish-only OIDC', () => {
+  assertReleaseJobs(release);
+});
+
+test('release routing rejects a version-only publish, missing publish route, and widened OIDC', () => {
+  for (const mutate of [
+    (document) => {
+      document.jobs.publish.if = "needs.select-mode.outputs.mode == 'version'";
+    },
+    (document) => {
+      document.jobs.publish.if = "needs.select-mode.outputs.mode == 'none'";
+    },
+    (document) => {
+      document.jobs.version.permissions['id-token'] = 'write';
+    },
+    (document) => {
+      document.permissions = { 'id-token': 'write' };
+    },
+  ]) {
+    const changed = structuredClone(release);
+    // Baseline validation prevents an unrelated pre-existing defect from making mutations pass.
+    assert.doesNotThrow(() => assertReleaseJobs(changed));
+    mutate(changed);
+    assert.throws(() => assertReleaseJobs(changed));
+  }
+});
+
+test('release jobs retain their workflow identity, runtime, build, and uncached installs', () => {
+  assert.deepEqual(release.on, { push: { branches: ['main'] } });
+  for (const job of Object.values(release.jobs)) {
+    const checkout = actionStep(job, 'actions/checkout');
+    assert.equal(checkout?.with?.['persist-credentials'], false);
+    const setup = actionStep(job, 'actions/setup-node');
+    assert.equal(setup?.with?.['node-version'], '24.14.0');
+    assert.equal(setup?.with?.cache, undefined);
+    assert.ok(job.steps.some((step) => step.run === 'pnpm install --frozen-lockfile'));
+    assert.ok(job.steps.every((step) => !step.uses?.startsWith('actions/cache@')));
+  }
+  assert.ok(release.jobs.publish.steps.some((step) => step.run === 'pnpm build'));
   assert.doesNotMatch(workflow, /NPM_TOKEN|NODE_AUTH_TOKEN|_authToken/);
   assert.doesNotMatch(read('.npmrc'), /_authToken|_auth\s*=/);
-  const root = JSON.parse(read('package.json'));
-  assert.equal(root.scripts.release, 'pnpm build && changeset publish');
+  assert.equal(JSON.parse(read('package.json')).scripts.release, 'pnpm build && changeset publish');
 });
 
-/**
- * Issue #222. Every `uses:` names a full 40-character commit SHA with the release it was taken
- * from as a trailing `# vX.Y.Z` comment, so a moved tag cannot change what runs. Returns the
- * offending lines; empty means every action is pinned.
- */
+test('versioning exposes unauthenticated shallow fetches and works with full or public history', async (t) => {
+  const fixture = await releaseFixture(t);
+  const shallow = await fixture.clone(1);
+  const failed = await fixture.version(shallow);
+  assert.notEqual(failed.status, 0, 'private shallow checkout must expose the missing credential');
+  assert.match(failed.stdout + failed.stderr, /could not read Username/);
+  assert.match(failed.stdout + failed.stderr, /deepenCloneBy/);
+  const publicClone = await fixture.clone(1, 'public');
+  const publicVersion = await fixture.version(publicClone);
+  assert.equal(publicVersion.status, 0, publicVersion.stdout + publicVersion.stderr);
+  assert.equal((await fixture.manifest(publicClone, 'plugin')).version, '1.0.1');
+  const requestCount = fixture.requests.length;
+  // Use the workflow's checkout depth so reverting to the default shallow checkout breaks this test.
+  const job = release.jobs.version ?? Object.values(release.jobs)[0];
+  const depth = actionStep(job, 'actions/checkout')?.with?.['fetch-depth'] ?? 1;
+  const checkout = await fixture.clone(depth);
+  const versioned = await fixture.version(checkout);
+  assert.equal(versioned.status, 0, versioned.stdout + versioned.stderr);
+  assert.equal((await fixture.manifest(checkout, 'plugin')).version, '1.0.1');
+  assert.equal((await fixture.manifest(checkout, 'private')).version, '1.0.1');
+  assert.ok(
+    readFileSync(`${checkout}/packages/plugin/CHANGELOG.md`, 'utf8').includes(
+      fixture.changesetCommit,
+    ),
+    'the changelog must identify the real changeset commit, not the shallow boundary',
+  );
+  assert.equal(
+    fixture.requests.length,
+    requestCount,
+    'full-history versioning must not fetch credentials',
+  );
+});
+
+test('a Version Packages merge leaves no changesets and selects unpublished public versions', async (t) => {
+  const fixture = await releaseFixture(t);
+  const checkout = await fixture.clone(0);
+  const pending = await fixture.changesets(checkout);
+  assert.ok(
+    pending.some((change) => change.releases.length > 0),
+    'pending work selects version mode',
+  );
+  assertReleaseJobs(release);
+  const versioned = await fixture.version(checkout);
+  assert.equal(versioned.status, 0, versioned.stdout + versioned.stderr);
+  assert.deepEqual(
+    await fixture.changesets(checkout),
+    [],
+    'merged version files select publish planning',
+  );
+  const plan = await fixture.publishPlan(checkout);
+  assert.deepEqual(
+    plan
+      .map(({ name, version, kind }) => ({ name, version, kind }))
+      .sort((a, b) => a.name.localeCompare(b.name)),
+    [
+      { name: '@eslint-sh/eslint-plugin', version: '1.0.1', kind: 'publish' },
+      { name: 'eslint-sh', version: '1.0.1', kind: 'publish' },
+    ],
+  );
+  for (const directory of ['plugin', 'facade']) {
+    const dryRun = await fixture.dryRun(checkout, directory);
+    assert.equal(dryRun.status, 0, dryRun.stdout + dryRun.stderr);
+  }
+  // A later serialized run queries the registry again rather than reusing the earlier publish plan.
+  fixture.published('1.0.1');
+  assert.deepEqual(await fixture.publishPlan(checkout), []);
+  assert.ok(
+    fixture.requests.every((request) => request.startsWith('GET ')),
+    'no registry writes are allowed',
+  );
+});
+
+/** Every action must use a full commit SHA and version comment so a moved tag cannot change execution. */
 function unpinnedUses(source) {
   return source
     .split('\n')
@@ -87,36 +356,17 @@ function unpinnedUses(source) {
     .filter((line) => !/uses:\s*[\w.-]+\/[\w./-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+\s*$/.test(line));
 }
 
-/** Top-level `permissions:` block of a workflow, as text (`{}` when written inline as empty). */
-function workflowPermissions(source) {
-  const match = /^permissions:(.*)\n((?: {2}.*\n)*)/m.exec(source);
-  return match ? `${match[1].trim()}\n${match[2]}`.trim() : undefined;
-}
-
-/** Each job's source text keyed by job id, splitting `jobs:` at its two-space-indented keys. */
-function jobs(source) {
-  const body = source.split(/^jobs:\n/m)[1] ?? '';
-  return Object.fromEntries(
-    body
-      .split(/^(?= {2}[\w-]+:\s*$)/m)
-      .filter((chunk) => chunk.trim())
-      .map((chunk) => [chunk.match(/^ {2}([\w-]+):/)[1], chunk]),
-  );
-}
-
-const workflows = {
+for (const [file, source] of Object.entries({
   'ci.yml': read('.github/workflows/ci.yml'),
   'release.yml': workflow,
-};
-
-for (const [file, source] of Object.entries(workflows)) {
+})) {
   test(`${file} pins every action to a commit SHA with its release version`, () => {
-    assert.ok(/uses:/.test(source), `${file} must use at least one action`);
+    assert.ok(/uses:/.test(source));
     assert.deepEqual(unpinnedUses(source), []);
   });
 }
 
-test('the pin check rejects tag refs, short SHAs and SHAs without a version comment', () => {
+test('the pin check rejects tag refs, short SHAs and missing version comments', () => {
   const sha = 'a'.repeat(40);
   const fixture = [
     '      - uses: actions/checkout@v4',
@@ -128,51 +378,8 @@ test('the pin check rejects tag refs, short SHAs and SHAs without a version comm
   assert.deepEqual(unpinnedUses(fixture), fixture.split('\n').slice(0, 4));
 });
 
-test('ci.yml defaults its token to read-only contents', () => {
-  assert.equal(workflowPermissions(workflows['ci.yml']), 'contents: read');
-});
-
-test('release.yml grants nothing at the workflow level and id-token only to the publishing job', () => {
-  assert.equal(workflowPermissions(workflow), '{}');
-  const releaseJobs = jobs(workflow);
-  assert.deepEqual(Object.keys(releaseJobs), ['release']);
-  for (const [id, job] of Object.entries(releaseJobs)) {
-    const publishes =
-      /- uses: changesets\/action@/.test(job) && /publish:\s*pnpm release/.test(job);
-    assert.equal(/id-token:\s*write/.test(job), publishes, `${id}: id-token iff it publishes`);
-  }
-  const release = releaseJobs.release;
-  assert.match(release, /^ {4}environment: npm-publish$/m);
-  for (const permission of ['contents: write', 'pull-requests: write', 'id-token: write']) {
-    assert.match(release, new RegExp(`^ {6}${permission}$`, 'm'));
-  }
-});
-
-test('the permission checks see workflow-level grants and a non-publishing id-token', () => {
-  const widened = 'on: push\npermissions:\n  id-token: write\njobs:\n  release:\n';
-  assert.equal(workflowPermissions(widened), 'id-token: write');
-  const extraJob = `${workflow}  lint:\n    permissions:\n      id-token: write\n    steps: []\n`;
-  const lint = jobs(extraJob).lint;
-  assert.ok(lint, 'the extra job is parsed');
-  assert.match(lint, /id-token:\s*write/);
-  assert.doesNotMatch(lint, /changesets\/action/);
-});
-
-test('the release job restores no dependency cache', () => {
-  assert.doesNotMatch(setupNode, /^\s*cache:/m);
-  assert.doesNotMatch(workflow, /actions\/cache@|cache-dependency-path/);
-  assert.match(
-    actionStep(
-      '- uses: actions/setup-node@x\n        with:\n          cache: pnpm\n',
-      'actions/setup-node',
-    ),
-    /^\s*cache:/m,
-  );
-});
-
-test('the release checkout does not persist the token; changesets/action supplies its own', () => {
-  assert.match(actionStep(workflow, 'actions/checkout'), /persist-credentials:\s*false/);
-  assert.doesNotMatch(changesets, /setupGitUser:\s*false/);
+test('CI defaults its token to read-only contents', () => {
+  assert.deepEqual(parse(read('.github/workflows/ci.yml')).permissions, { contents: 'read' });
 });
 
 for (const directory of ['eslint-plugin', 'eslint-sh']) {
@@ -188,10 +395,9 @@ for (const directory of ['eslint-plugin', 'eslint-sh']) {
 }
 
 /**
- * Example packages under `examples/` are private demonstrations, never releases. A pack that
- * declares a real peer range on a package being bumped makes Changesets plan a major bump for
- * it, which would land in the Version Packages PR, so each example must be in the config's
- * `ignore` list.
+ * Example packages under `examples/` are private demonstrations, never releases. Their real
+ * peer ranges can cause unwanted version bumps in the Version Packages PR, so each example
+ * must be in the config's `ignore` list.
  */
 const examplePackageNames = readdirSync(new URL('../examples/', import.meta.url), {
   withFileTypes: true,
@@ -209,41 +415,86 @@ test('every examples/* package is ignored by Changesets', () => {
 });
 
 /**
- * The release plan is assembled from the pending changesets with Changesets' own libraries, loaded
- * through `@changesets/cli` (which depends on them) so no git base branch is needed. The pending
- * changesets bump the plugin, and the example pack depends on it through its peer range.
+ * Assembles supplied changesets with Changesets' own libraries, loaded through
+ * `@changesets/cli` (which depends on them) so no git base branch is needed. Reads the real
+ * workspace and `.changeset/config.json`. Callers supply either deliberate fixtures or real
+ * pending changesets; an empty set is valid and must not imply any particular package bump.
  */
-test('no examples/* package appears in the release plan with a version bump', async () => {
+async function releasePlanFor(changesets) {
   const fromCli = createRequire(
     createRequire(import.meta.url).resolve('@changesets/cli/package.json'),
   );
-  /** A package's callable export, whether it is ESM or a CommonJS `exports.default`. */
-  const load = async (name) => {
-    const { default: exported } = await import(pathToFileURL(fromCli.resolve(name)).href);
-    return exported?.default ?? exported;
-  };
+  /** A Changesets package's module namespace, resolved from where `@changesets/cli` is installed. */
+  const load = (name) => import(pathToFileURL(fromCli.resolve(name)).href);
   const repoRoot = fileURLToPath(new URL('..', import.meta.url));
 
-  const { getPackages } = await import(
-    pathToFileURL(fromCli.resolve('@manypkg/get-packages')).href
-  );
+  const { getPackages } = await load('@manypkg/get-packages');
   const packages = await getPackages(repoRoot);
-  const config = await (
-    await import(pathToFileURL(fromCli.resolve('@changesets/config')).href)
-  ).read(repoRoot, packages);
-  const changesets = await (await load('@changesets/read'))(repoRoot);
-  const plan = (await load('@changesets/assemble-release-plan'))(
+  const { config, errors } = await (
+    await load('@changesets/config')
+  ).readConfig(repoRoot, packages);
+  assert.equal(errors, undefined, `invalid .changeset/config.json: ${errors}`);
+  return (await load('@changesets/assemble-release-plan')).assembleReleasePlan(
     changesets,
     packages,
     config,
     undefined,
   );
+}
 
-  const bumped = plan.releases.filter(({ type }) => type !== 'none').map(({ name }) => name);
+/** Names the plan bumps, ignoring entries Changesets lists with `type: none`. */
+const bumpedBy = (plan) =>
+  plan.releases.filter(({ type }) => type !== 'none').map(({ name }) => name);
+
+/** A breaking plugin release exercises the examples' peer ranges even after real changesets are consumed. */
+test('no examples/* package appears in the release plan with a version bump', async () => {
+  const plan = await releasePlanFor([
+    {
+      id: 'example-peer-update',
+      summary: 'Exercise the ignored examples when their plugin peer changes.',
+      releases: [{ name: '@eslint-sh/eslint-plugin', type: 'major' }],
+    },
+  ]);
+
+  const bumped = bumpedBy(plan);
   assert.ok(bumped.includes('@eslint-sh/eslint-plugin'), 'expected the plugin in the plan');
   for (const name of examplePackageNames) {
     assert.ok(!bumped.includes(name), `${name} must not be released: planned bumps are ${bumped}`);
   }
+});
+
+/** Real inputs must satisfy the same configuration rules as fixture plans, without requiring a release. */
+test('repository pending changesets form a valid release plan, including an empty set', async () => {
+  const fromCli = createRequire(
+    createRequire(import.meta.url).resolve('@changesets/cli/package.json'),
+  );
+  const { readChangesets } = await import(pathToFileURL(fromCli.resolve('@changesets/read')).href);
+  const pending = await readChangesets(fileURLToPath(new URL('..', import.meta.url)));
+  await assert.doesNotReject(releasePlanFor(pending));
+});
+
+test('an already-versioned tree can have an empty release plan', async () => {
+  assert.deepEqual(bumpedBy(await releasePlanFor([])), []);
+});
+
+/**
+ * `@eslint-sh/ast-services` is private and shares the release plan: its changesets bump its
+ * version and changelog but it is never tagged or published. Changesets v3 stopped versioning
+ * private packages unless `privatePackages` opts in, so without that setting a changeset naming
+ * it would be silently dropped from the plan.
+ */
+test('a changeset for the private ast-services package still versions it', async () => {
+  const manifest = JSON.parse(read('packages/ast-services/package.json'));
+  assert.equal(manifest.private, true, 'this test is about a private workspace package');
+  const plan = await releasePlanFor([
+    {
+      id: 'probe',
+      summary: 'probe',
+      releases: [{ name: manifest.name, type: 'patch' }],
+    },
+  ]);
+
+  assert.deepEqual(bumpedBy(plan), [manifest.name]);
 });
 
 /**
