@@ -5,8 +5,9 @@ on:
 # The API version transport shares a temporary ref. Keep selection and both writing jobs
 # inside one lock, and let publication finish before the next queued run examines the registry.
 # Every admitted event uses its triggering commit: a newer empty-only changeset can select
-# none without checking unpublished versions. An older version run may briefly regress the
-# generated PR until the next push corrects it; preserve a queued publication rather than skip it.
+# none without checking unpublished versions. An older version run can leave the generated PR
+# stale until a successful version-mode run based on the desired main revision replaces it;
+# preserve a queued publication rather than skip it.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
