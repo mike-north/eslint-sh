@@ -1,0 +1,416 @@
+/**
+ * Local proofs for the empty-array nounset gate. Facts belong to one sequential
+ * statement list: a successful literal assignment, a static option change, or
+ * a length test whose empty path exits. Calls and compound statements discard
+ * facts instead of guessing their effects. Function/loop/branch bodies start
+ * afresh; only a positive length condition supplies a fact to an if's then arm.
+ *
+ * This is deliberately not a shell interpreter or interprocedural analysis.
+ * Dynamic code, traps and redefined proof builtins disable proofs for the file;
+ * readonly, integer and reference attributes disable array facts, since an
+ * apparent assignment may fail or write through another name. Unknown means
+ * report, never assume safety from source order across execution boundaries.
+ */
+import { AndStmt, AssignUnset, AssignUnsetOrNull, TsEql, TsGtr, TsNeq } from 'sh-ast';
+import type { ShellSourceCode } from '../../language/shell-source-code.js';
+import { walkShell } from '../../language/syntax-view.js';
+import type { ShellNode, ShellNodeOf } from '../../language/syntax-view.js';
+import { parseSetArguments } from '../set-options.js';
+
+/** Facts guaranteed immediately before a statement, never possibly-true facts. */
+interface IArrayFacts {
+  /** An explicit option change disabled nounset after the last effect barrier. */
+  readonly nounsetOff: boolean;
+  /** Each name has at least one array member, even if that member is an empty string. */
+  readonly nonEmpty: ReadonlySet<string>;
+}
+
+/** No local evidence is available on an unexamined execution path. */
+const UNKNOWN: IArrayFacts = { nounsetOff: false, nonEmpty: new Set() };
+/** These commands can install effects that outlive a later simple assignment. */
+const DYNAMIC_ENVIRONMENT = new Set([
+  'eval',
+  'source',
+  '.',
+  'trap',
+  'alias',
+  'unalias',
+  'enable',
+  'fc',
+]);
+/** Length/exit/option proofs require these names to retain their builtin meaning. */
+const PROOF_BUILTINS = new Set(['set', '[', 'test', 'return', 'exit', 'builtin', 'command']);
+/** Names accepted for an ordinary array, excluding arbitrary parameter syntax. */
+const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/u;
+
+/** Redirections can fail before an assignment/builtin; background work need not finish. */
+function sequential(stmt: ShellNodeOf<'Stmt'>): boolean {
+  return (
+    !stmt.background && !stmt.coprocess && !stmt.disown && !stmt.negated && stmt.redirs.length === 0
+  );
+}
+
+/** A subscript that cannot evaluate arithmetic, indirection or another command. */
+function wholeArrayIndex(index: ShellNode | undefined): boolean {
+  return (
+    index?.type === 'Word' &&
+    index.parts.length === 1 &&
+    index.parts[0].type === 'Lit' &&
+    ['@', '*'].includes(index.parts[0].value)
+  );
+}
+
+/** Words eligible for a proof cannot mutate state while their arguments expand. */
+function inert(node: ShellNode): boolean {
+  switch (node.type) {
+    case 'Word':
+      return node.parts.every(inert);
+    case 'DblQuoted':
+      return !node.dollar && node.parts.every(inert);
+    case 'Lit':
+    case 'SglQuoted':
+      return true;
+    case 'ParamExp':
+      return (
+        node.exp === undefined &&
+        node.slice === undefined &&
+        node.repl === undefined &&
+        !node.excl &&
+        !node.width &&
+        !node.isset &&
+        node.modifiers.length === 0 &&
+        (node.index === undefined || wholeArrayIndex(node.index))
+      );
+    default:
+      return false;
+  }
+}
+
+/**
+ * Binds a proof query to one parsed file. The rule retains responsibility for
+ * selecting expansions and version gating; this helper only answers safety.
+ * @internal
+ */
+// eslint-disable-next-line @api-extractor-tools/forgotten-export -- Entry facts are closure-private; the exported query exposes only nodes, names and booleans.
+export function createArraySafetyProof(
+  source: ShellSourceCode,
+): (node: ShellNodeOf<'ParamExp'>, name: string) => boolean {
+  let dynamicEnvironment = false;
+  let variableAttributes = false;
+  /** Cached immutable entry facts prevent repeated scans for several expansions in one statement. */
+  const before = new WeakMap<ShellNodeOf<'Stmt'>, IArrayFacts>();
+
+  walkShell(source.ast, (node) => {
+    if (
+      node.type === 'FuncDecl' &&
+      (!IDENTIFIER.test(node.name?.value ?? '') || PROOF_BUILTINS.has(node.name?.value ?? ''))
+    ) {
+      dynamicEnvironment = true;
+    }
+    if (node.type === 'CallExpr' && node.args.length > 0) {
+      const args = node.args.map((word) => source.resolveWordText(word));
+      let index = 0;
+      // Wrappers do not make dynamic code or attribute writes transparent.
+      while (args[index] === 'builtin' || args[index] === 'command') {
+        index += 1;
+        while (args[index]?.startsWith('-')) {
+          const option = args[index];
+          if (option !== '--' && option !== '-p') {
+            dynamicEnvironment = true;
+          }
+          index += 1;
+          if (option === '--') {
+            break;
+          }
+        }
+      }
+      const name = args.at(index);
+      if (name === null || name === undefined || DYNAMIC_ENVIRONMENT.has(name)) {
+        dynamicEnvironment = true;
+      }
+      if (
+        name !== null &&
+        name !== undefined &&
+        ['declare', 'local', 'typeset', 'readonly', 'nameref'].includes(name)
+      ) {
+        variableAttributes = true;
+      }
+    }
+    // Special Bash arrays can install aliases or other interpreter state.
+    if (node.type === 'Assign' && node.name?.value.startsWith('BASH_')) {
+      dynamicEnvironment = true;
+    }
+    if (
+      node.type === 'ParamExp' &&
+      node.param?.value.startsWith('BASH_') &&
+      (node.exp?.op === AssignUnset || node.exp?.op === AssignUnsetOrNull)
+    ) {
+      dynamicEnvironment = true;
+    }
+    if (node.type === 'DeclClause' && node.variant?.value !== 'export') {
+      variableAttributes ||=
+        ['readonly', 'nameref'].includes(node.variant?.value ?? '') ||
+        node.args.some(
+          (arg) =>
+            arg.naked &&
+            (arg.value === undefined ||
+              source.resolveWordText(arg.value) === null ||
+              /^-[^-]*[rniA]/u.test(source.resolveWordText(arg.value) ?? '')),
+        );
+    }
+  });
+
+  /** The named array's length as a single quoted or unquoted word. */
+  function lengthName(word: ShellNode | undefined): string | undefined {
+    if (word?.type !== 'Word' || word.parts.length !== 1) {
+      return undefined;
+    }
+    const part = word.parts[0];
+    const exp = part.type === 'DblQuoted' && part.parts.length === 1 ? part.parts[0] : part;
+    if (exp.type !== 'ParamExp' || !exp.length || !inert(exp) || !wholeArrayIndex(exp.index)) {
+      return undefined;
+    }
+    const name = exp.param?.value;
+    return name !== undefined && IDENTIFIER.test(name) ? name : undefined;
+  }
+
+  /** Exact zero/nonzero length predicates, with no other commands or arithmetic. */
+  function testedArray(stmt: ShellNodeOf<'Stmt'>, empty: boolean): string | undefined {
+    if (!sequential(stmt)) {
+      return undefined;
+    }
+    const cmd = stmt.cmd;
+    if (cmd?.type === 'CallExpr' && cmd.assigns.length === 0) {
+      const name = source.getCommandName(cmd);
+      const args = cmd.args.slice(1);
+      if (
+        name === '[' &&
+        args.length > 0 &&
+        source.resolveWordText(args[args.length - 1]) === ']'
+      ) {
+        args.pop();
+      } else if (name !== 'test') {
+        return undefined;
+      }
+      if (args.length !== 3 || source.resolveWordText(args[2]) !== '0') {
+        return undefined;
+      }
+      const op = source.resolveWordText(args[1]);
+      if (empty ? op !== '-eq' : op !== '-gt' && op !== '-ne') {
+        return undefined;
+      }
+      return lengthName(args[0]);
+    }
+    if (cmd?.type === 'TestClause' && cmd.x?.type === 'BinaryTest') {
+      const { op, x, y } = cmd.x;
+      if (y?.type !== 'Word' || source.resolveWordText(y) !== '0') {
+        return undefined;
+      }
+      if (empty ? op !== TsEql : op !== TsGtr && op !== TsNeq) {
+        return undefined;
+      }
+      return lengthName(x);
+    }
+    if (!empty && cmd?.type === 'ArithmCmd') {
+      return lengthName(cmd.x);
+    }
+    return undefined;
+  }
+
+  /** A return exits only a function here; a standalone file might not be sourced. */
+  function exits(stmt: ShellNodeOf<'Stmt'>): boolean {
+    if (!sequential(stmt) || stmt.cmd?.type !== 'CallExpr' || stmt.cmd.assigns.length > 0) {
+      return false;
+    }
+    const cmd = stmt.cmd;
+    const name = source.getCommandName(cmd);
+    if (name !== 'exit' && name !== 'return') {
+      return false;
+    }
+    if (cmd.args.length > 2) {
+      return false;
+    }
+    if (cmd.args.length === 2 && !/^\d{1,3}$/u.test(source.resolveWordText(cmd.args[1]) ?? '')) {
+      return false;
+    }
+    if (name === 'exit') {
+      return true;
+    }
+    for (let up = source.getParent(stmt); up !== undefined; up = source.getParent(up)) {
+      if (up.type === 'FuncDecl') {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Literal members cannot disappear through splitting or nullglob. Quoted empty
+   * strings count as members; an unquoted pattern or a computed word does not.
+   */
+  function literalArray(assign: ShellNodeOf<'Assign'>): boolean {
+    return (
+      !variableAttributes &&
+      !assign.append &&
+      assign.index === undefined &&
+      assign.array !== undefined &&
+      assign.array.elems.length > 0 &&
+      assign.array.elems.every(
+        (elem) =>
+          elem.index === undefined &&
+          elem.value !== undefined &&
+          source.resolveWordText(elem.value) !== null,
+      )
+    );
+  }
+
+  /** Ordinary assignments preserve other names only when no expansion can write indirectly. */
+  function inertAssignment(assign: ShellNodeOf<'Assign'>): boolean {
+    return (
+      assign.index === undefined &&
+      !assign.naked &&
+      (assign.value === undefined || inert(assign.value)) &&
+      (assign.array === undefined ||
+        assign.array.elems.every(
+          (elem) => elem.index === undefined && elem.value !== undefined && inert(elem.value),
+        ))
+    );
+  }
+
+  /** Transfer only the few operations whose successful effect is known locally. */
+  function after(stmt: ShellNodeOf<'Stmt'>, facts: IArrayFacts): IArrayFacts {
+    if (!sequential(stmt)) {
+      return UNKNOWN;
+    }
+    const cmd = stmt.cmd;
+    if (
+      cmd?.type === 'BinaryCmd' &&
+      cmd.op === AndStmt &&
+      cmd.x !== undefined &&
+      cmd.y !== undefined &&
+      exits(cmd.y)
+    ) {
+      const name = testedArray(cmd.x, true);
+      if (name !== undefined && !variableAttributes) {
+        return { nounsetOff: facts.nounsetOff, nonEmpty: new Set([...facts.nonEmpty, name]) };
+      }
+    }
+    if (cmd?.type !== 'CallExpr') {
+      return UNKNOWN;
+    }
+    if (cmd.args.length === 0 && cmd.assigns.every(inertAssignment)) {
+      const nonEmpty = new Set(facts.nonEmpty);
+      for (const assign of cmd.assigns) {
+        const name = assign.name?.value;
+        if (name === undefined) {
+          return UNKNOWN;
+        }
+        nonEmpty.delete(name);
+        if (literalArray(assign)) {
+          nonEmpty.add(name);
+        }
+      }
+      return { nounsetOff: facts.nounsetOff, nonEmpty };
+    }
+    if (source.getCommandName(cmd) === 'set' && cmd.assigns.length === 0) {
+      const parsed = parseSetArguments(cmd.args.slice(1).map((arg) => source.resolveWordText(arg)));
+      if (parsed.stoppedBy === 'unknown' || parsed.stoppedBy === 'malformed') {
+        return UNKNOWN;
+      }
+      let nounsetOff = facts.nounsetOff;
+      for (const change of parsed.changes) {
+        if (change.option === 'nounset') {
+          nounsetOff = !change.enable;
+        }
+      }
+      return { nounsetOff, nonEmpty: facts.nonEmpty };
+    }
+    return UNKNOWN;
+  }
+
+  /** A list is a proof boundary, rather than evidence that neighboring lists ran. */
+  function siblings(stmt: ShellNodeOf<'Stmt'>): readonly ShellNodeOf<'Stmt'>[] {
+    const parent = source.getParent(stmt);
+    switch (parent?.type) {
+      case 'File':
+      case 'Block':
+      case 'Subshell':
+      case 'CaseItem':
+        return parent.stmts;
+      case 'IfClause':
+        return parent.then.includes(stmt) ? parent.then : parent.cond;
+      case 'ForClause':
+        return parent.do;
+      case 'WhileClause':
+        return parent.do.includes(stmt) ? parent.do : parent.cond;
+      default:
+        return [];
+    }
+  }
+
+  /** Entry facts never cross functions or loops; an if condition can prove its then arm. */
+  function entry(stmt: ShellNodeOf<'Stmt'>): IArrayFacts {
+    const cached = before.get(stmt);
+    if (cached !== undefined) {
+      return cached;
+    }
+    const parent = source.getParent(stmt);
+    // The left side of &&/|| runs first; no evidence flows to their right side.
+    if (parent?.type === 'BinaryCmd' && parent.x === stmt) {
+      const outer = source.getParent(parent);
+      return outer?.type === 'Stmt' ? entry(outer) : UNKNOWN;
+    }
+    let facts = UNKNOWN;
+    if (
+      !variableAttributes &&
+      parent?.type === 'IfClause' &&
+      parent.then.includes(stmt) &&
+      parent.cond.length === 1
+    ) {
+      const name = testedArray(parent.cond[0], false);
+      if (name !== undefined) {
+        facts = { nounsetOff: false, nonEmpty: new Set([name]) };
+      }
+    }
+    for (const sibling of siblings(stmt)) {
+      before.set(sibling, facts);
+      if (sibling === stmt) {
+        return facts;
+      }
+      facts = after(sibling, facts);
+    }
+    return UNKNOWN;
+  }
+
+  return (node, name) => {
+    if (dynamicEnvironment) {
+      return false;
+    }
+    let stmt: ShellNode | undefined = source.getParent(node);
+    while (stmt !== undefined && stmt.type !== 'Stmt') {
+      stmt = source.getParent(stmt);
+    }
+    if (stmt?.type !== 'Stmt' || !sequential(stmt)) {
+      return false;
+    }
+    const cmd = stmt.cmd;
+    if (cmd?.type === 'CallExpr') {
+      if (cmd.assigns.length > 0 || !cmd.args.every(inert)) {
+        return false;
+      }
+    } else if (cmd?.type === 'ForClause' && cmd.loop?.type === 'WordIter') {
+      if (
+        !cmd.loop.items.every(inert) ||
+        !cmd.loop.items.some(
+          (word) => word.range[0] <= node.range[0] && word.range[1] >= node.range[1],
+        )
+      ) {
+        return false;
+      }
+    } else {
+      return false;
+    }
+    const facts = entry(stmt);
+    return facts.nounsetOff || (!variableAttributes && facts.nonEmpty.has(name));
+  };
+}

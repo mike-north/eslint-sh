@@ -24,8 +24,8 @@
  * - whether the file turns `nounset` on anywhere: a `set` command that
  *   enables it (`set -u`, `set -eu`, `set -o nounset`), or a shebang that
  *   passes the flag (`#!/bin/bash -eu`). Where in the file that happens is
- *   not considered, since a function defined before `set -u` can run after
- *   it;
+ *   not itself a proof of execution order: a function defined before
+ *   `set -u` can run after it;
  * - every `${name[@]}` and `${name[*]}` with no operator, except inside
  *   `${name[@]+…}` or `${name[@]:+…}` of the same array (the guard this rule
  *   suggests), whose word Bash expands only when the array is set. `${#a[@]}`,
@@ -34,9 +34,17 @@
  *   replacement `${a[@]/x/y}` were observed to work on Bash 3.2 to 4.1 and
  *   fail only on 4.2 and 4.3, which a minimum-version gate cannot express, so
  *   they are not reported either.
+ *
+ * Local safety proofs suppress candidates when a preceding static `set +u`,
+ * literal non-empty array assignment, or length guard establishes safety in
+ * the same statement list. Calls and compound statements invalidate facts;
+ * dynamic environment changes and variable attributes limit these proofs.
+ * `nounset-array-proof.ts` owns those boundaries. Reports remain conditional:
+ * unknown state is a reason to report, not proof that the array is empty.
  */
 import { AlternateUnset, AlternateUnsetOrNull } from 'sh-ast';
 import { createCompatRule } from './create-compat-rule.js';
+import { createArraySafetyProof } from './nounset-array-proof.js';
 import type { ShellNode, ShellNodeOf } from '../../language/syntax-view.js';
 import { parseSetArguments, shebangOptionChanges } from '../set-options.js';
 import type { SetOptionChange } from '../set-options.js';
@@ -84,7 +92,7 @@ export const noNounsetEmptyArray = createCompatRule<NoNounsetEmptyArrayMessageId
     },
     messages: {
       emptyArray:
-        'If this array is empty, `${{{name}}[{{subscript}}]}` under `set -u` needs {{required}}, but this file targets {{target}}, where it aborts with "unbound variable". Guard it, for example `{{example}}`.',
+        'This expansion is not proven safe. If this array is empty, `${{{name}}[{{subscript}}]}` under `set -u` needs {{required}}, but this file targets {{target}}, where it aborts with "unbound variable". Guard it, for example `{{example}}`.',
       guardExpansion: 'Replace with `{{replacement}}`.',
     },
   },
@@ -147,8 +155,10 @@ export const noNounsetEmptyArray = createCompatRule<NoNounsetEmptyArrayMessageId
         candidates.push({ node, name, subscript });
       },
       'File:exit'() {
-        if (!nounset) return;
+        if (!nounset || candidates.length === 0) return;
+        const provenSafe = createArraySafetyProof(sourceCode);
         for (const { node, name, subscript } of candidates) {
+          if (provenSafe(node, name)) continue;
           const replacement = guardedExpansion(name, subscript);
           const quoted = wholeQuotedWord(node);
           context.report({
