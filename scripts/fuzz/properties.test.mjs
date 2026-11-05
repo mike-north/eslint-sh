@@ -210,6 +210,7 @@ describe('knownIssueOf, a here-document body inside an open parenthesis', () => 
 
   it('matches when the operator line ends inside a `(` it opened', () => {
     for (const text of [
+      'cat <<A\nbody\nA\ncat <<X; (\nbody\nX\n)\n',
       'cat <<X; (\nbody\nX\n)\n',
       'cat <<X; y=$(\nbody\nX\n)\n',
       'cat <<X; ( :\r\nbody\r\nX\r\n)\r\n',
@@ -232,6 +233,9 @@ describe('knownIssueOf, a here-document body inside an open parenthesis', () => 
       'echo ( <<\n',
       'cat <<X; (echo a\u2028b)\nbody\nX\n',
       'cat <<X; $((1 + 2))\nbody\nX\n',
+      // A body line that only looks like the bug's opener is document text.
+      'cat <<X\ncat <<Y; (\nX\n',
+      "cat <<-'E O'\n\tcat <<Y; (\n\tE O\n",
     ]) {
       assert.equal(knownIssueOf(parseFailure, { text }), undefined, JSON.stringify(text));
     }

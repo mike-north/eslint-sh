@@ -19,11 +19,19 @@ const NON_ASCII_HEREDOC_DELIMITER = /<<-?[ \t]*['"\\]?[^\x00-\x7f]/u;
  * operator (not `<<<`) and ends inside a `(` opened after that operator. The
  * line is scanned the way the shell tokenizes it: parentheses inside single or
  * double quotes, after a backslash, or in a comment do not count, and neither
- * does a `<<` inside them.
+ * does a `<<` inside them. Here-document bodies are skipped, line by line up to
+ * each delimiter, since their text is not shell syntax.
  */
 function opensHeredocBeforeOpenParen(text) {
-  for (const raw of text.split('\n')) {
-    const line = raw.endsWith('\r') ? raw.slice(0, -1) : raw;
+  const lines = text.split('\n').map((raw) => (raw.endsWith('\r') ? raw.slice(0, -1) : raw));
+  /** Bodies still to skip, in order: each delimiter and whether `<<-` strips its tabs. */
+  const pending = [];
+  for (const line of lines) {
+    if (pending.length > 0) {
+      const { delimiter, strip } = pending[0];
+      if ((strip ? line.replace(/^\t+/u, '') : line) === delimiter) pending.shift();
+      continue;
+    }
     let quote = null;
     let heredoc = false;
     let depth = 0;
@@ -44,12 +52,23 @@ function opensHeredocBeforeOpenParen(text) {
       if (ch === "'" || ch === '"') quote = ch;
       else if (ch === '#' && (i === 0 || /[ \t;&|()]/u.test(line[i - 1]))) break;
       else if (ch === '<' && line[i + 1] === '<') {
-        if (line[i + 2] === '<') i += 2;
-        else {
-          heredoc = true;
-          depth = 0;
-          i++;
+        if (line[i + 2] === '<') {
+          i += 2;
+          continue;
         }
+        const strip = line[i + 2] === '-';
+        // The delimiter word: quote removal is all a here-document delimiter undergoes.
+        const word = /^[ \t]*((?:'[^']*'|"[^"]*"|\\.|[^\s;&|()<>])+)/u.exec(
+          line.slice(i + (strip ? 3 : 2)),
+        );
+        if (word)
+          pending.push({
+            delimiter: word[1].replace(/'([^']*)'|"([^"]*)"|\\(.)/gu, '$1$2$3'),
+            strip,
+          });
+        heredoc = true;
+        depth = 0;
+        i += strip ? 2 : 1;
       } else if (heredoc && ch === '(') depth++;
       else if (heredoc && ch === ')' && depth > 0) depth--;
     }
