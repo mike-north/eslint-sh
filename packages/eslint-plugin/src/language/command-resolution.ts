@@ -95,8 +95,11 @@ export interface ShellCommandSite {
   resolveInvokedCommand(options?: ResolveArgv0Options): Argv0Resolution;
 }
 
+/** The index built for each parsed file, so that it is built at most once per file. */
+const commandSiteIndexes = new WeakMap<ShellFile, CommandSiteIndex>();
+
 /**
- * Builds the {@link CommandSiteIndex} for a whole parsed file with a single
+ * Returns the {@link CommandSiteIndex} for a whole parsed file, built with a single
  * `enumerateCommands` call over the file's original syntax. Each site's
  * `node` is the parser's own `CallExpr` object, the same object the lint view
  * associates with its projected `CallExpr`, so lookups are by identity.
@@ -115,9 +118,13 @@ export interface ShellCommandSite {
  * @throws `ShAnalyzeMaxDepthError` (from `sh-ast/analyze`) when the file's
  * nesting exceeds analysis's recursion guard. It propagates unchanged: a
  * partial index would silently omit real commands, so callers fail closed.
+ * `ShellLanguage.parse` calls this first and turns that error into the file's
+ * fatal message, so no rule ever meets it on a file ESLint parsed.
  * @internal
  */
 export function buildCommandSiteIndex(file: ShellFile): CommandSiteIndex {
+  const existing = commandSiteIndexes.get(file);
+  if (existing !== undefined) return existing;
   const syntax = syntaxForNode(file);
   if (syntax?.Type !== 'File') {
     throw new TypeError('expected a parsed shell File from this language adapter');
@@ -125,7 +132,9 @@ export function buildCommandSiteIndex(file: ShellFile): CommandSiteIndex {
   const sites = Object.freeze(
     enumerateCommands(syntax).map((site) => freezeCommandSite(withLfArgv(site))),
   );
-  return { sites, byNode: new Map(sites.map((site) => [site.node, site])) };
+  const index = { sites, byNode: new Map(sites.map((site) => [site.node, site])) };
+  commandSiteIndexes.set(file, index);
+  return index;
 }
 
 /**

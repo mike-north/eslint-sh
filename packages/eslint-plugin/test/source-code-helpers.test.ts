@@ -25,12 +25,7 @@
  */
 import { readFileSync } from 'node:fs';
 import type { Rule } from 'eslint';
-import {
-  DEFAULT_TRANSPARENT_WRAPPERS,
-  ShAnalyzeMaxDepthError,
-  enumerateCommands,
-  resolveArgv0,
-} from 'sh-ast/analyze';
+import { DEFAULT_TRANSPARENT_WRAPPERS, enumerateCommands, resolveArgv0 } from 'sh-ast/analyze';
 import type { WrapperSpec } from 'sh-ast/analyze';
 import { LangBash, parseSync } from 'sh-ast';
 import { describe, expect, it } from 'vitest';
@@ -445,23 +440,19 @@ describe('criterion 6: resolveWordText round-trips multibyte text', () => {
 });
 
 describe('criterion 8: the enumerateCommands depth guard fails closed', () => {
-  // `enumerateCommands` refuses more than 500 levels of genuine nesting; each
-  // `elif` nests one level deeper, while the parser's own guard does not count
-  // an elif chain as nesting, so this file parses but cannot be enumerated.
-  const deeplyNested = `if a; then b; ${'elif c; then d; '.repeat(600)}fi\n`;
+  // `enumerateCommands` refuses more than 500 levels of genuine nesting, and
+  // each `elif` nests one level deeper. 495 branches and 10 brace groups are
+  // both inside the parser guard's limits, so this file parses but cannot be
+  // enumerated.
+  const deeplyNested = `if a; then b; ${'elif c; then d; '.repeat(495)}else ${'{ '.repeat(10)}e; ${'}; '.repeat(10)}fi\n`;
 
-  it('propagates ShAnalyzeMaxDepthError, so ESLint reports the rule as crashed for the file', () => {
-    expect(() =>
-      observe(deeplyNested, 'CallExpr', (sourceCode, call) => sourceCode.getCommandName(call)),
-    ).toThrow(ShAnalyzeMaxDepthError);
-    expect(() =>
-      observe(deeplyNested, 'CallExpr', (sourceCode, call) =>
-        sourceCode.resolveInvokedCommand(call),
-      ),
-    ).toThrow(ShAnalyzeMaxDepthError);
-  });
-
-  it('does not enumerate, and so does not fail, when no command helper is called', () => {
-    expect(observe(deeplyNested, 'File', (sourceCode) => sourceCode.dialect)).toEqual(['bash']);
+  it('never reaches a rule: the file ends as a fatal message, whichever rules are on', () => {
+    expect(
+      verifyShell(deeplyNested, { rules: {} }).map(({ fatal, line, column }) => ({
+        fatal,
+        line,
+        column,
+      })),
+    ).toEqual([{ fatal: true, line: 1, column: 1 }]);
   });
 });

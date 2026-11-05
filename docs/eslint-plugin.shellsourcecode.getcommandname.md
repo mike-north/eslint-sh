@@ -60,5 +60,5 @@ The command word's static text, or `null`<!-- -->.
 
 TypeError when `callExpr` is not a parsed shell `CallExpr`<!-- -->.
 
-`ShAnalyzeMaxDepthError` (from `sh-ast/analyze`<!-- -->) when this file's nesting exceeds analysis's recursion guard; see [ShellSourceCode.resolveInvokedCommand()](./eslint-plugin.shellsourcecode.resolveinvokedcommand.md)<!-- -->.
+`ShAnalyzeMaxDepthError` (from `sh-ast/analyze`<!-- -->) only on a source code built outside ESLint's parse; see [ShellSourceCode.resolveInvokedCommand()](./eslint-plugin.shellsourcecode.resolveinvokedcommand.md)<!-- -->.
 

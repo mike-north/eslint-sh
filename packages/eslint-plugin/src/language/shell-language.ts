@@ -8,9 +8,12 @@ import {
   LangZsh,
   ParseError,
   parseWithPositionsSync,
+  ShParseMaxDepthError,
   type ParseOptions,
 } from 'sh-ast';
 import type { File, FileError, Language, OkParseResult, ParseResult } from '@eslint/core';
+import { ShAnalyzeMaxDepthError } from 'sh-ast/analyze';
+import { buildCommandSiteIndex } from './command-resolution.js';
 import { firstDroppedTextIndex } from './end-of-input-marker.js';
 import { nonShellFileError } from './non-shell-file-guard.js';
 import { findParseDepthViolation, type ParseDepthViolation } from './parse-depth-guard.js';
@@ -52,27 +55,6 @@ function stripPositionPrefix(message: string, filename: string): string {
 }
 
 /**
- * The fatal message for text {@link findParseDepthViolation} refused, at the
- * position where the limit was first exceeded.
- */
-function depthViolationError(violation: ParseDepthViolation, source: string): FileError {
-  const { line, column } = new SourceCoordinates(source).atIndex(violation.index);
-  const message =
-    violation.kind === 'nesting'
-      ? `This file nests too deeply for the shell parser: its estimated nesting depth passes ${String(violation.limit)} here. eslint-sh refuses to parse it rather than risk exhausting the parser's call stack. Reduce the nesting, for example by moving inner parts into functions or variables.`
-      : `This file has more than ${String(violation.limit)} consecutive comment lines, counting from the first comment line of the run to here. Blank lines between them do not end the run. The shell parser recurses once per comment line in such a run, so eslint-sh refuses to parse it rather than risk exhausting the parser's call stack. Break the run with a statement, such as \`:\` on its own line, or split the file.`;
-  return { message, line, column };
-}
-
-/**
- * Whether `error` is V8's stack overflow, which the WASM parser can still hit
- * on input the depth guards did not predict.
- */
-function isStackOverflow(error: unknown): boolean {
-  return error instanceof RangeError && error.message.includes('Maximum call stack size exceeded');
-}
-
-/**
  * Starts the message of a parse failure that is not a syntax error: the parser
  * runtime aborted or the bridge to it failed, so nothing is known about the
  * input. A syntax error never carries it. ESLint itself puts `Parsing error: `
@@ -83,12 +65,91 @@ function isStackOverflow(error: unknown): boolean {
 const PARSER_RUNTIME_FAILURE_PREFIX =
   'eslint-sh parser runtime failure (not a syntax error in this file): ';
 
+/**
+ * The fatal message for text {@link findParseDepthViolation} refused, at the
+ * position where the limit was first exceeded. A refusal is not a runtime
+ * failure: the parser never ran, and the reason is a property of this text.
+ */
+function depthViolationError(violation: ParseDepthViolation, source: string): FileError {
+  const { line, column } = new SourceCoordinates(source).atIndex(violation.index);
+  const limit = String(violation.limit);
+  const message = {
+    nesting: `This file nests too deeply for the shell parser: its estimated nesting depth passes ${limit} here. eslint-sh refuses to parse it rather than risk exhausting the parser's call stack. Reduce the nesting, for example by moving inner parts into functions or variables.`,
+    chain: `This file nests too deeply for the shell parser: one chain passes ${limit} links here (arithmetic operators, \`elif\` branches, \`!\`, \`time\` or \`coproc\` prefixes, or function headers with no body of their own). eslint-sh refuses to parse it rather than risk exhausting the parser's call stack. Split the chain, for example into several statements or a \`case\`.`,
+    'comment-run': `This file has more than ${limit} consecutive comment lines, counting from the first comment line of the run to here. Blank lines between them do not end the run. The shell parser recurses once per comment line in such a run, so eslint-sh refuses to parse it rather than risk exhausting the parser's call stack. Break the run with a statement, such as \`:\` on its own line, or split the file.`,
+  }[violation.kind];
+  return { message, line, column };
+}
+
+/**
+ * The fatal message for a file `enumerateCommands` refuses. Rules reach that
+ * analysis through {@link buildCommandSiteIndex}, and an exception thrown from a
+ * rule ends the whole ESLint run, so the refusal has to happen here, while one
+ * file can still fail on its own. There is no position: the analysis reports
+ * only that the limit was passed.
+ */
+function analysisDepthError(error: ShAnalyzeMaxDepthError): FileError {
+  return {
+    message: `This file nests too deeply for eslint-sh's command analysis: it passes ${String(error.maxDepth)} levels, with each \`elif\` counting as one. eslint-sh refuses to lint it rather than report on only part of it. Reduce the nesting, for example by turning a long \`elif\` chain into a \`case\`, or by moving inner parts into functions.`,
+    line: 1,
+    column: 1,
+  };
+}
+
+/**
+ * Whether `error` is V8's stack overflow, which reading a parse can still hit
+ * on input the depth guards did not predict.
+ */
+function isStackOverflow(error: unknown): error is RangeError {
+  return error instanceof RangeError && error.message.includes('Maximum call stack size exceeded');
+}
+
+/**
+ * Whether a stack overflow unwound through the WASM parser, as opposed to the
+ * JavaScript that reads its finished result. Only the first harms the parser:
+ * see {@link parserLostTo}. Without a trace to read (`Error.stackTraceLimit`
+ * can be 0) the answer is yes: wrongly stopping costs one run, and wrongly
+ * continuing risks a crash.
+ */
+function overflowedInsideParser(error: RangeError): boolean {
+  const stack = error.stack ?? '';
+  return !stack.includes('\n') || /wasm-function\[|wasm:\/\//u.test(stack);
+}
+
+/**
+ * The file whose parse overflowed the stack inside the WASM parser, once one
+ * has. `sh-ast` keeps one parser instance per thread and offers no way to
+ * replace it, and the parser can crash on later, ordinary files after such an
+ * overflow. So from then on no file in this thread reaches the parser, and each
+ * says why instead of risking that.
+ */
+let parserLostTo: string | undefined;
+
+/** The fatal message for the file whose parse just cost this thread its parser. */
+function parserLostError(): FileError {
+  return {
+    message: `${PARSER_RUNTIME_FAILURE_PREFIX}this file nests too deeply for the shell parser, which ran out of call stack (Maximum call stack size exceeded) and cannot be reused, so eslint-sh parses no more files in this process. Reduce the nesting, for example by moving inner parts into functions or variables.`,
+    line: 1,
+    column: 1,
+  };
+}
+
+/** The fatal message for a file that was not parsed because an earlier one cost this thread its parser. */
+function parserAlreadyLostError(path: string): FileError {
+  return {
+    message: `${PARSER_RUNTIME_FAILURE_PREFIX}this file was not parsed, because the shell parser ran out of call stack on ${path} earlier in this process and cannot be reused. Reduce the nesting in that file or exclude it, then run eslint again.`,
+    line: 1,
+    column: 1,
+  };
+}
+
 /** Preserve actual syntax positions while converting byte offsets into this source's UTF-16 diagnostics. */
 function toFileError(error: unknown, source: string): FileError {
   if (isStackOverflow(error)) {
+    // The parser finished: only reading its result ran out of stack, so it is
+    // still sound and later files can use it.
     return {
-      message:
-        'This file nests too deeply for the shell parser: it ran out of call stack while parsing (Maximum call stack size exceeded). Reduce the nesting, for example by moving inner parts into functions or variables.',
+      message: `${PARSER_RUNTIME_FAILURE_PREFIX}this file nests too deeply for eslint-sh to read its parse: it ran out of call stack (Maximum call stack size exceeded). Reduce the nesting, for example by moving inner parts into functions or variables.`,
       line: 1,
       column: 1,
     };
@@ -206,6 +267,13 @@ export class ShellLanguage implements Language {
    * `files` reached it, and how to scope that entry. A source in which
    * the parser silently drops text at a U+0080 fails at that character; a
    * U+0080 the parser reads as an ordinary character does not.
+   *
+   * A file too deep for the parser or for command analysis fails here too, with
+   * a message that says so, so that one file can never end the run for the rest.
+   * Once the parser has run out of call stack inside its own code, it is not used
+   * again in this process, and each later file fails with a message naming the
+   * file that caused it.
+
    */
   parse(file: File, context: { languageOptions: ShellLanguageOptions }): ParseResult<ShellFile> {
     const misappliedError = nonShellFileError(file.path);
@@ -220,10 +288,6 @@ export class ShellLanguage implements Language {
       Filename: file.path,
       KeepComments: true,
     };
-    const unsupported = endOfInputMarkerError(text, parseOptions);
-    if (unsupported !== undefined) {
-      return { ok: false, errors: [unsupported] };
-    }
 
     // sh-ast's own depth guard misses some forms (issue #220); refuse those
     // before the text reaches the parser at all.
@@ -232,11 +296,32 @@ export class ShellLanguage implements Language {
       return { ok: false, errors: [depthViolationError(violation, text)] };
     }
 
+    if (parserLostTo !== undefined) {
+      return { ok: false, errors: [parserAlreadyLostError(parserLostTo)] };
+    }
+
     try {
+      const unsupported = endOfInputMarkerError(text, parseOptions);
+      if (unsupported !== undefined) {
+        return { ok: false, errors: [unsupported] };
+      }
       const parsed = parseWithPositionsSync(text, parseOptions);
       const ast = adaptSyntaxFile(parsed.File, text, parsed.Positions);
+      buildCommandSiteIndex(ast);
       return { ok: true, ast };
     } catch (error) {
+      if (error instanceof ShAnalyzeMaxDepthError) {
+        return { ok: false, errors: [analysisDepthError(error)] };
+      }
+      if (error instanceof ShParseMaxDepthError) {
+        // sh-ast's own guard, on the rare form it counts higher than ours.
+        const violation = { kind: 'nesting', limit: error.maxDepth, index: 0 } as const;
+        return { ok: false, errors: [depthViolationError(violation, text)] };
+      }
+      if (isStackOverflow(error) && overflowedInsideParser(error)) {
+        parserLostTo = file.path;
+        return { ok: false, errors: [parserLostError()] };
+      }
       return { ok: false, errors: [toFileError(error, text)] };
     }
   }

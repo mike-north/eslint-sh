@@ -15,7 +15,6 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ShAnalyzeMaxDepthError } from 'sh-ast/analyze';
 import { describe, expect, it } from 'vitest';
 import { requireNetworkWrapper } from '../../src/rules/require-network-wrapper.js';
 import { verifyShell } from '../helpers.js';
@@ -912,23 +911,26 @@ describe('sh/require-network-wrapper', () => {
 });
 
 describe('sh/require-network-wrapper: inertness (criterion 3)', () => {
-  // `elif` nests one level per branch, so this file parses but exceeds the
-  // command analyzer's recursion guard: any rule that enumerates its
-  // commands crashes on it.
-  const deeplyNested = `if a; then b; ${'elif c; then d; '.repeat(600)}fi\ncurl x\n`;
+  // `elif` nests one level per branch and each brace group one more, so this
+  // file parses but exceeds the command analyzer's recursion guard.
+  const deeplyNested = `if a; then b; ${'elif c; then d; '.repeat(495)}else ${'{ '.repeat(10)}e; ${'}; '.repeat(10)}fi\ncurl x\n`;
 
-  it('with no wrapper, never analyzes the file, so it cannot throw', () => {
-    expect(verifyShell(deeplyNested, { rules: { 'sh/require-network-wrapper': 'error' } })).toEqual(
-      [],
-    );
-  });
+  const fatalOnly = [
+    {
+      fatal: true,
+      message:
+        "Parsing error: This file nests too deeply for eslint-sh's command analysis: it passes 500 levels, with each `elif` counting as one. eslint-sh refuses to lint it rather than report on only part of it. Reduce the nesting, for example by turning a long `elif` chain into a `case`, or by moving inner parts into functions.",
+    },
+  ];
 
-  it('with a wrapper, the same file is analyzed, and the depth guard fails closed', () => {
-    expect(() =>
-      verifyShell(deeplyNested, {
-        rules: { 'sh/require-network-wrapper': ['error', { wrapper: 'retry' }] },
-      }),
-    ).toThrow(ShAnalyzeMaxDepthError);
+  it.each([
+    ['with no wrapper', 'error'],
+    ['with a wrapper', ['error', { wrapper: 'retry' }]],
+  ])('%s, the file ends as the same fatal message, not an exception', (_name, setting) => {
+    const messages = verifyShell(deeplyNested, {
+      rules: { 'sh/require-network-wrapper': setting },
+    });
+    expect(messages.map(({ fatal, message }) => ({ fatal, message }))).toEqual(fatalOnly);
   });
 });
 

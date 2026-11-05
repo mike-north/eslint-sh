@@ -454,16 +454,28 @@ from what the plugin actually does.
   export default defineConfig([{ files: ['**/*.sh'], extends: [sh.configs.recommended] }]);
   ```
 
-- **`Parsing error: This file nests too deeply for the shell parser` or `… more than 10000 consecutive comment lines …`.**
-  eslint-sh refuses to hand the shell parser a file that could exhaust its call stack. The first
-  message means the file's estimated nesting depth passes 150 at the reported position. Command
+- **`Parsing error: This file nests too deeply for …` or `… more than 3000 consecutive comment lines …`.**
+  eslint-sh refuses to hand the shell parser a file that could exhaust its call stack.
+  `its estimated nesting depth passes 150` is reported at the position where that happens. Command
   substitutions, `${…}` expansions, subshells, brace groups, `if`/`while`/`for`/`case` bodies,
-  pipelines and long arithmetic chains such as `a?1:b?2:…` all count. The estimate errs on the high
-  side, but hand-written scripts stay far below it. Reduce the nesting, for example by moving inner
-  parts into functions or variables. The second means more than 10,000 comment lines in a row,
-  since the parser recurses once per comment line in such a run. Blank lines between the comments
-  are not counted, but they do not end the run either. Put a statement such as `:` on its own line
-  somewhere in the run, or split the file.
+  pipelines and arithmetic chains such as `a?1:b?2:…` all count. The estimate errs on the high side,
+  but hand-written scripts stay far below it. Reduce the nesting, for example by moving inner parts
+  into functions or variables. `one chain passes 500 links` means more than 500 arithmetic operators
+  in one expression, `elif` branches on one `if`, or `!`, `time` or `coproc` prefixes or function
+  headers on one command; split the chain. `eslint-sh's command analysis` means the file parsed but
+  passes the 500 levels rules can analyze, usually a long `elif` chain, which a `case` or a function
+  per branch fixes. All of these end that file only: eslint-sh still lints the others.
+
+  `more than 3000 consecutive comment lines` means that many comment lines in a row, since the parser
+  recurses once per comment line in such a run. Blank lines between the comments do not end a run,
+  and they are not counted either. Break the run with a statement, such as `:` on its own line, or
+  split the file. Each run is limited on its own, so a long file can hold any number of them.
+
+  If the parser runs out of stack on something these limits do not catch, the message starts with
+  `eslint-sh parser runtime failure` and names the cause. The parser can crash on later files after
+  that, so eslint-sh parses no more files in that process, and each one says which file to fix. Fix
+  or exclude that file and run again.
+
 - **Setting `shellVersion` doesn't change anything.** `shellVersion` has no effect on parsing,
   and only the version-gated `compat/*` rules read it (`sh/compat/no-append-all-redirect`, `sh/compat/no-associative-arrays`, `sh/compat/no-case-attributes`, `sh/compat/no-case-fallthrough`, `sh/compat/no-case-modification`, `sh/compat/no-coproc`, `sh/compat/no-declare-g`, `sh/compat/no-epoch-variables`, `sh/compat/no-fd-variable`, `sh/compat/no-globstar`, `sh/compat/no-lastpipe-semantics`, `sh/compat/no-mapfile`, `sh/compat/no-nameref`, `sh/compat/no-negative-array-index`, `sh/compat/no-nounset-empty-array`, `sh/compat/no-parameter-transformation`, `sh/compat/no-pipe-all`, `sh/compat/no-printf-time-format`, `sh/compat/no-test-v`, `sh/compat/no-unicode-escape` and `sh/compat/no-wait-n`). The `bash-3.2` and `posix-portable` presets enable them; to pick rules yourself,
   enable the ones you want, for example `'sh/compat/no-mapfile': 'error'`. See

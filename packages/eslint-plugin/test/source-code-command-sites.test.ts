@@ -21,7 +21,7 @@
  * @see https://www.gnu.org/software/bash/manual/html_node/Quoting.html
  */
 import type { Rule } from 'eslint';
-import { DEFAULT_TRANSPARENT_WRAPPERS, ShAnalyzeMaxDepthError } from 'sh-ast/analyze';
+import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
 import type * as Analyze from 'sh-ast/analyze';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import type {
@@ -346,13 +346,19 @@ describe('criterion 4: assignment-only commands have no entry', () => {
 });
 
 describe('criterion 5: the enumerateCommands depth guard fails closed', () => {
-  // `enumerateCommands` refuses more than 500 levels of genuine nesting; each
-  // `elif` nests one level deeper, while the parser's own guard does not count
-  // an elif chain as nesting, so this file parses but cannot be enumerated.
-  const deeplyNested = `if a; then b; ${'elif c; then d; '.repeat(600)}fi\n`;
+  // `enumerateCommands` refuses more than 500 levels of genuine nesting, and
+  // each `elif` nests one level deeper. 495 branches and 10 brace groups are
+  // both inside the parser guard's limits, so this file parses but cannot be
+  // enumerated.
+  const deeplyNested = `if a; then b; ${'elif c; then d; '.repeat(495)}else ${'{ '.repeat(10)}e; ${'}; '.repeat(10)}fi\n`;
 
-  it('propagates ShAnalyzeMaxDepthError, as the per-node command helpers do', () => {
-    expect(() => lintObservingSites(deeplyNested)).toThrow(ShAnalyzeMaxDepthError);
+  it('no rule ever observes a partial list: the file ends as a fatal parsing error at 1:1', () => {
+    const messages = verifyShell(deeplyNested, {
+      rules: { 'sh/no-eval': 'error' },
+    });
+    expect(messages.map(({ fatal, line, column }) => ({ fatal, line, column }))).toEqual([
+      { fatal: true, line: 1, column: 1 },
+    ]);
   });
 });
 

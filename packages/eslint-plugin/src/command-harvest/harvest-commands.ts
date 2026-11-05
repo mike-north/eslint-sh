@@ -110,7 +110,8 @@ function wordNodeAt(site: ShellCommandSite, index: number): ShellNode {
  *
  * @throws `ShAnalyzeMaxDepthError` (from `sh-ast/analyze`) when the file's
  * nesting exceeds analysis's recursion guard: a partial harvest would miss
- * real commands.
+ * real commands. `ShellLanguage.parse` refuses such a file first, so a rule
+ * running under ESLint never sees this.
  * @throws `ShAnalyzeInvalidWrapperSpecError` (from `sh-ast/analyze`) when
  * `options.transparentWrappers` contains a malformed entry.
  * @internal

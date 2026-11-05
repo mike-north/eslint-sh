@@ -139,9 +139,11 @@ function editsOf(message) {
  * on stderr) leaves the instance unusable, and every later parse in the same
  * thread fails with a trap or a missing-export error. These are crashes, not
  * properties of the input, so they are counted as such and end the worker.
+ * `cannot be reused` is the language retiring the parser after it ran out of
+ * call stack: that worker can parse nothing more either.
  */
 const RUNTIME_FAILURE =
-  /memory access out of bounds|reading 'exports'|unreachable|Go program has already exited/u;
+  /memory access out of bounds|reading 'exports'|unreachable|Go program has already exited|cannot be reused/u;
 
 /**
  * The language's marker for a parse failure that is not a syntax error (a
@@ -149,6 +151,13 @@ const RUNTIME_FAILURE =
  * syntax errors they are otherwise listed with.
  */
 const NOT_A_SYNTAX_ERROR = /eslint-sh parser runtime failure/u;
+
+/**
+ * The language refusing a file before parsing, or after it for command
+ * analysis, because it passes a depth limit. Valid shell, so a real-world hit
+ * is a false refusal to look at, not a syntax error.
+ */
+const DEPTH_REFUSAL = /^Parsing error: This file (nests too deeply|has more than \d+ consecutive)/u;
 
 /** Thrown inside a worker when the parser runtime has failed; see `RUNTIME_FAILURE`. */
 class RuntimeFailure extends Error {}
@@ -822,6 +831,9 @@ async function main() {
     `parse failures (all runs): ${results.parseFailures.length}`,
     `  of which parser runtime failures, not syntax errors (all runs): ${
       results.parseFailures.filter((p) => NOT_A_SYNTAX_ERROR.test(p.message)).length
+    }`,
+    `  of which refused by the depth limits (all runs): ${
+      results.parseFailures.filter((p) => DEPTH_REFUSAL.test(p.message)).length
     }`,
     `crashes: ${results.crashes.length}`,
     `fixes checked: ${results.fixesChecked}, suggestions checked: ${results.suggestionsChecked}`,

@@ -10,7 +10,7 @@ The data comes from `sh-ast/analyze`<!-- -->'s `enumerateCommands`<!-- -->: fact
 
 An assignment-only statement (`FOO=1`<!-- -->) runs no command and has no entry, although a command substitution in its value (`FOO=$(date)`<!-- -->) does.
 
-Enumeration runs at most once per file, shared with [ShellSourceCode.getCommandName()](./eslint-plugin.shellsourcecode.getcommandname.md) and [ShellSourceCode.resolveInvokedCommand()](./eslint-plugin.shellsourcecode.resolveinvokedcommand.md)<!-- -->, and every call returns the same array. Because every rule shares it, the array and everything in each entry except `node` are deeply frozen (see `ShellCommandSite`<!-- -->): no rule can change what another rule reads. If the file's nesting exceeds `enumerateCommands`<!-- -->'s recursion guard, its `ShAnalyzeMaxDepthError` propagates unchanged, as it does for those helpers: a partial list would silently omit real commands.
+Enumeration runs at most once per file, shared with [ShellSourceCode.getCommandName()](./eslint-plugin.shellsourcecode.getcommandname.md) and [ShellSourceCode.resolveInvokedCommand()](./eslint-plugin.shellsourcecode.resolveinvokedcommand.md)<!-- -->, and every call returns the same array. Because every rule shares it, the array and everything in each entry except `node` are deeply frozen (see `ShellCommandSite`<!-- -->): no rule can change what another rule reads. A file whose nesting exceeds `enumerateCommands`<!-- -->'s recursion guard never reaches a rule, as described on those helpers: a partial list would silently omit real commands.
 
 **Signature:**
 
@@ -25,5 +25,5 @@ This file's command sites, in source order.
 
 ## Exceptions
 
-`ShAnalyzeMaxDepthError` (from `sh-ast/analyze`<!-- -->) when this file's nesting exceeds analysis's recursion guard.
+`ShAnalyzeMaxDepthError` (from `sh-ast/analyze`<!-- -->) only on a source code built outside ESLint's parse, when its nesting exceeds analysis's recursion guard.
 

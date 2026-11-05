@@ -28,8 +28,11 @@ const ALL_RULES = Object.fromEntries(
 const NESTING_MESSAGE =
   "Parsing error: This file nests too deeply for the shell parser: its estimated nesting depth passes 150 here. eslint-sh refuses to parse it rather than risk exhausting the parser's call stack. Reduce the nesting, for example by moving inner parts into functions or variables.";
 
+const CHAIN_MESSAGE =
+  "Parsing error: This file nests too deeply for the shell parser: one chain passes 500 links here (arithmetic operators, `elif` branches, `!`, `time` or `coproc` prefixes, or function headers with no body of their own). eslint-sh refuses to parse it rather than risk exhausting the parser's call stack. Split the chain, for example into several statements or a `case`.";
+
 const COMMENT_RUN_MESSAGE =
-  "Parsing error: This file has more than 10000 consecutive comment lines, counting from the first comment line of the run to here. Blank lines between them do not end the run. The shell parser recurses once per comment line in such a run, so eslint-sh refuses to parse it rather than risk exhausting the parser's call stack. Break the run with a statement, such as `:` on its own line, or split the file.";
+  "Parsing error: This file has more than 3000 consecutive comment lines, counting from the first comment line of the run to here. Blank lines between them do not end the run. The shell parser recurses once per comment line in such a run, so eslint-sh refuses to parse it rather than risk exhausting the parser's call stack. Break the run with a statement, such as `:` on its own line, or split the file.";
 
 /** Lints `code` as `x.sh` with every rule on. */
 function lintAll(code: string): Linter.LintMessage[] {
@@ -93,11 +96,11 @@ describe("issue #220: each form in the issue's table gets the guard's message, n
   });
 
   it('16,000 consecutive comment lines get the comment-run message at the line that passes the limit', () => {
-    // The shebang is comment line 1, so line 10,001 is the first past the limit.
+    // The shebang is comment line 1, so line 3,001 is the first past the limit.
     const code = `#!/bin/bash\n${'# hello world xx\n'.repeat(16_000)}`;
     expect(fatalOf(lintAll(code))).toEqual({
       message: COMMENT_RUN_MESSAGE,
-      line: 10_001,
+      line: 3_001,
       column: 1,
     });
   }, 30_000);
@@ -106,7 +109,7 @@ describe("issue #220: each form in the issue's table gets the guard's message, n
     const code = `#!/bin/bash\n${'# hello world xx\n'.repeat(50_000)}`;
     expect(fatalOf(lintAll(code))).toEqual({
       message: COMMENT_RUN_MESSAGE,
-      line: 10_001,
+      line: 3_001,
       column: 1,
     });
   }, 30_000);
@@ -201,16 +204,27 @@ describe('issue #220: realistic scripts still lint normally', () => {
   }, 30_000);
 
   it('exactly the comment-line limit lints without a fatal message', () => {
-    // The shebang plus 9,999 comments is 10,000 comment lines, then a statement.
+    // The shebang plus 2,999 comments is 3,000 comment lines, then a statement.
     const code = `#!/bin/bash\n${'# c\n'.repeat(MAX_COMMENT_LINE_RUN - 1)}echo ok\n`;
     expect(lintAll(code).filter((message) => message.fatal === true)).toEqual([]);
   }, 30_000);
 
-  it('50,000 comment lines lint when a statement breaks the run every 5,000 lines', () => {
-    const chunk = '# c\n'.repeat(5_000);
-    const code = `#!/bin/bash\n${`${chunk}:\n`.repeat(10)}`;
+  it('50,000 comment lines lint when a statement breaks the run every 2,500 lines', () => {
+    const chunk = '# c\n'.repeat(2_500);
+    const code = `#!/bin/bash\n${`${chunk}:\n`.repeat(20)}`;
     expect(lintAll(code).filter((message) => message.fatal === true)).toEqual([]);
   }, 60_000);
+
+  it('two runs of 9,000 comment lines around `:` are refused at the first run, not the second', () => {
+    // Each run was under the old limit of 10,000, but the first grows the parser's
+    // stack and the second then overflows it. Line 3,001 is the first past the limit.
+    const run = '# c\n'.repeat(9_000);
+    expect(fatalOf(lintAll(`${run}:\n${run}`))).toEqual({
+      message: COMMENT_RUN_MESSAGE,
+      line: 3_001,
+      column: 1,
+    });
+  }, 30_000);
 
   it('nesting at exactly the limit parses', () => {
     // `$(` k = 0…149 reaches depth 150, which does not pass the limit.
@@ -232,14 +246,14 @@ describe('findParseDepthViolation: counting rules', () => {
   });
 
   it('a statement between comment lines ends the run; a blank line does not', () => {
-    const half = '# c\n'.repeat(6_000);
+    const half = '# c\n'.repeat(1_800);
     expect(findParseDepthViolation(`${half}:\n${half}`)).toBeUndefined();
     expect(findParseDepthViolation(`${half}\n${half}`)).toEqual({
       kind: 'comment-run',
-      limit: 10_000,
-      // The 10,001st comment starts after 6,000 four-unit lines, one blank
-      // line, and 4,000 more four-unit lines.
-      index: 6_000 * 4 + 1 + 4_000 * 4,
+      limit: 3_000,
+      // The 3,001st comment starts after 1,800 four-unit lines, one blank
+      // line, and 1,200 more four-unit lines.
+      index: 1_800 * 4 + 1 + 1_200 * 4,
     });
   });
 
@@ -270,6 +284,110 @@ describe('findParseDepthViolation: counting rules', () => {
 
   it('a long ordinary line of assignments outside arithmetic is not counted', () => {
     expect(findParseDepthViolation(`docker run ${'-e A=1 '.repeat(400)}img\n`)).toBeUndefined();
+  });
+
+  // Each row is one chain, as the text for a chain of `links` links, and the
+  // index of link k, 1-based, worked out from the fixed widths in that text.
+  const chains: readonly (readonly [string, (links: number) => string, (k: number) => number])[] = [
+    // `echo $(( ` is 9 units; link k's `+` follows `1`.
+    ['`1+1+…`', (l) => `echo $(( ${'1+'.repeat(l)}1 ))\n`, (k) => 9 + 2 * k - 1],
+    ['`1,1,…`', (l) => `echo $(( ${'1,'.repeat(l)}1 ))\n`, (k) => 9 + 2 * k - 1],
+    ['`- - -1`', (l) => `echo $(( ${'- '.repeat(l)}1 ))\n`, (k) => 9 + 2 * (k - 1)],
+    ['`~~~1`', (l) => `echo $(( ${'~'.repeat(l)}1 ))\n`, (k) => 9 + (k - 1)],
+    // `a[` is 2 units.
+    ['`a[1+1+…]`', (l) => `a[${'1+'.repeat(l)}1]=x\n`, (k) => 2 + 2 * k - 1],
+    // `${x:` is 4 units after `echo `, 9 in all.
+    ['`${x:1+1+…}`', (l) => `echo \${x:${'1+'.repeat(l)}1}\n`, (k) => 9 + 2 * k - 1],
+    // `let ` is 4 units.
+    ['`let 1+1+…`', (l) => `let ${'1+'.repeat(l)}1\n`, (k) => 4 + 2 * k - 1],
+    // `if a; then b; ` is 14 units and each branch 16.
+    [
+      '`elif`',
+      (l) => `if a; then b; ${'elif c; then d; '.repeat(l)}fi\n`,
+      (k) => 14 + 16 * (k - 1),
+    ],
+    ['`time`', (l) => `${'time '.repeat(l)}a\n`, (k) => 5 * (k - 1)],
+    ['`coproc`', (l) => `${'coproc '.repeat(l)}a\n`, (k) => 7 * (k - 1)],
+    ['`!`', (l) => `${'! '.repeat(l)}a\n`, (k) => 2 * (k - 1)],
+    ['`time -p`', (l) => `${'time -p '.repeat(l)}a\n`, (k) => 8 * (k - 1)],
+    ['`f() g() …`', (l) => `${'f() '.repeat(l)}{ :; }\n`, (k) => 4 * (k - 1)],
+    [
+      '`function f() function g() …`',
+      (l) => `${'function f() '.repeat(l)}{ :; }\n`,
+      (k) => 9 + 13 * (k - 1),
+    ],
+  ];
+
+  it.each(chains)(
+    '%s: 500 links pass, the 501st is refused where it stands',
+    (_name, chain, at) => {
+      expect(findParseDepthViolation(chain(500))).toBeUndefined();
+      expect(findParseDepthViolation(chain(501))).toEqual({
+        kind: 'chain',
+        limit: 500,
+        index: at(501),
+      });
+    },
+  );
+
+  it('a chain gets its own message through ESLint, at the link that passes the limit', () => {
+    // `time ` is 5 units, so the 501st starts at column 2,501.
+    expect(fatalOf(lintAll(`${'time '.repeat(600)}a\n`))).toEqual({
+      message: CHAIN_MESSAGE,
+      line: 1,
+      column: 2_501,
+    });
+  });
+
+  it('negative: links in separate commands or expressions do not add up', () => {
+    expect(findParseDepthViolation('time a\n'.repeat(600))).toBeUndefined();
+    expect(findParseDepthViolation('! a\n'.repeat(600))).toBeUndefined();
+    expect(findParseDepthViolation('f() { :; }\n'.repeat(600))).toBeUndefined();
+    expect(findParseDepthViolation('f() { g; }\n'.repeat(600))).toBeUndefined();
+    expect(findParseDepthViolation('f() (:)\n'.repeat(600))).toBeUndefined();
+    expect(findParseDepthViolation('f() { :; }; '.repeat(600))).toBeUndefined();
+    expect(findParseDepthViolation('echo $(( 1+1 ))\n'.repeat(600))).toBeUndefined();
+    expect(findParseDepthViolation('let a=1+1\n'.repeat(600))).toBeUndefined();
+    expect(
+      findParseDepthViolation('if a; then b; elif c; then d; fi\n'.repeat(600)),
+    ).toBeUndefined();
+  });
+
+  it('negative: `elif` branches of an inner `if` do not count toward the outer `if`', () => {
+    const inner = `if a; then b; ${'elif c; then d; '.repeat(300)}fi; `;
+    expect(findParseDepthViolation(`if a; then ${inner}elif e; then ${inner}fi\n`)).toBeUndefined();
+  });
+
+  it('negative: a `${…}` word or pattern is not arithmetic, whatever its characters', () => {
+    for (const form of [':-', ':=', ':?', ':+', '-', '#', '##', '%', '/', '//', '^', ',']) {
+      expect(findParseDepthViolation(`echo \${x${form}${'-'.repeat(600)}}\n`)).toBeUndefined();
+      expect(findParseDepthViolation(`echo \${x${form}${'1+'.repeat(600)}1}\n`)).toBeUndefined();
+    }
+    // A prefix is not an operator either, and does not hide a slice after it.
+    expect(findParseDepthViolation(`echo \${!x:${'1+'.repeat(501)}1}\n`)?.kind).toBe('chain');
+  });
+
+  it('a slice after a subscript still counts: `${a[1]:1+1+…}`', () => {
+    // `echo ${a[1]:` is 12 units; link k's `+` follows `1`.
+    expect(findParseDepthViolation(`echo \${a[1]:${'1+'.repeat(501)}1}\n`)).toEqual({
+      kind: 'chain',
+      limit: 500,
+      index: 12 + 2 * 501 - 1,
+    });
+  });
+
+  it('a `$(( … ))` inside a `${x:-…}` default is arithmetic again', () => {
+    // `echo ${x:-$(( ` is 14 units; link k's `+` follows `1`.
+    expect(findParseDepthViolation(`echo \${x:-$(( ${'1+'.repeat(501)}1 ))}\n`)).toEqual({
+      kind: 'chain',
+      limit: 500,
+      index: 14 + 2 * 501 - 1,
+    });
+  });
+
+  it('negative: the same characters outside arithmetic are not links', () => {
+    expect(findParseDepthViolation(`echo ${'a-b+c,d '.repeat(300)}\n`)).toBeUndefined();
+    expect(findParseDepthViolation(`echo '${'1+'.repeat(600)}'\n`)).toBeUndefined();
   });
 });
 
@@ -323,6 +441,9 @@ describe('findParseDepthViolation: only real arithmetic counts (PR review)', () 
       `builtin let ${chain}\n`,
       `x=$(let ${chain})\n`,
       `f() { let ${chain}; }\n`,
+      `case x in a) let ${chain};; esac\n`,
+      `coproc let ${chain}\n`,
+      `time -p let ${chain}\n`,
     ]) {
       expect(findParseDepthViolation(code)?.kind).toBe('nesting');
     }

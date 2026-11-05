@@ -597,9 +597,8 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    * @param callExpr - A parsed `CallExpr` node from this file's lint tree.
    * @returns The command word's static text, or `null`.
    * @throws TypeError when `callExpr` is not a parsed shell `CallExpr`.
-   * @throws `ShAnalyzeMaxDepthError` (from `sh-ast/analyze`) when this file's
-   * nesting exceeds analysis's recursion guard; see
-   * {@link ShellSourceCode.resolveInvokedCommand}.
+   * @throws `ShAnalyzeMaxDepthError` (from `sh-ast/analyze`) only on a source code
+   * built outside ESLint's parse; see {@link ShellSourceCode.resolveInvokedCommand}.
    */
   getCommandName(callExpr: ShellNodeOf<'CallExpr'>): string | null {
     const argv0 = this.#commandSiteFor(callExpr)?.argv0;
@@ -626,11 +625,11 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    * `argv.slice(chainIndices.at(-1)! + 1)`: every entry after the effective
    * command's own index.
    *
-   * Enumeration runs once per file, the first time any command helper is
-   * called. If the file's nesting exceeds `enumerateCommands`'s recursion
-   * guard, its `ShAnalyzeMaxDepthError` propagates unchanged and ESLint
-   * reports the rule as crashed for that file. That fails closed: a partial
-   * index would silently omit real commands.
+   * Enumeration runs at most once per file. A file whose nesting exceeds
+   * `enumerateCommands`'s recursion guard never reaches a rule: `ShellLanguage`
+   * reports it as a fatal parsing error instead, because a partial index would
+   * silently omit real commands. Only a `ShellSourceCode` built by hand, outside
+   * ESLint's parse, can still see that guard's `ShAnalyzeMaxDepthError` here.
    *
    * @param callExpr - A parsed `CallExpr` node from this file's lint tree.
    * @param options - Forwarded to `resolveArgv0` unchanged.
@@ -639,8 +638,8 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    * extend them instead.
    * @returns The resolution, or `null` when `callExpr` invokes no command.
    * @throws TypeError when `callExpr` is not a parsed shell `CallExpr`.
-   * @throws `ShAnalyzeMaxDepthError` (from `sh-ast/analyze`) when this file's
-   * nesting exceeds analysis's recursion guard.
+   * @throws `ShAnalyzeMaxDepthError` (from `sh-ast/analyze`) only on a source code
+   * built outside ESLint's parse, when its nesting exceeds analysis's recursion guard.
    * @throws `ShAnalyzeInvalidWrapperSpecError` (from `sh-ast/analyze`) when
    * `options.transparentWrappers` contains a malformed entry.
    */
@@ -675,13 +674,13 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    * {@link ShellSourceCode.resolveInvokedCommand}, and every call returns the
    * same array. Because every rule shares it, the array and everything in each
    * entry except `node` are deeply frozen (see `ShellCommandSite`): no rule can
-   * change what another rule reads. If the file's nesting exceeds `enumerateCommands`'s
-   * recursion guard, its `ShAnalyzeMaxDepthError` propagates unchanged, as it
-   * does for those helpers: a partial list would silently omit real commands.
+   * change what another rule reads. A file whose nesting exceeds
+   * `enumerateCommands`'s recursion guard never reaches a rule, as described on
+   * those helpers: a partial list would silently omit real commands.
    *
    * @returns This file's command sites, in source order.
-   * @throws `ShAnalyzeMaxDepthError` (from `sh-ast/analyze`) when this file's
-   * nesting exceeds analysis's recursion guard.
+   * @throws `ShAnalyzeMaxDepthError` (from `sh-ast/analyze`) only on a source code
+   * built outside ESLint's parse, when its nesting exceeds analysis's recursion guard.
    */
   getCommandSites(): readonly ShellCommandSite[] {
     this.#commandSiteViews ??= viewCommandSites(this.ast, this.#getCommandSiteIndex());

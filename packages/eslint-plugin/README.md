@@ -206,7 +206,9 @@ syntax error, and the file may be perfectly valid. It is reported at 1:1 as
 ESLint adds the `Parsing error: ` prefix to every message a language returns from `parse`, and a
 language cannot remove it, so look for the marker text `eslint-sh parser runtime failure` to tell
 this apart from a real syntax error, which has no marker and sits at the offending position. Linting
-the file again, or in a fresh process, usually gets past a runtime failure.
+the file again, or in a fresh process, usually gets past a runtime failure, unless the message says
+the file ran the parser out of call stack. Then the file needs less nesting, and because the parser
+cannot be reused after that, every later file in the process reports the same cause until it does.
 
 ### Known parser gaps
 

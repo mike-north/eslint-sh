@@ -17,6 +17,10 @@
  * - `let` arguments are arithmetic too, so `let a=a=…` chains the same way.
  *   Only a `let` in command position counts, so `docker run --name let …`
  *   does not.
+ * - Other chains recurse once per link with nothing that looks like nesting:
+ *   any arithmetic operator (`1+1+…`, `1,1,…`, `- - -1`, `~~~1`), `elif`
+ *   branches, `!`, `time` and `coproc` prefixes, and function headers with no
+ *   body of their own (`f() g() …`).
  *
  * {@link findParseDepthViolation} is a port of that estimate (sh-ast 0.7.0,
  * `dist/parse-depth-guard.js`, MIT, same author) with those gaps closed. It
@@ -31,30 +35,51 @@
  * @see https://github.com/mike-north/eslint-sh/issues/220
  */
 
+/*
+ * How the limits below were chosen. The parser is Go compiled to WASM, and Go
+ * discards the WASM call stack each time it grows its own stack. So how far a
+ * parse can recurse depends on what ran before it in this process: the first
+ * deep parse gets further than any later one, whose Go stack has already grown.
+ * Every figure below is the later, lower one, measured on Node 24 on macOS by
+ * parsing a 20,000-line comment run first, then bisecting one form per process
+ * for the depth at which the parser itself overflows. (Reading the parser's
+ * result can overflow earlier, on `$(` at about 250. That costs only the one
+ * file, so it does not set these limits; see `ShellLanguage.parse`.)
+ */
+
 /**
  * The largest estimated nesting depth accepted. The same value `sh-ast` 0.7.0
- * uses. Measured through `ESLint#lintText` on Node 22, `$(` nesting (the
- * cheapest construct per level) first overflows at about 256 levels from a
- * fresh stack and about 216 with 1,000 unrelated frames already on it, so
- * 150 keeps a margin. Every other counted construct overflows later than
- * `$(` per level (a `?:` chain at about 670, an `a[` subscript at about 550,
- * `**` and `=` chains above 1,000), so counting each as one level is
- * conservative.
+ * uses. `$(`, the cheapest construct per level, overflows the parser at about
+ * 1,050 levels. Every other construct counted here overflows later per level
+ * (a `?:` chain at about 2,700, `**` and `=` chains at about 5,400).
  *
  * @internal
  */
 export const MAX_PARSE_NESTING_DEPTH = 150;
 
 /**
- * The largest run of consecutive comment lines (blank lines between them do
- * not break a run) accepted. The parser recurses once per comment line in a
- * run. Measured as above, a run first overflows at about 21,000 lines from a
- * fresh stack and about 20,000 with 1,000 extra frames, so 10,000 keeps a
- * margin at least as wide as {@link MAX_PARSE_NESTING_DEPTH}'s.
+ * The longest chain accepted of the links that recurse without looking like
+ * nesting: arithmetic operators in one expression, `elif` branches of one `if`,
+ * or `!`, `time`, `coproc` and function-header prefixes on one command. These
+ * overflow the parser at about 3,100 links or more (`f() g() …` first, then
+ * `[[ ! ! …` and `time`, `coproc` at about 3,300, operators at about 5,400,
+ * `elif` at about 8,000), and rules that recurse over the tree run out of stack
+ * at about 1,450. They get a limit of their own because an expression can
+ * reasonably have more than 150 operators.
  *
  * @internal
  */
-export const MAX_COMMENT_LINE_RUN = 10_000;
+export const MAX_PARSE_CHAIN_LINKS = 500;
+
+/**
+ * The largest run of consecutive comment lines (blank lines between them do
+ * not break a run) accepted. The parser recurses once per comment line in a
+ * run, and overflows at about 7,700 lines. It is the length of the run that
+ * matters: many runs of 7,600 lines in one file parse.
+ *
+ * @internal
+ */
+export const MAX_COMMENT_LINE_RUN = 3_000;
 
 /**
  * Why and where {@link findParseDepthViolation} refused a text.
@@ -62,9 +87,15 @@ export const MAX_COMMENT_LINE_RUN = 10_000;
  * @internal
  */
 export interface ParseDepthViolation {
-  /** `nesting` for the depth estimate, `comment-run` for consecutive comment lines. */
-  readonly kind: 'nesting' | 'comment-run';
-  /** The limit exceeded: {@link MAX_PARSE_NESTING_DEPTH} or {@link MAX_COMMENT_LINE_RUN}. */
+  /**
+   * `nesting` for the depth estimate, `chain` for {@link MAX_PARSE_CHAIN_LINKS}'s
+   * links, `comment-run` for consecutive comment lines.
+   */
+  readonly kind: 'nesting' | 'chain' | 'comment-run';
+  /**
+   * The limit exceeded: {@link MAX_PARSE_NESTING_DEPTH},
+   * {@link MAX_PARSE_CHAIN_LINKS} or {@link MAX_COMMENT_LINE_RUN}.
+   */
   readonly limit: number;
   /** The UTF-16 index at which the limit was first exceeded. */
   readonly index: number;
@@ -156,6 +187,28 @@ const WORD_DELIMITERS = new Set([
  */
 const COMMENT_PRECEDERS = new Set([' ', '\t', '\n', '\r', ';', '&', '|', '(', ')', '<', '>']);
 
+/** Characters that are an arithmetic operator, or one of several that form one, in arithmetic. */
+const ARITHMETIC_OPERATOR_CHARS = new Set([
+  '+',
+  '-',
+  '*',
+  '/',
+  '%',
+  '^',
+  '&',
+  '|',
+  '<',
+  '>',
+  '!',
+  '~',
+  ',',
+]);
+
+/** Words that prefix a command, which can repeat, each one level deeper in the parse. */
+const CHAIN_PREFIX_WORDS = new Set(['!', 'time', 'coproc']);
+/** Words that can sit between such prefixes without ending the chain. */
+const CHAIN_PREFIX_FILLERS = new Set(['function', '-p']);
+
 const STRUCTURAL_OPENER_KEYWORDS = new Set(['if', 'for', 'while', 'until', 'select']);
 const STRUCTURAL_CLOSER_KEYWORDS = new Set(['fi', 'done']);
 
@@ -211,9 +264,9 @@ const NON_SLICE_AFTER_COLON = new Set(['-', '=', '?', '+']);
 
 /**
  * Words after which the next word is still in command position: keywords
- * that introduce a command list, and `!` and `time`, which prefix a pipeline.
+ * that introduce a command list, and `!`, `time` and `coproc`, which prefix one.
  */
-const COMMAND_PREFIX_WORDS = new Set([
+const COMMAND_POSITION_WORDS = new Set([
   'if',
   'then',
   'else',
@@ -223,6 +276,7 @@ const COMMAND_PREFIX_WORDS = new Set([
   'until',
   '!',
   'time',
+  'coproc',
 ]);
 
 /**
@@ -242,11 +296,18 @@ const COMMAND_PASSTHROUGH_TOKEN =
 export function findParseDepthViolation(text: string): ParseDepthViolation | undefined {
   let bracketDepth = 0;
   let chainLen = 0;
+  // Links of the current arithmetic expression, of the current `if`'s `elif`
+  // branches, and of the current command's prefixes. See MAX_PARSE_CHAIN_LINKS.
+  let arithmeticLinks = 0;
+  let elifLinks = 0;
+  let prefixLinks = 0;
   let violationAt: number | undefined;
+  let violationKind = 'nesting' as 'nesting' | 'chain';
   const contextStack: RegionKind[] = [];
   // Where each open region starts, parallel to `contextStack`.
   const regionStartStack: number[] = [];
-  const chainLenStack: number[] = [];
+  // What a region's opener interrupted, restored when the region closes.
+  const interruptedStack: { chainLen: number; arithmeticLinks: number; elifLinks: number }[] = [];
   const heredocInfoStack: HeredocInfo[] = [];
   const pendingHeredocs: HeredocInfo[] = [];
   let pendingHeredocCursor = 0;
@@ -273,11 +334,24 @@ export function findParseDepthViolation(text: string): ParseDepthViolation | und
       violationAt = i;
     }
   }
+  /** Notes `links`, the new length of one of the {@link MAX_PARSE_CHAIN_LINKS} chains, at `index`. */
+  function noteChain(links: number, index: number): void {
+    if (violationAt === undefined && links > MAX_PARSE_CHAIN_LINKS) {
+      violationAt = index;
+      violationKind = 'chain';
+    }
+  }
+  /** Saves and clears the per-chain counts for a new region. */
+  function interrupt(): void {
+    interruptedStack.push({ chainLen, arithmeticLinks, elifLinks });
+    chainLen = 0;
+    arithmeticLinks = 0;
+    elifLinks = 0;
+  }
   function pushRegion(kind: RegionKind): void {
     contextStack.push(kind);
     regionStartStack.push(i);
-    chainLenStack.push(chainLen);
-    chainLen = 0;
+    interrupt();
     bracketDepth++;
     noteDepth();
   }
@@ -285,8 +359,7 @@ export function findParseDepthViolation(text: string): ParseDepthViolation | und
   function pushQuote(kind: 'dquote' | 'heredoc'): void {
     contextStack.push(kind);
     regionStartStack.push(i);
-    chainLenStack.push(chainLen);
-    chainLen = 0;
+    interrupt();
   }
   /** Pops the top region only if it is one of `kinds`; returns whether it did. */
   function popRegion(...kinds: readonly RegionKind[]): boolean {
@@ -294,7 +367,10 @@ export function findParseDepthViolation(text: string): ParseDepthViolation | und
     if (kind === undefined || !kinds.includes(kind)) return false;
     contextStack.pop();
     regionStartStack.pop();
-    chainLen = chainLenStack.pop() ?? 0;
+    const interrupted = interruptedStack.pop();
+    chainLen = interrupted?.chainLen ?? 0;
+    arithmeticLinks = interrupted?.arithmeticLinks ?? 0;
+    elifLinks = interrupted?.elifLinks ?? 0;
     if (kind !== 'dquote' && kind !== 'heredoc' && bracketDepth > 0) bracketDepth--;
     return true;
   }
@@ -307,7 +383,10 @@ export function findParseDepthViolation(text: string): ParseDepthViolation | und
   }
   function resetChain(): void {
     // Inside arithmetic a newline, `;` or `&` does not end the expression.
-    if (!isArithmetic(top())) chainLen = 0;
+    if (!isArithmetic(top())) {
+      chainLen = 0;
+      arithmeticLinks = 0;
+    }
   }
   function inCasePatternPosition(): boolean {
     return top() === 'case' && casePatternStack.at(-1) === true;
@@ -357,6 +436,12 @@ export function findParseDepthViolation(text: string): ParseDepthViolation | und
       start--;
     }
     return start < end && COMMAND_PASSTHROUGH_TOKEN.test(text.slice(start, end));
+  }
+  /** Whether the word that ended at `end` is followed by the `()` of a function header. */
+  function isFunctionHeader(end: number): boolean {
+    let j = end;
+    while (text[j] === ' ' || text[j] === '\t') j++;
+    return text[j] === '(' && text[j + 1] === ')';
   }
   /** Counts an arithmetic chain operator at `i`; returns the characters consumed, or 0. */
   function arithmeticChainOperator(): number {
@@ -460,6 +545,11 @@ export function findParseDepthViolation(text: string): ParseDepthViolation | und
     }
 
     // Code mode: top level, or inside any other region.
+    // Only words, whitespace and a header's `()` can sit between command prefixes;
+    // anything else, such as the `{` of a function body, ends the chain.
+    const inHeaderParens =
+      (ch === '(' && text[i + 1] === ')') || (ch === ')' && text[i - 1] === '(');
+    if (!isWordChar(ch) && !WHITESPACE.has(ch) && !inHeaderParens) prefixLinks = 0;
     if (ch === '\\') {
       commandStart = false;
       i += 2;
@@ -552,6 +642,7 @@ export function findParseDepthViolation(text: string): ParseDepthViolation | und
       if (kind === 'case') {
         // A pattern terminator: the arm's action list starts.
         if (casePatternStack.length > 0) casePatternStack[casePatternStack.length - 1] = false;
+        commandStart = true;
         i++;
         continue;
       }
@@ -573,7 +664,9 @@ export function findParseDepthViolation(text: string): ParseDepthViolation | und
       i++;
       continue;
     }
-    if (isArithmetic(kind) || inLet) {
+    const inArithmetic = isArithmetic(kind) || inLet;
+    if (inArithmetic) {
+      if (ARITHMETIC_OPERATOR_CHARS.has(ch)) noteChain(++arithmeticLinks, i);
       const consumed = arithmeticChainOperator();
       if (consumed > 0) {
         i += consumed;
@@ -664,11 +757,23 @@ export function findParseDepthViolation(text: string): ParseDepthViolation | und
     }
     if (isWordChar(ch)) {
       let j = i + 1;
-      while (j < n && isWordChar(text[j])) j++;
+      while (j < n && isWordChar(text[j])) {
+        // Most operators are word characters, so `1+1+1` scans as one word.
+        if (inArithmetic && ARITHMETIC_OPERATOR_CHARS.has(text[j] ?? '')) {
+          noteChain(++arithmeticLinks, j);
+        }
+        j++;
+      }
       const word = text.slice(i, j);
       const inCommandPosition = commandStart || followsCommandPassthrough(i);
-      commandStart = COMMAND_PREFIX_WORDS.has(word);
+      commandStart = COMMAND_POSITION_WORDS.has(word) || (word === '-p' && commandStart);
       if (!isArithmetic(kind) && kind !== 'param') {
+        if (CHAIN_PREFIX_WORDS.has(word) || isFunctionHeader(j)) {
+          noteChain(++prefixLinks, i);
+        } else if (!CHAIN_PREFIX_FILLERS.has(word)) {
+          prefixLinks = 0;
+        }
+        if (word === 'elif') noteChain(++elifLinks, i);
         if (STRUCTURAL_OPENER_KEYWORDS.has(word)) {
           pushRegion('other');
         } else if (STRUCTURAL_CLOSER_KEYWORDS.has(word)) {
@@ -688,7 +793,8 @@ export function findParseDepthViolation(text: string): ParseDepthViolation | und
     i++;
   }
 
-  return violationAt === undefined
-    ? undefined
+  if (violationAt === undefined) return undefined;
+  return violationKind === 'chain'
+    ? { kind: 'chain', limit: MAX_PARSE_CHAIN_LINKS, index: violationAt }
     : { kind: 'nesting', limit: MAX_PARSE_NESTING_DEPTH, index: violationAt };
 }
