@@ -35,6 +35,7 @@ import type { ConfigObject, Plugin, RulesConfig } from '@eslint/core';
 const bash32Rules: Readonly<RulesConfig> = {
   'sh/compat/no-append-all-redirect': 'error',
   'sh/compat/no-associative-arrays': 'error',
+  'sh/compat/no-brace-sequence-padding-step': 'error',
   'sh/compat/no-case-attributes': 'error',
   'sh/compat/no-case-fallthrough': 'error',
   'sh/compat/no-case-modification': 'error',

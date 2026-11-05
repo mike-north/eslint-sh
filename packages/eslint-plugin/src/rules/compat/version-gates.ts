@@ -43,6 +43,7 @@ interface FeatureGate {
 export type CompatFeature =
   | 'appendAllRedirect'
   | 'associativeArrays'
+  | 'braceSequencePaddingStep'
   | 'caseAttributes'
   | 'caseFallthrough'
   | 'caseModification'
@@ -83,6 +84,14 @@ const FEATURE_GATES: Readonly<Record<CompatFeature, FeatureGate>> = Object.freez
   appendAllRedirect: Object.freeze({ bash: '4.0', posix: false }),
   /** `declare -A` / `typeset -A`: Bash 4.0 NEWS, "associative arrays". */
   associativeArrays: Object.freeze({ bash: '4.0', posix: false }),
+  /**
+   * Zero-padded (`{01..10}`) and stepped (`{1..10..2}`, `{a..e..2}`) brace
+   * sequences: Bash 4.0 NEWS (brace expansion gained zero-padding and an
+   * increment). Bash 3.2 expands the padded form without the padding and
+   * leaves the stepped form as a literal word; POSIX sh has no brace
+   * expansion.
+   */
+  braceSequencePaddingStep: Object.freeze({ bash: '4.0', posix: false }),
   /**
    * The case-modifying expansions `${v^}`, `${v^^}`, `${v,}`, `${v,,}`: Bash
    * 4.0 NEWS, "new case-modifying word expansions".

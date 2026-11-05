@@ -21,6 +21,7 @@ import { noMapfile } from '../src/rules/compat/no-mapfile.js';
 import { noNegativeArrayIndex } from '../src/rules/compat/no-negative-array-index.js';
 import { noSource } from '../src/rules/compat/no-source.js';
 import { noAppendAllRedirect } from '../src/rules/compat/no-append-all-redirect.js';
+import { noBraceSequencePaddingStep } from '../src/rules/compat/no-brace-sequence-padding-step.js';
 import { noCaseAttributes } from '../src/rules/compat/no-case-attributes.js';
 import { noCaseFallthrough } from '../src/rules/compat/no-case-fallthrough.js';
 import { noEpochVariables } from '../src/rules/compat/no-epoch-variables.js';
@@ -99,6 +100,7 @@ describe('registered rules', () => {
     expect(plugin.rules['compat/no-let']).toBe(noLet);
     expect(plugin.rules['compat/no-source']).toBe(noSource);
     expect(plugin.rules['compat/no-append-all-redirect']).toBe(noAppendAllRedirect);
+    expect(plugin.rules['compat/no-brace-sequence-padding-step']).toBe(noBraceSequencePaddingStep);
     expect(plugin.rules['compat/no-case-attributes']).toBe(noCaseAttributes);
     expect(plugin.rules['compat/no-case-fallthrough']).toBe(noCaseFallthrough);
     expect(plugin.rules['compat/no-epoch-variables']).toBe(noEpochVariables);
