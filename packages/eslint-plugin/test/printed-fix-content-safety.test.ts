@@ -32,6 +32,24 @@ export default [{ files: ['**/*.sh'], plugins: { sh, test: { rules: { rename } }
 }
 
 describe('printed fix content safety through ESLint CLI', () => {
+  it('prints a control-free 1 MiB edited byte value without an argument-count failure', () => {
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'printed-fix-safety-')));
+    const path = join(dir, 'script.sh');
+    const configPath = join(dir, 'eslint.config.mjs');
+    writeFileSync(path, "printf '%s' 'ab'\n");
+    writeFileSync(configPath, configuration('new Uint8Array(1024 * 1024).fill(120)'));
+    const result = spawnSync(
+      process.execPath,
+      [eslintBin, '--no-config-lookup', '--config', configPath, '--fix', path],
+      { cwd: dir, encoding: 'utf8' },
+    );
+    expect(result.error).toBeUndefined();
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toBe('');
+    expect(result.stderr).toBe('');
+    expect(readFileSync(path, 'utf8')).toBe(`echo '%s' '${'x'.repeat(1024 * 1024)}'\n`);
+  });
+
   for (const control of ['\v', '\f']) {
     for (const location of ['source', 'edited string', 'edited bytes']) {
       it(`refuses U+${control.charCodeAt(0).toString(16)} in ${location}`, () => {

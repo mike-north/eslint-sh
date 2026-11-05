@@ -63,10 +63,16 @@ function refusePrinterControlCharacters(root: SyntaxNode): void {
           'the printer changes their value',
       );
     }
+    // A checked byte-valued string is a leaf; its individual numbers are not syntax children.
+    if (current instanceof Uint8Array) {
+      continue;
+    }
     if (current !== null && typeof current === 'object' && !seen.has(current)) {
       seen.add(current);
       const children: unknown[] = Object.values(current);
-      pending.push(...children);
+      for (const child of children) {
+        pending.push(child);
+      }
     }
   }
 }
