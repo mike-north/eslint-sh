@@ -43,6 +43,10 @@ function fixture(
     ),
   );
   writeFileSync(join(bin, 'curl'), '#!/bin/sh\nexit 22\n', { mode: 0o755 });
+  // These fixed probes terminate immediately. Timeout enforcement belongs to
+  // the manual matrix; exercising the driver's outcomes must not require a
+  // developer to install GNU coreutils just to run the regression suite.
+  writeFileSync(join(bin, 'timeout'), '#!/bin/sh\nshift\nexec "$@"\n', { mode: 0o755 });
   writeFileSync(join(bin, 'getconf'), '#!/bin/sh\necho 18\n', { mode: 0o755 });
   writeFileSync(join(bin, 'make'), `#!/bin/sh\necho "$*" >> "$MAKE_CALLS"\n${make}\n`, {
     mode: 0o755,
@@ -60,9 +64,9 @@ function fixture(
     tarball,
     script,
     calls,
-    run: () =>
+    run: (extraEnv = {}) =>
       spawnSync('/bin/bash', [script, '--probes', probes, '--work', work], {
-        env,
+        env: { ...env, ...extraEnv },
         encoding: 'utf8',
       }),
   };
@@ -146,4 +150,36 @@ test('legacy Bash configure receives newer, checksum-pinned platform helpers', (
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /\| yes \| yes \|/);
   assert.match(readFileSync(join(f.work, 'logs/build-bash-3.2.log'), 'utf8'), /recognized aarch64/);
+});
+
+test('driver fixtures run without a host timeout utility', (t) => {
+  const f = fixture(t);
+  const bin = join(f.root, 'bin');
+  // Expose only the ordinary tools the driver uses, explicitly excluding host
+  // timeout/gtimeout. This also exercises the macOS shasum fallback on Linux.
+  for (const name of [
+    'basename',
+    'cut',
+    'dirname',
+    'env',
+    'gzip',
+    'head',
+    'ln',
+    'mkdir',
+    'mktemp',
+    'mv',
+    'rm',
+    'sed',
+    'shasum',
+    'tar',
+  ]) {
+    const command = spawnSync('/bin/sh', ['-c', 'command -v "$1"', 'sh', name], {
+      encoding: 'utf8',
+    });
+    assert.equal(command.status, 0, `missing test prerequisite: ${name}`);
+    symlinkSync(command.stdout.trim(), join(bin, name));
+  }
+  const result = f.run({ PATH: bin });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /\| yes \| yes \|/);
 });
