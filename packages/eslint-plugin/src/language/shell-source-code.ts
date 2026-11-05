@@ -45,12 +45,13 @@ import { resolveWord } from './word-resolution.js';
 /**
  * Refuses edited syntax whose string or byte values the upstream printer treats as layout.
  * Checking the edited tree also catches controls introduced by a rule, without refusing ordinary
- * text edits elsewhere in a file. Iteration tolerates shared/cyclic records; sh-ast still validates
+ * text edits elsewhere in a file. The input filename is metadata, never printer output.
+ * Iteration tolerates shared/cyclic records; sh-ast still validates
  * the printable syntax itself.
  */
 // format.ts's refusePrinterControlCharacters independently guards the formatter's source text.
 function refusePrinterControlCharacters(root: SyntaxNode): void {
-  const pending: unknown[] = [root];
+  const pending: unknown[] = [root.Type === 'File' ? { ...root, Name: '' } : root];
   const seen = new Set<object>();
   while (pending.length > 0) {
     const current = pending.pop();

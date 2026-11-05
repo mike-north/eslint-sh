@@ -443,7 +443,7 @@ into an ESLint fix:
   `node.range`, or the whole file when `edited` is a `File`. `edited` must be a root `printSync`
   accepts (`File`, `Stmt`, `Word`, `Assign`, a `Command` or a `WordPart`), and output that is not
   valid UTF-8 or edited syntax containing literal vertical tabs or form feeds throws a `TypeError`
-  instead of becoming a fix.
+  instead of becoming a fix. A `File`'s `Name` is unprinted metadata and does not trigger that refusal.
 
 `docs/examples/no-backticks-rule.mjs` reports backtick command substitution and fixes it to `$(…)`:
 
