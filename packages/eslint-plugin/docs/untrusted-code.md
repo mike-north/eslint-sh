@@ -55,7 +55,7 @@ import sh from '@eslint-sh/eslint-plugin';
 export default defineConfig([
   globalIgnores(['!**/node_modules/', 'checkout/.git/']),
   {
-    files: ['**/*.sh', '**/*.bash', 'checkout/bin/?*'],
+    files: ['**/*.sh', '**/*.bash', 'checkout/**/bin/?*'],
     extends: [sh.configs.recommended],
     linterOptions: { noInlineConfig: true },
   },
@@ -92,7 +92,7 @@ import sh from '@eslint-sh/eslint-plugin';
 export default defineConfig([
   globalIgnores(['!**/node_modules/', 'checkout/.git/']),
   {
-    files: ['**/*.sh', '**/*.bash', 'checkout/bin/?*'],
+    files: ['**/*.sh', '**/*.bash', 'checkout/**/bin/?*'],
     extends: [sh.configs.recommended],
     linterOptions: { reportUnusedDisableDirectives: 'error' },
   },
@@ -164,40 +164,17 @@ Create `checkout` yourself, so that nothing of the contributor's lands beside it
 git clone URL checkout
 ```
 
-From a tarball, unpack it somewhere else first. `checkout` has to be where the code starts, because
-the policy's `checkout/bin/?*` only covers a `bin` directly in `checkout`, and tarballs differ: GitHub
-and GitLab archives wrap everything in one directory.
+From a tarball, keep the input archive outside `job-directory` (here, `../x.tar`) and unpack only
+into `checkout`. Keep every path as archived: the policy covers files directly inside any `bin/`
+directory under `checkout`, so wrappers and siblings need no special handling.
 
 ```sh
-[ ! -e checkout ] || { printf 'checkout already exists\n' >&2; exit 1; }
-mkdir unpacked && tar -xf x.tar -C unpacked || exit 1
-shopt -s dotglob nullglob
-entries=(unpacked/*)
-directories=(unpacked/*/)
-if [ "${#entries[@]}" -ne "${#directories[@]}" ]; then
-  mv unpacked checkout
-elif [ "${#entries[@]}" -eq 1 ] && [ ! -L "${entries[0]}" ] && [ "${entries[0]}" != unpacked/bin ]; then
-  mv "${entries[0]}" checkout && rmdir unpacked
-else
-  printf 'cannot tell where the code starts in this tarball\n' >&2
-  exit 1
-fi
+[ ! -e checkout ] && [ ! -L checkout ] || { printf 'checkout already exists\n' >&2; exit 1; }
+mkdir checkout && tar -xf ../x.tar -C checkout || exit 1
 ```
 
-This needs `bash`. It decides from what was unpacked, so no file name can confuse it, and it only
-renames, so no file is dropped. That is why it doesn't use `tar --strip-components=1`, which on a
-tarball that isn't wrapped silently discards top-level files and moves `bin/` out of the pattern.
-
-- A file at the top means the code starts there. This can't tell a wrapper with a stray file beside
-  it from a repository with a file at its top, and a `bin` inside such a wrapper isn't covered.
-- One directory and nothing else wraps the code, and becomes `checkout`.
-- Anything else stops the job. Several directories and no files could be a wrapper beside a sibling
-  such as `__MACOSX`, or a repository with only directories at its top, and a lone `bin` could be the
-  code or a wrapper. Look in `unpacked`, rename the directory that holds the code to `checkout`, and
-  remove the rest.
-- A failed `tar` stops the job, because one that fails partway leaves some of the files, and the
-  recipe would lint only those. So does an existing `checkout`, because `mv` would put the code
-  inside it.
+Stop the job if this fails: a failed `tar` can leave only some of the files. Don't strip path
+components or move files out of a wrapper; stripping can silently discard top-level files.
 
 Then, from `job-directory`, not from inside the checkout:
 
@@ -237,11 +214,13 @@ policy/node_modules/.bin/eslint \
 - The checkout has to be under the working directory. With `--config`, ESLint matches the config's
   `files` and `ignores` against the directory it runs in and treats anything outside it as ignored:
   running from inside `policy/` with `../checkout`, or from elsewhere with an absolute path, exits 2
-  with `all of the files matching the glob pattern ... are ignored`. This is also why the policy's
-  pattern for the top-level `bin` directory is `checkout/bin/?*`.
+  with `all of the files matching the glob pattern ... are ignored`. The policy's
+  `checkout/**/bin/?*` matches files directly in a `bin` at any depth under `checkout`.
 - `!**/node_modules/` in `globalIgnores` turns off ESLint's default ignore of `**/node_modules/`.
   Without it, a script under any directory named `node_modules`, at any depth, is not linted, and
-  the contributor can commit a directory of that name anywhere.
+  the contributor can commit a directory of that name anywhere. A wrapper named `node_modules`
+  or starting with a dot is covered too. `node_modules/.bin` is not a directory named `bin`:
+  regular files there need a `.sh` or `.bash` extension to match; its usual symlinks fail the check.
 - `checkout/.git/` in `globalIgnores` keeps the lint out of the clone's repository data, because
   ESLint's default ignores only a `.git` in the directory it runs in, and a branch called
   `fix/deploy.sh` is a file there that matches `files`.
@@ -281,7 +260,7 @@ ESLint lints the files the policy's `files` patterns match, and the contributor 
 With the policy above, a checkout with a clean `ok.sh` and these scripts, each starting `#!/bin/bash`
 and containing `eval "$x"`, exits 0 with no report from the recipe:
 
-- `ci/run` and `deploy`: no extension, outside the top-level `bin/`.
+- `ci/run` and `deploy`: no extension, outside any `bin/`.
 - `build.SH`: the patterns are case-sensitive.
 - `x.zsh`: the extension is not in the patterns.
 - `script.sh.txt`: the pattern needs the name to end in `.sh`.
@@ -294,8 +273,6 @@ the contributor can't edit:
 
 ```sh
 [ -d checkout ] && [ ! -L checkout ] || { printf 'no checkout directory here\n' >&2; exit 2; }
-[ "$(ls -Aq checkout | wc -l)" -ne 1 ] || [ -z "$(find checkout -mindepth 1 -maxdepth 1 -type d)" ] ||
-  { printf 'checkout holds one directory and nothing else, so the code may not start there\n' >&2; exit 2; }
 status=0
 while IFS= read -r -d '' file; do
   if [ -L "$file" ] || [ ! -f "$file" ] || [ ! -r "$file" ]; then
@@ -305,8 +282,10 @@ while IFS= read -r -d '' file; do
   fi
   case "$file" in
     *.sh | *.bash) continue ;;
-    checkout/bin/*/*) ;;
-    checkout/bin/?*) continue ;;
+  esac
+  # The policy covers direct children of every bin, regardless of wrappers.
+  case "${file%/*}" in
+    */bin) continue ;;
   esac
   if head -c 1024 "$file" | head -n 1 | LC_ALL=C grep -Eiq '^#!.*sh'; then
     printf 'not linted, but has a shell shebang: %q\n' "$file" >&2
@@ -319,11 +298,10 @@ done < <(find checkout -path checkout/.git -type d -prune -o ! -type d -print0)
 This needs `bash` (it uses `read -d` and process substitution). It exits non-zero when it finds
 something and otherwise falls through, so it can sit above the recipe in one script or run as its
 own step. Its first line exits 2 without a real `checkout` directory, because a failing `find`
-wouldn't fail the check, and a check run from the wrong directory would pass every time. Its second
-line exits 2 on a checkout holding one directory and nothing else, such as a wrapped tarball
-unpacked by hand. A clone has `.git` beside its files, so this only refuses one with nothing checked
-out. Remove the line if your code really is a single directory. Keep its `case` patterns the same as
-the policy's `files`.
+wouldn't fail the check, and a check run from the wrong directory would pass every time. The first
+`case` covers the extensions; the second checks the parent directory, so it covers direct children
+of every `bin/` without accidentally accepting `bin/sub/run`. Keep these checks in sync with the
+policy's `files`.
 
 To rename `checkout`, change it everywhere. Left behind in the guards or the recipe's argument, the
 old name stops the run, and in `globalIgnores` it can only add failures. The policy's `files`, the
@@ -343,8 +321,9 @@ It uses `find` where `git ls-files` would be shorter, because git reads the chec
 configuration, which a checkout you did not clone yourself can set, and that configuration can run
 commands. Don't run git in such a checkout, including to list changed files.
 
-It is not a complete answer. A script with no shebang and an unmatched name, one that something
-else runs as `sh deploy` or `source`s, passes both the lint and this check. So does one whose
+It is not a complete answer. A script with no shebang, outside every `bin/` and without a `.sh` or
+`.bash` extension, passes both the lint and this check, even if something runs it as `sh deploy` or
+`source`s it. So does one whose
 shebang doesn't contain `sh`, such as a wrapper with another name. The check narrows what a
 contributor can hide; it does not make the set of linted files equal to the set of scripts the
 project runs.
@@ -358,9 +337,10 @@ which collide on APFS even on a case-sensitive volume. Lint what you will run, t
 a tarball can lint clean while a clone of the same commit holds the file.
 
 An honest repository can also fail the recipe. ESLint lints `*.js`, `*.mjs` and `*.cjs` by default,
-whatever the policy's `files` say, and `checkout/bin/?*` covers everything directly in `bin/`, as
-long as `bin/` is directly in `checkout`: a
-JavaScript file with a disable comment, a JavaScript file that ESLint's default parser rejects, or a
+whatever the policy's `files` say, and `checkout/**/bin/?*` covers everything directly in any `bin/`
+under `checkout`, including vendored binaries. Those files are linted as shell, and can fail with
+parse errors or shell policy findings. A JavaScript file with a disable comment, a JavaScript file
+that ESLint's default parser rejects, or a
 Python script in `bin/` each exits 1. So does any JavaScript file directly in `bin/`, however valid,
 with a message telling you to add a `files` entry that is already there, and an empty `bin/.gitkeep`.
 A checkout with nothing to lint exits 2 with `all of the files matching the glob pattern ... are
