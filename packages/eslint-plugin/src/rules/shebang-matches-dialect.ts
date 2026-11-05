@@ -96,8 +96,7 @@ export const shebangMatchesDialect = createRule<[], ShebangMatchesDialectMessage
         if (messageId === undefined) {
           return;
         }
-        // Line 1 in full, built directly: the root node starts at the first
-        // statement, so `getLocFromIndex` would not anchor on 1:1.
+        // Line 1 in full, from the line's own length.
         context.report({
           loc: {
             start: { line: 1, column: 1 },

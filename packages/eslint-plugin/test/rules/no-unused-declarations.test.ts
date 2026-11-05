@@ -281,6 +281,28 @@ describe('sh/no-unused-declarations', () => {
         output: '# uses: jq\njq .\n',
       },
       {
+        // Found by the generator fuzzer (scripts/fuzz): reports were shifted by the indentation.
+        name: 'location: an indented pragma line reports at the name itself',
+        code: '\t# uses: jq curl\njq .\n',
+        settings: withPragma,
+        errors: [unused('curl', 1, 13, 17)],
+        output: '\t# uses: jq\njq .\n',
+      },
+      {
+        name: 'location: a pragma after a leading blank line reports on its own line',
+        code: '\n# uses: jq curl\njq .\n',
+        settings: withPragma,
+        errors: [unused('curl', 2, 12, 16)],
+        output: '\n# uses: jq\njq .\n',
+      },
+      {
+        name: 'location: an indented pragma line in a CRLF file',
+        code: '  # uses: jq curl\r\njq .\r\n',
+        settings: withPragma,
+        errors: [unused('curl', 1, 14, 18)],
+        output: '  # uses: jq\r\njq .\r\n',
+      },
+      {
         name: 'a print-only trap behind a multi-wrapper chain is not incomplete usage',
         code: '# uses: jq\nsudo -u x env FOO=1 trap -p\n',
         settings: withPragma,

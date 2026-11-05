@@ -23,17 +23,54 @@
  * `structuredClone`, which cannot carry a convention's methods.
  *
  * Each undeclared command reports once, at the word naming it in its first
- * use. The rule offers no fix: only the convention knows its syntax, and
- * adding a dependency is a decision for the author.
+ * use. The rule offers no fix: adding a dependency is a decision for the
+ * author. The report instead says how to declare the command, in the
+ * convention's own words when it has a `declarationHint` hook, since only the
+ * convention knows its syntax.
  */
 import { harvestCommands } from '../command-harvest/harvest-commands.js';
 import { harvestWrapperTable } from '../command-harvest/wrapper-table.js';
 import { createRule } from './create-rule.js';
-import { readDeclaredCommands } from '../declaration-conventions/read-declared-commands.js';
+import {
+  readDeclaredCommands,
+  toLintedFile,
+} from '../declaration-conventions/read-declared-commands.js';
 import { resolveDeclarationConvention } from './resolve-declaration-convention.js';
+import { networkWrapperSpec } from './resolve-network-wrapper.js';
+import type {
+  DeclarationConvention,
+  LintedFile,
+} from '../declaration-conventions/declaration-convention.js';
+import type { ShellSourceCode } from '../language/shell-source-code.js';
 
 /** The registry name of this rule (`sh/no-undeclared-commands` in a user's config). */
 const RULE_NAME = 'no-undeclared-commands';
+
+/** The report's second sentence when the convention offers no hint for a command. */
+const GENERIC_HINT = "Declare it with the project's declaration convention.";
+
+/**
+ * The convention's hint for `command`, or {@link GENERIC_HINT} when it has
+ * none. Throws when the hook returns something other than `null` or a
+ * non-empty single-line string, so a broken hook surfaces as a readable
+ * configuration error instead of a garbled report.
+ */
+function howToDeclare(
+  convention: DeclarationConvention,
+  command: string,
+  sourceCode: ShellSourceCode,
+  file: LintedFile,
+): string {
+  if (convention.declarationHint === undefined) return GENERIC_HINT;
+  const hint: unknown = convention.declarationHint(command, sourceCode, file);
+  if (hint === null) return GENERIC_HINT;
+  if (typeof hint !== 'string' || hint.trim() === '' || /[\r\n\u2028\u2029]/u.test(hint)) {
+    throw new Error(
+      `Invalid settings.sh.declarationConvention: \`declarationHint\` must return null or a non-empty single-line string, but returned ${typeof hint === 'string' ? JSON.stringify(hint) : typeof hint} for ${JSON.stringify(command)}.`,
+    );
+  }
+  return hint;
+}
 
 /**
  * The rule's single options object.
@@ -78,8 +115,7 @@ export const noUndeclaredCommands = createRule<[NoUndeclaredCommandsOptions?], '
         },
       ],
       messages: {
-        undeclaredCommand:
-          "'{{command}}' is used but not declared. Declare it with the project's declaration convention so the script's dependencies are stated up front.",
+        undeclaredCommand: "'{{command}}' is used but not declared. {{howToDeclare}}",
       },
     },
     create(context) {
@@ -91,6 +127,7 @@ export const noUndeclaredCommands = createRule<[NoUndeclaredCommandsOptions?], '
       const transparentWrappers = harvestWrapperTable(
         sourceCode.dialect,
         context.options[0]?.transparentWrappers ?? [],
+        networkWrapperSpec(context.settings),
       );
 
       return {
@@ -103,7 +140,14 @@ export const noUndeclaredCommands = createRule<[NoUndeclaredCommandsOptions?], '
             transparentWrappers,
           }).values()) {
             if (declared.has(name)) continue;
-            context.report({ node, messageId: 'undeclaredCommand', data: { command: name } });
+            context.report({
+              node,
+              messageId: 'undeclaredCommand',
+              data: {
+                command: name,
+                howToDeclare: howToDeclare(convention, name, sourceCode, toLintedFile(context)),
+              },
+            });
           }
         },
       };

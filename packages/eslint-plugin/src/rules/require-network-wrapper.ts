@@ -4,10 +4,11 @@
  *
  * This is the built-in instance of `createWrapperRule`: the commands
  * default to common network clients, and the wrapper comes from the user's
- * rule options. The wrapper has **no default**. Which wrapper guards network
- * calls is a project's policy, and a generic linter must not invent it, so
- * with no `wrapper` option the rule is inert: it registers no listeners,
- * reports nothing, and never analyzes the file.
+ * rule's `wrapper` option, or else from the shared `settings.sh.networkWrapper`
+ * (which the declaration rules also read). The wrapper has **no default**.
+ * Which wrapper guards network calls is a project's policy, and a generic
+ * linter must not invent it, so with neither set the rule is inert: it
+ * registers no listeners, reports nothing, and never analyzes the file.
  *
  * `git` counts only for the subcommands that talk to a remote (`fetch`,
  * `clone`, `pull`, `push`), found after git's own global options
@@ -23,6 +24,7 @@ import type {
   WrapperRuleSubcommands,
 } from './create-wrapper-rule.js';
 import type { ShellRuleVisitor } from './define-shell-rule.js';
+import { readNetworkWrapperSetting } from './resolve-network-wrapper.js';
 
 /** The registry name of this rule (`sh/require-network-wrapper` in a user's config). */
 const RULE_NAME = 'require-network-wrapper';
@@ -199,8 +201,8 @@ export interface RequireNetworkWrapperOptions {
   readonly commands?: readonly string[];
   /**
    * The wrapper network commands must be run through: a name, or a
-   * `WrapperSpec` declaring the wrapper's option shape. Unset means the rule
-   * is inert.
+   * `WrapperSpec` declaring the wrapper's option shape. Unset falls back to
+   * `settings.sh.networkWrapper`; with neither, the rule is inert.
    */
   readonly wrapper?: string | WrapperSpec;
   /** Commands checked in addition to `commands` (or its default). */
@@ -240,8 +242,11 @@ const WRAPPER_SPEC_SCHEMA = {
  */
 function wrapperRuleConfig(
   options: RequireNetworkWrapperOptions | undefined,
+  settings: Readonly<Record<string, unknown>>,
 ): WrapperRuleConfig | null {
-  const wrapper = options?.wrapper;
+  // The rule option wins; otherwise the shared setting, which the
+  // declaration rules read too (see `./resolve-network-wrapper.ts`).
+  const wrapper = options?.wrapper ?? readNetworkWrapperSetting(settings);
   if (wrapper === undefined) return null;
   return {
     commands: [
@@ -283,7 +288,7 @@ export const requireNetworkWrapper = createRule<
     messages: WRAPPER_RULE_MESSAGES,
   },
   create(context): ShellRuleVisitor {
-    const config = wrapperRuleConfig(context.options[0]);
+    const config = wrapperRuleConfig(context.options[0], context.settings);
     if (config === null) return {};
     // The check itself is the rule `createWrapperRule` makes for this config
     // (`buildWrapperRule` is that factory, typed for built-in rules); this

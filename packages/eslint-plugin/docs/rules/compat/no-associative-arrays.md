@@ -92,6 +92,4 @@ unset, which makes the rule report nothing.
 eslint-sh is a convention and contract linter: a policy layer, where shellcheck is the gotcha
 layer. Run shellcheck beside it.
 
-shellcheck can be told a script is POSIX sh (`# shellcheck shell=sh`), and then reports
-`declare -A` as undefined in POSIX sh (SC3044). It has no way to target a Bash version, so it cannot report
-`declare -A` in a script that must run on Bash 3.2. This rule exists for that target.
+shellcheck 0.11.0 reports the command, not the option: under `-s sh`, `declare -A` draws SC3044 (`declare` is undefined in POSIX sh), and `local -A` draws SC3043. Under `-s bash` it reports nothing. It has no way to target a Bash version, so it reports nothing for `declare -A` in a script that must run on Bash 3.2. This rule exists for that target.

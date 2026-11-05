@@ -322,7 +322,7 @@ describe('one convention may mix kinds', () => {
         ruleId: 'sh/no-undeclared-commands',
         messageId: 'undeclaredCommand',
         message:
-          "'curl' is used but not declared. Declare it with the project's declaration convention so the script's dependencies are stated up front.",
+          "'curl' is used but not declared. Declare it with the project's declaration convention.",
         line: 5,
         column: 1,
         endLine: 5,

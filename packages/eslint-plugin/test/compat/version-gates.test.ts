@@ -27,8 +27,73 @@ describe('isFeatureAvailable: gate table rows (criterion 1)', () => {
     ['lastpipe', '4.2', true],
     ['negativeArrayIndex', '4.2', false],
     ['negativeArrayIndex', '4.3', true],
+    // Rows from issues #225-#239, each boundary observed by a probe in
+    // scripts/compat-matrix/probes/ (see the Evidence table in docs/compat.md).
+    ['nameref', '4.2', false],
+    ['nameref', '4.3', true],
+    ['parameterTransformation', '4.3', false],
+    ['parameterTransformation', '4.4', true],
+    ['parameterTransformationCase', '5.0', false],
+    ['parameterTransformationCase', '5.1', true],
+    ['parameterTransformationQuotedKeys', '5.0', false],
+    ['parameterTransformationQuotedKeys', '5.1', true],
+    ['parameterTransformationKeys', '5.1', false],
+    ['parameterTransformationKeys', '5.2', true],
+    ['testVariableSet', '4.1', false],
+    ['testVariableSet', '4.2', true],
+    ['printfTimeFormat', '4.1', false],
+    ['printfTimeFormat', '4.2', true],
+    ['waitNext', '4.2', false],
+    ['waitNext', '4.3', true],
+    ['epochVariables', '4.4', false],
+    ['epochVariables', '5.0', true],
+    ['globstar', '3.2', false],
+    ['globstar', '4.0', true],
+    ['appendAllRedirect', '3.2', false],
+    ['appendAllRedirect', '4.0', true],
+    ['pipeAll', '3.2', false],
+    ['pipeAll', '4.0', true],
+    ['caseFallthrough', '3.2', false],
+    ['caseFallthrough', '4.0', true],
+    ['caseAttributes', '3.2', false],
+    ['caseAttributes', '4.0', true],
+    ['nounsetEmptyArray', '4.3', false],
+    ['nounsetEmptyArray', '4.4', true],
+    ['fdVariable', '4.0', false],
+    ['fdVariable', '4.1', true],
+    ['unicodeEscape', '4.1', false],
+    ['unicodeEscape', '4.2', true],
+    ['unicodeEscapeLatin1', '4.2', false],
+    ['unicodeEscapeLatin1', '4.3', true],
   ] as const)('%s at bash %s is available: %s', (feature, shellVersion, expected) => {
     expect(isFeatureAvailable(feature, { dialect: 'bash', shellVersion })).toBe(expected);
+  });
+});
+
+describe('isFeatureAvailable: POSIX-only gates (issue #210)', () => {
+  const POSIX_ONLY = ['doubleBracket', 'letCommand', 'sourceCommand'] as const;
+
+  it.each(POSIX_ONLY)('%s is unavailable under posix at any shellVersion', (feature) => {
+    expect(isFeatureAvailable(feature, { dialect: 'posix' })).toBe(false);
+    expect(isFeatureAvailable(feature, { dialect: 'posix', shellVersion: '5.2' })).toBe(false);
+  });
+
+  it.each(POSIX_ONLY)('%s is available on every bash, including 3.2', (feature) => {
+    expect(isFeatureAvailable(feature, {})).toBe(true);
+    expect(isFeatureAvailable(feature, { dialect: 'bash', shellVersion: '3.2' })).toBe(true);
+    expect(isFeatureAvailable(feature, { dialect: 'bats', shellVersion: '3.2' })).toBe(true);
+  });
+
+  it.each(POSIX_ONLY)('%s is not gated for mksh or zsh', (feature) => {
+    expect(isFeatureAvailable(feature, { dialect: 'mksh' })).toBe(true);
+    expect(isFeatureAvailable(feature, { dialect: 'zsh' })).toBe(true);
+  });
+
+  it.each(POSIX_ONLY)('%s describes its target as POSIX sh', (feature) => {
+    expect(describeGate(feature, { dialect: 'posix' })).toEqual({
+      required: 'bash',
+      target: 'POSIX sh',
+    });
   });
 });
 
@@ -93,5 +158,30 @@ describe('describeGate', () => {
       required: 'bash 4.0 or newer',
       target: 'POSIX sh',
     });
+  });
+});
+
+describe('isFeatureAvailable: rows from issues #225-#239 under posix', () => {
+  it.each([
+    'appendAllRedirect',
+    'caseAttributes',
+    'caseFallthrough',
+    'epochVariables',
+    'fdVariable',
+    'globstar',
+    'nameref',
+    'nounsetEmptyArray',
+    'parameterTransformation',
+    'parameterTransformationCase',
+    'parameterTransformationKeys',
+    'parameterTransformationQuotedKeys',
+    'pipeAll',
+    'printfTimeFormat',
+    'testVariableSet',
+    'unicodeEscape',
+    'unicodeEscapeLatin1',
+    'waitNext',
+  ] as const)('%s is unavailable under dialect posix (dash 0.5.12 fails its probe)', (feature) => {
+    expect(isFeatureAvailable(feature, { dialect: 'posix', shellVersion: '5.3' })).toBe(false);
   });
 });

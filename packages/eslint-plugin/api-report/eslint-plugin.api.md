@@ -47,6 +47,7 @@ export function createWrapperRule(config: WrapperRuleConfig): ShellRule<[], 'unw
 
 // @public
 export interface DeclarationConvention {
+    declarationHint?(command: string, sourceCode: ShellSourceCode, file: LintedFile): string | null;
     declaredCommands(sourceCode: ShellSourceCode, file: LintedFile): DeclaredCommand[];
     removeDeclaration?(sourceCode: ShellSourceCode, declared: ScriptDeclaredCommand, fixer: RuleTextEditor): RuleTextEdit | RuleTextEdit[] | null;
 }
@@ -328,8 +329,16 @@ export class ShellSourceCode extends TextSourceCodeBase<{
         problems: FileProblem[];
     };
     getEditableSyntax(node: ShellNode): Node;
+    getIndexFromLoc(loc: {
+        line: number;
+        column: number;
+    }): number;
     getIndexFromSyntaxPos(pos: SyntaxPos): number;
     getInlineConfigNodes(): ShellComment[];
+    getLocFromIndex(index: number): {
+        line: number;
+        column: number;
+    };
     getLocFromSyntaxPos(pos: SyntaxPos): {
         line: number;
         column: number;

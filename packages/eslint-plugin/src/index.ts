@@ -93,7 +93,10 @@ export type { WrapperSpec } from 'sh-ast/analyze';
  * packs: the first sets `languageOptions.shellVersion: "3.2"` and enables
  * every version-gated `compat/*` rule; the second sets
  * `languageOptions.dialect: "posix"`, enables the `compat/*` rules and the
- * shebang/dialect check, and requires `set -eu`. Every shipped config is a
+ * shebang/dialect check, and requires `set -eu`; it reports named constructs
+ * that fail on dash, not every non-POSIX construct, and leaves `local`,
+ * `echo -e` and the rest of shellcheck's SC3xxx catalog to shellcheck. Every
+ * shipped config is a
  * single object with no `files`; the two packs also carry `languageOptions`,
  * because the target they name is their meaning.
  *

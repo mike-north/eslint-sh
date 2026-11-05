@@ -8,8 +8,10 @@ import {
   LangZsh,
   ParseError,
   parseWithPositionsSync,
+  type ParseOptions,
 } from 'sh-ast';
 import type { File, FileError, Language, OkParseResult, ParseResult } from '@eslint/core';
+import { firstDroppedTextIndex } from './end-of-input-marker.js';
 import { nonShellFileError } from './non-shell-file-guard.js';
 import { findParseDepthViolation, type ParseDepthViolation } from './parse-depth-guard.js';
 import { matchesSelectorClass as matchesShellSelectorClass } from './selector-classes.js';
@@ -112,6 +114,24 @@ function toFileError(error: unknown, source: string): FileError {
 }
 
 /**
+ * The fatal parse error for a source in which the parser drops text at a U+0080, at that
+ * character, or `undefined` when nothing is dropped. Checked before parsing so a silently
+ * truncated tree never reaches the rules. A U+0080 the parser reads as an ordinary character
+ * (inside a quoted-delimiter heredoc body, after a backslash) is not an error; one the parser
+ * rejects (inside quotes or an expansion) is reported by the parser itself.
+ */
+function endOfInputMarkerError(source: string, options: ParseOptions): FileError | undefined {
+  const index = firstDroppedTextIndex(source, options);
+  if (index === undefined) return undefined;
+  const location = new SourceCoordinates(source).atIndex(index);
+  return {
+    message: 'the character U+0080 is not supported: the parser reads it as end of input',
+    line: location.line,
+    column: location.column,
+  };
+}
+
+/**
  * `ShellLanguage` — the `@eslint/core` `Language` implementation for shell
  * scripts. Registered by the plugin as `languages.sh`, so consumers select
  * it via `language: "sh/sh"`.
@@ -183,7 +203,9 @@ export class ShellLanguage implements Language {
    * A file whose extension marks it as a known non-shell source type (for
    * example `.js` or `.json`) is never shell-parsed: it fails with a single
    * diagnostic explaining that a `language: 'sh/sh'` config entry without
-   * `files` reached it, and how to scope that entry.
+   * `files` reached it, and how to scope that entry. A source in which
+   * the parser silently drops text at a U+0080 fails at that character; a
+   * U+0080 the parser reads as an ordinary character does not.
    */
   parse(file: File, context: { languageOptions: ShellLanguageOptions }): ParseResult<ShellFile> {
     const misappliedError = nonShellFileError(file.path);
@@ -193,6 +215,15 @@ export class ShellLanguage implements Language {
 
     const text = file.body as string;
     const dialect: ShellDialect = context.languageOptions.dialect ?? 'bash';
+    const parseOptions: ParseOptions = {
+      Variant: DIALECT_VARIANTS[dialect],
+      Filename: file.path,
+      KeepComments: true,
+    };
+    const unsupported = endOfInputMarkerError(text, parseOptions);
+    if (unsupported !== undefined) {
+      return { ok: false, errors: [unsupported] };
+    }
 
     // sh-ast's own depth guard misses some forms (issue #220); refuse those
     // before the text reaches the parser at all.
@@ -202,11 +233,7 @@ export class ShellLanguage implements Language {
     }
 
     try {
-      const parsed = parseWithPositionsSync(text, {
-        Variant: DIALECT_VARIANTS[dialect],
-        Filename: file.path,
-        KeepComments: true,
-      });
+      const parsed = parseWithPositionsSync(text, parseOptions);
       const ast = adaptSyntaxFile(parsed.File, text, parsed.Positions);
       return { ok: true, ast };
     } catch (error) {

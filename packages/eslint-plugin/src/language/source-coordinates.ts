@@ -101,4 +101,27 @@ export class SourceCoordinates {
     }
     return { index, line: low + 1, column: index - this.#lineStarts[low] + 1 };
   }
+
+  /**
+   * Derive the JavaScript source index of a one-based `line`/`column`. The
+   * column may name any position on the line up to and including its line
+   * break (or the end of the source on the last line), the same range a
+   * location from {@link SourceCoordinates.atIndex} can take.
+   * @internal
+   */
+  indexAt(line: number, column: number): number {
+    if (!Number.isInteger(line) || line < 1 || line > this.#lineStarts.length) {
+      throw new RangeError(
+        `line ${String(line)} is outside this source (lines 1-${String(this.#lineStarts.length)})`,
+      );
+    }
+    const start = this.#lineStarts[line - 1];
+    const last = line === this.#lineStarts.length ? this.#length : this.#lineStarts[line] - 1;
+    if (!Number.isInteger(column) || column < 1 || start + column - 1 > last) {
+      throw new RangeError(
+        `column ${String(column)} is outside line ${String(line)} (columns 1-${String(last - start + 1)})`,
+      );
+    }
+    return start + column - 1;
+  }
 }

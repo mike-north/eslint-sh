@@ -1,7 +1,7 @@
 {
   "name": "@eslint-sh/eslint-plugin",
   "description": "Shell script linting for ESLint, with built-in policy rules, shared presets, and custom rules over a typed shell AST",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "author": "Mike North <michael.l.north@gmail.com>",
   "dependencies": {
     "@eslint/core": "^1.2.1",
@@ -13,6 +13,9 @@
   },
   "peerDependencies": {
     "eslint": "^10.2.0"
+  },
+  "engines": {
+    "node": "^22.13.0 || >=24"
   },
   "exports": {
     ".": {

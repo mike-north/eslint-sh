@@ -1,0 +1,104 @@
+/**
+ * `sh/compat/no-printf-time-format`: reports `printf`'s `%(fmt)T` date
+ * format in files whose target shell lacks it, that is, Bash older than 4.2
+ * (macOS's stock `/bin/bash` is 3.2) and POSIX sh.
+ *
+ * Bash 4.1 rejects the directive with "invalid format character", so
+ * nothing is printed. The message suggests the portable alternative for the
+ * current time: `date '+fmt'`, which takes the same `strftime` format.
+ *
+ * What is read: a `printf` command (after transparent wrappers such as
+ * `builtin`) whose format argument, after an optional `-v name` and `--`, is
+ * a static word containing a `%(…)T` directive. The format is scanned as
+ * `printf` reads it: `%%` is a literal percent sign, and a directive may
+ * carry flags, a width and a precision before the `(`. A format that is not
+ * static cannot be read, and is not reported. The report is on the format
+ * word.
+ */
+import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
+import type { WrapperSpec } from 'sh-ast/analyze';
+import { BUILTIN_WRAPPER } from '../transparent-wrappers.js';
+import { createCompatRule } from './create-compat-rule.js';
+
+/**
+ * Message ids this rule reports with.
+ *
+ * @internal
+ */
+export type NoPrintfTimeFormatMessageId = 'printfTime';
+
+/**
+ * The wrappers followed to find the `printf` command: `sh-ast/analyze`'s
+ * defaults (which include `command`) plus Bash's `builtin`.
+ */
+const TRANSPARENT_WRAPPERS: readonly WrapperSpec[] = [
+  ...DEFAULT_TRANSPARENT_WRAPPERS,
+  BUILTIN_WRAPPER,
+];
+
+/** A conversion's flags, width and precision, as `printf` accepts them. */
+const DIRECTIVE_PREFIX = /^[-+ #0']*(?:\d+|\*)?(?:\.(?:\d+|\*)?)?/u;
+
+/**
+ * The `strftime` format of the first `%(fmt)T` directive in a `printf`
+ * format string, or `undefined` when it has none.
+ */
+function timeFormatIn(format: string): string | undefined {
+  for (let index = 0; index < format.length; index++) {
+    if (format[index] !== '%') continue;
+    if (format[index + 1] === '%') {
+      index++;
+      continue;
+    }
+    const rest = format.slice(index + 1);
+    const prefix = DIRECTIVE_PREFIX.exec(rest)?.[0] ?? '';
+    const afterPrefix = rest.slice(prefix.length);
+    if (!afterPrefix.startsWith('(')) continue;
+    const close = afterPrefix.indexOf(')');
+    if (close !== -1 && afterPrefix[close + 1] === 'T') return afterPrefix.slice(1, close);
+  }
+  return undefined;
+}
+
+/**
+ * The `sh/compat/no-printf-time-format` rule module.
+ *
+ * @internal
+ */
+export const noPrintfTimeFormat = createCompatRule<NoPrintfTimeFormatMessageId>({
+  name: 'compat/no-printf-time-format',
+  feature: 'printfTimeFormat',
+  meta: {
+    type: 'problem',
+    docs: {
+      description: "Disallow `printf`'s `%(fmt)T` date format when the target shell lacks it",
+    },
+    messages: {
+      printfTime:
+        "`printf '%({{format}})T'` needs {{required}}, but this file targets {{target}}. For the current time, run `date '+{{format}}'` instead.",
+    },
+  },
+  create(context, gate) {
+    const { sourceCode } = context;
+    return {
+      CallExpr(node) {
+        const invoked = sourceCode.resolveInvokedCommand(node, {
+          transparentWrappers: TRANSPARENT_WRAPPERS,
+        });
+        if (invoked?.effective.static !== true || invoked.effective.text !== 'printf') return;
+        // `chainIndices` index `node.args` directly, so slice before filtering.
+        const words = node.args.slice((invoked.chainIndices.at(-1) ?? 0) + 1);
+        let index = 0;
+        const first = words.at(0);
+        if (first !== undefined && sourceCode.resolveWordText(first) === '-v') index = 2;
+        if (index < words.length && sourceCode.resolveWordText(words[index]) === '--') index++;
+        const formatWord = words.at(index);
+        if (formatWord === undefined) return;
+        const text = sourceCode.resolveWordText(formatWord);
+        const format = text === null ? undefined : timeFormatIn(text);
+        if (format === undefined) return;
+        context.report({ node: formatWord, messageId: 'printfTime', data: { ...gate, format } });
+      },
+    };
+  },
+});
