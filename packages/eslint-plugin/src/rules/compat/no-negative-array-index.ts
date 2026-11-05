@@ -59,14 +59,14 @@ const UNSET_NEGATIVE = /^[A-Za-z_][A-Za-z0-9_]*\[\s*-\s*([^\s\]]+)\s*\]$/u;
 
 /**
  * Recognizes a nonzero integer token using Bash's digit alphabets, without evaluating expressions.
- * Leading zero means octal, and base#digits supports bases 2..64; variables and invalid digits
+ * Leading zero means octal; base#digits requires an unpadded base from 2..64. Variables and invalid digits
  * provide no static evidence. Machine-integer overflow is outside this lexical recognizer.
  */
 function isNonzeroInteger(text: string): boolean {
   if (/^0[xX][0-9a-fA-F]+$/u.test(text)) return /[1-9a-fA-F]/u.test(text.slice(2));
   if (/^0[0-7]*$/u.test(text)) return /[1-7]/u.test(text);
   if (/^[1-9][0-9]*$/u.test(text)) return true;
-  const based = /^(\d{1,2})#([0-9a-zA-Z@_]+)$/u.exec(text);
+  const based = /^([1-9]\d?)#([0-9a-zA-Z@_]+)$/u.exec(text);
   if (based === null) return false;
   const base = Number(based[1]);
   if (base < 2 || base > 64) return false;

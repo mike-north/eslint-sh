@@ -11,7 +11,7 @@ function messages(code: string) {
 }
 
 describe('negative integer radices', () => {
-  for (const literal of ['0x1', '0Xf', '01', '2#1', '16#A', '64#_']) {
+  for (const literal of ['0x1', '0Xf', '01', '2#1', '8#1', '16#A', '64#_']) {
     for (const code of [
       `echo "\${arr[-${literal}]}"\n`,
       `echo "\${#arr[-${literal}]}"\n`,
@@ -24,7 +24,20 @@ describe('negative integer radices', () => {
     }
   }
 
-  for (const literal of ['0', '00', '0x0', '2#0', '08', '0xG', '2#2', '65#1', '$n', '(1)']) {
+  for (const literal of [
+    '0',
+    '00',
+    '0x0',
+    '2#0',
+    '08',
+    '0xG',
+    '2#2',
+    '02#1',
+    '08#1',
+    '65#1',
+    '$n',
+    '(1)',
+  ]) {
     it(`does not treat -${literal} as a known negative integer`, () => {
       expect(messages(`echo "\${arr[-${literal}]}"\n`)).toEqual([]);
       expect(messages(`unset 'arr[-${literal}]'\n`)).toEqual([]);
