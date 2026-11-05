@@ -5,7 +5,7 @@
  * Every expected value is written by hand from the issue and the catalog:
  *
  * - criterion 1: `bash-3.2` is `languageOptions.shellVersion: '3.2'` plus
- *   every `compat/*` version gate (the twenty-one rules in `docs/compat.md`);
+ *   every `compat/*` version gate (the twenty-two rules in `docs/compat.md`);
  *   `posix-portable` is `dialect: 'posix'` plus the same gates, the POSIX-only
  *   gates of issue #210, the shebang/dialect check, and `require-strict-mode`
  *   set to `set -eu`. The catalog-driven column check lives in
@@ -32,6 +32,7 @@ const text = String.raw;
 const COMPAT_GATES = [
   'sh/compat/no-append-all-redirect',
   'sh/compat/no-associative-arrays',
+  'sh/compat/no-brace-sequence-padding-step',
   'sh/compat/no-case-attributes',
   'sh/compat/no-case-fallthrough',
   'sh/compat/no-case-modification',
@@ -59,7 +60,7 @@ const POSIX_ONLY_GATES = ['sh/compat/no-double-bracket', 'sh/compat/no-let', 'sh
 describe("sh.configs['bash-3.2'] membership and shape (criterion 1)", () => {
   const pack = sh.configs['bash-3.2'];
 
-  it('enables exactly the twenty-one compat version gates, all at error', () => {
+  it('enables exactly the twenty-two compat version gates, all at error', () => {
     expect(pack.rules).toEqual(Object.fromEntries(COMPAT_GATES.map((rule) => [rule, 'error'])));
   });
 
