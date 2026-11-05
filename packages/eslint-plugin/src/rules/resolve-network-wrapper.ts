@@ -113,35 +113,46 @@ export function networkWrapperSpec(
 }
 
 /**
- * Canonical JSON option shape, excluding the names that select it. Omitted
- * flag lists and empty lists both recognize no flags. Other absent fields
- * retain their existing meaning; this comparison does not invent defaults.
+ * Canonical effective grammar from sh-ast 0.9.0's WrapperSpec matcher, excluding
+ * the names that select it. Flags are membership sets; omitted lists are empty,
+ * shellBuiltin defaults to false (utility matching), and positional count
+ * defaults to zero. An explicit assignment grammar supersedes the legacy
+ * shell-identifier alias; otherwise there is no assignment grammar.
+ *
+ * Expanded built-ins may contain a flag pattern even though JSON settings may
+ * not. Compare its source and flags structurally, including absence, rather
+ * than attempting regex-language equivalence or inheriting omitted fields.
  */
-function canonicalWrapperOptions(spec: WrapperSpec): string {
-  return JSON.stringify(
-    [...KNOWN_FIELDS]
-      .filter((key) => key !== 'names')
-      .sort()
-      .flatMap((key) => {
-        const value: unknown =
-          (spec as unknown as Record<string, unknown>)[key] ??
-          (STRING_LIST_FIELDS.includes(key) ? [] : undefined);
-        return value === undefined ? [] : [[key, isStringList(value) ? [...value].sort() : value]];
-      }),
-  );
+function canonicalWrapperGrammar(spec: WrapperSpec): string {
+  /** Stable membership representation for the matcher's four flag lists. */
+  const flags = (values: readonly string[] | undefined): readonly string[] =>
+    [...new Set(values ?? [])].sort();
+  const pattern = spec.noArgFlagPattern;
+  return JSON.stringify({
+    noArgFlags: flags(spec.noArgFlags),
+    argFlags: flags(spec.argFlags),
+    unresolvableFlags: flags(spec.unresolvableFlags),
+    stopsChainFlags: flags(spec.stopsChainFlags),
+    shellBuiltin: spec.shellBuiltin ?? false,
+    positionalOperandsBeforeCommand: spec.positionalOperandsBeforeCommand ?? 0,
+    assignmentOperands:
+      spec.assignmentOperands ?? (spec.skipAssignmentOperands === true ? 'shell-identifier' : null),
+    noArgFlagPattern:
+      pattern === undefined ? null : { source: pattern.source, flags: pattern.flags },
+  });
 }
 
 /**
- * Whether overlapping wrapper names receive the same JSON option shape.
+ * Whether overlapping wrapper names receive the same effective matcher grammar.
  * Extra aliases are independent facts, not a conflict for the shared names.
  * @internal
  */
 export function sameWrapperOptions(left: WrapperSpec, right: WrapperSpec): boolean {
-  return canonicalWrapperOptions(left) === canonicalWrapperOptions(right);
+  return canonicalWrapperGrammar(left) === canonicalWrapperGrammar(right);
 }
 
 /**
- * Whether both JSON specs approve the same names with the same option shape.
+ * Whether both specs approve the same names with the same effective grammar.
  * Network policy compares the full name set: a transparent alias alone must
  * not become an approved network wrapper. Name and flag order do not matter.
  * @internal

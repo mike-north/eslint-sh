@@ -22,9 +22,10 @@
  *   command that runs (`TOKEN=$GITHUB_TOKEN tool`) is the recommended
  *   pattern and is clean. A read nested deeper (a command substitution in
  *   that value) belongs to the inner command and is judged there.
- * - A read in the arguments of an allow-listed sink command is clean. The
- *   command is the nearest enclosing `CallExpr`, resolved through
- *   transparent wrappers by `ShellSourceCode#resolveInvokedCommand`.
+ * - A read in an argument after the final allow-listed sink command is clean.
+ *   Wrapper-owned flags and operands receive no sink exemption. The nearest
+ *   enclosing `CallExpr` supplies argv ownership, and its resolved final
+ *   command index separates wrapper operands from the sink's arguments.
  * - Matching is a name pattern, not secret detection.
  */
 import { AlternateUnset, AlternateUnsetOrNull } from 'sh-ast/analyze';
@@ -56,8 +57,8 @@ export interface NoSecretEnvReadsOptions {
    */
   readonly patterns?: readonly string[];
   /**
-   * Command names whose arguments may read a secret-shaped variable. A
-   * command run by path matches by basename.
+   * Command names whose own arguments may read a secret-shaped variable. Wrapper-owned operands are still checked normally. A command
+   * run by path matches by basename.
    */
   readonly allowedSinks?: readonly string[];
 }
@@ -129,33 +130,48 @@ export const noSecretEnvReads = createRule<[NoSecretEnvReadsOptions?], 'secretEn
 
     const isSecretName = (name: string): boolean => patterns.some((pattern) => pattern.test(name));
 
-    /** Whether the command that `callExpr` runs, wrappers followed, is an allowed sink. */
-    function isAllowedSink(callExpr: ShellNodeOf<'CallExpr'>): boolean {
-      if (allowedSinks.size === 0) return false;
+    /** Whether this direct argument word belongs to the final approved sink. */
+    function isAllowedSink(callExpr: ShellNodeOf<'CallExpr'>, argument: ShellNode): boolean {
+      if (allowedSinks.size === 0 || argument.type !== 'Word') {
+        return false;
+      }
       // Sink policy names the program receiving these arguments. An interpreter's
       // command-string selector does not change that recipient; judging its code
       // belongs to no-dynamic-invocation rather than this explicit allowance.
-      const effective = sourceCode.resolveInvokedCommand(callExpr, {
+      const invoked = sourceCode.resolveInvokedCommand(callExpr, {
         transparentWrappers,
         embeddedCommandInterpreters: [],
-      })?.effective;
-      if (!effective?.static) return false;
+      });
+      if (!invoked?.effective.static) {
+        return false;
+      }
+      const effectiveIndex = invoked.chainIndices.at(-1);
+      if (effectiveIndex === undefined || callExpr.args.indexOf(argument) <= effectiveIndex) {
+        return false;
+      }
+      const { effective } = invoked;
       return allowedSinks.has(effective.text) || allowedSinks.has(basename(effective.text));
     }
 
     /**
-     * Whether the read at `node` is permitted: it sits in the arguments of an
-     * allowed sink, or directly in an assignment prefix of a command that runs.
+     * Whether the read at `node` is permitted: it sits in an actual argument of
+     * the final allowed sink, or in an assignment prefix of a command that runs.
      * The nearest enclosing `Assign` or `CallExpr` decides, so a read inside a
      * command substitution is judged by the inner command, not the outer one.
      */
     function isPermittedRead(node: ShellNode): boolean {
+      // Keep the direct child by identity: argument ownership needs no range
+      // arithmetic and nested commands retain their own nearest call boundary.
+      let child = node;
       for (let up = sourceCode.getParent(node); up !== undefined; up = sourceCode.getParent(up)) {
-        if (up.type === 'CallExpr') return isAllowedSink(up);
+        if (up.type === 'CallExpr') {
+          return isAllowedSink(up, child);
+        }
         if (up.type === 'Assign') {
           const owner = sourceCode.getParent(up);
           return owner?.type === 'CallExpr' && owner.args.length > 0;
         }
+        child = up;
       }
       return false;
     }

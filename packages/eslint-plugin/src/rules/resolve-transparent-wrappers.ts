@@ -40,10 +40,11 @@ function asSpec(value: string | WrapperSpec): WrapperSpec {
  * omitted). Entries accept command names or JSON-expressible `WrapperSpec`s
  * in `settings: { sh: { transparentWrappers: [...] } }`. The shared network
  * wrapper is also transparent; conflicting specs for the same project name
- * throw rather than allowing policies to disagree. Shared specs compare option
- * shapes for overlapping names; an extra transparent alias does not acquire
- * network approval. Duplicate project names are rejected so list order cannot
- * silently choose their meaning.
+ * throw rather than allowing policies to disagree. Shared specs compare effective
+ * grammars for overlapping names, normalizing matcher defaults and retaining
+ * expanded built-in flag patterns; an extra transparent alias does not acquire
+ * network approval. Explicit specs remain complete replacements. Duplicate project
+ * names are rejected so list order cannot silently choose their meaning.
  *
  * Utility wrappers match absolute and relative paths by basename. Path words
  * remain unchanged in analysis results. `shellBuiltin: true` entries match

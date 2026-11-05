@@ -38,6 +38,13 @@ Four things are not reported:
   command is resolved through transparent wrappers (`sudo vault …` is `vault`), and a command run
   by path matches by basename.
 
+Only arguments actually passed after the final resolved sink command receive this
+exemption. Wrapper-owned options and operands are checked normally. With an approved
+`sink` and `settings: { sh: { transparentWrappers: [{ names: ['with-retry'], argFlags: ['--log'] }] } }`,
+`with-retry --log "$API_TOKEN" sink` reports, while
+`with-retry --log audit.log sink "$API_TOKEN"` stays clean. Likewise, the secret in
+`env -u "$API_TOKEN" sink` is owned by `env`, so approving `sink` does not exempt it.
+
 Matching is a name pattern, not secret detection.
 
 ### Expected false positives
@@ -71,7 +78,8 @@ The rule matches parameter expansions only. These reads are not reported:
 
   Default: `["(_TOKEN|_SECRET|_PASSWORD|_KEY)$"]`.
 
-- `allowedSinks` (`string[]`). Command names whose arguments may read a secret-shaped variable.
+- `allowedSinks` (`string[]`). Command names whose own arguments may read a secret-shaped variable. Wrapper-owned
+  operands are not exempt.
 
   Default: `[]`.
 

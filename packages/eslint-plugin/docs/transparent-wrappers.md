@@ -34,6 +34,18 @@ shape and the full approved name set of a configured shared network policy. It c
 override that policy silently. Omitted flag lists and empty flag lists are equivalent;
 object key order and flag-list order do not matter.
 
+Both comparisons use the published matcher's effective grammar: omitted flag lists
+are empty, `shellBuiltin: false` means utility matching, and
+`positionalOperandsBeforeCommand: 0` consumes no positional operand. Assignment
+handling uses the selected grammar; the internal legacy alias means
+`shell-identifier` only when no explicit grammar was supplied. Expanded built-in
+flag patterns compare by source and flags, including presence versus absence.
+This is structural grammar comparison, not arbitrary regex-language equivalence.
+Explicit specs remain complete replacements: a patternless `nice` spec does not
+inherit the built-in numeric-priority pattern, and conflicts with the string default
+when both are configured for the same name. Internal regex fields remain forbidden
+in settings; the accepted JSON fields above are unchanged.
+
 Utility wrappers invoked by absolute or relative path match by basename:
 `/opt/bin/with-retry curl x` and `./bin/with-retry curl x` both run `curl`.
 An explicit path spec takes precedence over a basename fallback in either list order.
@@ -50,6 +62,12 @@ Every built-in that follows wrappers reads these facts: `no-undeclared-commands`
 rules. `require-network-wrapper` and rules made with `createWrapperRule` do too.
 Rules retain their own built-in scopes and reporting policies. `quote-expansions`
 checks expansion positions directly and does not follow wrappers.
+
+Allowed-secret-sink exemptions apply only to argument words after the final resolved
+command. In `with-retry --log "$API_TOKEN" sink`, the secret is owned by the wrapper
+and is checked normally, even if `sink` is approved. In
+`with-retry --log audit.log sink "$API_TOKEN"`, it is an actual sink argument and can
+be exempt. The same boundary applies to default wrappers such as `env -u`.
 
 ## Migration
 

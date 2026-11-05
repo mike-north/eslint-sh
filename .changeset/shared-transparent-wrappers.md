@@ -28,3 +28,13 @@ utility wrapper paths are followed consistently even without shared settings or 
 Explicit path specs take precedence over basename fallbacks in either configuration order.
 Unused-declaration completeness also honors the resolved wrapper table instead of restoring
 an overridden default's path semantics.
+
+Wrapper comparisons use the published matcher's canonical effective grammar, including
+explicit scalar defaults, assignment grammar/legacy alias semantics, and expanded built-in
+flag-pattern source/flags. Explicit specs remain complete replacements and settings remain
+JSON-only: internal regex fields are not configurable. Conflicting patternless/default specs
+fail clearly instead of silently hiding the wrapped command.
+
+Allowed-secret-sink exemptions now apply only to arguments after the final resolved command.
+Wrapper-owned options and operands, including those of default wrappers, remain checked
+normally and can produce new secret-read findings on unchanged scripts.
