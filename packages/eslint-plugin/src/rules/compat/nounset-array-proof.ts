@@ -27,6 +27,7 @@ import type { ShellSourceCode } from '../../language/shell-source-code.js';
 import { walkShell } from '../../language/syntax-view.js';
 import type { ShellNode, ShellNodeOf } from '../../language/syntax-view.js';
 import { parseSetArguments } from '../set-options.js';
+import { hasSpecialBashIntegerSetter } from '../bash-variable-semantics.js';
 
 /** Facts guaranteed immediately before a statement, never possibly-true facts. */
 interface IArrayFacts {
@@ -126,7 +127,10 @@ const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/u;
 
 /** These variables hold interpreter state or a trace prefix whose expansions can change that state. */
 function interpreterVariable(name: string | undefined): boolean {
-  return name !== undefined && (name.startsWith('BASH_') || name === 'PS4');
+  return (
+    name !== undefined &&
+    (name.startsWith('BASH_') || name === 'PS4' || hasSpecialBashIntegerSetter(name))
+  );
 }
 
 /** Redirections can fail before an assignment/builtin; background work need not finish. */
@@ -227,6 +231,15 @@ export function createArraySafetyProof(
       ) {
         variableAttributes = true;
       }
+    }
+    // for/select bind their variable without an Assign node; special setters still run.
+    if (
+      node.type === 'WordIter' &&
+      (node.name === undefined ||
+        !IDENTIFIER.test(node.name.value) ||
+        interpreterVariable(node.name.value))
+    ) {
+      dynamicEnvironment = true;
     }
     // Special Bash arrays can install aliases or other interpreter state.
     if (node.type === 'Assign' && interpreterVariable(node.name?.value)) {
