@@ -10,8 +10,8 @@
 # Everything is built under the work directory (default: scratch/compat-matrix,
 # which is gitignored); nothing is installed system-wide. Every tarball is
 # pinned by SHA-256, so a changed upstream file fails the run instead of
-# silently changing the evidence. A shell that fails to build is reported and
-# its column reads "build failed"; the other shells still run.
+# silently changing the evidence. A failed shell's column names the download,
+# checksum, or build failure; other shells still run, then the script exits 1.
 #
 # A probe is a shell script with header comments:
 #   # feature: <the FEATURE_GATES row, or the rule whose advice it checks>
@@ -39,7 +39,13 @@ need_value() {
 
 while [ $# -gt 0 ]; do
   case "$1" in
-    --probes) need_value "$1" $#; PROBES_DIR="$(cd "$2" && pwd)"; shift 2 ;;
+    --probes)
+      need_value "$1" $#
+      if ! PROBES_DIR="$(cd "$2" 2> /dev/null && pwd)"; then
+        echo "--probes: not an accessible directory: $2" >&2
+        exit 2
+      fi
+      shift 2 ;;
     --work) need_value "$1" $#; mkdir -p "$2"; WORK_DIR="$(cd "$2" && pwd)"; shift 2 ;;
     -h | --help) sed -n '2,24p' "$0"; exit 0 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
@@ -66,6 +72,11 @@ fi
 # upstream patches applied, so each column is the feature set of that x.y
 # release. 4.1 is included because it is the release just before the 4.2
 # boundary two gates claim.
+# The newest pinned release also supplies config.guess/config.sub for Bash
+# 3.2–4.2, whose platform detection predates aarch64. Only these build helpers
+# are replaced; the shell sources and their version-gate behavior stay intact.
+SUPPORT_URL="https://ftp.gnu.org/gnu/bash/bash-5.3.tar.gz"
+SUPPORT_SHA="0d5cd86965f869a26cf64f4b71be7b96f90a3ba8b3d74e27e8e9d9d5550f31ba"
 SHELLS=(
   "bash-3.2|https://ftp.gnu.org/gnu/bash/bash-3.2.tar.gz|26c99025b59e30779300b68adb764f824974d267a4d7cc1b347d14a2393f9fb4"
   "bash-4.0|https://ftp.gnu.org/gnu/bash/bash-4.0.tar.gz|9793d394f640a95030c77d5ac989724afe196921956db741bcaf141801c50518"
@@ -76,7 +87,7 @@ SHELLS=(
   "bash-5.0|https://ftp.gnu.org/gnu/bash/bash-5.0.tar.gz|b4a80f2ac66170b2913efbfb9f2594f1f76c7b1afd11f799e22035d63077fb4d"
   "bash-5.1|https://ftp.gnu.org/gnu/bash/bash-5.1.tar.gz|cc012bc860406dcf42f64431bcd3d2fa7560c02915a601aba9cd597a39329baa"
   "bash-5.2|https://ftp.gnu.org/gnu/bash/bash-5.2.tar.gz|a139c166df7ff4471c5e0733051642ee5556c1cc8a4a78f145583c5c81ab32fb"
-  "bash-5.3|https://ftp.gnu.org/gnu/bash/bash-5.3.tar.gz|0d5cd86965f869a26cf64f4b71be7b96f90a3ba8b3d74e27e8e9d9d5550f31ba"
+  "bash-5.3|$SUPPORT_URL|$SUPPORT_SHA"
   "dash-0.5.12|http://gondor.apana.org.au/~herbert/dash/files/dash-0.5.12.tar.gz|6a474ac46e8b0b32916c4c60df694c82058d3297d8b385b74508030ca4a8f28a"
 )
 
@@ -90,8 +101,26 @@ sha256_of() {
   if command -v sha256sum > /dev/null; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi
 }
 
-# Downloads, verifies, and builds one shell; prints the built binary's path,
-# or nothing when any step fails (the step's log is kept for diagnosis).
+# Materializes a checksum-pinned archive, including one already cached. Return
+# codes distinguish download (3) from integrity (4) failures for the table.
+download_archive() {
+  local label="$1" url="$2" sha="$3"
+  local tarball="$WORK_DIR/downloads/${url##*/}"
+  if [ ! -f "$tarball" ]; then
+    log "downloading $url"
+    curl -fsSL --retry 6 --retry-all-errors --retry-delay 2 -o "$tarball.part" "$url" && mv "$tarball.part" "$tarball" || { log "$label: download failed"; return 3; }
+  fi
+  local actual
+  actual="$(sha256_of "$tarball")"
+  if [ "$actual" != "$sha" ]; then
+    log "$label: checksum mismatch (SHA-256 expected $sha, got $actual)"
+    return 4
+  fi
+}
+
+# Builds one shell and prints only its usable binary path. Propagate archive
+# failures unchanged; all configure/compiler failures return 1. Failed builds
+# are removed so a partially linked binary cannot become cached evidence.
 build_shell() {
   local label="$1" url="$2" sha="$3"
   local tarball="$WORK_DIR/downloads/${url##*/}"
@@ -100,34 +129,43 @@ build_shell() {
   local buildlog="$WORK_DIR/logs/build-$label.log"
   if [ -x "$binary" ]; then echo "$binary"; return; fi
   mkdir -p "$WORK_DIR/downloads" "$WORK_DIR/build" "$WORK_DIR/logs"
-  if [ ! -f "$tarball" ]; then
-    log "downloading $url"
-    curl -fsSL --retry 6 --retry-all-errors --retry-delay 2 -o "$tarball.part" "$url" && mv "$tarball.part" "$tarball" || { log "$label: download failed"; return; }
-  fi
-  local actual
-  actual="$(sha256_of "$tarball")"
-  if [ "$actual" != "$sha" ]; then
-    log "$label: SHA-256 mismatch (expected $sha, got $actual)"
-    return
-  fi
+  download_archive "$label" "$url" "$sha" || return $?
+  case "$label" in
+    bash-3.2 | bash-4.0 | bash-4.1 | bash-4.2)
+      download_archive "$label (platform helpers)" "$SUPPORT_URL" "$SUPPORT_SHA" || return $? ;;
+  esac
   log "building $label (log: $buildlog)"
   rm -rf "$src"
   mkdir -p "$src"
-  tar -xzf "$tarball" -C "$src" --strip-components=1
+  # This function is called in a conditional: Bash disables implicit errexit
+  # there, including in subshells. Check each prerequisite explicitly so a
+  # later successful command cannot hide failed extraction or configuration.
   if (
-    cd "$src"
+    tar -xzf "$tarball" -C "$src" --strip-components=1 || exit 1
+    cd "$src" || exit 1
+    case "$label" in
+      bash-3.2 | bash-4.0 | bash-4.1 | bash-4.2)
+        tar -xzf "$WORK_DIR/downloads/${SUPPORT_URL##*/}" --strip-components=1 bash-5.3/support/config.guess bash-5.3/support/config.sub || exit 1 ;;
+    esac
     if [ "${label%%-*}" = bash ]; then
-      CFLAGS="$LEGACY_CFLAGS" ./configure --without-bash-malloc --disable-nls
+      CFLAGS="$LEGACY_CFLAGS" ./configure --without-bash-malloc --disable-nls || exit 1
     else
-      CFLAGS="$LEGACY_CFLAGS" ./configure
+      CFLAGS="$LEGACY_CFLAGS" ./configure || exit 1
     fi
-    make -j"$(getconf _NPROCESSORS_ONLN 2> /dev/null || echo 2)"
+    # Bound compiler pressure on shared machines, and tolerate old makefiles
+    # whose generated-header dependencies are unsafe even at two jobs.
+    if ! make -j2; then
+      log "$label: parallel make failed; retrying serially"
+      make -j1 || exit 1
+    fi
     # dash builds into src/; give every shell the same binary location.
     if [ ! -x "$binary" ] && [ -x src/dash ]; then cp src/dash "$binary"; fi
   ) > "$buildlog" 2>&1 && [ -x "$binary" ]; then
     echo "$binary"
   else
     log "$label: build failed (see $buildlog)"
+    rm -rf "$src"
+    return 1
   fi
 }
 
@@ -157,10 +195,24 @@ run_probe() {
 mkdir -p "$WORK_DIR/logs"
 labels=()
 binaries=()
+failures=()
+failed=0
 for entry in "${SHELLS[@]}"; do
   IFS='|' read -r label url sha <<< "$entry"
   labels+=("$label")
-  binaries+=("$(build_shell "$label" "$url" "$sha")")
+  if binary="$(build_shell "$label" "$url" "$sha")"; then
+    binaries+=("$binary")
+    failures+=("")
+  else
+    status=$?
+    binaries+=("")
+    case "$status" in
+      3) failures+=("download failed") ;;
+      4) failures+=("checksum mismatch") ;;
+      *) failures+=("build failed") ;;
+    esac
+    failed=1
+  fi
 done
 
 printf '| Probe | Checks |'
@@ -172,7 +224,7 @@ for probe in "${PROBES[@]}"; do
   printf '| `%s` | %s |' "$(basename "$probe" .sh)" "$(cell "$probe")"
   for i in "${!labels[@]}"; do
     if [ -z "${binaries[$i]}" ]; then
-      printf ' build failed |'
+      printf ' %s |' "${failures[$i]}"
     else
       mkdir -p "$WORK_DIR/logs/${labels[$i]}"
       printf ' %s |' "$(run_probe "${binaries[$i]}" "$probe" "${labels[$i]}")"
@@ -180,3 +232,4 @@ for probe in "${PROBES[@]}"; do
   done
   printf '\n'
 done
+exit "$failed"

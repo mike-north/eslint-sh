@@ -66,7 +66,7 @@
     "test:candidate": "pnpm --filter @eslint-sh/eslint-plugin run test:candidate && pnpm --filter eslint-sh run test",
     "test:release-configuration": "node --test scripts/release-configuration.test.mjs",
     "test:eslint-peer-range": "node --test scripts/eslint-peer-range.test.mjs",
-    "test:compat-matrix": "node --test scripts/compat-matrix/probes.test.mjs",
+    "test:compat-matrix": "node --test scripts/compat-matrix/*.test.mjs",
     "test:declaration-rollups": "node --test scripts/declaration-rollups.test.mjs",
     "test:soak-checks": "node --test scripts/corpus-soak/fix-checks.test.mjs",
     "test:soak-coverage": "node --test scripts/corpus-soak/shellcheck-coverage.test.mjs"
