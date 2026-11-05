@@ -106,3 +106,30 @@ it.each(['/bin/bash', '/usr/bin/sudo bash', 'ksh93'])(
     expect(messages.map((message) => message.messageId)).toEqual(['embeddedCommand']);
   },
 );
+
+it.each([
+  '/tmp/command export result=$(false)',
+  '/tmp/builtin export result=$(false)',
+  'command /tmp/command export result=$(false)',
+  'builtin /tmp/builtin export result=$(false)',
+  'command builtin /tmp/command export result=$(false)',
+])('does not treat an external executable as an in-process declaration wrapper: %s', (code) => {
+  expect(verifyShell(code, { rules: { 'sh/no-masked-exit-status': 'error' } })).toEqual([]);
+});
+
+it.each(['/tmp/command eval echo hi', '/tmp/builtin source ./lib'])(
+  'keeps child-executable identity when judging scope observation: %s',
+  (command) => {
+    const messages = verifyShell(`f() {\n  local result=$(${command})\n}`, {
+      rules: { 'sh/no-masked-exit-status': 'error' },
+    });
+    expect(messages).toMatchObject([
+      {
+        messageId: 'maskedExitStatus',
+        suggestions: [
+          { messageId: 'declareThenAssign', fix: { text: `local result\n  result=$(${command})` } },
+        ],
+      },
+    ]);
+  },
+);

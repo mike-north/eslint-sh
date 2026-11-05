@@ -44,7 +44,9 @@ describe.each(['\u0080', '\u0081'])('Unicode source character %j', (character) =
       const editor = createEditor(text);
       const last = editor.ast.Stmts.at(-1);
       expect(last).toBeDefined();
-      if (last === undefined) throw new Error('fixture must contain a final statement');
+      if (last === undefined) {
+        throw new Error('fixture must contain a final statement');
+      }
       editor.replaceNode(last, 'true');
       const start = text.lastIndexOf('\n', text.length - 2) + 1;
       expect(editor.apply()).toBe(`${text.slice(0, start)}true\n`);
