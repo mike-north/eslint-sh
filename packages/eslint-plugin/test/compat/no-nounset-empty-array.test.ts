@@ -8,7 +8,9 @@
  * is the expansion, and the gate is Bash 4.4 (proven by the
  * `nounset-empty-array` probes).
  */
-import { describe } from 'vitest';
+import { Linter } from 'eslint';
+import { describe, expect, it } from 'vitest';
+import sh from '../../src/index.js';
 import { noNounsetEmptyArray } from '../../src/rules/compat/no-nounset-empty-array.js';
 import { runShellRuleTests } from '../rule-tester.js';
 
@@ -192,12 +194,19 @@ describe('local safety proofs', () => {
       'set -u; a=(); [ "${#a[@]}" -eq 0 ] && exit; echo "${a[@]}"',
       'set -u; a=(); [[ ${#a[@]} -eq 0 ]] && exit 1; echo "${a[@]}"',
       'set -u; f() { a=(x); echo "${a[@]}"; }; f',
+      'set -u; f() { local a; a=(x); echo "${a[@]}"; }; f',
+      'set -u; f() { local -a a; a=(x); echo "${a[@]}"; }; f',
       'set -u; a=(x); for x in "${a[@]}"; do :; done',
       'set -u; set +u; for x in "${a[@]}"; do :; done',
       'set -u; if [[ ${#a[@]} -gt 0 ]]; then echo "${a[@]}"; fi',
       'set -u; if ((${#a[@]})); then for x in "${a[@]}"; do :; done; fi',
       'set -u; a=(x); other=ok; echo "${a[@]}"',
       'set -u; a=(x); set -f; echo "${a[@]}"',
+      'set -u; a=(x); printf "%s\\n" "${a[@]}"',
+      'set -u; printf -v label %s ok; a=(x); echo "${a[@]}"',
+      'set -u; a=(x); printf -v label %s "${a[@]}"',
+      'set -u; a=(); IFS=0; [ "${#a[@]}" -eq 0 ] && exit; echo "${a[@]}"',
+      'set -u; a=(); IFS=0; [[ ${#a[@]} -eq 0 ]] && exit; echo "${a[@]}"',
     ].map((code) => ({ code, languageOptions: BASH_3_2 })),
     invalid: [
       'set -u; f() { set +u; }; a=(); echo "${a[@]}"',
@@ -251,6 +260,25 @@ describe('local safety proofs', () => {
       'set -u; if [[ ${#a[@]} -gt 0 ]]; then f; echo "${a[@]}"; fi',
       'set -u; if [[ ${#a[@]} -gt 0 ]]; then :; else echo "${a[@]}"; fi',
       'set -u; a=(x); printf -v a %s \'\'; unset a; echo "${a[@]}"',
+      'set -u; FUNCNAME=(x); echo "${FUNCNAME[@]}"',
+      'set -u; coproc worker { :; }; worker=(x); echo "${worker[@]}"',
+      'set -u; a=(); IFS=0; [ ${#a[@]} -eq 0 ] && exit; echo "${a[@]}"',
+      'set -u; a=(); IFS=0; test ${#a[@]} -eq 0 && exit; echo "${a[@]}"',
+      'f() { set -u; a=(); IFS=0; [ ${#a[@]} -eq 0 ] && return; echo "${a[@]}"; }; f',
+      'set -u\nshopt -s expand_aliases\nprintf -v \'BASH_ALIASES[set]\' %s :\nset +u\na=()\necho "${a[@]}"',
+      'set -u\nshopt -s expand_aliases\nbuiltin printf -v \'BASH_ALIASES[set]\' %s :\nset +u\na=()\necho "${a[@]}"',
+      'set -u\nshopt -s expand_aliases\ncommand -p printf -v \'BASH_ALIASES[set]\' %s :\nset +u\na=()\necho "${a[@]}"',
+      'set -u\nshopt -s expand_aliases\n((BASH_ALIASES[set]=0))\nset +u\na=()\necho "${a[@]}"',
+      'set -u\nshopt -s expand_aliases\nexpr=\'BASH_ALIASES[set]=0\'\n((expr))\nset +u\na=()\necho "${a[@]}"',
+      'set -u\nshopt -s expand_aliases\n: "$((BASH_ALIASES[set]=0))"\nset +u\na=()\necho "${a[@]}"',
+      'set -u\nshopt -s expand_aliases\nprintf %n \'BASH_ALIASES[set]\'\nset +u\na=()\necho "${a[@]}"',
+      'set -u\nshopt -s expand_aliases\ndeclare -n ref=BASH_ALIASES\nref[set]=:\nset +u\na=()\necho "${a[@]}"',
+      'set -u\nshopt -s expand_aliases\ndeclare -i value\nvalue=\'BASH_ALIASES[set]=0\'\nset +u\na=()\necho "${a[@]}"',
+      'set -u\nshopt -s expand_aliases\ndeclare \'BASH_ALIASES[set]=:\'\nset +u\na=()\necho "${a[@]}"',
+      'set -u\nshopt -s expand_aliases\nread -r \'BASH_ALIASES[set]\' <<< :\nset +u\na=()\necho "${a[@]}"',
+      'set -u\nshopt -s expand_aliases\nexpr=\'BASH_ALIASES[set]=0\'\n[[ $expr -eq 0 ]]\nset +u\na=()\necho "${a[@]}"',
+      'set -u\nshopt -s expand_aliases\na=()\n: "${a[BASH_ALIASES[set]=0]-}"\nset +u\necho "${a[@]}"',
+      'set -u\nshopt -s expand_aliases\nexpr=\'BASH_ALIASES[set]=0\'\na=(x)\n: "${a[@]:expr}"\nset +u\na=()\necho "${a[@]}"',
       'f() { set -u; [ "${#a[@]}" -eq 0 ] && return nope; echo "${a[@]}"; }; f',
       'f() { set -u; [ "${#a[@]}" -eq 0 ] && return >/missing/path; echo "${a[@]}"; }; f',
       'set -u; f() { shopt -s nullglob; set -u; }; set +u; f; echo "${a[@]}"',
@@ -260,4 +288,47 @@ describe('local safety proofs', () => {
       errors: [{ messageId: 'emptyArray', suggestions: 1 }],
     })),
   });
+});
+
+/** Parser-service resolutions count deterministic analysis work, independently of elapsed time. */
+it('resolves a statement list once when many expansions query its entry facts', () => {
+  let resolutions = 0;
+  const instrumented: typeof noNounsetEmptyArray = {
+    ...noNounsetEmptyArray,
+    create(context) {
+      const source = context.sourceCode;
+      const resolve = source.resolveWordText.bind(source);
+      const commandName = source.getCommandName.bind(source);
+      source.getCommandName = (...args: Parameters<typeof source.getCommandName>) => {
+        resolutions += 1;
+        return commandName(...args);
+      };
+      source.resolveWordText = (...args: Parameters<typeof source.resolveWordText>) => {
+        resolutions += 1;
+        return resolve(...args);
+      };
+      return noNounsetEmptyArray.create(context);
+    },
+  };
+  const count = 48;
+  const code = `set -u\na=(x)\n${'echo "${a[@]}"\n'.repeat(count)}`;
+  const messages = new Linter().verify(
+    code,
+    [
+      {
+        files: ['**'],
+        plugins: {
+          sh: { ...sh, rules: { ...sh.rules, 'compat/no-nounset-empty-array': instrumented } },
+        },
+        language: 'sh/sh',
+        languageOptions: BASH_3_2,
+        rules: { 'sh/compat/no-nounset-empty-array': 'error' },
+      },
+    ],
+    { filename: 'proof.sh' },
+  );
+  // The first expansion has a literal proof; subsequent opaque calls invalidate it.
+  expect(messages).toHaveLength(count - 1);
+  expect(messages.every((message) => message.messageId === 'emptyArray')).toBe(true);
+  expect(resolutions).toBeLessThan(count * 20);
 });

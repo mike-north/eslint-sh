@@ -7,11 +7,22 @@
  *
  * This is deliberately not a shell interpreter or interprocedural analysis.
  * Dynamic code, traps and redefined proof builtins disable proofs for the file;
- * readonly, integer and reference attributes disable array facts, since an
- * apparent assignment may fail or write through another name. Unknown means
+ * readonly, integer and reference attributes disable local proofs, since an
+ * apparent assignment may fail, write through another name, or evaluate arithmetic. Unknown means
  * report, never assume safety from source order across execution boundaries.
  */
-import { AndStmt, AssignUnset, AssignUnsetOrNull, TsEql, TsGtr, TsNeq } from 'sh-ast';
+import {
+  AndStmt,
+  AssignUnset,
+  AssignUnsetOrNull,
+  TsEql,
+  TsGeq,
+  TsGtr,
+  TsLeq,
+  TsLss,
+  TsNeq,
+  TsVarSet,
+} from 'sh-ast';
 import type { ShellSourceCode } from '../../language/shell-source-code.js';
 import { walkShell } from '../../language/syntax-view.js';
 import type { ShellNode, ShellNodeOf } from '../../language/syntax-view.js';
@@ -37,9 +48,26 @@ const DYNAMIC_ENVIRONMENT = new Set([
   'unalias',
   'enable',
   'fc',
+  'read',
+  'mapfile',
+  'readarray',
+  'getopts',
+  'unset',
+  'let',
 ]);
 /** Length/exit/option proofs require these names to retain their builtin meaning. */
 const PROOF_BUILTINS = new Set(['set', '[', 'test', 'return', 'exit', 'builtin', 'command']);
+/** Numeric [[ tests recursively evaluate their operands as arithmetic. */
+const NUMERIC_TESTS: ReadonlySet<ShellNodeOf<'BinaryTest'>['op']> = new Set([
+  TsEql,
+  TsNeq,
+  TsGtr,
+  TsGeq,
+  TsLss,
+  TsLeq,
+]);
+/** Only these simple string conversions are known not to write printf's %n destination. */
+const INERT_PRINTF_FORMAT = /^(?:[^%]|%%|%[sbqc])*$/u;
 /** Names accepted for an ordinary array, excluding arbitrary parameter syntax. */
 const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/u;
 
@@ -91,13 +119,13 @@ function inert(node: ShellNode): boolean {
  * selecting expansions and version gating; this helper only answers safety.
  * @internal
  */
-// eslint-disable-next-line @api-extractor-tools/forgotten-export -- Entry facts are closure-private; the exported query exposes only nodes, names and booleans.
 export function createArraySafetyProof(
   source: ShellSourceCode,
 ): (node: ShellNodeOf<'ParamExp'>, name: string) => boolean {
   let dynamicEnvironment = false;
   let variableAttributes = false;
-  /** Cached immutable entry facts prevent repeated scans for several expansions in one statement. */
+  /** One snapshot per statement; the first lookup fills the entire sibling list. */
+  // eslint-disable-next-line @api-extractor-tools/forgotten-export -- Cached entry facts are closure-private and are not exposed by the exported query.
   const before = new WeakMap<ShellNodeOf<'Stmt'>, IArrayFacts>();
 
   walkShell(source.ast, (node) => {
@@ -128,10 +156,13 @@ export function createArraySafetyProof(
       if (name === null || name === undefined || DYNAMIC_ENVIRONMENT.has(name)) {
         dynamicEnvironment = true;
       }
+      if (name === 'printf' && !inertPrintf(args.slice(index + 1))) {
+        dynamicEnvironment = true;
+      }
       if (
         name !== null &&
         name !== undefined &&
-        ['declare', 'local', 'typeset', 'readonly', 'nameref'].includes(name)
+        ['declare', 'local', 'typeset', 'readonly', 'nameref', 'export'].includes(name)
       ) {
         variableAttributes = true;
       }
@@ -147,31 +178,117 @@ export function createArraySafetyProof(
     ) {
       dynamicEnvironment = true;
     }
-    if (node.type === 'DeclClause' && node.variant?.value !== 'export') {
+    if (node.type === 'DeclClause') {
+      const attributes = node.variant?.value !== 'export';
       variableAttributes ||=
         ['readonly', 'nameref'].includes(node.variant?.value ?? '') ||
-        node.args.some(
-          (arg) =>
-            arg.naked &&
-            (arg.value === undefined ||
-              source.resolveWordText(arg.value) === null ||
-              /^-[^-]*[rniA]/u.test(source.resolveWordText(arg.value) ?? '')),
-        );
+        node.args.some((arg) => {
+          if (!arg.naked) {
+            return false;
+          }
+          if (arg.name !== undefined) {
+            return !IDENTIFIER.test(arg.name.value);
+          }
+          const text = arg.value === undefined ? null : source.resolveWordText(arg.value);
+          // A naked declaration word can introduce options or an assignment at runtime.
+          return (
+            text === null ||
+            (text !== '--' && !/^[-+][A-Za-z]+$/u.test(text)) ||
+            (attributes && /^-[^-]*[rniA]/u.test(text))
+          );
+        });
+    }
+    // Arithmetic operands can recursively evaluate variable text and write interpreter arrays.
+    if ((node.type === 'ArithmCmd' || node.type === 'ArithmExp') && !simpleArithmetic(node.x)) {
+      dynamicEnvironment = true;
+    }
+    if (
+      node.type === 'BinaryArithm' ||
+      node.type === 'UnaryArithm' ||
+      node.type === 'LetClause' ||
+      node.type === 'CStyleLoop' ||
+      node.type === 'CoprocClause'
+    ) {
+      dynamicEnvironment = true;
+    }
+    if (
+      (node.type === 'Assign' || node.type === 'ArrayElem') &&
+      node.index !== undefined &&
+      !simpleArithmetic(node.index)
+    ) {
+      dynamicEnvironment = true;
+    }
+    if (
+      node.type === 'ParamExp' &&
+      (node.slice !== undefined ||
+        (node.index !== undefined && !wholeArrayIndex(node.index) && !simpleArithmetic(node.index)))
+    ) {
+      dynamicEnvironment = true;
+    }
+    if (
+      node.type === 'BinaryTest' &&
+      NUMERIC_TESTS.has(node.op) &&
+      (!simpleArithmetic(node.x) || !simpleArithmetic(node.y))
+    ) {
+      dynamicEnvironment = true;
+    }
+    if (node.type === 'UnaryTest' && node.op === TsVarSet) {
+      dynamicEnvironment = true;
     }
   });
 
   /** The named array's length as a single quoted or unquoted word. */
-  function lengthName(word: ShellNode | undefined): string | undefined {
+  function lengthName(word: ShellNode | undefined, quotedOnly = false): string | undefined {
     if (word?.type !== 'Word' || word.parts.length !== 1) {
       return undefined;
     }
     const part = word.parts[0];
+    if (quotedOnly && (part.type !== 'DblQuoted' || part.dollar)) {
+      return undefined;
+    }
     const exp = part.type === 'DblQuoted' && part.parts.length === 1 ? part.parts[0] : part;
     if (exp.type !== 'ParamExp' || !exp.length || !inert(exp) || !wholeArrayIndex(exp.index)) {
       return undefined;
     }
     const name = exp.param?.value;
     return name !== undefined && IDENTIFIER.test(name) ? name : undefined;
+  }
+
+  /** Literal integers and direct array lengths cannot recursively evaluate variable text. */
+  function simpleArithmetic(node: ShellNode | undefined): boolean {
+    return (
+      lengthName(node) !== undefined ||
+      (node?.type === 'Word' && /^\d+$/u.test(source.resolveWordText(node) ?? ''))
+    );
+  }
+
+  /** Only ordinary destinations and known string formats rule out persistent printf writes. */
+  function inertPrintf(args: readonly (string | null)[]): boolean {
+    let index = 0;
+    if (args[0] === '-v') {
+      const destination = args.at(1);
+      if (
+        destination === null ||
+        destination === undefined ||
+        !IDENTIFIER.test(destination) ||
+        destination.startsWith('BASH_') ||
+        destination === 'FUNCNAME'
+      ) {
+        return false;
+      }
+      index = 2;
+    }
+    const ended = args[index] === '--';
+    if (ended) {
+      index += 1;
+    }
+    const format = args.at(index);
+    return (
+      format !== null &&
+      format !== undefined &&
+      (ended || !format.startsWith('-')) &&
+      INERT_PRINTF_FORMAT.test(format)
+    );
   }
 
   /** Exact zero/nonzero length predicates, with no other commands or arithmetic. */
@@ -199,7 +316,7 @@ export function createArraySafetyProof(
       if (empty ? op !== '-eq' : op !== '-gt' && op !== '-ne') {
         return undefined;
       }
-      return lengthName(args[0]);
+      return lengthName(args[0], true);
     }
     if (cmd?.type === 'TestClause' && cmd.x?.type === 'BinaryTest') {
       const { op, x, y } = cmd.x;
@@ -251,6 +368,7 @@ export function createArraySafetyProof(
   function literalArray(assign: ShellNodeOf<'Assign'>): boolean {
     return (
       !variableAttributes &&
+      assign.name?.value !== 'FUNCNAME' &&
       !assign.append &&
       assign.index === undefined &&
       assign.array !== undefined &&
@@ -374,16 +492,13 @@ export function createArraySafetyProof(
     }
     for (const sibling of siblings(stmt)) {
       before.set(sibling, facts);
-      if (sibling === stmt) {
-        return facts;
-      }
       facts = after(sibling, facts);
     }
-    return UNKNOWN;
+    return before.get(stmt) ?? UNKNOWN;
   }
 
   return (node, name) => {
-    if (dynamicEnvironment) {
+    if (dynamicEnvironment || variableAttributes) {
       return false;
     }
     let stmt: ShellNode | undefined = source.getParent(node);
@@ -411,6 +526,6 @@ export function createArraySafetyProof(
       return false;
     }
     const facts = entry(stmt);
-    return facts.nounsetOff || (!variableAttributes && facts.nonEmpty.has(name));
+    return facts.nounsetOff || facts.nonEmpty.has(name);
   };
 }

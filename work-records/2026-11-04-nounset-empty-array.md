@@ -20,6 +20,16 @@ A standalone top-level `return` is deliberately still reported. Real Bash 3.2.57
 
 The authored cases ran on Bash **3.2.57(1)-release** (`/bin/bash` on macOS), **4.3.0(1)-release** (the existing compat-matrix Linux build inside Docker), and **5.3.9(1)-release** (Homebrew). There are 27 distinct authored cases per version, 81 recorded results. The four existing `nounset-empty-array*.sh` matrix probes also ran on each version: the original `[@]` and `[*]` expansions abort with status 127 on 3.2 and 4.3, complete on 5.3, and both guarded alternatives pass on all three. No corpus script was executed. The optional existing 4.4 binary was unavailable, so no 4.4 result is claimed.
 
+## Review regression validation
+
+Interpreter-state counterexamples using `printf -v` and arithmetic writes to `BASH_ALIASES` were silent at the first reviewed head but aborted at the target expansion on real Bash 4.3.0. An unquoted zero-length operand under `IFS=0` also made `[` fail and skipped the exit, hiding an old-Bash abort. Regressions now require reports for these cases and their wrapped, indirect-arithmetic, integer/reference, declaration, index, slice and builtin-input variants. Command-based length proofs require an ordinary double-quoted operand; `[[ ... ]]` and direct arithmetic lengths do not undergo field splitting.
+
+`FUNCNAME=(x)` is not an ordinary member-establishing assignment. On the tested Bash 3.2/4.3 builds it exits with status 1 before a following marker, rather than reaching the expansion as the review initially described. It is conservatively excluded from literal-assignment proofs. The corresponding 5.3 case completes.
+
+A deterministic analysis-work regression reproduced 1,469 parser-service resolutions for 48 expansions at the first reviewed head. Filling the sibling list's entry cache on the first lookup reduced that fixture to 248 resolutions while retaining its expected 47 diagnostics. Fixtures with 24 and 96 expansions used 128 and 488 resolutions respectively. These are work counts for the fixture, not wall-clock performance claims or a general bound on all fact-set operations.
+
+The paired corpus comparison was repeated after these repairs and remained **42 → 40**, retaining all seven classified risks on identical input bytes and identical parser diagnostics.
+
 ## Complete classification
 
 |  ID | Location                                                        | Classification | After      | Source evidence                                                                                                                                                                         |
