@@ -79,3 +79,33 @@ To run these rules beside shellcheck, see [shellcheck](../shellcheck.md).
 `require-network-wrapper` reports nothing until you set its `wrapper` option (see
 [wrapper rules](../wrapper-rules.md)). Each linked rule page documents its options, limitations,
 and relationship to shellcheck.
+
+## Regular-expression options
+
+Every regular-expression source in a rule option is compiled with JavaScript's `u` flag
+(Unicode). `sh/no-secret-flags` also uses `i`, preserving case-insensitive matching for
+both default and custom patterns. `sh/no-secret-env-reads` and `sh/prefer-local` match
+case-sensitively. The original name and pattern are used without lower-casing either.
+Thus `patterns: ['token']` catches `--TOKEN` in `no-secret-flags`, but does not catch
+`$GITHUB_TOKEN` in `no-secret-env-reads`. `allowPattern: '^g_'` exempts `g_cache`, but not
+`G_cache`, in `prefer-local`. Sources are strings, without `/` delimiters or flag suffixes;
+write `\\p{Lu}` in a JavaScript string to match an uppercase Unicode letter.
+
+The shared compiler validates syntax with these actual flags, then applies the
+[pattern-safety guard](./no-secret-flags.md#patterns-run-against-script-controlled-text).
+All regex syntax errors, including `(`, fail when the enabled rule first runs on a file.
+The error names the rule, option (including the array index) and pattern; ESLint reports
+"Occurred while linting <file>" and exits with status 2.
+
+Config resolution does not compile regex sources: `--print-config` will not catch any regex syntax errors.
+The schemas still check option types and array lengths, but deliberately omit the `regex`
+format. ESLint validates that format without flags, which would reject Unicode-valid sources
+such as `^[\u{41}-\u{5A}]+$` (an uppercase-letter range under `u`). Keeping compilation in the
+rule allows these sources and gives every syntax error the same first-rule-run timing.
+
+Migration: sources accepted without `u` may now fail, including identity escapes such as
+`\-` outside a character class, `\q` (also invalid inside `[\q]`), and incomplete quantifiers
+such as `a{,5}`. Use `-`, `q` or `a\\{,5\\}` respectively in JavaScript strings for those
+literal characters. An escaped hyphen **inside** a class (`[\-]`, written `'[\\-]'` in a
+JavaScript string) remains valid. Unicode property escapes (`\p{Lu}`) and code point escapes
+(`\u{1F510}`) now have their Unicode meaning in every regex option.

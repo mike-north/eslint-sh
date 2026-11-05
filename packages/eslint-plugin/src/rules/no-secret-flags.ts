@@ -58,14 +58,11 @@ const DEFAULT_PATTERNS: readonly string[] = [
 ];
 
 /**
- * The flags every pattern is compiled with. Case-insensitive, matching the
- * default pattern's `/i`. No `u` flag: config validation checks each source
- * with ESLint's JSON-schema `regex` format, which compiles without flags, and
- * a few sources valid there are syntax errors under `u`. Adding `i` never
- * turns a valid source into an invalid one, so a pattern that passed
- * validation always compiles here.
+ * Unicode matching that ignores case for both default and custom sources.
+ * Keep the original flag name and pattern intact: lower-casing the subject
+ * would make a custom pattern containing capitals silently stop matching.
  */
-const PATTERN_FLAGS = 'i';
+const PATTERN_FLAGS = 'iu';
 
 /**
  * The rule's single options object.
@@ -75,7 +72,8 @@ const PATTERN_FLAGS = 'i';
 export interface NoSecretFlagsOptions {
   /**
    * Regex sources tested against each flag's name (the word up to, not
-   * including, its first `=`). Replaces {@link DEFAULT_PATTERNS} entirely.
+   * including, its first `=`), with Unicode case-insensitive matching.
+   * Replaces {@link DEFAULT_PATTERNS} entirely.
    */
   readonly patterns?: readonly string[];
 }
@@ -134,7 +132,9 @@ export const noSecretFlags = createRule<[NoSecretFlagsOptions?], 'secretFlag'>({
         properties: {
           patterns: {
             type: 'array',
-            items: { type: 'string', format: 'regex' },
+            // Syntax is checked with the actual flags by compileUserPattern,
+            // which also names the option index and source in errors.
+            items: { type: 'string' },
             minItems: 1,
           },
         },
