@@ -1153,7 +1153,7 @@ describe('the job directory and its parents (issue #224)', () => {
 
   describe('a tarball that wraps its files in one directory', () => {
     /** The second line of the check, which refuses a checkout holding one directory. */
-    const withoutWrapGuard = preflight.replace(/\n\[ "\$\(ls -A checkout[^\n]*\n[^\n]*/, '');
+    const withoutWrapGuard = preflight.replace(/\n\[ "\$\(ls -Aq checkout[^\n]*\n[^\n]*/, '');
     /** A commit with a script in `bin/` that has an `eval` and no shebang, as a wrapped tarball. */
     function wrappedTarball() {
       const workspace = makeWorkspace();
@@ -1213,6 +1213,22 @@ describe('the job directory and its parents (issue #224)', () => {
       git(root, ['clone', '-q', `file://${repo}`, 'checkout']);
       expect(runPreflight(root)).toEqual({ status: 0, output: '' });
       expect(runRecipe(root)).toEqual({ status: 0, output: '' });
+    }, 120_000);
+
+    it.each(['proj\nabc123', 'proj\n', '\nproj'])(
+      'refuses a single directory whose name holds a newline: %j',
+      (name) => {
+        const { root, checkout } = makeWorkspace();
+        put(join(checkout, name), { 'ok.sh': CLEAN, 'bin/deploy': EVAL });
+        expect(runPreflight(root).status).toBe(2);
+      },
+      120_000,
+    );
+
+    it('does not refuse a single file whose name holds a newline', () => {
+      const { root, checkout } = makeWorkspace();
+      put(checkout, { 'a\nb.sh': CLEAN });
+      expect(runPreflight(root)).toEqual({ status: 0, output: '' });
     }, 120_000);
 
     it('one file, or more than one entry, is not refused', () => {

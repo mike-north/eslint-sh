@@ -269,7 +269,7 @@ the contributor can't edit:
 
 ```sh
 [ -d checkout ] && [ ! -L checkout ] || { printf 'no checkout directory here\n' >&2; exit 2; }
-[ "$(ls -A checkout | wc -l)" -ne 1 ] || [ ! -d "checkout/$(ls -A checkout)" ] ||
+[ "$(ls -Aq checkout | wc -l)" -ne 1 ] || [ -z "$(find checkout -mindepth 1 -maxdepth 1 -type d)" ] ||
   { printf 'checkout holds only one directory: is it a wrapped tarball?\n' >&2; exit 2; }
 status=0
 while IFS= read -r -d '' file; do
