@@ -32,6 +32,7 @@ test('the gate table has exactly the features this test knows', () => {
   assert.deepEqual(features, [
     'appendAllRedirect',
     'associativeArrays',
+    'braceSequencePaddingStep',
     'caseAttributes',
     'caseFallthrough',
     'caseModification',
@@ -68,6 +69,7 @@ test('every gate row has a feature probe', () => {
   for (const feature of [
     'appendAllRedirect',
     'associativeArrays',
+    'braceSequencePaddingStep',
     'caseAttributes',
     'caseFallthrough',
     'caseModification',
@@ -109,6 +111,7 @@ test('every compat rule with message advice has an advice probe', () => {
   assert.deepEqual([...advised].sort(), [
     'compat/no-append-all-redirect',
     'compat/no-associative-arrays',
+    'compat/no-brace-sequence-padding-step',
     'compat/no-case-attributes',
     'compat/no-case-fallthrough',
     'compat/no-case-modification',
