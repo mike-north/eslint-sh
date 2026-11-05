@@ -69,7 +69,7 @@ export const MAX_PARSE_NESTING_DEPTH = 150;
  *
  * @internal
  */
-export const MAX_PARSE_CHAIN_LINKS = 500;
+const MAX_PARSE_CHAIN_LINKS = 500;
 
 /**
  * The largest run of consecutive comment lines (blank lines between them do
