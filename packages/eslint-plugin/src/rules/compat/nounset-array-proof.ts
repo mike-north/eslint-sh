@@ -56,7 +56,16 @@ const DYNAMIC_ENVIRONMENT = new Set([
   'let',
 ]);
 /** Length/exit/option proofs require these names to retain their builtin meaning. */
-const PROOF_BUILTINS = new Set(['set', '[', 'test', 'return', 'exit', 'builtin', 'command']);
+const PROOF_BUILTINS = new Set([
+  'set',
+  '[',
+  'test',
+  'return',
+  'exit',
+  'builtin',
+  'command',
+  'printf',
+]);
 /** Numeric [[ tests recursively evaluate their operands as arithmetic. */
 const NUMERIC_TESTS: ReadonlySet<ShellNodeOf<'BinaryTest'>['op']> = new Set([
   TsEql,
@@ -68,8 +77,57 @@ const NUMERIC_TESTS: ReadonlySet<ShellNodeOf<'BinaryTest'>['op']> = new Set([
 ]);
 /** Only these simple string conversions are known not to write printf's %n destination. */
 const INERT_PRINTF_FORMAT = /^(?:[^%]|%%|%[sbqc])*$/u;
+/** Fixed unary tests inspect their operand as data, without looking up a variable by name. */
+const INERT_TEST_UNARY = new Set([
+  '!',
+  '-n',
+  '-z',
+  '-a',
+  '-b',
+  '-c',
+  '-d',
+  '-e',
+  '-f',
+  '-g',
+  '-h',
+  '-k',
+  '-p',
+  '-r',
+  '-s',
+  '-t',
+  '-u',
+  '-w',
+  '-x',
+  '-G',
+  '-L',
+  '-N',
+  '-O',
+  '-S',
+]);
+/** Command-based numeric tests parse integers, unlike [[ arithmetic evaluation. */
+const INERT_TEST_BINARY = new Set([
+  '=',
+  '==',
+  '!=',
+  '<',
+  '>',
+  '-eq',
+  '-ne',
+  '-gt',
+  '-ge',
+  '-lt',
+  '-le',
+  '-nt',
+  '-ot',
+  '-ef',
+]);
 /** Names accepted for an ordinary array, excluding arbitrary parameter syntax. */
 const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/u;
+
+/** These variables hold interpreter state or a trace prefix whose expansions can change that state. */
+function interpreterVariable(name: string | undefined): boolean {
+  return name !== undefined && (name.startsWith('BASH_') || name === 'PS4');
+}
 
 /** Redirections can fail before an assignment/builtin; background work need not finish. */
 function sequential(stmt: ShellNodeOf<'Stmt'>): boolean {
@@ -156,6 +214,9 @@ export function createArraySafetyProof(
       if (name === null || name === undefined || DYNAMIC_ENVIRONMENT.has(name)) {
         dynamicEnvironment = true;
       }
+      if ((name === '[' || name === 'test') && !inertTest(name, node.args.slice(index + 1))) {
+        dynamicEnvironment = true;
+      }
       if (name === 'printf' && !inertPrintf(args.slice(index + 1))) {
         dynamicEnvironment = true;
       }
@@ -168,12 +229,12 @@ export function createArraySafetyProof(
       }
     }
     // Special Bash arrays can install aliases or other interpreter state.
-    if (node.type === 'Assign' && node.name?.value.startsWith('BASH_')) {
+    if (node.type === 'Assign' && interpreterVariable(node.name?.value)) {
       dynamicEnvironment = true;
     }
     if (
       node.type === 'ParamExp' &&
-      node.param?.value.startsWith('BASH_') &&
+      interpreterVariable(node.param?.value) &&
       (node.exp?.op === AssignUnset || node.exp?.op === AssignUnsetOrNull)
     ) {
       dynamicEnvironment = true;
@@ -220,7 +281,8 @@ export function createArraySafetyProof(
     }
     if (
       node.type === 'ParamExp' &&
-      (node.slice !== undefined ||
+      (node.excl ||
+        node.slice !== undefined ||
         (node.index !== undefined && !wholeArrayIndex(node.index) && !simpleArithmetic(node.index)))
     ) {
       dynamicEnvironment = true;
@@ -230,6 +292,10 @@ export function createArraySafetyProof(
       NUMERIC_TESTS.has(node.op) &&
       (!simpleArithmetic(node.x) || !simpleArithmetic(node.y))
     ) {
+      dynamicEnvironment = true;
+    }
+    // Translated text is expanded by the shell, beyond the syntax visible here.
+    if (node.type === 'DblQuoted' && node.dollar) {
       dynamicEnvironment = true;
     }
     if (node.type === 'UnaryTest' && node.op === TsVarSet) {
@@ -271,7 +337,7 @@ export function createArraySafetyProof(
         destination === null ||
         destination === undefined ||
         !IDENTIFIER.test(destination) ||
-        destination.startsWith('BASH_') ||
+        interpreterVariable(destination) ||
         destination === 'FUNCNAME'
       ) {
         return false;
@@ -289,6 +355,52 @@ export function createArraySafetyProof(
       (ended || !format.startsWith('-')) &&
       INERT_PRINTF_FORMAT.test(format)
     );
+  }
+
+  /** A quoted scalar is one test operand; array/positional @ expansions can inject operators. */
+  function singleTestArgument(word: ShellNodeOf<'Word'>): boolean {
+    if (source.resolveWordText(word) !== null) {
+      return true;
+    }
+    if (word.parts.length !== 1 || word.parts[0].type !== 'DblQuoted' || word.parts[0].dollar) {
+      return false;
+    }
+    let single = true;
+    walkShell(word.parts[0], (part) => {
+      if (
+        part.type === 'ParamExp' &&
+        !part.length &&
+        (part.param?.value === '@' ||
+          (part.index !== undefined &&
+            wholeArrayIndex(part.index) &&
+            source.getText(part.index) === '@'))
+      ) {
+        single = false;
+      }
+    });
+    return single;
+  }
+
+  /** Fixed test operators plus one-word operands exclude hidden -v/-R variable-name evaluation. */
+  function inertTest(name: string, words: readonly ShellNodeOf<'Word'>[]): boolean {
+    const args = [...words];
+    if (name === '[') {
+      const close = args.at(-1);
+      if (close === undefined || source.resolveWordText(close) !== ']') {
+        return false;
+      }
+      args.pop();
+    }
+    if (!args.every(singleTestArgument)) {
+      return false;
+    }
+    if (args.length < 2) {
+      return true;
+    }
+    if (args.length === 2) {
+      return INERT_TEST_UNARY.has(source.resolveWordText(args[0]) ?? '');
+    }
+    return args.length === 3 && INERT_TEST_BINARY.has(source.resolveWordText(args[1]) ?? '');
   }
 
   /** Exact zero/nonzero length predicates, with no other commands or arithmetic. */
