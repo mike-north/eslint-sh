@@ -274,6 +274,10 @@ function runsUnseenCode(
   if (node.type === 'CallExpr' && node.args.length > 0) {
     const invoked = sourceCode.resolveInvokedCommand(node, {
       transparentWrappers: TRANSPARENT_WRAPPERS,
+      // This check identifies the program, including in-process eval/source,
+      // that might observe declaration scope. Opaque code in a known child
+      // interpreter does not make the program's identity dynamic.
+      embeddedCommandInterpreters: [],
     });
     if (invoked?.effective.static !== true) return true;
     const name = invoked.effective.text;

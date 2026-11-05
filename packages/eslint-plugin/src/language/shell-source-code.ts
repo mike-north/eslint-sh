@@ -618,13 +618,17 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    * effective command's name as
    * `res.effective.static ? res.effective.text : null`.
    * `sudo -u x "$prog"` and `exec "$@"` have a non-static `effective` with
-   * reason `expansion`; `env -S '…'` has reason `embedded-command`; `chain`
+   * reason `expansion`; `env -S '…'` and `bash -c '…'` have reason
+   * `embedded-command`; `chain`
    * lists every word resolved along the way, outermost wrapper first, and
    * `chainIndices` gives each entry's position in the command's `argv` (as
    * {@link ShellSourceCode.getCommandSites} reports it). When `effective` is
    * static, the effective command's arguments are
    * `argv.slice(chainIndices.at(-1)! + 1)`: every entry after the effective
-   * command's own index.
+   * command's own index. For an interpreter command string the final chain
+   * index instead locates the selector flag; the interpreter is in `chain.at(-2)`.
+   * `embeddedCommandInterpreters: []` retains the interpreter as the static
+   * effective command when a policy needs program identity.
    *
    * Enumeration runs once per file, the first time any command helper is
    * called. If the file's nesting exceeds `enumerateCommands`'s recursion

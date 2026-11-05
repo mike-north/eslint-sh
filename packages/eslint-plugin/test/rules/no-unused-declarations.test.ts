@@ -139,6 +139,11 @@ describe('sh/no-unused-declarations', () => {
         settings: withPragma,
       },
       {
+        name: 'incomplete usage: ksh93 command text cannot prove a declaration unused',
+        code: "# uses: jq\nksh93 -c 'jq . f'\n",
+        settings: withPragma,
+      },
+      {
         name: 'incomplete usage: bash -c runs an embedded command string, so nothing reports',
         code: "# uses: jq\nbash -c 'jq . f'\n",
         settings: withPragma,

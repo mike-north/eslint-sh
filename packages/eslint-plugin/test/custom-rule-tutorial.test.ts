@@ -779,6 +779,20 @@ describe('the TypeScript example (step 10)', () => {
     ]);
   });
 
+  it('keeps listing the interpreter when it runs a command string', () => {
+    const messages = new Linter().verify(
+      'sudo bash -c "echo x"\n',
+      registered('no-listed-commands', noListedCommandsModule.default, [
+        'error',
+        { commands: ['bash'] },
+      ]),
+      { filename: 'test.sh' },
+    );
+    expect(messages.map((message) => message.message)).toEqual([
+      '`bash` is not allowed in this project.',
+    ]);
+  });
+
   it('reports nothing with no commands configured', () => {
     expect(
       new Linter().verify(

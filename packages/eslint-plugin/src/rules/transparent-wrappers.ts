@@ -80,8 +80,8 @@ const SHELL_NO_ARG_LETTERS: readonly string[] = [
  * clusters ending in `c` or `s` are listed as exact tokens. Longer clusters
  * (`-xec`) end in `'unknown-flag'`.
  *
- * Names match exactly, like every `sh-ast/analyze` wrapper: `/bin/bash` is not
- * `bash`.
+ * Wrapper names also match the final segment of absolute paths (`/bin/bash`).
+ * Relative paths require an exact table entry.
  *
  * @see https://www.gnu.org/software/bash/manual/bash.html#Invoking-Bash
  * @see https://pubs.opengroup.org/onlinepubs/9699919799/utilities/sh.html — POSIX `sh`

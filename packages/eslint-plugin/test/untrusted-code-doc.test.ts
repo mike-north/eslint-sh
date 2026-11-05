@@ -949,20 +949,20 @@ describe('the recipe command (issue #224)', () => {
     expect(noConfig).toContain('module-load /eslint.config.js');
   }, 120_000);
 
-  // The recipe depends on the parser refusing this character, which it would otherwise treat as the
-  // end of the script, hiding everything after it from the rules.
+  // Unicode source text must not hide a later eval from the policy recipe.
   it.each([
     ['a comment', `${STRICT}# caf\u0080\neval "$x"\n`],
     ['a bare word', `${STRICT}printf %s \u0080\neval "$x"\n`],
     ['the first line', `# \u0080\n${STRICT}eval "$x"\n`],
   ])(
-    'fails the run on U+0080 in %s before an eval',
+    'reports the eval after U+0080 in %s',
     (_name, script) => {
       const { root, checkout } = makeWorkspace();
       put(checkout, { 'a.sh': script });
       const result = runRecipe(root);
       expect(result.status).toBe(1);
-      expect(result.output).toContain('the character U+0080 is not supported');
+      expect(result.output).toContain('sh/no-eval');
+      expect(result.output).not.toContain('Parsing error');
     },
     120_000,
   );
