@@ -212,15 +212,21 @@ const CHAIN_PREFIX_FILLERS = new Set(['function', '-p']);
 const STRUCTURAL_OPENER_KEYWORDS = new Set(['if', 'for', 'while', 'until', 'select']);
 const STRUCTURAL_CLOSER_KEYWORDS = new Set(['fi', 'done']);
 
-const IDENTIFIER_CHAR = /[A-Za-z0-9_]/u;
+/** Declaration builtins parse their following assignment words, including arithmetic indices. */
+const DECLARATION_WORDS = new Set(['declare', 'typeset', 'local', 'export', 'readonly', 'nameref']);
+/** An array assignment starts with an unquoted shell name, not an arbitrary glob word. */
+const ASSIGNMENT_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/u;
+/** Shell token boundaries, unlike the broader fragments used by the depth scan. */
+const SHELL_TOKEN_ENDS = new Set([...WHITESPACE, ';', '|', '&', '(', ')', '<', '>']);
 
 function isWordChar(ch: string | undefined): boolean {
   return ch !== undefined && !WORD_DELIMITERS.has(ch);
 }
 
 /**
- * Characters that end an unquoted heredoc delimiter word: sh-ast's original
- * word delimiters, minus `\\`, which escapes the next character instead.
+ * Boundaries outside a heredoc delimiter's quoted segments. Quotes and escapes
+ * are consumed as part of one word. The pinned parser normalizes CRLF here,
+ * so a carriage return before the line feed is not part of the delimiter.
  */
 const HEREDOC_DELIMITER_ENDS = new Set([
   ';',
@@ -233,8 +239,6 @@ const HEREDOC_DELIMITER_ENDS = new Set([
   '<',
   '>',
   '`',
-  '"',
-  "'",
   '#',
   ' ',
   '\t',
@@ -284,11 +288,11 @@ const COMMAND_POSITION_WORDS = new Set([
  * prefix (`X=1 let …`) or a builtin that runs its argument as a command.
  */
 const COMMAND_PASSTHROUGH_TOKEN =
-  /^(?:[A-Za-z_][A-Za-z0-9_]*(?:\[[^\]]*\])?\+?=\S*|builtin|command)$/u;
+  /^(?:[A-Za-z_][A-Za-z0-9_]*(?:\[[^\]]*\])?\+?=|builtin$|command$)/u;
 
 /**
  * Returns the first limit `text` exceeds, or `undefined` when it is within
- * both. Stops scanning at the first violation, so the cost stays linear in
+ * its resource limits. Stops scanning at the first violation, so the cost stays linear in
  * the text even for adversarial input.
  *
  * @internal
@@ -307,13 +311,27 @@ export function findParseDepthViolation(text: string): ParseDepthViolation | und
   // Where each open region starts, parallel to `contextStack`.
   const regionStartStack: number[] = [];
   // What a region's opener interrupted, restored when the region closes.
-  const interruptedStack: { chainLen: number; arithmeticLinks: number; elifLinks: number }[] = [];
+  const interruptedStack: {
+    chainLen: number;
+    arithmeticLinks: number;
+    elifLinks: number;
+    inLet: boolean;
+    inDeclaration: boolean;
+    commandStart: boolean;
+    tokenStart: number | undefined;
+    tokenOrigin: boolean;
+    subscriptChecked: boolean;
+    letContextDepth: number;
+  }[] = [];
   const heredocInfoStack: HeredocInfo[] = [];
   const pendingHeredocs: HeredocInfo[] = [];
   let pendingHeredocCursor = 0;
   // See sh-ast: `true` while the innermost `case`'s current arm is in pattern
   // position, where `|` is alternation, not a pipeline.
   const casePatternStack: boolean[] = [];
+  // A function header's closing parenthesis leaves another command in position;
+  // an ordinary substitution or subshell's closer does not have that meaning.
+  const functionHeaderClosers = new Set<number>();
   const n = text.length;
   let i = 0;
 
@@ -323,8 +341,18 @@ export function findParseDepthViolation(text: string): ParseDepthViolation | und
   // Inside a `let` command's arguments, which the parser reads as arithmetic,
   // until the statement ends.
   let inLet = false;
+  // Only whitespace at the let argument's own region depth separates expressions.
+  let letContextDepth = 0;
+  // Declaration arguments use assignment syntax even after the builtin's name.
+  let inDeclaration = false;
   // Whether the next word in code mode is in command position.
   let commandStart = true;
+  // One complete shell token can contain several scan fragments and quoted or
+  // expanded regions. Its origin prevents argument assignments becoming prefixes.
+  let tokenStart: number | undefined;
+  let tokenOrigin = false;
+  // Look ahead for an assignment at most once per ordinary token.
+  let subscriptChecked = false;
   let lineHasContent = false;
 
   const top = (): RegionKind | undefined => contextStack.at(-1);
@@ -343,10 +371,28 @@ export function findParseDepthViolation(text: string): ParseDepthViolation | und
   }
   /** Saves and clears the per-chain counts for a new region. */
   function interrupt(): void {
-    interruptedStack.push({ chainLen, arithmeticLinks, elifLinks });
+    interruptedStack.push({
+      chainLen,
+      arithmeticLinks,
+      elifLinks,
+      inLet,
+      inDeclaration,
+      commandStart,
+      tokenStart,
+      tokenOrigin,
+      subscriptChecked,
+      letContextDepth,
+    });
     chainLen = 0;
     arithmeticLinks = 0;
     elifLinks = 0;
+    inLet = false;
+    inDeclaration = false;
+    commandStart = false;
+    tokenStart = undefined;
+    tokenOrigin = false;
+    subscriptChecked = false;
+    letContextDepth = 0;
   }
   function pushRegion(kind: RegionKind): void {
     contextStack.push(kind);
@@ -371,6 +417,13 @@ export function findParseDepthViolation(text: string): ParseDepthViolation | und
     chainLen = interrupted?.chainLen ?? 0;
     arithmeticLinks = interrupted?.arithmeticLinks ?? 0;
     elifLinks = interrupted?.elifLinks ?? 0;
+    inLet = interrupted?.inLet ?? false;
+    inDeclaration = interrupted?.inDeclaration ?? false;
+    commandStart = interrupted?.commandStart ?? false;
+    tokenStart = interrupted?.tokenStart;
+    tokenOrigin = interrupted?.tokenOrigin ?? false;
+    subscriptChecked = interrupted?.subscriptChecked ?? false;
+    letContextDepth = interrupted?.letContextDepth ?? 0;
     if (kind !== 'dquote' && kind !== 'heredoc' && bracketDepth > 0) bracketDepth--;
     return true;
   }
@@ -427,21 +480,50 @@ export function findParseDepthViolation(text: string): ParseDepthViolation | und
     }
     return 0;
   }
-  /** Whether the token before `index` leaves the word at `index` in command position. */
-  function followsCommandPassthrough(index: number): boolean {
-    let end = index;
-    while (end > 0 && (text[end - 1] === ' ' || text[end - 1] === '\t')) end--;
-    let start = end;
-    while (start > 0 && !WHITESPACE.has(text[start - 1]) && text[start - 1] !== ';') {
-      start--;
+  /** Ends one complete token once, after all its quoted and expanded fragments. */
+  function finishToken(end: number): void {
+    if (
+      tokenStart !== undefined &&
+      tokenOrigin &&
+      COMMAND_PASSTHROUGH_TOKEN.test(text.slice(tokenStart, end))
+    ) {
+      commandStart = true;
     }
-    return start < end && COMMAND_PASSTHROUGH_TOKEN.test(text.slice(start, end));
+    tokenStart = undefined;
+    tokenOrigin = false;
+    subscriptChecked = false;
   }
-  /** Whether the word that ended at `end` is followed by the `()` of a function header. */
-  function isFunctionHeader(end: number): boolean {
+  /**
+   * Whether this name's balanced subscript ends in an assignment. Called at
+   * most once per ordinary token; nested indices are then scanned as arithmetic.
+   * Quoted or escaped brackets cannot terminate the outer index.
+   */
+  function subscriptAssignment(start: number): boolean {
+    let depth = 1;
+    let quote: string | undefined;
+    for (let j = start + 1; j < n; j++) {
+      const c = text[j];
+      if (c === '\\' && quote !== "'") {
+        j++;
+        continue;
+      }
+      if (quote !== undefined) {
+        if (c === quote) quote = undefined;
+      } else if (c === "'" || c === '"') {
+        quote = c;
+      } else if (c === '[') {
+        depth++;
+      } else if (c === ']' && --depth === 0) {
+        return text[j + 1] === '=' || (text[j + 1] === '+' && text[j + 2] === '=');
+      }
+    }
+    return false;
+  }
+  /** The opener of the empty parentheses after a function name, if present. */
+  function functionHeaderAt(end: number): number | undefined {
     let j = end;
     while (text[j] === ' ' || text[j] === '\t') j++;
-    return text[j] === '(' && text[j + 1] === ')';
+    return text[j] === '(' && text[j + 1] === ')' ? j : undefined;
   }
   /** Counts an arithmetic chain operator at `i`; returns the characters consumed, or 0. */
   function arithmeticChainOperator(): number {
@@ -472,6 +554,8 @@ export function findParseDepthViolation(text: string): ParseDepthViolation | und
     if (violationAt !== undefined) break;
     const kind = top();
     const ch = text[i];
+    const shellCode =
+      kind === undefined || kind === 'other' || kind === 'case' || kind === 'backtick';
 
     // Consecutive comment lines. Anything but whitespace or a line-leading
     // comment, in any mode, ends the run.
@@ -481,8 +565,7 @@ export function findParseDepthViolation(text: string): ParseDepthViolation | und
       const startsLineComment =
         ch === '#' &&
         !lineHasContent &&
-        kind !== 'dquote' &&
-        kind !== 'heredoc' &&
+        shellCode &&
         (i === 0 || COMMENT_PRECEDERS.has(text[i - 1] ?? ''));
       if (startsLineComment) {
         commentRun++;
@@ -501,7 +584,9 @@ export function findParseDepthViolation(text: string): ParseDepthViolation | und
       if (atLineStart && info !== undefined) {
         let lineEnd = i;
         while (lineEnd < n && text[lineEnd] !== '\n') lineEnd++;
-        const lineRaw = text.slice(i, lineEnd);
+        // The parser reads a CRLF terminator as the same line as its LF form.
+        const contentEnd = lineEnd < n && text[lineEnd - 1] === '\r' ? lineEnd - 1 : lineEnd;
+        const lineRaw = text.slice(i, contentEnd);
         const compareLine = info.stripLeadingTabs ? lineRaw.replace(/^\t+/u, '') : lineRaw;
         if (compareLine === info.delimiter) {
           popRegion('heredoc');
@@ -544,6 +629,23 @@ export function findParseDepthViolation(text: string): ParseDepthViolation | und
       continue;
     }
 
+    // Complete tokens are tracked only in shell code. Whitespace inside a
+    // quote, parameter word or arithmetic expression cannot end an outer token.
+    if (shellCode && (ch === ' ' || ch === '\t')) {
+      finishToken(i);
+      if (inLet && contextStack.length === letContextDepth) {
+        chainLen = 0;
+        arithmeticLinks = 0;
+      }
+      i++;
+      continue;
+    }
+    if (shellCode && tokenStart === undefined && !SHELL_TOKEN_ENDS.has(ch)) {
+      tokenStart = i;
+      tokenOrigin = commandStart;
+      subscriptChecked = false;
+    }
+
     // Code mode: top level, or inside any other region.
     // Only words, whitespace and a header's `()` can sit between command prefixes;
     // anything else, such as the `{` of a function body, ends the chain.
@@ -557,7 +659,7 @@ export function findParseDepthViolation(text: string): ParseDepthViolation | und
     }
     if (ch === '#') {
       const prev = i > 0 ? text[i - 1] : undefined;
-      if (prev === undefined || COMMENT_PRECEDERS.has(prev)) {
+      if (shellCode && (prev === undefined || COMMENT_PRECEDERS.has(prev))) {
         while (i < n && text[i] !== '\n') i++;
         continue;
       }
@@ -602,7 +704,7 @@ export function findParseDepthViolation(text: string): ParseDepthViolation | und
       if (inCasePatternPosition()) {
         // `case x in (a) …`: the optional `(` before a pattern opens nothing.
         i++;
-      } else if (isArithmetic(kind)) {
+      } else if (isArithmetic(kind) || inLet) {
         pushRegion('arith-paren');
         i++;
       } else if (text[i + 1] === '(') {
@@ -624,11 +726,19 @@ export function findParseDepthViolation(text: string): ParseDepthViolation | und
       continue;
     }
     if (ch === '[') {
-      const prev = i > 0 ? text[i - 1] : '';
-      if (isArithmetic(kind)) {
+      if (isArithmetic(kind) || inLet) {
         pushRegion('arith-bracket');
-      } else if (IDENTIFIER_CHAR.test(prev)) {
+      } else if (kind === 'param') {
         pushRegion('subscript');
+      } else if (!subscriptChecked) {
+        subscriptChecked = true;
+        const name = text.slice(tokenStart ?? i, i);
+        if (
+          ASSIGNMENT_NAME.test(name) &&
+          (inDeclaration || (tokenOrigin && subscriptAssignment(i)))
+        ) {
+          pushRegion('subscript');
+        }
       }
       i++;
       continue;
@@ -647,6 +757,7 @@ export function findParseDepthViolation(text: string): ParseDepthViolation | und
         continue;
       }
       popRegion('other', 'arith-paren');
+      if (functionHeaderClosers.delete(i)) commandStart = true;
       i++;
       continue;
     }
@@ -673,7 +784,7 @@ export function findParseDepthViolation(text: string): ParseDepthViolation | und
         continue;
       }
     }
-    if (ch === '<' && text[i + 1] === '<' && text[i + 2] !== '<' && !isArithmetic(kind)) {
+    if (ch === '<' && text[i + 1] === '<' && text[i + 2] !== '<' && !inArithmetic) {
       // A `<<`/`<<-` heredoc: queue its delimiter; the body starts at the next newline.
       let j = i + 2;
       let stripLeadingTabs = false;
@@ -684,25 +795,33 @@ export function findParseDepthViolation(text: string): ParseDepthViolation | und
       while (j < n && (text[j] === ' ' || text[j] === '\t')) j++;
       let delimiter = '';
       let quoted = false;
-      const quote = text[j];
-      if (quote === "'" || quote === '"') {
-        quoted = true;
-        j++;
-        while (j < n && text[j] !== quote) {
-          delimiter += text[j] ?? '';
+      // Quote removal applies across the complete delimiter word, including
+      // mixed quoted/unquoted segments; CRLF is a line boundary, as in the parser.
+      while (j < n && isDelimiterChar(text[j])) {
+        const quote = text[j];
+        if (quote === "'" || quote === '"') {
+          quoted = true;
           j++;
-        }
-        if (j < n) j++;
-      } else {
-        while (j < n && isDelimiterChar(text[j])) {
-          if (text[j] === '\\') {
-            // `<<\EOF` quotes the delimiter; the backslash is not part of it.
-            quoted = true;
+          while (j < n && text[j] !== quote) {
+            if (
+              quote === '"' &&
+              text[j] === '\\' &&
+              ['$', '`', '"', '\\', '\n'].includes(text[j + 1] ?? '')
+            ) {
+              j++;
+              if (text[j] !== '\n') delimiter += text[j] ?? '';
+            } else {
+              delimiter += text[j] ?? '';
+            }
             j++;
-            if (j < n) delimiter += text[j] ?? '';
-            j++;
-            continue;
           }
+          if (j < n) j++;
+        } else if (text[j] === '\\') {
+          quoted = true;
+          j++;
+          if (j < n && text[j] !== '\n') delimiter += text[j] ?? '';
+          j++;
+        } else {
           delimiter += text[j] ?? '';
           j++;
         }
@@ -720,6 +839,8 @@ export function findParseDepthViolation(text: string): ParseDepthViolation | und
         casePatternStack[casePatternStack.length - 1] = true;
       }
       inLet = false;
+      inDeclaration = false;
+      finishToken(i);
       commandStart = true;
       resetChain();
       i++;
@@ -728,6 +849,8 @@ export function findParseDepthViolation(text: string): ParseDepthViolation | und
     if (ch === '\n') {
       if (kind === 'subscript') popRegion('subscript');
       inLet = false;
+      inDeclaration = false;
+      finishToken(i);
       commandStart = true;
       resetChain();
       i++;
@@ -736,6 +859,8 @@ export function findParseDepthViolation(text: string): ParseDepthViolation | und
     }
     if ((ch === '&' || ch === '|') && (text[i + 1] === '&' || text[i + 1] === '|')) {
       inLet = false;
+      inDeclaration = false;
+      finishToken(i);
       commandStart = true;
       if (!inCasePatternPosition()) chainLink();
       i += 2;
@@ -743,6 +868,8 @@ export function findParseDepthViolation(text: string): ParseDepthViolation | und
     }
     if (ch === '|') {
       inLet = false;
+      inDeclaration = false;
+      finishToken(i);
       commandStart = true;
       if (!inCasePatternPosition()) chainLink();
       i++;
@@ -750,6 +877,8 @@ export function findParseDepthViolation(text: string): ParseDepthViolation | und
     }
     if (ch === '&') {
       inLet = false;
+      inDeclaration = false;
+      finishToken(i);
       commandStart = true;
       resetChain();
       i++;
@@ -765,26 +894,36 @@ export function findParseDepthViolation(text: string): ParseDepthViolation | und
         j++;
       }
       const word = text.slice(i, j);
-      const inCommandPosition = commandStart || followsCommandPassthrough(i);
-      commandStart = COMMAND_POSITION_WORDS.has(word) || (word === '-p' && commandStart);
-      if (!isArithmetic(kind) && kind !== 'param') {
-        if (CHAIN_PREFIX_WORDS.has(word) || isFunctionHeader(j)) {
+      const inCommandPosition = shellCode && commandStart;
+      const completeWord = j === n || SHELL_TOKEN_ENDS.has(text[j] ?? '');
+      commandStart =
+        inCommandPosition &&
+        completeWord &&
+        (COMMAND_POSITION_WORDS.has(word) || CHAIN_PREFIX_FILLERS.has(word));
+      if (shellCode && completeWord && (!inCasePatternPosition() || word === 'esac')) {
+        const header = inCommandPosition ? functionHeaderAt(j) : undefined;
+        if (header !== undefined) functionHeaderClosers.add(header + 1);
+        if (inCommandPosition && (CHAIN_PREFIX_WORDS.has(word) || header !== undefined)) {
           noteChain(++prefixLinks, i);
         } else if (!CHAIN_PREFIX_FILLERS.has(word)) {
           prefixLinks = 0;
         }
-        if (word === 'elif') noteChain(++elifLinks, i);
-        if (STRUCTURAL_OPENER_KEYWORDS.has(word)) {
+        if (word === 'elif' && inCommandPosition) noteChain(++elifLinks, i);
+        if (STRUCTURAL_OPENER_KEYWORDS.has(word) && inCommandPosition) {
           pushRegion('other');
-        } else if (STRUCTURAL_CLOSER_KEYWORDS.has(word)) {
+          commandStart = COMMAND_POSITION_WORDS.has(word);
+        } else if (STRUCTURAL_CLOSER_KEYWORDS.has(word) && inCommandPosition) {
           popRegion('other');
-        } else if (word === 'case') {
+        } else if (word === 'case' && inCommandPosition) {
           pushRegion('case');
           casePatternStack.push(true);
         } else if (word === 'esac' && popRegion('case')) {
           casePatternStack.pop();
         } else if (word === 'let' && inCommandPosition) {
           inLet = true;
+          letContextDepth = contextStack.length;
+        } else if (DECLARATION_WORDS.has(word) && inCommandPosition) {
+          inDeclaration = true;
         }
       }
       i = j;
