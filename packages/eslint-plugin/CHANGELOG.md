@@ -1,5 +1,19 @@
 # @eslint-sh/eslint-plugin
 
+## 0.7.0
+
+### Minor Changes
+
+- [#298](https://github.com/mike-north/eslint-sh/pull/298) [`42ab270`](https://github.com/mike-north/eslint-sh/commit/42ab2705d97f3a30f7e2e8c401802a277300b38e) Thanks [@mike-north](https://github.com/mike-north)! - Add `sh/compat/no-brace-sequence-padding-step`, which reports zero-padded (`{01..10}`) and stepped (`{1..10..2}`, `{a..e..2}`) brace sequences when the target shell lacks them (Bash 4.0; POSIX sh has no brace expansion). Bash 3.2 expands the padded form without the padding and leaves the stepped form as a literal word, with no error. The rule is in the `bash-3.2` and `posix-portable` presets.
+
+### Patch Changes
+
+- [#295](https://github.com/mike-north/eslint-sh/pull/295) [`b71837a`](https://github.com/mike-north/eslint-sh/commit/b71837a826b7a91d2e8e259939339574726e6cd4) Thanks [@mike-north](https://github.com/mike-north)! - `sh/require-tty-guard` no longer suggests a wrapper that pulls a following command into the guard. For `read x 3<<EOF; echo hi` the suggestion wrapped the whole line, so `echo hi` ran only when stdin was a terminal. A statement whose here-document opener shares its line with another command or a comment is now reported without a suggestion.
+
+- [#267](https://github.com/mike-north/eslint-sh/pull/267) [`517204c`](https://github.com/mike-north/eslint-sh/commit/517204c1adfffe5d6a168c29b360985c6f7d9749) Thanks [@mike-north](https://github.com/mike-north)! - Document linting code you don't control. A new guide, `docs/untrusted-code.md`, shows what a script's `# eslint-disable` and `# eslint <rule>: off` comments can switch off, a policy config with `linterOptions.noInlineConfig` that ignores them (and what `reportUnusedDisableDirectives` does and doesn't add), a recipe that runs ESLint from a job directory outside the contributor's files, with guards that refuse anything else in that directory and a `node_modules` in any parent, so that the contributor's files can't change the configuration or the exit code, a check for files the policy's patterns miss, and what a clean lint still doesn't tell you. Both READMEs link to it.
+
+- [#299](https://github.com/mike-north/eslint-sh/pull/299) [`74a54b5`](https://github.com/mike-north/eslint-sh/commit/74a54b59bc6d650177f0a58a1f2304cd323c5767) Thanks [@mike-north](https://github.com/mike-north)! - Correct the guide to linting code you don't control so archive wrappers cannot hide scripts in `bin/`. The policy now covers direct children of every `bin/` under `checkout`, including vendored directories, and tarballs are extracted without stripping or moving paths. Keep the input archive outside the job directory so the documented clean flow passes its guard. Also clarify the recipe's guards, renaming `checkout`, a top-level `.git` in a tarball, and names that collide on macOS.
+
 ## 0.6.0
 
 ### Minor Changes
