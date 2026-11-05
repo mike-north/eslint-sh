@@ -434,6 +434,11 @@ test('a Version Packages merge leaves no changesets and selects unpublished publ
     fixture.requests.every((request) => request.startsWith('GET ')),
     'no registry writes are allowed',
   );
+  assert.deepEqual(
+    [...new Set(fixture.requests.map((request) => decodeURIComponent(request)))].sort(),
+    ['GET /@eslint-sh/eslint-plugin', 'GET /eslint-sh'],
+    'release planning must query package metadata without bootstrapping a package manager',
+  );
 });
 
 /** Every action must use a full commit SHA and version comment so a moved tag cannot change execution. */
