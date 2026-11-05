@@ -18,7 +18,7 @@ const BASH_3_2 = { dialect: 'bash', shellVersion: '3.2' } as const;
 
 /** One report on line 1, columns `column`..`endColumn`. */
 function reported(
-  messageId: 'padded' | 'stepped' | 'posix',
+  messageId: 'padded' | 'stepped' | 'posixPadded' | 'posixStepped',
   sequence: string,
   column: number,
   endColumn: number,
@@ -134,6 +134,16 @@ describe('sh/compat/no-brace-sequence-padding-step', () => {
       {
         name: 'a redirection target with another brace group, whose product is not counted',
         code: ': > out{01..01}{a,b}\n: > out{01..01}{1..2}\n',
+        languageOptions: BASH_3_2,
+      },
+      {
+        name: 'a padded descriptor duplication names the same descriptor on every Bash',
+        code: 'echo hi >&{01..01}\necho hi 2>&{02..02}\ncat <&{00..00}\n',
+        languageOptions: BASH_3_2,
+      },
+      {
+        name: 'code inside a quoted eval or trap string is not seen',
+        code: "eval 'echo {01..03}'\ntrap 'echo {1..9..4}' EXIT\n",
         languageOptions: BASH_3_2,
       },
       {
@@ -325,7 +335,37 @@ describe('sh/compat/no-brace-sequence-padding-step', () => {
         name: '(a) a one-word redirection target under posix',
         code: ': > out{01..01}\n',
         languageOptions: { dialect: 'posix' },
-        errors: [reported('posix', '{01..01}', 5, 16, 'POSIX sh')],
+        errors: [reported('posixPadded', '{01..01}', 5, 16, 'POSIX sh')],
+      },
+      {
+        name: '(a) distance exactly 2^63-1 is still a sequence',
+        code: 'echo {0..9223372036854775807..9223372036854775807} {9223372036854775807..0..9223372036854775807}\n',
+        languageOptions: BASH_3_2,
+        errors: [
+          reported('stepped', '{0..9223372036854775807..9223372036854775807}', 6, 51),
+          reported('stepped', '{9223372036854775807..0..9223372036854775807}', 52, 97),
+        ],
+      },
+      {
+        name: '(a) a first endpoint of -2^63 is still a sequence',
+        code: 'echo {-9223372036854775808..-9223372036854775807..1} {-9223372036854775808..-1..9223372036854775807}\n',
+        languageOptions: BASH_3_2,
+        errors: [
+          reported('stepped', '{-9223372036854775808..-9223372036854775807..1}', 6, 53),
+          reported('stepped', '{-9223372036854775808..-1..9223372036854775807}', 54, 101),
+        ],
+      },
+      {
+        name: '(a) a stepped descriptor duplication still differs: literal on 3.2, descriptor 1 on 5.3',
+        code: 'echo hi >&{1..3..5}\n',
+        languageOptions: BASH_3_2,
+        errors: [reported('stepped', '{1..3..5}', 11, 20)],
+      },
+      {
+        name: '(a) a descriptor duplication with a prefix names a file, so padding matters',
+        code: 'echo hi >&out{01..01}\n',
+        languageOptions: BASH_3_2,
+        errors: [reported('padded', '{01..01}', 11, 22)],
       },
       {
         name: '(a) bash 3.0 is older than the gate',
@@ -338,8 +378,8 @@ describe('sh/compat/no-brace-sequence-padding-step', () => {
         code: 'echo {01..03} {1..9..4}\n',
         languageOptions: { dialect: 'posix', shellVersion: '5.2' },
         errors: [
-          reported('posix', '{01..03}', 6, 14, 'POSIX sh'),
-          reported('posix', '{1..9..4}', 15, 24, 'POSIX sh'),
+          reported('posixPadded', '{01..03}', 6, 14, 'POSIX sh'),
+          reported('posixStepped', '{1..9..4}', 15, 24, 'POSIX sh'),
         ],
       },
       {

@@ -7,9 +7,12 @@
  * Neither form is an error on Bash 3.2, which is what makes them easy to
  * miss. Bash 3.2 expands `{01..03}` to `1 2 3`, dropping the padding, and
  * leaves `{1..9..4}` as that literal word, so the script carries on with
- * different words. POSIX sh has no brace expansion at all, so under a POSIX
- * target every sequence stays literal (a plain `{1..3}` too, which this rule
- * does not report: only the Bash 4.0 additions are in its scope). The
+ * different words. POSIX does not specify brace expansion, so under a POSIX
+ * target what a shell does with the word depends on the shell (observed: dash
+ * leaves it literal, macOS's `/bin/sh` drops the padding as Bash 3.2 does,
+ * and `bash --posix` 5.3 pads); a plain `{1..3}` is as shell-dependent there,
+ * and this rule does not report it: only the Bash 4.0 additions are in its
+ * scope. The
  * message suggests the portable alternative: count in a `while` loop and
  * format with `printf`.
  *
@@ -50,6 +53,13 @@
  * (`a={01..03}`), a `case` subject or pattern, the operands of `[[ ]]`,
  * here-strings and here-documents, and parameter-expansion words.
  *
+ * A descriptor duplication (`>&{01..01}`, `<&{00..00}`) is not reported for a
+ * padded sequence alone, which names the same descriptor on every Bash; a
+ * stepped one still differs.
+ *
+ * Text inside a quoted string that the shell later runs as code (`eval
+ * '...'`, `trap '...'`) is not seen: the parser holds it as a string.
+ *
  * A redirection target (`: > out{01..01}`) is read only when the sequence
  * can be shown to yield exactly one word, since several words make it an
  * "ambiguous redirect" error on Bash 4 and newer (on 3.2 too for a padded
@@ -63,17 +73,19 @@
  * the whole word, once per word.
  */
 import { createCompatRule } from './create-compat-rule.js';
-import { DashHdoc, Hdoc, WordHdoc } from 'sh-ast/analyze';
+import { DashHdoc, DplIn, DplOut, Hdoc, WordHdoc } from 'sh-ast/analyze';
 import type { ShellNode, ShellNodeOf } from '../../language/syntax-view.js';
 
 /**
  * Message ids this rule reports with: `padded` for a zero-padded sequence on
  * a Bash that expands it without the padding, `stepped` for a stepped one on
- * a Bash that leaves it literal, and `posix` for either under a POSIX target.
+ * a Bash that leaves it literal, and `posixPadded` / `posixStepped` for the
+ * same two under a POSIX target, where the result depends on the shell.
  *
  * @internal
  */
-export type NoBraceSequencePaddingStepMessageId = 'padded' | 'stepped' | 'posix';
+export type NoBraceSequencePaddingStepMessageId =
+  'padded' | 'stepped' | 'posixPadded' | 'posixStepped';
 
 /** What makes a sequence need Bash 4.0. */
 type SequenceKind = 'padded' | 'stepped';
@@ -192,6 +204,9 @@ function braceGroupCount(word: ShellNodeOf<'Word'>): number {
 /** Redirection operators whose word the shell does not brace-expand. */
 const NO_BRACE_REDIRECTS: ReadonlySet<unknown> = new Set([Hdoc, DashHdoc, WordHdoc]);
 
+/** The `<&` and `>&` operators, whose lone-number word names a descriptor. */
+const DESCRIPTOR_DUPLICATES: ReadonlySet<unknown> = new Set([DplIn, DplOut]);
+
 /**
  * Whether the shell brace-expands `word`, a `Word` node whose parent is
  * `parent`. This is the complete list of such positions; anything not named
@@ -243,8 +258,10 @@ export const noBraceSequencePaddingStep = createCompatRule<NoBraceSequencePaddin
         '`{{sequence}}` needs {{required}}, but this file targets {{target}}, which expands it without the zero padding. Count in a loop and format with `printf` instead, for example `i=1; while [ "$i" -le 3 ]; do printf \'%02d\\n\' "$i"; i=$((i + 1)); done`.',
       stepped:
         '`{{sequence}}` needs {{required}}, but this file targets {{target}}, which leaves it as that literal word. Count in a loop instead, for example `i=1; while [ "$i" -le 9 ]; do echo "$i"; i=$((i + 4)); done`.',
-      posix:
-        '`{{sequence}}` needs {{required}}, but this file targets {{target}}, which has no brace expansion and leaves it as that literal word. Count in a loop and format with `printf` instead, for example `i=1; while [ "$i" -le 3 ]; do printf \'%02d\\n\' "$i"; i=$((i + 1)); done`.',
+      posixPadded:
+        '`{{sequence}}` needs {{required}}, but this file targets {{target}}, which does not specify brace expansion, so what a shell does with this word depends on the shell. Count in a loop and format with `printf` instead, for example `i=1; while [ "$i" -le 3 ]; do printf \'%02d\\n\' "$i"; i=$((i + 1)); done`.',
+      posixStepped:
+        '`{{sequence}}` needs {{required}}, but this file targets {{target}}, which does not specify brace expansion, so what a shell does with this word depends on the shell. Count in a loop instead, for example `i=1; while [ "$i" -le 9 ]; do echo "$i"; i=$((i + 4)); done`.',
     },
   },
   create(context, gate) {
@@ -263,9 +280,25 @@ export const noBraceSequencePaddingStep = createCompatRule<NoBraceSequencePaddin
           // A redirection target is an ambiguous-redirect error unless it is
           // exactly one word, which is only certain for a lone sequence.
           if (redirectTarget && (sequence.results !== 1n || braceGroupCount(node) !== 1)) return;
+          // `>&{01..01}` duplicates a descriptor, and a padded number names
+          // the same one on every Bash; a stepped sequence still differs.
+          if (
+            !posix &&
+            parent?.type === 'Redirect' &&
+            DESCRIPTOR_DUPLICATES.has(parent.op) &&
+            sequence.kind === 'padded' &&
+            node.parts.length === 1 &&
+            part.value === sequence.text
+          ) {
+            return;
+          }
           context.report({
             node,
-            messageId: posix ? 'posix' : sequence.kind,
+            messageId: posix
+              ? sequence.kind === 'padded'
+                ? 'posixPadded'
+                : 'posixStepped'
+              : sequence.kind,
             data: { ...gate, sequence: sequence.text },
           });
           return;
