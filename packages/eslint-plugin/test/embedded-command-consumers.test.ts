@@ -96,3 +96,13 @@ it('retains the declaration-splitting suggestion for a known child interpreter',
     },
   ]);
 });
+
+it.each(['/bin/bash', '/usr/bin/sudo bash', 'ksh93'])(
+  'classifies %s command strings as embedded even inside an allowed dispatcher',
+  (shell) => {
+    const messages = verifyShell(`dispatch() { ${shell} -c "echo hi"; }`, {
+      rules: { 'sh/no-dynamic-invocation': ['error', { allowInFunctions: ['dispatch'] }] },
+    });
+    expect(messages.map((message) => message.messageId)).toEqual(['embeddedCommand']);
+  },
+);

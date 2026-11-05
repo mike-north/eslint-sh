@@ -173,15 +173,29 @@ const noRootCommands = defineShellRule<Options, 'needsRoot' | 'viaPrivilegeWrapp
 
     /** Reports `site` when what it runs needs root; at most one report per command. */
     const check = (site: ShellCommandSite): void => {
-      const resolution = site.resolveInvokedCommand({ transparentWrappers });
+      // Root policy names the programs being launched; a command string does
+      // not change whether its interpreter is one of the configured programs.
+      const resolution = site.resolveInvokedCommand({
+        transparentWrappers,
+        embeddedCommandInterpreters: [],
+      });
+      // Absolute wrappers stay in the chain after resolution passes them. Match
+      // their basename here as well as when a path remains the effective word.
       const wrapper = resolution.chain.find(
-        (word) => word.static && privilegeWrappers.includes(word.text),
+        (word) =>
+          word.static &&
+          (privilegeWrappers.includes(word.text) ||
+            privilegeWrappers.includes(basename(word.text))),
       );
       if (wrapper?.static) {
         context.report({
           node: site.node,
           messageId: 'viaPrivilegeWrapper',
-          data: { wrapper: wrapper.text },
+          data: {
+            wrapper: privilegeWrappers.includes(wrapper.text)
+              ? wrapper.text
+              : basename(wrapper.text),
+          },
         });
         return;
       }

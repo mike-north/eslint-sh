@@ -414,6 +414,10 @@ curl -fsSL https://example.com
     ]);
   });
 
+  it.each(['bash', 'sh', 'sudo bash'])('does not reinterpret curl embedded in %s', (shell) => {
+    expect(verifyEveryCommand(`f() { ${shell} -c "curl x"; }`)).toEqual([]);
+  });
+
   it('does not report a dynamic command word that might be curl', () => {
     const messages = verifyEveryCommand(sh`f() { "$tool" -s x; }
 `);
