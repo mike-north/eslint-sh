@@ -53,9 +53,8 @@
  * (`a={01..03}`), a `case` subject or pattern, the operands of `[[ ]]`,
  * here-strings and here-documents, and parameter-expansion words.
  *
- * A descriptor duplication (`>&{01..01}`, `<&{00..00}`) is not reported for a
- * padded sequence alone, which names the same descriptor on every Bash; a
- * stepped one still differs.
+ * A descriptor duplication target is not reported where it behaves the same
+ * on every Bash; see `isSameOnEveryBash`.
  *
  * Text inside a quoted string that the shell later runs as code (`eval
  * '...'`, `trap '...'`) is not seen: the parser holds it as a string.
@@ -97,6 +96,8 @@ interface Sequence {
   readonly kind: SequenceKind;
   /** How many words the sequence expands to on a Bash that has it. */
   readonly results: bigint;
+  /** The first endpoint's value, which is the only word of a one-word sequence. */
+  readonly first: bigint;
 }
 
 /** The sequence between braces: two endpoints and an optional step. */
@@ -184,9 +185,9 @@ function findSequence(text: string): Sequence | undefined {
     if (!inRange || span(first, last) > INT64_MAX) continue;
     const results = resultCount(first, last, step);
     const written = text.slice(pair.index, pair.index + pair[0].length);
-    if (step !== undefined) return { text: written, kind: 'stepped', results };
+    if (step !== undefined) return { text: written, kind: 'stepped', results, first };
     if (integers && (ZERO_PADDED.test(start) || ZERO_PADDED.test(end))) {
-      return { text: written, kind: 'padded', results };
+      return { text: written, kind: 'padded', results, first };
     }
   }
   return undefined;
@@ -206,6 +207,26 @@ const NO_BRACE_REDIRECTS: ReadonlySet<unknown> = new Set([Hdoc, DashHdoc, WordHd
 
 /** The `<&` and `>&` operators, whose lone-number word names a descriptor. */
 const DESCRIPTOR_DUPLICATES: ReadonlySet<unknown> = new Set([DplIn, DplOut]);
+
+/**
+ * Whether a one-word sequence that is the whole target of `<&` or `>&`
+ * behaves the same on Bash 3.2 and newer (checked on 3.2.57 and 5.3.9):
+ *
+ * - a descriptor position (`<&`, or `>&` with a descriptor before it, as in
+ *   `2>&`) with a negative number is an "ambiguous redirect" error on both,
+ *   whatever the form, so there is nothing to port;
+ * - a padded non-negative number names the same descriptor on both (`>&{01..01}`
+ *   is descriptor 1), but a stepped one differs (`>&{1..3..5}` is literal on
+ *   3.2 and descriptor 1 on 5.3);
+ * - a bare `>&` with a word that is not a descriptor writes a file, so a
+ *   negative number is a file name that differs (`-1` on 3.2, `-01` on 5.3).
+ */
+function isSameOnEveryBash(redirect: ShellNodeOf<'Redirect'>, sequence: Sequence): boolean {
+  if (sequence.results !== 1n) return false;
+  const descriptorPosition = redirect.op === DplIn || redirect.n !== undefined;
+  if (sequence.first < 0n) return descriptorPosition;
+  return sequence.kind === 'padded';
+}
 
 /**
  * Whether the shell brace-expands `word`, a `Word` node whose parent is
@@ -280,15 +301,13 @@ export const noBraceSequencePaddingStep = createCompatRule<NoBraceSequencePaddin
           // A redirection target is an ambiguous-redirect error unless it is
           // exactly one word, which is only certain for a lone sequence.
           if (redirectTarget && (sequence.results !== 1n || braceGroupCount(node) !== 1)) return;
-          // `>&{01..01}` duplicates a descriptor, and a padded number names
-          // the same one on every Bash; a stepped sequence still differs.
           if (
             !posix &&
             parent?.type === 'Redirect' &&
             DESCRIPTOR_DUPLICATES.has(parent.op) &&
-            sequence.kind === 'padded' &&
             node.parts.length === 1 &&
-            part.value === sequence.text
+            part.value === sequence.text &&
+            isSameOnEveryBash(parent, sequence)
           ) {
             return;
           }

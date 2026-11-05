@@ -142,6 +142,16 @@ describe('sh/compat/no-brace-sequence-padding-step', () => {
         languageOptions: BASH_3_2,
       },
       {
+        name: 'a negative number in a descriptor position is an ambiguous redirect on both Bashes',
+        code: 'echo hi 2>&{-01..-01}\ncat <&{-01..-01}\necho hi 3>&{-01..-01}\n',
+        languageOptions: BASH_3_2,
+      },
+      {
+        name: 'a padded zero, written with a minus sign, is descriptor 0 on both Bashes',
+        code: 'echo hi >&{-00..-00}\n',
+        languageOptions: BASH_3_2,
+      },
+      {
         name: 'code inside a quoted eval or trap string is not seen',
         code: "eval 'echo {01..03}'\ntrap 'echo {1..9..4}' EXIT\n",
         languageOptions: BASH_3_2,
@@ -366,6 +376,27 @@ describe('sh/compat/no-brace-sequence-padding-step', () => {
         code: 'echo hi >&out{01..01}\n',
         languageOptions: BASH_3_2,
         errors: [reported('padded', '{01..01}', 11, 22)],
+      },
+      {
+        name: '(a) a bare >& with a negative number writes a file: -1 on 3.2, -01 on 5.3',
+        code: 'echo hi >&{-01..-01}\n',
+        languageOptions: BASH_3_2,
+        errors: [reported('padded', '{-01..-01}', 11, 21)],
+      },
+      {
+        name: '(a) &> with a negative number writes a file: -1 on 3.2, -01 on 5.3',
+        code: 'echo hi &>{-01..-01}\n',
+        languageOptions: BASH_3_2,
+        errors: [reported('padded', '{-01..-01}', 11, 21)],
+      },
+      {
+        name: '(a) a stepped descriptor with a descriptor prefix or <& still differs: an error on 3.2, a descriptor on 5.3',
+        code: 'echo hi 3>&{1..3..5}\ncat <&{0..0..2}\n',
+        languageOptions: BASH_3_2,
+        errors: [
+          reported('stepped', '{1..3..5}', 12, 21),
+          { ...reported('stepped', '{0..0..2}', 7, 16), line: 2, endLine: 2 },
+        ],
       },
       {
         name: '(a) bash 3.0 is older than the gate',
