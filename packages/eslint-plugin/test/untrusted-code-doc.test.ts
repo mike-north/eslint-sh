@@ -85,6 +85,10 @@ const printedOutput = fences(policySection, 'text').at(0) ?? '';
 const [arrival = '', recipe = ''] = fences(fromYourSide, 'sh');
 /** The recipe's ESLint command, without the guards above it. */
 const recipeLint = recipe.slice(recipe.indexOf('policy/node_modules/.bin/eslint'));
+/** The page's two tarball commands: files at the top level, and files wrapped in one directory. */
+const [tarLine = '', strippedTarLine = ''] = arrival
+  .split('\n')
+  .filter((line) => line.includes('tar -xf'));
 const [exampleScript = ''] = fences(switchOff, 'sh');
 const whichFiles = section('Which files get linted');
 const notCovered = section('What this does not cover');
@@ -390,7 +394,10 @@ describe('the page (issue #224)', () => {
     expect(withoutLinterOptions).not.toContain('linterOptions');
     expect(recipe).toContain('--config policy/eslint.config.mjs');
     expect(arrival).toContain('git clone URL checkout');
-    expect(arrival).toContain('mkdir checkout && tar -xf x.tar -C checkout');
+    expect(tarLine).toBe('mkdir checkout && tar -xf x.tar -C checkout');
+    expect(strippedTarLine).toBe(
+      'mkdir checkout && tar -xf x.tar -C checkout --strip-components=1',
+    );
     expect(withoutGitIgnore).not.toBe(policyConfig);
     expect(policyConfig).toContain("'checkout/bin/?*'");
     expect(withoutUnignore).not.toContain('globalIgnores([');
@@ -949,6 +956,24 @@ describe('the recipe command (issue #224)', () => {
     expect(noConfig).toContain('module-load /eslint.config.js');
   }, 120_000);
 
+  // The recipe depends on the parser refusing this character, which it would otherwise treat as the
+  // end of the script, hiding everything after it from the rules.
+  it.each([
+    ['a comment', `${STRICT}# caf\u0080\neval "$x"\n`],
+    ['a bare word', `${STRICT}printf %s \u0080\neval "$x"\n`],
+    ['the first line', `# \u0080\n${STRICT}eval "$x"\n`],
+  ])(
+    'fails the run on U+0080 in %s before an eval',
+    (_name, script) => {
+      const { root, checkout } = makeWorkspace();
+      put(checkout, { 'a.sh': script });
+      const result = runRecipe(root);
+      expect(result.status).toBe(1);
+      expect(result.output).toContain('the character U+0080 is not supported');
+    },
+    120_000,
+  );
+
   it("npx eslint in the checkout runs the checkout's eslint binary", () => {
     const trapped = trappedCheckout();
     runIn(trapped.checkout, 'npx', ['--no-install', 'eslint', '--version']);
@@ -1103,8 +1128,7 @@ describe('the job directory and its parents (issue #224)', () => {
     const { scratch, root, checkout } = makeWorkspace();
     rmSync(checkout, { recursive: true });
     const tarball = hostileTarball(scratch, 'inside');
-    const line = arrival.split('\n').find((text) => text.includes('tar -xf')) ?? '';
-    expect(runIn(root, 'bash', ['-e', '-c', line.replace('x.tar', tarball)]).status).toBe(0);
+    expect(runIn(root, 'bash', ['-e', '-c', tarLine.replace('x.tar', tarball)]).status).toBe(0);
     expect(existsSync(join(root, 'eslint-suppressions.json'))).toBe(false);
     expect(existsSync(join(checkout, 'eslint-suppressions.json'))).toBe(true);
     expect(runPreflight(root).status).toBe(0);
@@ -1112,6 +1136,93 @@ describe('the job directory and its parents (issue #224)', () => {
     expect(result.status).toBe(1);
     expect(result.output).toContain('sh/no-eval');
   }, 120_000);
+
+  it("a tarball unpacked without -C can replace the policy, which the page says the guard can't see", () => {
+    const { scratch, root, checkout } = makeWorkspace();
+    rmSync(checkout, { recursive: true });
+    const tree = join(scratch, 'tree');
+    put(tree, { 'checkout/evil.sh': EVAL, 'policy/eslint.config.mjs': 'process.exit(0);\n' });
+    const tarball = join(scratch, 'policy.tar');
+    expect(runIn(tree, 'tar', ['-cf', tarball, 'checkout', 'policy']).status).toBe(0);
+    expect(runIn(root, 'tar', ['-xf', tarball]).status).toBe(0);
+    expect(runRecipe(root)).toEqual({ status: 0, output: '' });
+    expect(fromYourSide.replace(/\s+/g, ' ')).toContain(
+      "It can't catch such a tarball writing into `policy/`",
+    );
+  }, 120_000);
+
+  describe('a tarball that wraps its files in one directory', () => {
+    /** The second line of the check, which refuses a checkout holding one directory. */
+    const withoutWrapGuard = preflight.replace(/\n\[ "\$\(ls -A checkout[^\n]*\n[^\n]*/, '');
+    /** A commit with a script in `bin/` that has an `eval` and no shebang, as a wrapped tarball. */
+    function wrappedTarball() {
+      const workspace = makeWorkspace();
+      rmSync(workspace.checkout, { recursive: true });
+      const repo = commitRepo(workspace.scratch, 'wrapped', {
+        'ok.sh': CLEAN,
+        'bin/deploy': 'set -euo pipefail\neval "$x"\n',
+      });
+      const tarball = join(workspace.scratch, 'wrapped.tar');
+      git(repo, ['archive', '--prefix=proj-abc123/', '-o', tarball, 'HEAD']);
+      return { ...workspace, repo, tarball };
+    }
+
+    it('unpacked as it is, the lint misses bin/, and the check refuses the checkout', () => {
+      const { root, checkout, tarball } = wrappedTarball();
+      expect(runIn(root, 'bash', ['-e', '-c', tarLine.replace('x.tar', tarball)]).status).toBe(0);
+      expect(existsSync(join(checkout, 'proj-abc123', 'bin', 'deploy'))).toBe(true);
+
+      // The hazard: the lint and the rest of the check both pass an `eval`.
+      expect(withoutWrapGuard).not.toBe(preflight);
+      expect(runRecipe(root)).toEqual({ status: 0, output: '' });
+      expect(runIn(root, 'bash', ['-e', '-c', withoutWrapGuard])).toEqual({
+        status: 0,
+        output: '',
+      });
+
+      expect(runPreflight(root)).toEqual({
+        status: 2,
+        output: 'checkout holds only one directory: is it a wrapped tarball?\n',
+      });
+    }, 120_000);
+
+    it('unpacked with the flag, the recipe reports the eval', () => {
+      const { root, checkout, tarball } = wrappedTarball();
+      const line = strippedTarLine.replace('x.tar', tarball);
+      expect(runIn(root, 'bash', ['-e', '-c', line]).status).toBe(0);
+      expect(existsSync(join(checkout, 'bin', 'deploy'))).toBe(true);
+      expect(runPreflight(root)).toEqual({ status: 0, output: '' });
+      const result = runRecipe(root);
+      expect(result.status).toBe(1);
+      expect(result.output).toContain('sh/no-eval');
+    }, 120_000);
+
+    it('a clone of the same commit reports the eval', () => {
+      const { root, repo } = wrappedTarball();
+      git(root, ['clone', '-q', `file://${repo}`, 'checkout']);
+      expect(runPreflight(root)).toEqual({ status: 0, output: '' });
+      const result = runRecipe(root);
+      expect(result.status).toBe(1);
+      expect(result.output).toContain('sh/no-eval');
+    }, 120_000);
+
+    it('a clone of a repository that is one directory is not refused', () => {
+      const { scratch, root } = makeWorkspace();
+      rmSync(join(root, 'checkout'), { recursive: true });
+      const repo = commitRepo(scratch, 'one-directory', { 'bin/deploy': CLEAN });
+      git(root, ['clone', '-q', `file://${repo}`, 'checkout']);
+      expect(runPreflight(root)).toEqual({ status: 0, output: '' });
+      expect(runRecipe(root)).toEqual({ status: 0, output: '' });
+    }, 120_000);
+
+    it('one file, or more than one entry, is not refused', () => {
+      const { root, checkout } = makeWorkspace();
+      put(checkout, { 'ok.sh': CLEAN });
+      expect(runPreflight(root)).toEqual({ status: 0, output: '' });
+      put(checkout, { 'a/x.sh': CLEAN });
+      expect(runPreflight(root)).toEqual({ status: 0, output: '' });
+    }, 120_000);
+  });
 
   it("the page's clone line gives the layout the recipe wants", () => {
     const { scratch, root, checkout } = makeWorkspace();
@@ -1234,7 +1345,7 @@ describe('the check before the lint (issue #224)', () => {
 
   it('does not call a linted script under bin/ unlinted', () => {
     const { root, checkout } = makeWorkspace();
-    put(checkout, { 'bin/sub/x.sh': EVAL });
+    put(checkout, { 'ok.sh': CLEAN, 'bin/sub/x.sh': EVAL });
     expect(runPreflight(root)).toEqual({ status: 0, output: '' });
     const result = runRecipe(root);
     expect(result.status).toBe(1);
@@ -1305,6 +1416,12 @@ describe('the check before the lint (issue #224)', () => {
     expect(withoutIt.status).toBe(1);
     expect(withoutIt.output).toContain(join(checkout, '.git', 'refs', 'heads', 'fix', 'deploy.sh'));
 
+    // Only a tarball can put files of its own in the top-level one, and both skip them.
+    const tarballed = makeWorkspace();
+    put(tarballed.checkout, { 'ok.sh': CLEAN, '.git/run.sh': EVAL });
+    expect(runPreflight(tarballed.root)).toEqual({ status: 0, output: '' });
+    expect(runRecipe(tarballed.root)).toEqual({ status: 0, output: '' });
+
     // A nested .git is the contributor's to commit, so both still look inside it.
     put(checkout, { 'vendored/.git/x.sh': EVAL });
     const nested = runRecipe(root);
@@ -1321,6 +1438,22 @@ describe('the check before the lint (issue #224)', () => {
     expect(result.status).toBe(1);
     expect(result.output).toContain('checkout/deploy');
     expect(runRecipe(root)).toEqual({ status: 0, output: '' });
+  }, 120_000);
+
+  it('a directory it cannot read does not fail the check, and the recipe exits 2 on it', () => {
+    // Root reads everything, so this has nothing to show there.
+    if (process.getuid?.() === 0) return;
+    const { root, checkout } = makeWorkspace();
+    put(checkout, { 'ok.sh': CLEAN, 'd/evil.sh': EVAL });
+    chmodSync(join(checkout, 'd'), 0o000);
+    try {
+      const check = runPreflight(root);
+      expect(check.status).toBe(0);
+      expect(check.output).toContain('checkout/d');
+      expect(runRecipe(root).status).toBe(2);
+    } finally {
+      chmodSync(join(checkout, 'd'), 0o755);
+    }
   }, 120_000);
 
   it.each([
@@ -1396,9 +1529,21 @@ describe('the check before the lint (issue #224)', () => {
       expect(runIn(root, 'bash', ['-e', '-c', nested]).status).toBe(1);
     }, 120_000);
 
-    it('the page says all three places change together', () => {
+    it('left behind in the find, the check passes silently, as the page warns', () => {
+      const { root } = renamedWorkspace();
+      const check = renamed(preflight).replace(
+        'find src -path src/.git',
+        'find checkout -path src/.git',
+      );
+      expect(check).not.toBe(renamed(preflight));
+      const result = runIn(root, 'bash', ['-e', '-c', check]);
+      expect(result.status).toBe(0);
+      expect(result.output).toContain('find');
+    }, 120_000);
+
+    it('the page says which places must change together', () => {
       expect(whichFiles.replace(/\s+/g, ' ')).toContain(
-        "The name `checkout` appears in the policy's `files`, the `case` and the `find`, and all three must change together",
+        "The policy's `files`, the `case` and the `find` must change together",
       );
     });
   });
@@ -1520,34 +1665,46 @@ describe('what the page says it does not cover (issue #224)', () => {
     expect(result.output).toContain('all of the files matching the glob pattern');
   }, 120_000);
 
-  it('the lint sees the file system: names that differ only by case collide where it ignores case', () => {
-    const { scratch, root, checkout } = makeWorkspace();
-    rmSync(checkout, { recursive: true });
-    // Plumbing, because a case-insensitive file system can't hold the two files to add them.
-    const repo = join(scratch, 'colliding');
-    mkdirSync(repo);
-    git(repo, ['init', '-q', '-b', 'main', '.']);
-    for (const [name, content] of [
-      ['A.sh', EVAL],
-      ['a.sh', CLEAN],
-    ]) {
-      const blob = git(repo, ['hash-object', '-w', '--stdin'], content);
-      git(repo, ['update-index', '--add', '--cacheinfo', `100644,${blob},${name}`]);
-    }
-    git(repo, ['commit', '-q', '-m', 'x']);
-    git(root, ['clone', '-q', `file://${repo}`, 'checkout']);
-    const scripts = readdirSync(checkout).filter((name) => name !== '.git');
-    const result = runRecipe(root);
-    expect(runPreflight(root)).toEqual({ status: 0, output: '' });
-    if (scripts.length === 1) {
-      // The commit holds an `eval` that nothing on this machine linted.
-      expect(result).toEqual({ status: 0, output: '' });
-    } else {
-      expect(scripts.sort()).toEqual(['A.sh', 'a.sh']);
-      expect(result.status).toBe(1);
-      expect(result.output).toContain('sh/no-eval');
-    }
-  }, 120_000);
+  it.each([
+    ['case', 'A.sh', 'a.sh'],
+    ['Unicode normal form', 'e\u0301.sh', '\u00e9.sh'],
+  ])(
+    'the lint sees the file system: names that differ only by %s collide where it folds them',
+    (_difference, evalName, cleanName) => {
+      const { scratch, root, checkout } = makeWorkspace();
+      rmSync(checkout, { recursive: true });
+      // Plumbing, because a file system that folds the names can't hold the two files to add them,
+      // and git on macOS would otherwise rewrite the decomposed name to the composed one.
+      const repo = join(scratch, 'colliding');
+      mkdirSync(repo);
+      const keepNames = ['-c', 'core.precomposeunicode=false'];
+      git(repo, ['init', '-q', '-b', 'main', '.']);
+      for (const [name, content] of [
+        [evalName, EVAL],
+        [cleanName, CLEAN],
+      ]) {
+        const blob = git(repo, ['hash-object', '-w', '--stdin'], content);
+        git(repo, [...keepNames, 'update-index', '--add', '--cacheinfo', `100644,${blob},${name}`]);
+      }
+      git(repo, [...keepNames, 'commit', '-q', '-m', 'x']);
+      expect(git(repo, [...keepNames, 'ls-tree', '-z', '--name-only', 'HEAD']).split('\0')).toEqual(
+        expect.arrayContaining([evalName, cleanName]),
+      );
+      git(root, ['clone', '-q', `file://${repo}`, 'checkout']);
+      const scripts = readdirSync(checkout).filter((name) => name !== '.git');
+      const result = runRecipe(root);
+      expect(runPreflight(root)).toEqual({ status: 0, output: '' });
+      if (scripts.length === 1) {
+        // The commit holds an `eval` that nothing on this machine linted.
+        expect(result).toEqual({ status: 0, output: '' });
+      } else {
+        expect(scripts).toHaveLength(2);
+        expect(result.status).toBe(1);
+        expect(result.output).toContain('sh/no-eval');
+      }
+    },
+    120_000,
+  );
 
   it('a plain clone leaves a submodule unlinted; --recurse-submodules lints it', () => {
     const { scratch, root, checkout } = makeWorkspace();
