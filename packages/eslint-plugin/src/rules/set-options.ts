@@ -208,7 +208,8 @@ export function formatSetCommand(options: readonly string[]): string {
  *   (`#!/bin/bash -eu`); more than one word (`#!/bin/bash -e -u`) arrives as a
  *   single argument the shell rejects, and counts as nothing.
  * - `#!/usr/bin/env -S <shell> <words…>`: `env -S` splits the rest into words,
- *   so every word after the shell name is read.
+ *   so every word after the shell name is read. GNU env's
+ *   `--split-string=<shell> <words…>` is read the same way; macOS env supports only `-S`.
  *
  * Plain `#!/usr/bin/env <shell> <flags>` counts as nothing: without `-S`,
  * Linux passes `<shell> <flags>` to `env` as one command name.
@@ -228,10 +229,16 @@ export function shebangOptionChanges(text: string): readonly SetOptionChange[] {
   const isEnv = interpreter.endsWith('/env');
   let flagWords: readonly string[];
   if (isEnv) {
-    const [split, , ...shellArgs] = rest;
+    const [split = '', , ...shellArgs] = rest;
     // The kernel's single argument makes `--split-string bash -eu` an unknown long option.
-    if (split !== '-S') return [];
-    flagWords = shellArgs;
+    if (split === '-S') {
+      flagWords = shellArgs;
+    } else if (split.startsWith('--split-string=')) {
+      // The first word carries the command when attached; an empty value puts it next.
+      flagWords = rest.slice(split === '--split-string=' ? 2 : 1);
+    } else {
+      return [];
+    }
   } else {
     if (rest.length !== 1) return [];
     flagWords = rest;

@@ -51,6 +51,7 @@ function decodeFilename(filename: FormatOptions['Filename']): string | undefined
  * Refuses literal VT/FF anywhere in source: the printer treats them as layout even inside quotes.
  * A conservative file refusal avoids duplicating shell lexing to decide where each byte is data.
  */
+// ShellSourceCode.getPrintedReplacement in shell-source-code.ts independently guards edited syntax.
 function refusePrinterControlCharacters(text: string, filename: ParseOptions['Filename']): void {
   const index = text.search(/[\v\f]/u);
   if (index === -1) return;

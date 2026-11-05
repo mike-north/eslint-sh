@@ -22,6 +22,17 @@ describe('kernel shebang forms', () => {
     });
   }
 
+  it('credits GNU equals-form split-string shell flags', () => {
+    expect(
+      verifyShell('#!/usr/bin/env --split-string=bash -eu\necho hi\n', {
+        rules: {
+          'sh/require-shebang': 'error',
+          'sh/require-strict-mode': ['error', { allowShebangOnly: true, mode: 'set -eu' }],
+        },
+      }),
+    ).toEqual([]);
+  });
+
   it('credits the portable short split-string option', () => {
     expect(
       verifyShell('#!/usr/bin/env -S bash -eu\necho hi\n', {
