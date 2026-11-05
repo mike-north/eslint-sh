@@ -18,11 +18,49 @@ function actionStep(source, action) {
   return source.split(`- uses: ${action}@`)[1]?.split(/\n\s+- /)[0] ?? '';
 }
 
-/** The publish command and its credentials/provenance must belong to the Changesets step. */
+/**
+ * The inputs `changesets/action` v2 documents. v2 renamed several v1 inputs and ignores unknown
+ * ones, so a leftover v1 name (`publish`, `commit`, `title`, `branch`) would silently stop doing
+ * anything. This list is the `inputs` of the action's `action.yml` at the pinned release.
+ *
+ * @see https://github.com/changesets/action/blob/v2.1.2/action.yml
+ */
+const CHANGESETS_ACTION_INPUTS = [
+  'github-token',
+  'publish-script',
+  'version-script',
+  'commit-message',
+  'pr-title',
+  'pr-draft',
+  'pr-base-branch',
+  'create-github-releases',
+  'push-git-tags',
+  'push-with-git-cli',
+  'cwd',
+];
+
+/** Input names given in the step's `with:` block, in order. */
+function stepInputs(step) {
+  const block = step.match(/\n\s+with:\n((?:\s{10,}[\w-]+:.*\n?)+)/)?.[1] ?? '';
+  return [...block.matchAll(/^\s+([\w-]+):/gm)].map((match) => match[1]);
+}
+
+/**
+ * The publish command, the token and provenance must belong to the Changesets step. v2 reads a
+ * custom token only from its `github-token` input, never from a `GITHUB_TOKEN` environment
+ * variable, and only the inputs it documents.
+ */
 function assertChangesetsConfiguration(step) {
-  assert.match(step, /publish:\s*pnpm release/);
-  assert.match(step, /GITHUB_TOKEN:\s*\$\{\{ secrets\.GITHUB_TOKEN \}\}/);
+  assert.match(step, /publish-script:\s*pnpm release/);
+  assert.match(step, /github-token:\s*\$\{\{ secrets\.GITHUB_TOKEN \}\}/);
   assert.match(step, /NPM_CONFIG_PROVENANCE:\s*true/);
+  assert.doesNotMatch(step, /^\s+GITHUB_TOKEN:/m);
+  for (const input of stepInputs(step)) {
+    assert.ok(
+      CHANGESETS_ACTION_INPUTS.includes(input),
+      `${input} is not a changesets/action input`,
+    );
+  }
 }
 
 const setupNode = actionStep(workflow, 'actions/setup-node');
@@ -30,17 +68,17 @@ const changesets = actionStep(workflow, 'changesets/action');
 
 // Each required setting appears only in the following step for its adversarial case.
 for (const setting of [
-  'publish: pnpm release',
-  'GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}',
+  'publish-script: pnpm release',
+  'github-token: ${{ secrets.GITHUB_TOKEN }}',
   'NPM_CONFIG_PROVENANCE: true',
 ]) {
   test(`Changesets rejects ${setting.split(':')[0]} supplied only by a later step`, () => {
     const fixture = `steps:
-      - uses: changesets/action@v1
+      - uses: changesets/action@v2
         with:
-          publish: pnpm release
+          publish-script: pnpm release
+          github-token: \${{ secrets.GITHUB_TOKEN }}
         env:
-          GITHUB_TOKEN: \${{ secrets.GITHUB_TOKEN }}
           NPM_CONFIG_PROVENANCE: true
       - uses: unrelated/action@v1
         env:
@@ -52,6 +90,30 @@ for (const setting of [
     );
   });
 }
+
+test('Changesets rejects v1 input names and a GITHUB_TOKEN variable that v2 ignores', () => {
+  const v2Step = actionStep(
+    `steps:
+      - uses: changesets/action@v2
+        with:
+          publish-script: pnpm release
+          github-token: \${{ secrets.GITHUB_TOKEN }}
+        env:
+          NPM_CONFIG_PROVENANCE: true
+`,
+    'changesets/action',
+  );
+  assert.doesNotThrow(() => assertChangesetsConfiguration(v2Step));
+  assert.throws(() => assertChangesetsConfiguration(v2Step.replace('publish-script:', 'publish:')));
+  assert.throws(() =>
+    assertChangesetsConfiguration(
+      v2Step.replace('env:', 'env:\n          GITHUB_TOKEN: \${{ secrets.GITHUB_TOKEN }}'),
+    ),
+  );
+  assert.throws(() =>
+    assertChangesetsConfiguration(v2Step.replace('with:', 'with:\n          commitMode: git-cli')),
+  );
+});
 
 test('release pins its validated Node runtime independently of compatibility CI', () => {
   const version = setupNode.match(/node-version:\s*['"]?(\d+)\.(\d+)\.(\d+)/);
@@ -138,7 +200,7 @@ test('release.yml grants nothing at the workflow level and id-token only to the 
   assert.deepEqual(Object.keys(releaseJobs), ['release']);
   for (const [id, job] of Object.entries(releaseJobs)) {
     const publishes =
-      /- uses: changesets\/action@/.test(job) && /publish:\s*pnpm release/.test(job);
+      /- uses: changesets\/action@/.test(job) && /publish-script:\s*pnpm release/.test(job);
     assert.equal(/id-token:\s*write/.test(job), publishes, `${id}: id-token iff it publishes`);
   }
   const release = releaseJobs.release;
@@ -217,22 +279,18 @@ test('no examples/* package appears in the release plan with a version bump', as
   const fromCli = createRequire(
     createRequire(import.meta.url).resolve('@changesets/cli/package.json'),
   );
-  /** A package's callable export, whether it is ESM or a CommonJS `exports.default`. */
-  const load = async (name) => {
-    const { default: exported } = await import(pathToFileURL(fromCli.resolve(name)).href);
-    return exported?.default ?? exported;
-  };
+  /** A Changesets package's module namespace, resolved from where `@changesets/cli` is installed. */
+  const load = (name) => import(pathToFileURL(fromCli.resolve(name)).href);
   const repoRoot = fileURLToPath(new URL('..', import.meta.url));
 
-  const { getPackages } = await import(
-    pathToFileURL(fromCli.resolve('@manypkg/get-packages')).href
-  );
+  const { getPackages } = await load('@manypkg/get-packages');
   const packages = await getPackages(repoRoot);
-  const config = await (
-    await import(pathToFileURL(fromCli.resolve('@changesets/config')).href)
-  ).read(repoRoot, packages);
-  const changesets = await (await load('@changesets/read'))(repoRoot);
-  const plan = (await load('@changesets/assemble-release-plan'))(
+  const { config, errors } = await (
+    await load('@changesets/config')
+  ).readConfig(repoRoot, packages);
+  assert.equal(errors, undefined, `invalid .changeset/config.json: ${errors}`);
+  const changesets = await (await load('@changesets/read')).readChangesets(repoRoot);
+  const plan = (await load('@changesets/assemble-release-plan')).assembleReleasePlan(
     changesets,
     packages,
     config,
