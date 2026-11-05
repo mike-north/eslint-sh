@@ -5,8 +5,9 @@
  * Every expected value is written by hand from the issue and the catalog:
  *
  * - criterion 1: `bash-3.2` is `languageOptions.shellVersion: '3.2'` plus
- *   every `compat/*` version gate (the twenty-two rules in `docs/compat.md`);
- *   `posix-portable` is `dialect: 'posix'` plus the same gates, the POSIX-only
+ *   twenty-one `compat/*` version gates; empty-array nounset checks require
+ *   an explicit opt-in because non-local safety contracts can cause noise.
+ *   `posix-portable` retains all twenty-two version gates, the POSIX-only
  *   gates of issue #210, the shebang/dialect check, and `require-strict-mode`
  *   set to `set -eu`. The catalog-driven column check lives in
  *   `configs-rules-catalog.test.ts`.
@@ -29,6 +30,7 @@ import sh from '../src/index.js';
 
 const text = String.raw;
 
+/** Hand-written membership shared by the target presets, excluding the Bash opt-in. */
 const COMPAT_GATES = [
   'sh/compat/no-append-all-redirect',
   'sh/compat/no-associative-arrays',
@@ -45,7 +47,6 @@ const COMPAT_GATES = [
   'sh/compat/no-mapfile',
   'sh/compat/no-nameref',
   'sh/compat/no-negative-array-index',
-  'sh/compat/no-nounset-empty-array',
   'sh/compat/no-parameter-transformation',
   'sh/compat/no-pipe-all',
   'sh/compat/no-printf-time-format',
@@ -60,7 +61,7 @@ const POSIX_ONLY_GATES = ['sh/compat/no-double-bracket', 'sh/compat/no-let', 'sh
 describe("sh.configs['bash-3.2'] membership and shape (criterion 1)", () => {
   const pack = sh.configs['bash-3.2'];
 
-  it('enables exactly the twenty-two compat version gates, all at error', () => {
+  it('enables exactly twenty-one compat version gates, all at error', () => {
     expect(pack.rules).toEqual(Object.fromEntries(COMPAT_GATES.map((rule) => [rule, 'error'])));
   });
 
@@ -88,6 +89,7 @@ describe("sh.configs['posix-portable'] membership and shape (criterion 1)", () =
 
   it('enables the compat gates and shebang check at error, and strict mode as set -eu', () => {
     expect(pack.rules).toEqual({
+      'sh/compat/no-nounset-empty-array': 'error',
       'sh/require-strict-mode': ['error', { mode: 'set -eu' }],
       'sh/shebang-matches-dialect': 'error',
       ...Object.fromEntries([...COMPAT_GATES, ...POSIX_ONLY_GATES].map((rule) => [rule, 'error'])),
@@ -141,6 +143,39 @@ function summarize(messages: readonly Linter.LintMessage[]) {
 }
 
 describe('bash-3.2 end to end', () => {
+  /** An empty optional argument list is the old-Bash failure this opt-in checks. */
+  const emptyArraySource = [
+    '#!/usr/bin/env bash',
+    'set -euo pipefail',
+    'extra=()',
+    'run_tool "${extra[@]}"',
+    '',
+  ].join('\n');
+
+  it('does not enable the empty-array nounset rule implicitly', () => {
+    expect(sh.configs['bash-3.2'].rules).not.toHaveProperty('sh/compat/no-nounset-empty-array');
+    expect(lintWithPack('bash-3.2', emptyArraySource).messages).toEqual([]);
+  });
+
+  it.each([
+    { shellVersion: '3.2', count: 1 },
+    { shellVersion: '4.3', count: 1 },
+    { shellVersion: '4.4', count: 0 },
+  ])('honors the explicit opt-in on Bash $shellVersion', ({ shellVersion, count }) => {
+    const config = defineConfig({
+      files: ['**/*.sh'],
+      extends: [sh.configs['bash-3.2']],
+      languageOptions: { shellVersion },
+      rules: { 'sh/compat/no-nounset-empty-array': 'error' },
+    });
+    const messages = new Linter().verify(emptyArraySource, config, { filename: 'script.sh' });
+    expect(summarize(messages)).toEqual(
+      count === 1
+        ? [{ ruleId: 'sh/compat/no-nounset-empty-array', severity: 2, line: 4, column: 11 }]
+        : [],
+    );
+  });
+
   it('reports mapfile, an associative array and ${v,,} in a Bash 3.2 script', () => {
     const source = [
       '#!/usr/bin/env bash',

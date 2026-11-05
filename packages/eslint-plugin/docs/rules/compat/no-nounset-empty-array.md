@@ -6,7 +6,7 @@ ships as `/bin/bash`.
 
 | Configs | Fixable | Languages |
 | ------- | ------- | --------- |
-| `bash-3.2`, `posix-portable` | suggestions | `sh/sh`   |
+| `posix-portable` | suggestions | `sh/sh`   |
 
 ## Rule details
 
@@ -63,17 +63,29 @@ run_tool ${extra[@]+"${extra[@]}"}
 
 ## Options
 
-This rule has no options. Set the target through `languageOptions`:
+This rule has no options. It is an explicit opt-in for `bash-3.2`. Enable it when a script
+runs with `set -u` on Bash below 4.4 and its arrays can really be empty. Its local proofs
+cannot establish every caller or helper contract, so scripts whose arrays are always non-empty
+can still produce noise. `posix-portable` continues to enable it.
+
+Extend the preset and enable the rule explicitly:
 
 ```js
 // eslint.config.js
-{
-  languageOptions: { dialect: 'bash', shellVersion: '3.2' },
+import { defineConfig } from 'eslint/config';
+import sh from '@eslint-sh/eslint-plugin';
+
+export default defineConfig({
+  files: ['**/*.sh'],
+  extends: [sh.configs['bash-3.2']],
   rules: {
     'sh/compat/no-nounset-empty-array': 'error',
   },
-}
+});
 ```
+
+For another target, set `languageOptions.shellVersion` explicitly. The rule reports only below
+Bash 4.4; enabling it does not change that boundary.
 
 ## Examples
 
