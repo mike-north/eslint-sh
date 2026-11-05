@@ -25,6 +25,10 @@
  * so a dynamic command word is never matched.
  *
  * The suggestion wraps the offending statement in `if [ -t 0 ]; then … fi`.
+ * It is withheld when another command shares the line that opens the
+ * statement's here-document, because the statement's source range runs on to
+ * that here-document's terminator and would carry the other command into the
+ * guard.
  */
 import { DashHdoc, Hdoc } from 'sh-ast/analyze';
 import type { ShellNode, ShellNodeOf } from '../language/syntax-view.js';
@@ -168,6 +172,31 @@ function isControlFlowOperand(stmt: ShellNodeOf<'Stmt'>, sourceCode: ShellSource
 const HEREDOC_OPERATORS: ReadonlySet<unknown> = new Set([Hdoc, DashHdoc]);
 
 /**
+ * Whether other source shares the line that opens one of `stmt`'s
+ * here-documents. A here-document's body follows that line, so the statement's
+ * range reaches the body's terminator and covers whatever else sits on the
+ * opener line (`read x 3<<EOF; echo hi`, a trailing comment): wrapping the
+ * range would put that source inside the guard, where it runs only on a
+ * terminal. A bare `;` after the opener belongs to the statement and does not
+ * count. The opener line is read from the end of the statement's inline
+ * tokens (its command, its redirections' operators and words), so the
+ * statement's own further redirections on that line are not foreign.
+ */
+function sharesHeredocOpenerLine(stmt: ShellNodeOf<'Stmt'>, text: string): boolean {
+  const heredocs = stmt.redirs.filter((redir) => HEREDOC_OPERATORS.has(redir.op));
+  if (heredocs.length === 0) return false;
+  const inlineEnd = Math.max(
+    ...(stmt.cmd === undefined ? [] : [stmt.cmd.range[1]]),
+    ...stmt.redirs.map((redir) =>
+      HEREDOC_OPERATORS.has(redir.op) ? (redir.word?.range[1] ?? redir.range[1]) : redir.range[1],
+    ),
+  );
+  const lineEnd = text.indexOf('\n', inlineEnd);
+  const tail = text.slice(inlineEnd, lineEnd === -1 ? text.length : lineEnd);
+  return !/^[ \t]*;?[ \t]*\r?$/u.test(tail);
+}
+
+/**
  * The text that replaces `stmtText` (a statement starting at `start`) with
  * the statement inside `if [ -t 0 ]; then … fi`.
  *
@@ -284,8 +313,13 @@ export const requireTtyGuard = createRule<[RequireTtyGuardOptions?], RequireTtyG
           const stmt = sourceCode.getParent(node);
           // A statement that runs in the background cannot be wrapped without
           // changing what is backgrounded, so it gets no suggestion.
+          // A statement sharing its here-document's opener line with another
+          // command gets none either (see `sharesHeredocOpenerLine`).
           const wrappable =
-            stmt?.type === 'Stmt' && !stmt.background && !isControlFlowOperand(stmt, sourceCode);
+            stmt?.type === 'Stmt' &&
+            !stmt.background &&
+            !isControlFlowOperand(stmt, sourceCode) &&
+            !sharesHeredocOpenerLine(stmt, sourceCode.text);
           context.report({
             node,
             messageId: 'unguardedInteractive',
