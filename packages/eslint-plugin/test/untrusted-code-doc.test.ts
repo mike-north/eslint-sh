@@ -81,14 +81,10 @@ const fromYourSide = section('Run ESLint from outside the checkout');
 const [policyConfig = '', directivesAllowedConfig = ''] = fences(policySection, 'js');
 /** The page's printed output for the script under the policy. */
 const printedOutput = fences(policySection, 'text').at(0) ?? '';
-/** How the page says to obtain the checkout: a clone line and a tarball line. */
-const [arrival = '', recipe = ''] = fences(fromYourSide, 'sh');
+/** How the page says to obtain the checkout: a clone line, or a step for a tarball. */
+const [cloneLine = '', unpack = '', recipe = ''] = fences(fromYourSide, 'sh');
 /** The recipe's ESLint command, without the guards above it. */
 const recipeLint = recipe.slice(recipe.indexOf('policy/node_modules/.bin/eslint'));
-/** The page's two tarball commands: files at the top level, and files wrapped in one directory. */
-const [tarLine = '', strippedTarLine = ''] = arrival
-  .split('\n')
-  .filter((line) => line.includes('tar -xf'));
 const [exampleScript = ''] = fences(switchOff, 'sh');
 const whichFiles = section('Which files get linted');
 const notCovered = section('What this does not cover');
@@ -393,11 +389,8 @@ describe('the page (issue #224)', () => {
     );
     expect(withoutLinterOptions).not.toContain('linterOptions');
     expect(recipe).toContain('--config policy/eslint.config.mjs');
-    expect(arrival).toContain('git clone URL checkout');
-    expect(tarLine).toBe('mkdir checkout && tar -xf x.tar -C checkout');
-    expect(strippedTarLine).toBe(
-      'mkdir checkout && tar -xf x.tar -C checkout --strip-components=1',
-    );
+    expect(cloneLine).toBe('git clone URL checkout');
+    expect(unpack).toContain('tar -xf x.tar -C unpacked');
     expect(withoutGitIgnore).not.toBe(policyConfig);
     expect(policyConfig).toContain("'checkout/bin/?*'");
     expect(withoutUnignore).not.toContain('globalIgnores([');
@@ -1124,20 +1117,21 @@ describe('the job directory and its parents (issue #224)', () => {
     expect(runRecipe(root).output).not.toContain('sh/no-eval');
   }, 120_000);
 
-  it("the page's tarball line keeps everything inside the checkout", () => {
+  it("the page's tarball step keeps everything out of the job directory", () => {
     const { scratch, root, checkout } = makeWorkspace();
     rmSync(checkout, { recursive: true });
     const tarball = hostileTarball(scratch, 'inside');
-    expect(runIn(root, 'bash', ['-e', '-c', tarLine.replace('x.tar', tarball)]).status).toBe(0);
+    expect(runIn(root, 'bash', ['-c', unpack.replace('x.tar', tarball)]).status).toBe(0);
     expect(existsSync(join(root, 'eslint-suppressions.json'))).toBe(false);
     expect(existsSync(join(checkout, 'eslint-suppressions.json'))).toBe(true);
+    expect(existsSync(join(checkout, 'checkout', 'evil.sh'))).toBe(true);
     expect(runPreflight(root).status).toBe(0);
     const result = runRecipe(root);
     expect(result.status).toBe(1);
     expect(result.output).toContain('sh/no-eval');
   }, 120_000);
 
-  it("a tarball unpacked without -C can replace the policy, which the page says the guard can't see", () => {
+  it("a tarball unpacked in the job directory can replace the policy, which the page says the guard can't see", () => {
     const { scratch, root, checkout } = makeWorkspace();
     rmSync(checkout, { recursive: true });
     const tree = join(scratch, 'tree');
@@ -1151,87 +1145,263 @@ describe('the job directory and its parents (issue #224)', () => {
     );
   }, 120_000);
 
-  describe('a tarball that wraps its files in one directory', () => {
-    /** The second line of the check, which refuses a checkout holding one directory. */
+  describe("the page's tarball step", () => {
+    /** The check's message for a checkout holding one directory and nothing else. */
+    const oneDirectory =
+      'checkout holds one directory and nothing else, so the code may not start there\n';
+    const cannotTell = 'cannot tell where the code starts in this tarball\n';
+    /** The check without its second line, which refuses a checkout holding one directory. */
     const withoutWrapGuard = preflight.replace(/\n\[ "\$\(ls -Aq checkout[^\n]*\n[^\n]*/, '');
-    /** A commit with a script in `bin/` that has an `eval` and no shebang, as a wrapped tarball. */
-    function wrappedTarball() {
+    /** A script with an `eval` and no shebang, so the check doesn't name it wherever it lands. */
+    const NO_SHEBANG_EVAL = 'set -euo pipefail\neval "$x"\n';
+
+    /** A job directory with no checkout yet, and a tarball of `entries` from a tree of `files`. */
+    function tarballOf(files: Record<string, string>, entries: readonly string[] = ['.']) {
       const workspace = makeWorkspace();
       rmSync(workspace.checkout, { recursive: true });
-      const repo = commitRepo(workspace.scratch, 'wrapped', {
-        'ok.sh': CLEAN,
-        'bin/deploy': 'set -euo pipefail\neval "$x"\n',
-      });
-      const tarball = join(workspace.scratch, 'wrapped.tar');
-      git(repo, ['archive', '--prefix=proj-abc123/', '-o', tarball, 'HEAD']);
-      return { ...workspace, repo, tarball };
+      const tree = join(workspace.scratch, 'tree');
+      mkdirSync(tree);
+      put(tree, files);
+      const tarball = join(workspace.scratch, 'x.tar');
+      // macOS's tar would otherwise add metadata entries for files with extended attributes.
+      const created = runIn(tree, 'tar', ['-cf', tarball, ...entries], { COPYFILE_DISABLE: '1' });
+      expect(created.status).toBe(0);
+      return { ...workspace, tree, tarball };
     }
 
-    it('unpacked as it is, the lint misses bin/, and the check refuses the checkout', () => {
-      const { root, checkout, tarball } = wrappedTarball();
-      expect(runIn(root, 'bash', ['-e', '-c', tarLine.replace('x.tar', tarball)]).status).toBe(0);
-      expect(existsSync(join(checkout, 'proj-abc123', 'bin', 'deploy'))).toBe(true);
+    /** Runs the page's step as printed, without `-e`, because the step has to stop by itself. */
+    function runUnpack(root: string, tarball: string) {
+      return runIn(root, 'bash', ['-c', unpack.replace('x.tar', tarball)]);
+    }
 
-      // The hazard: the lint and the rest of the check both pass an `eval`.
+    /** The recipe's report on a job directory, which has to name each script's `eval`. */
+    function expectEvals(root: string, count: number) {
+      const result = runRecipe(root);
+      expect(result.status).toBe(1);
+      expect(result.output.match(/ sh\/no-eval$/gm)).toHaveLength(count);
+    }
+
+    it.each([
+      ['no leading ./', ['proj-abc123']],
+      ['a leading ./', ['.']],
+    ])(
+      'makes the wrapped directory the checkout, for entries with %s',
+      (_name, entries) => {
+        const { root, checkout, tarball } = tarballOf(
+          { 'proj-abc123/ok.sh': CLEAN, 'proj-abc123/bin/deploy': NO_SHEBANG_EVAL },
+          entries,
+        );
+        expect(runUnpack(root, tarball)).toEqual({ status: 0, output: '' });
+        expect(existsSync(join(checkout, 'bin', 'deploy'))).toBe(true);
+        expect(existsSync(join(checkout, 'ok.sh'))).toBe(true);
+        expect(existsSync(join(root, 'unpacked'))).toBe(false);
+        expect(runPreflight(root)).toEqual({ status: 0, output: '' });
+        expectEvals(root, 1);
+      },
+      120_000,
+    );
+
+    it.each(['proj\nabc123', 'proj\n', '\nproj', '.proj', '-proj', 'pro j'])(
+      'handles a wrapped directory named %j',
+      (name) => {
+        const { root, checkout, tarball } = tarballOf({
+          [`${name}/ok.sh`]: CLEAN,
+          [`${name}/bin/deploy`]: NO_SHEBANG_EVAL,
+        });
+        expect(runUnpack(root, tarball)).toEqual({ status: 0, output: '' });
+        expect(existsSync(join(checkout, 'bin', 'deploy'))).toBe(true);
+        expectEvals(root, 1);
+      },
+      120_000,
+    );
+
+    it('handles what git archive makes, wrapped and not, and loses no file', () => {
+      const files = {
+        'deploy.sh': EVAL,
+        'lib/ok.sh': CLEAN,
+        'bin/run': NO_SHEBANG_EVAL,
+      };
+      for (const args of [['--prefix=proj-abc123/'], []]) {
+        const { scratch, root, checkout } = makeWorkspace();
+        rmSync(checkout, { recursive: true });
+        const repo = commitRepo(scratch, 'repo', files);
+        const tarball = join(scratch, 'x.tar');
+        git(repo, ['archive', ...args, '-o', tarball, 'HEAD']);
+        expect(runUnpack(root, tarball)).toEqual({ status: 0, output: '' });
+        for (const path of Object.keys(files)) {
+          expect(existsSync(join(checkout, path)), path).toBe(true);
+        }
+        expect(runPreflight(root)).toEqual({ status: 0, output: '' });
+        expectEvals(root, 2);
+      }
+    }, 240_000);
+
+    it('--strip-components=1 on a tarball that is not wrapped is the hazard the page warns of', () => {
+      const { scratch, root, checkout } = makeWorkspace();
+      rmSync(checkout, { recursive: true });
+      const repo = commitRepo(scratch, 'repo', {
+        'deploy.sh': EVAL,
+        'lib/ok.sh': CLEAN,
+        'bin/run': NO_SHEBANG_EVAL,
+      });
+      const tarball = join(scratch, 'x.tar');
+      git(repo, ['archive', '-o', tarball, 'HEAD']);
+      mkdirSync(checkout);
+      const stripped = runIn(root, 'tar', [
+        '-xf',
+        tarball,
+        '-C',
+        'checkout',
+        '--strip-components=1',
+      ]);
+      expect(stripped.status).toBe(0);
+      expect(existsSync(join(checkout, 'deploy.sh'))).toBe(false);
+      expect(runPreflight(root)).toEqual({ status: 0, output: '' });
+      expect(runRecipe(root)).toEqual({ status: 0, output: '' });
+      expect(fromYourSide.replace(/\s+/g, ' ')).toContain(
+        "That is why it doesn't use `tar --strip-components=1`, which on a tarball that isn't wrapped silently discards top-level files",
+      );
+    }, 120_000);
+
+    it('a file at the top means the code starts there, with or without a leading ./', () => {
+      for (const entries of [['ok.sh', 'src', 'bin'], ['.']]) {
+        const { root, checkout, tarball } = tarballOf(
+          { 'ok.sh': CLEAN, 'src/x.sh': EVAL, 'bin/run': NO_SHEBANG_EVAL },
+          entries,
+        );
+        expect(runUnpack(root, tarball)).toEqual({ status: 0, output: '' });
+        expect(existsSync(join(checkout, 'ok.sh'))).toBe(true);
+        expect(existsSync(join(checkout, 'src', 'x.sh'))).toBe(true);
+        expect(runPreflight(root)).toEqual({ status: 0, output: '' });
+        expectEvals(root, 2);
+      }
+    }, 240_000);
+
+    it('a lone file, and a file whose name holds a newline, stay at the top', () => {
+      const lone = tarballOf({ 'ok.sh': CLEAN });
+      expect(runUnpack(lone.root, lone.tarball)).toEqual({ status: 0, output: '' });
+      expect(existsSync(join(lone.checkout, 'ok.sh'))).toBe(true);
+
+      const newline = tarballOf({ 'a\nb.sh': EVAL, 'src/ok.sh': CLEAN });
+      expect(runUnpack(newline.root, newline.tarball)).toEqual({ status: 0, output: '' });
+      expect(existsSync(join(newline.checkout, 'a\nb.sh'))).toBe(true);
+      expectEvals(newline.root, 1);
+    }, 120_000);
+
+    it.each<[string, Record<string, string>]>([
+      [
+        'a wrapped directory beside a sibling',
+        { 'proj-abc123/bin/deploy': NO_SHEBANG_EVAL, '__MACOSX/x': '' },
+      ],
+      ['several directories', { 'bin/deploy': NO_SHEBANG_EVAL, 'src/ok.sh': CLEAN }],
+      ['a lone bin', { 'bin/deploy': NO_SHEBANG_EVAL }],
+      ['nothing', {}],
+    ])(
+      'stops on %s, and the recipe then refuses to run',
+      (_name, files) => {
+        const { root, checkout, tarball } = tarballOf(files);
+        expect(runUnpack(root, tarball)).toEqual({ status: 1, output: cannotTell });
+        expect(existsSync(checkout)).toBe(false);
+        expect(runPreflight(root).status).toBe(2);
+        expect(runRecipe(root).status).toBe(1);
+      },
+      120_000,
+    );
+
+    it('stops on a lone link to a directory', () => {
+      const { scratch, root, checkout, tree } = tarballOf({ 'x/ok.sh': CLEAN });
+      const tarball = join(scratch, 'link.tar');
+      rmSync(join(tree, 'x'), { recursive: true });
+      symlinkSync(scratch, join(tree, 'link'));
+      expect(runIn(tree, 'tar', ['-cf', tarball, 'link']).status).toBe(0);
+      expect(runUnpack(root, tarball)).toEqual({ status: 1, output: cannotTell });
+      expect(existsSync(checkout)).toBe(false);
+    }, 120_000);
+
+    it('stops on an existing checkout, because mv would put the code inside it', () => {
+      const { root, checkout, tarball } = tarballOf({
+        'ok.sh': CLEAN,
+        'bin/deploy': NO_SHEBANG_EVAL,
+      });
+      mkdirSync(checkout);
+      expect(runUnpack(root, tarball)).toEqual({ status: 1, output: 'checkout already exists\n' });
+      expect(readdirSync(checkout)).toEqual([]);
+      expect(existsSync(join(root, 'unpacked'))).toBe(false);
+    }, 120_000);
+
+    it('stops when tar fails partway', () => {
+      const { root, checkout, scratch, tarball } = tarballOf({
+        'proj/ok.sh': CLEAN,
+        'proj/big.sh': `${CLEAN}# ${'x'.repeat(20_000)}\n`,
+      });
+      const cut = join(scratch, 'cut.tar');
+      writeFileSync(cut, readFileSync(tarball).subarray(0, 5000));
+      expect(runUnpack(root, cut).status).not.toBe(0);
+      expect(existsSync(checkout)).toBe(false);
+    }, 120_000);
+
+    it('unpacked by hand into the checkout, a wrapped tarball is the hazard the check refuses', () => {
+      const { root, checkout, tarball } = tarballOf(
+        { 'proj-abc123/ok.sh': CLEAN, 'proj-abc123/bin/deploy': NO_SHEBANG_EVAL },
+        ['proj-abc123'],
+      );
+      mkdirSync(checkout);
+      expect(runIn(root, 'tar', ['-xf', tarball, '-C', 'checkout']).status).toBe(0);
       expect(withoutWrapGuard).not.toBe(preflight);
       expect(runRecipe(root)).toEqual({ status: 0, output: '' });
       expect(runIn(root, 'bash', ['-e', '-c', withoutWrapGuard])).toEqual({
         status: 0,
         output: '',
       });
-
-      expect(runPreflight(root)).toEqual({
-        status: 2,
-        output: 'checkout holds only one directory: is it a wrapped tarball?\n',
-      });
-    }, 120_000);
-
-    it('unpacked with the flag, the recipe reports the eval', () => {
-      const { root, checkout, tarball } = wrappedTarball();
-      const line = strippedTarLine.replace('x.tar', tarball);
-      expect(runIn(root, 'bash', ['-e', '-c', line]).status).toBe(0);
-      expect(existsSync(join(checkout, 'bin', 'deploy'))).toBe(true);
-      expect(runPreflight(root)).toEqual({ status: 0, output: '' });
-      const result = runRecipe(root);
-      expect(result.status).toBe(1);
-      expect(result.output).toContain('sh/no-eval');
+      expect(runPreflight(root)).toEqual({ status: 2, output: oneDirectory });
     }, 120_000);
 
     it('a clone of the same commit reports the eval', () => {
-      const { root, repo } = wrappedTarball();
+      const { scratch, root, checkout } = makeWorkspace();
+      rmSync(checkout, { recursive: true });
+      const repo = commitRepo(scratch, 'repo', {
+        'ok.sh': CLEAN,
+        'bin/deploy': NO_SHEBANG_EVAL,
+      });
       git(root, ['clone', '-q', `file://${repo}`, 'checkout']);
       expect(runPreflight(root)).toEqual({ status: 0, output: '' });
-      const result = runRecipe(root);
-      expect(result.status).toBe(1);
-      expect(result.output).toContain('sh/no-eval');
+      expectEvals(root, 1);
     }, 120_000);
 
     it('a clone of a repository that is one directory is not refused', () => {
-      const { scratch, root } = makeWorkspace();
-      rmSync(join(root, 'checkout'), { recursive: true });
+      const { scratch, root, checkout } = makeWorkspace();
+      rmSync(checkout, { recursive: true });
       const repo = commitRepo(scratch, 'one-directory', { 'bin/deploy': CLEAN });
       git(root, ['clone', '-q', `file://${repo}`, 'checkout']);
       expect(runPreflight(root)).toEqual({ status: 0, output: '' });
       expect(runRecipe(root)).toEqual({ status: 0, output: '' });
     }, 120_000);
 
+    it('a clone with nothing checked out gets a message that is true of it', () => {
+      const { scratch, root, checkout } = makeWorkspace();
+      rmSync(checkout, { recursive: true });
+      const repo = commitRepo(scratch, 'repo', { 'ok.sh': CLEAN });
+      git(root, ['clone', '-q', '--no-checkout', `file://${repo}`, 'checkout']);
+      expect(runPreflight(root)).toEqual({ status: 2, output: oneDirectory });
+    }, 120_000);
+
     it.each(['proj\nabc123', 'proj\n', '\nproj'])(
-      'refuses a single directory whose name holds a newline: %j',
+      'the check refuses a single directory whose name holds a newline: %j',
       (name) => {
         const { root, checkout } = makeWorkspace();
         put(join(checkout, name), { 'ok.sh': CLEAN, 'bin/deploy': EVAL });
-        expect(runPreflight(root).status).toBe(2);
+        expect(runPreflight(root)).toEqual({ status: 2, output: oneDirectory });
       },
       120_000,
     );
 
-    it('does not refuse a single file whose name holds a newline', () => {
+    it('the check does not refuse a single file whose name holds a newline', () => {
       const { root, checkout } = makeWorkspace();
       put(checkout, { 'a\nb.sh': CLEAN });
       expect(runPreflight(root)).toEqual({ status: 0, output: '' });
     }, 120_000);
 
-    it('one file, or more than one entry, is not refused', () => {
+    it('the check does not refuse one file, or more than one entry', () => {
       const { root, checkout } = makeWorkspace();
       put(checkout, { 'ok.sh': CLEAN });
       expect(runPreflight(root)).toEqual({ status: 0, output: '' });
@@ -1244,9 +1414,8 @@ describe('the job directory and its parents (issue #224)', () => {
     const { scratch, root, checkout } = makeWorkspace();
     rmSync(checkout, { recursive: true });
     const repo = commitRepo(scratch, 'honest', { 'ok.sh': CLEAN, 'bin/deploy': CLEAN });
-    const line = arrival.split('\n').find((text) => text.includes('git clone')) ?? '';
     const url = `file://${repo}`;
-    expect(runIn(root, 'bash', ['-e', '-c', line.replace('URL', url)]).status).toBe(0);
+    expect(runIn(root, 'bash', ['-e', '-c', cloneLine.replace('URL', url)]).status).toBe(0);
     expect(runPreflight(root)).toEqual({ status: 0, output: '' });
     expect(runRecipe(root)).toEqual({ status: 0, output: '' });
   }, 120_000);

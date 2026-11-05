@@ -158,22 +158,46 @@ job-directory/
   checkout/    the code under review
 ```
 
-Create `checkout` yourself and put the code inside it, so that nothing of the contributor's lands
-beside it:
+Create `checkout` yourself, so that nothing of the contributor's lands beside it. From a repository:
 
 ```sh
 git clone URL checkout
-# or, for a tarball:
-mkdir checkout && tar -xf x.tar -C checkout
-# or, for a tarball that wraps its files in one directory, as GitHub and GitLab archives do:
-mkdir checkout && tar -xf x.tar -C checkout --strip-components=1
 ```
 
-Stop the job if this fails: a `tar` that fails partway leaves some of the files, and the recipe
-would lint only those. The flag for a wrapped tarball matters because the policy's `checkout/bin/?*`
-only covers a `bin` directly in `checkout`. Without the flag, a committed `bin/deploy` lands in
-`checkout/<directory>/bin/`, and with no shell shebang neither the lint nor the check below looks at
-it, so the check exits 2 on a checkout that holds one directory and nothing else.
+From a tarball, unpack it somewhere else first. `checkout` has to be where the code starts, because
+the policy's `checkout/bin/?*` only covers a `bin` directly in `checkout`, and tarballs differ: GitHub
+and GitLab archives wrap everything in one directory.
+
+```sh
+[ ! -e checkout ] || { printf 'checkout already exists\n' >&2; exit 1; }
+mkdir unpacked && tar -xf x.tar -C unpacked || exit 1
+shopt -s dotglob nullglob
+entries=(unpacked/*)
+directories=(unpacked/*/)
+if [ "${#entries[@]}" -ne "${#directories[@]}" ]; then
+  mv unpacked checkout
+elif [ "${#entries[@]}" -eq 1 ] && [ ! -L "${entries[0]}" ] && [ "${entries[0]}" != unpacked/bin ]; then
+  mv "${entries[0]}" checkout && rmdir unpacked
+else
+  printf 'cannot tell where the code starts in this tarball\n' >&2
+  exit 1
+fi
+```
+
+This needs `bash`. It decides from what was unpacked, so no file name can confuse it, and it only
+renames, so no file is dropped. That is why it doesn't use `tar --strip-components=1`, which on a
+tarball that isn't wrapped silently discards top-level files and moves `bin/` out of the pattern.
+
+- A file at the top means the code starts there. This can't tell a wrapper with a stray file beside
+  it from a repository with a file at its top, and a `bin` inside such a wrapper isn't covered.
+- One directory and nothing else wraps the code, and becomes `checkout`.
+- Anything else stops the job. Several directories and no files could be a wrapper beside a sibling
+  such as `__MACOSX`, or a repository with only directories at its top, and a lone `bin` could be the
+  code or a wrapper. Look in `unpacked`, rename the directory that holds the code to `checkout`, and
+  remove the rest.
+- A failed `tar` stops the job, because one that fails partway leaves some of the files, and the
+  recipe would lint only those. So does an existing `checkout`, because `mv` would put the code
+  inside it.
 
 Then, from `job-directory`, not from inside the checkout:
 
@@ -201,8 +225,9 @@ policy/node_modules/.bin/eslint \
   and any relative path in your job's environment resolve in `job-directory`, the formatter name
   resolves there and in its parents, and the checkout's copies are never consulted.
 - The first guard refuses anything else in `job-directory`, because ESLint reads its inputs from
-  there: a tarball unpacked without `-C checkout` can leave an `eslint-suppressions.json` beside the
-  checkout. It can't catch such a tarball writing into `policy/`, which only `-C checkout` prevents.
+  there: a tarball unpacked here rather than as above can leave an `eslint-suppressions.json` beside
+  the checkout. It can't catch such a tarball writing into `policy/`, which only unpacking elsewhere
+  prevents.
 - The second guard refuses a `node_modules` in `job-directory` or any parent, because Node looks
   there for the formatter and for a package ESLint's own dependencies ask for on every run, whatever
   `--format` says, and a package found there runs in your job and can set the exit code. If it
@@ -270,7 +295,7 @@ the contributor can't edit:
 ```sh
 [ -d checkout ] && [ ! -L checkout ] || { printf 'no checkout directory here\n' >&2; exit 2; }
 [ "$(ls -Aq checkout | wc -l)" -ne 1 ] || [ -z "$(find checkout -mindepth 1 -maxdepth 1 -type d)" ] ||
-  { printf 'checkout holds only one directory: is it a wrapped tarball?\n' >&2; exit 2; }
+  { printf 'checkout holds one directory and nothing else, so the code may not start there\n' >&2; exit 2; }
 status=0
 while IFS= read -r -d '' file; do
   if [ -L "$file" ] || [ ! -f "$file" ] || [ ! -r "$file" ]; then
@@ -295,9 +320,10 @@ This needs `bash` (it uses `read -d` and process substitution). It exits non-zer
 something and otherwise falls through, so it can sit above the recipe in one script or run as its
 own step. Its first line exits 2 without a real `checkout` directory, because a failing `find`
 wouldn't fail the check, and a check run from the wrong directory would pass every time. Its second
-line exits 2 on a wrapped tarball, as above; a clone always has `.git` beside its files, but remove
-this line if a tarball's code really is a single directory. Keep its `case` patterns the same as the
-policy's `files`.
+line exits 2 on a checkout holding one directory and nothing else, such as a wrapped tarball
+unpacked by hand. A clone has `.git` beside its files, so this only refuses one with nothing checked
+out. Remove the line if your code really is a single directory. Keep its `case` patterns the same as
+the policy's `files`.
 
 To rename `checkout`, change it everywhere. Left behind in the guards or the recipe's argument, the
 old name stops the run, and in `globalIgnores` it can only add failures. The policy's `files`, the
