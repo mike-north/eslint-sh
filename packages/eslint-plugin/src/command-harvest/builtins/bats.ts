@@ -43,6 +43,8 @@ export const BATS_HELPERS: readonly string[] = Object.freeze([
 /**
  * bats' `run`, as a transparent wrapper: it runs the command after its own
  * options and captures the result, so `run curl x` uses `curl`.
+ * Only the exact function name has these semantics; an executable path such
+ * as `/tmp/run` is an external dependency whose arguments remain opaque.
  *
  * Its options, all before the command (bats-core manual, "`run`: Test other
  * commands"): `-N` (expect exit status N, 0–255), `!` (expect a nonzero
@@ -55,6 +57,7 @@ export const BATS_HELPERS: readonly string[] = Object.freeze([
  */
 export const BATS_RUN_WRAPPER: WrapperSpec = Object.freeze({
   names: Object.freeze(['run']),
+  shellBuiltin: true,
   noArgFlags: Object.freeze(['!', '--keep-empty-lines', '--separate-stderr']),
   noArgFlagPattern: /^-\d+$/u,
 });

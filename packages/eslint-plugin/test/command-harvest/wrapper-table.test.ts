@@ -59,6 +59,13 @@ describe('harvestWrapperTable', () => {
   });
 
   describe('bats run', () => {
+    it.each(['/tmp/run', './run', 'tools/run'])(
+      'keeps %s as an external dependency whose arguments are opaque',
+      (path) => {
+        expect(batsNamesIn(`${path} foo\n`)).toEqual([path]);
+      },
+    );
+
     it.each([
       ['no options', 'run curl x\n'],
       ['an expected status -N', 'run -1 curl x\n'],
