@@ -260,8 +260,8 @@ describe('findParseDepthViolation: counting rules', () => {
   });
 
   it('runs of `=`, `?` and `*` are not counted as arithmetic chains', () => {
-    // `${…}` contents count arithmetic operators (for slices), so a default
-    // value made of a run of one character must not count as a chain.
+    // A `${…}` default is not arithmetic at all, so these never count; the
+    // run rule is what keeps `$(( ==== ))`-style text from counting.
     for (const ch of ['=', '?', '*']) {
       expect(findParseDepthViolation(`echo "\${SEP:-${ch.repeat(500)}}"\n`)).toBeUndefined();
     }
@@ -270,5 +270,61 @@ describe('findParseDepthViolation: counting rules', () => {
 
   it('a long ordinary line of assignments outside arithmetic is not counted', () => {
     expect(findParseDepthViolation(`docker run ${'-e A=1 '.repeat(400)}img\n`)).toBeUndefined();
+  });
+});
+
+describe('findParseDepthViolation: only real arithmetic counts (PR review)', () => {
+  const chain = `${'a='.repeat(200)}1`;
+  const ternaries = `${'a?1:'.repeat(200)}1`;
+
+  it('negative: a `${x:-…}`, `${x:=…}` or `${x//…/…}` word is not arithmetic, however many `=` or `?` it holds', () => {
+    // Each passes `bash -n` and holds a single parameter expansion.
+    expect(findParseDepthViolation(`echo "\${x:-${'a='.repeat(151)}}"\n`)).toBeUndefined();
+    expect(findParseDepthViolation(`echo "\${x:=${chain}}"\n`)).toBeUndefined();
+    expect(findParseDepthViolation(`echo \${x//${'?='.repeat(200)}/-}\n`)).toBeUndefined();
+  });
+
+  it('a `${name:offset}` slice is arithmetic, with or without a subscript or a space', () => {
+    for (const code of [
+      `echo \${x:${ternaries}}\n`,
+      `echo \${x[0]:${ternaries}}\n`,
+      `echo \${x: ${ternaries}}\n`,
+    ]) {
+      expect(findParseDepthViolation(code)?.kind).toBe('nesting');
+    }
+  });
+
+  it('negative: a quoted heredoc body is literal, however deep its `${`/`$(` text looks', () => {
+    const body = `${'${a:-'.repeat(151)}x${'}'.repeat(151)}\n${'$('.repeat(200)}\n`;
+    expect(findParseDepthViolation(`cat <<'EOF'\n${body}EOF\n`)).toBeUndefined();
+    expect(findParseDepthViolation(`cat <<"EOF"\n${body}EOF\n`)).toBeUndefined();
+    expect(findParseDepthViolation(`cat <<\\EOF\n${body}EOF\n`)).toBeUndefined();
+  });
+
+  it('an unquoted heredoc body still counts, and code after a quoted one still counts', () => {
+    const deep = `${'${a:-'.repeat(151)}x${'}'.repeat(151)}`;
+    expect(findParseDepthViolation(`cat <<EOF\n${deep}\nEOF\n`)?.kind).toBe('nesting');
+    const after = `echo ${'$('.repeat(151)}${')'.repeat(151)}\n`;
+    expect(findParseDepthViolation(`cat <<'EOF'\n\${a:-\nEOF\n${after}`)?.kind).toBe('nesting');
+  });
+
+  it('negative: `let` as an argument does not make the rest of the command arithmetic', () => {
+    const options = '-e A=1 '.repeat(151);
+    expect(findParseDepthViolation(`docker run --name let ${options}img\n`)).toBeUndefined();
+    expect(findParseDepthViolation(`echo let ${chain}\n`)).toBeUndefined();
+  });
+
+  it('`let` in command position still counts: at a line start, after a keyword, separator, assignment prefix or builtin', () => {
+    for (const code of [
+      `let ${chain}\n`,
+      `if true; then let ${chain}; fi\n`,
+      `true && let ${chain}\n`,
+      `X=1 let ${chain}\n`,
+      `builtin let ${chain}\n`,
+      `x=$(let ${chain})\n`,
+      `f() { let ${chain}; }\n`,
+    ]) {
+      expect(findParseDepthViolation(code)?.kind).toBe('nesting');
+    }
   });
 });

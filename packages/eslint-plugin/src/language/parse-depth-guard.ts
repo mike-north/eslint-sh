@@ -15,6 +15,8 @@
  * - A run of consecutive comment lines makes the parser recurse once per
  *   line, with no nesting at all.
  * - `let` arguments are arithmetic too, so `let a=a=…` chains the same way.
+ *   Only a `let` in command position counts, so `docker run --name let …`
+ *   does not.
  *
  * {@link findParseDepthViolation} is a port of that estimate (sh-ast 0.7.0,
  * `dist/parse-depth-guard.js`, MIT, same author) with those gaps closed. It
@@ -68,10 +70,15 @@ export interface ParseDepthViolation {
   readonly index: number;
 }
 
-/** A pending heredoc: the delimiter line that ends it, and whether `<<-` strips leading tabs. */
+/**
+ * A pending heredoc: the delimiter line that ends it, whether `<<-` strips
+ * leading tabs, and whether the delimiter was quoted, which makes the body
+ * literal text with no expansions.
+ */
 interface HeredocInfo {
   readonly delimiter: string;
   readonly stripLeadingTabs: boolean;
+  readonly quoted: boolean;
 }
 
 /**
@@ -83,9 +90,12 @@ interface HeredocInfo {
  * - `case`: closed only by `esac`; a bare `)` in it ends a pattern.
  * - `backtick`: closed by the next unescaped backtick.
  * - `dquote`: a double-quoted string; only expansions inside it nest.
- * - `heredoc`: a heredoc body; only expansions inside it nest.
- * - `param`: `${…}`, closed by `}`. Its contents may be a slice offset,
- *   which is arithmetic, so arithmetic operators count in it.
+ * - `heredoc`: a heredoc body; only expansions inside it nest, and none do
+ *   when the delimiter was quoted.
+ * - `param`: `${…}`, closed by `}`. A default, replacement or pattern in it
+ *   is a word, not arithmetic.
+ * - `param-slice`: a `param` region once `${name:` turns out to start a
+ *   slice (`${x:1:2}`), whose offset and length are arithmetic.
  * - `arith`: a paren inside `$((…))`/`((…))`, or `$[…]`, or a subscript
  *   `[…]` inside arithmetic. Closed by `)` or `]`.
  * - `subscript`: `name[…]` in ordinary code. Closed by `]`, or dropped at an
@@ -98,6 +108,7 @@ type RegionKind =
   | 'dquote'
   | 'heredoc'
   | 'param'
+  | 'param-slice'
   | 'arith-paren'
   | 'arith-bracket'
   | 'subscript';
@@ -131,6 +142,7 @@ const WORD_DELIMITERS = new Set([
   '?',
   '*',
   ',',
+  ':',
   ' ',
   '\t',
   '\n',
@@ -184,9 +196,41 @@ function isDelimiterChar(ch: string | undefined): boolean {
 /** Region kinds whose contents are arithmetic, where `**`, `?` and `=` chain. */
 function isArithmetic(kind: RegionKind | undefined): boolean {
   return (
-    kind === 'arith-paren' || kind === 'arith-bracket' || kind === 'subscript' || kind === 'param'
+    kind === 'arith-paren' ||
+    kind === 'arith-bracket' ||
+    kind === 'subscript' ||
+    kind === 'param-slice'
   );
 }
+
+/** The text between `${` and a `:` when that `:` directly follows the parameter name, with an optional subscript. */
+const PARAMETER_NAME = /^[#!]?(?:[A-Za-z_][A-Za-z0-9_]*|[0-9]+|[@*#?$!-])(?:\[.*\])?$/su;
+
+/** Characters after `${name:` that make it a default, assignment, error or alternative, not a slice. */
+const NON_SLICE_AFTER_COLON = new Set(['-', '=', '?', '+']);
+
+/**
+ * Words after which the next word is still in command position: keywords
+ * that introduce a command list, and `!` and `time`, which prefix a pipeline.
+ */
+const COMMAND_PREFIX_WORDS = new Set([
+  'if',
+  'then',
+  'else',
+  'elif',
+  'do',
+  'while',
+  'until',
+  '!',
+  'time',
+]);
+
+/**
+ * A token that leaves the next word in command position: an assignment
+ * prefix (`X=1 let …`) or a builtin that runs its argument as a command.
+ */
+const COMMAND_PASSTHROUGH_TOKEN =
+  /^(?:[A-Za-z_][A-Za-z0-9_]*(?:\[[^\]]*\])?\+?=\S*|builtin|command)$/u;
 
 /**
  * Returns the first limit `text` exceeds, or `undefined` when it is within
@@ -200,6 +244,8 @@ export function findParseDepthViolation(text: string): ParseDepthViolation | und
   let chainLen = 0;
   let violationAt: number | undefined;
   const contextStack: RegionKind[] = [];
+  // Where each open region starts, parallel to `contextStack`.
+  const regionStartStack: number[] = [];
   const chainLenStack: number[] = [];
   const heredocInfoStack: HeredocInfo[] = [];
   const pendingHeredocs: HeredocInfo[] = [];
@@ -216,6 +262,8 @@ export function findParseDepthViolation(text: string): ParseDepthViolation | und
   // Inside a `let` command's arguments, which the parser reads as arithmetic,
   // until the statement ends.
   let inLet = false;
+  // Whether the next word in code mode is in command position.
+  let commandStart = true;
   let lineHasContent = false;
 
   const top = (): RegionKind | undefined => contextStack.at(-1);
@@ -227,6 +275,7 @@ export function findParseDepthViolation(text: string): ParseDepthViolation | und
   }
   function pushRegion(kind: RegionKind): void {
     contextStack.push(kind);
+    regionStartStack.push(i);
     chainLenStack.push(chainLen);
     chainLen = 0;
     bracketDepth++;
@@ -235,6 +284,7 @@ export function findParseDepthViolation(text: string): ParseDepthViolation | und
   /** Pushes a region that does not count as a level (a quoted string). */
   function pushQuote(kind: 'dquote' | 'heredoc'): void {
     contextStack.push(kind);
+    regionStartStack.push(i);
     chainLenStack.push(chainLen);
     chainLen = 0;
   }
@@ -243,6 +293,7 @@ export function findParseDepthViolation(text: string): ParseDepthViolation | und
     const kind = top();
     if (kind === undefined || !kinds.includes(kind)) return false;
     contextStack.pop();
+    regionStartStack.pop();
     chainLen = chainLenStack.pop() ?? 0;
     if (kind !== 'dquote' && kind !== 'heredoc' && bracketDepth > 0) bracketDepth--;
     return true;
@@ -284,6 +335,7 @@ export function findParseDepthViolation(text: string): ParseDepthViolation | und
     }
     if (next === '(') {
       pushRegion('other');
+      commandStart = true;
       return 2;
     }
     if (next === '{') {
@@ -295,6 +347,16 @@ export function findParseDepthViolation(text: string): ParseDepthViolation | und
       return 2;
     }
     return 0;
+  }
+  /** Whether the token before `index` leaves the word at `index` in command position. */
+  function followsCommandPassthrough(index: number): boolean {
+    let end = index;
+    while (end > 0 && (text[end - 1] === ' ' || text[end - 1] === '\t')) end--;
+    let start = end;
+    while (start > 0 && !WHITESPACE.has(text[start - 1]) && text[start - 1] !== ';') {
+      start--;
+    }
+    return start < end && COMMAND_PASSTHROUGH_TOKEN.test(text.slice(start, end));
   }
   /** Counts an arithmetic chain operator at `i`; returns the characters consumed, or 0. */
   function arithmeticChainOperator(): number {
@@ -367,6 +429,12 @@ export function findParseDepthViolation(text: string): ParseDepthViolation | und
       }
     }
 
+    if (kind === 'heredoc' && heredocInfoStack.at(-1)?.quoted === true) {
+      // A quoted delimiter makes the body literal: nothing in it nests.
+      i++;
+      continue;
+    }
+
     if (kind === 'heredoc' || kind === 'dquote') {
       if (ch === '\\') {
         i += 2;
@@ -393,6 +461,7 @@ export function findParseDepthViolation(text: string): ParseDepthViolation | und
 
     // Code mode: top level, or inside any other region.
     if (ch === '\\') {
+      commandStart = false;
       i += 2;
       continue;
     }
@@ -406,12 +475,14 @@ export function findParseDepthViolation(text: string): ParseDepthViolation | und
       continue;
     }
     if (ch === "'") {
+      commandStart = false;
       i++;
       while (i < n && text[i] !== "'") i++;
       if (i < n) i++;
       continue;
     }
     if (ch === '$' && text[i + 1] === "'") {
+      commandStart = false;
       i += 2;
       while (i < n && text[i] !== "'") {
         i += text[i] === '\\' ? 2 : 1;
@@ -420,15 +491,18 @@ export function findParseDepthViolation(text: string): ParseDepthViolation | und
       continue;
     }
     if (ch === '"') {
+      commandStart = false;
       pushQuote('dquote');
       i++;
       continue;
     }
     if (ch === '`') {
       toggleBacktick();
+      commandStart = top() === 'backtick';
       i++;
       continue;
     }
+    if (ch === '$') commandStart = false;
     const consumedDollar = dollarOpener();
     if (consumedDollar > 0) {
       i += consumedDollar;
@@ -448,18 +522,20 @@ export function findParseDepthViolation(text: string): ParseDepthViolation | und
         i += 2;
       } else {
         pushRegion('other');
+        commandStart = true;
         i++;
       }
       continue;
     }
     if (ch === '{') {
       pushRegion('other');
+      commandStart = true;
       i++;
       continue;
     }
     if (ch === '[') {
       const prev = i > 0 ? text[i - 1] : '';
-      if (isArithmetic(kind) && kind !== 'param') {
+      if (isArithmetic(kind)) {
         pushRegion('arith-bracket');
       } else if (IDENTIFIER_CHAR.test(prev)) {
         pushRegion('subscript');
@@ -484,7 +560,16 @@ export function findParseDepthViolation(text: string): ParseDepthViolation | und
       continue;
     }
     if (ch === '}') {
-      popRegion('other', 'param');
+      popRegion('other', 'param', 'param-slice');
+      i++;
+      continue;
+    }
+    if (ch === ':' && kind === 'param' && !NON_SLICE_AFTER_COLON.has(text[i + 1] ?? '')) {
+      // `${name:offset}`: from here to `}` is arithmetic.
+      const start = regionStartStack.at(-1) ?? i;
+      if (PARAMETER_NAME.test(text.slice(start + 2, i))) {
+        contextStack[contextStack.length - 1] = 'param-slice';
+      }
       i++;
       continue;
     }
@@ -505,8 +590,10 @@ export function findParseDepthViolation(text: string): ParseDepthViolation | und
       }
       while (j < n && (text[j] === ' ' || text[j] === '\t')) j++;
       let delimiter = '';
+      let quoted = false;
       const quote = text[j];
       if (quote === "'" || quote === '"') {
+        quoted = true;
         j++;
         while (j < n && text[j] !== quote) {
           delimiter += text[j] ?? '';
@@ -517,6 +604,7 @@ export function findParseDepthViolation(text: string): ParseDepthViolation | und
         while (j < n && isDelimiterChar(text[j])) {
           if (text[j] === '\\') {
             // `<<\EOF` quotes the delimiter; the backslash is not part of it.
+            quoted = true;
             j++;
             if (j < n) delimiter += text[j] ?? '';
             j++;
@@ -526,7 +614,7 @@ export function findParseDepthViolation(text: string): ParseDepthViolation | und
           j++;
         }
       }
-      pendingHeredocs.push({ delimiter, stripLeadingTabs });
+      pendingHeredocs.push({ delimiter, stripLeadingTabs, quoted });
       i = j;
       continue;
     }
@@ -539,6 +627,7 @@ export function findParseDepthViolation(text: string): ParseDepthViolation | und
         casePatternStack[casePatternStack.length - 1] = true;
       }
       inLet = false;
+      commandStart = true;
       resetChain();
       i++;
       continue;
@@ -546,6 +635,7 @@ export function findParseDepthViolation(text: string): ParseDepthViolation | und
     if (ch === '\n') {
       if (kind === 'subscript') popRegion('subscript');
       inLet = false;
+      commandStart = true;
       resetChain();
       i++;
       startNextHeredocIfAny();
@@ -553,18 +643,21 @@ export function findParseDepthViolation(text: string): ParseDepthViolation | und
     }
     if ((ch === '&' || ch === '|') && (text[i + 1] === '&' || text[i + 1] === '|')) {
       inLet = false;
+      commandStart = true;
       if (!inCasePatternPosition()) chainLink();
       i += 2;
       continue;
     }
     if (ch === '|') {
       inLet = false;
+      commandStart = true;
       if (!inCasePatternPosition()) chainLink();
       i++;
       continue;
     }
     if (ch === '&') {
       inLet = false;
+      commandStart = true;
       resetChain();
       i++;
       continue;
@@ -572,8 +665,10 @@ export function findParseDepthViolation(text: string): ParseDepthViolation | und
     if (isWordChar(ch)) {
       let j = i + 1;
       while (j < n && isWordChar(text[j])) j++;
-      if (!isArithmetic(kind)) {
-        const word = text.slice(i, j);
+      const word = text.slice(i, j);
+      const inCommandPosition = commandStart || followsCommandPassthrough(i);
+      commandStart = COMMAND_PREFIX_WORDS.has(word);
+      if (!isArithmetic(kind) && kind !== 'param') {
         if (STRUCTURAL_OPENER_KEYWORDS.has(word)) {
           pushRegion('other');
         } else if (STRUCTURAL_CLOSER_KEYWORDS.has(word)) {
@@ -583,7 +678,7 @@ export function findParseDepthViolation(text: string): ParseDepthViolation | und
           casePatternStack.push(true);
         } else if (word === 'esac' && popRegion('case')) {
           casePatternStack.pop();
-        } else if (word === 'let') {
+        } else if (word === 'let' && inCommandPosition) {
           inLet = true;
         }
       }
