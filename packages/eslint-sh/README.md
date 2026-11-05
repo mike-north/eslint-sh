@@ -242,6 +242,13 @@ to the `files` patterns in your config. `--no-warn-ignored` keeps a staged file 
 does not cover from failing the hook as an "ignored file" warning. File names are passed
 NUL-separated, so names with spaces work, and the hook does nothing when no shell file is staged.
 
+**Linting code you don't control.** The job above runs the checkout's own config and install,
+which is right for your own repository. When CI lints contributions from people who don't own the
+policy, a script can switch rules off with `# eslint-disable` comments, and the checkout's
+`eslint.config.mjs` is code the contributor wrote. See
+[linting code you don't control](https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-plugin/docs/untrusted-code.md)
+for a config that ignores those comments and a command that runs ESLint from outside the checkout.
+
 ## Editor setup
 
 Editors that run ESLint through its language server, such as the VS Code ESLint extension, run
