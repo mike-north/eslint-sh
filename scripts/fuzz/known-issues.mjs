@@ -13,6 +13,70 @@
 /** A here-document operator whose delimiter, quoted or not, starts with a non-ASCII character. */
 const NON_ASCII_HEREDOC_DELIMITER = /<<-?[ \t]*['"\\]?[^\x00-\x7f]/u;
 
+/**
+ * Whether some physical line of `text` (split at `\n` only, so U+2028 and
+ * U+2029 do not end a line) opens a here-document with a real `<<` or `<<-`
+ * operator (not `<<<`) and ends inside a `(` opened after that operator. The
+ * line is scanned the way the shell tokenizes it: parentheses inside single or
+ * double quotes, after a backslash, or in a comment do not count, and neither
+ * does a `<<` inside them. Here-document bodies are skipped, line by line up to
+ * each delimiter, since their text is not shell syntax.
+ */
+function opensHeredocBeforeOpenParen(text) {
+  const lines = text.split('\n').map((raw) => (raw.endsWith('\r') ? raw.slice(0, -1) : raw));
+  /** Bodies still to skip, in order: each delimiter and whether `<<-` strips its tabs. */
+  const pending = [];
+  for (const line of lines) {
+    if (pending.length > 0) {
+      const { delimiter, strip } = pending[0];
+      if ((strip ? line.replace(/^\t+/u, '') : line) === delimiter) pending.shift();
+      continue;
+    }
+    let quote = null;
+    let heredoc = false;
+    let depth = 0;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (quote === "'") {
+        if (ch === "'") quote = null;
+        continue;
+      }
+      if (ch === '\\') {
+        i++;
+        continue;
+      }
+      if (quote === '"') {
+        if (ch === '"') quote = null;
+        continue;
+      }
+      if (ch === "'" || ch === '"') quote = ch;
+      else if (ch === '#' && (i === 0 || /[ \t;&|()]/u.test(line[i - 1]))) break;
+      else if (ch === '<' && line[i + 1] === '<') {
+        if (line[i + 2] === '<') {
+          i += 2;
+          continue;
+        }
+        const strip = line[i + 2] === '-';
+        // The delimiter word: quote removal is all a here-document delimiter undergoes.
+        const word = /^[ \t]*((?:'[^']*'|"[^"]*"|\\.|[^\s;&|()<>])+)/u.exec(
+          line.slice(i + (strip ? 3 : 2)),
+        );
+        if (word)
+          pending.push({
+            delimiter: word[1].replace(/'([^']*)'|"([^"]*)"|\\(.)/gu, '$1$2$3'),
+            strip,
+          });
+        heredoc = true;
+        depth = 0;
+        i += strip ? 2 : 1;
+      } else if (heredoc && ch === '(') depth++;
+      else if (heredoc && ch === ')' && depth > 0) depth--;
+    }
+    if (heredoc && depth > 0) return true;
+  }
+  return false;
+}
+
 /** A comment (a `#` at a word start) whose line ends in a backslash. */
 const COMMENT_ENDING_IN_BACKSLASH = /(?:^|[ \t;])#[^\n]*\\\r?$/mu;
 
@@ -54,6 +118,16 @@ const KNOWN_ISSUES = [
       failure.signature === 'parse|(language)|original' &&
       program !== undefined &&
       COMMENT_ENDING_IN_BACKSLASH.test(program.text),
+  },
+  {
+    id: 'sh-ast-heredoc-body-inside-open-paren',
+    summary:
+      'sh-ast does not read a here-document body that starts inside a `(` left open on the operator\'s line: `cat <<X; (`, then `body`, `X`, `echo in`, `)` on the next lines fails with "unclosed here-document `X`" (the same with `$(` or `( :`), while bash and dash print `body` then `in`. After `{` or `then` it parses.',
+    // The swallowed lines can surface as any later parse error.
+    matches: (failure, program) =>
+      failure.signature === 'parse|(language)|original' &&
+      program !== undefined &&
+      opensHeredocBeforeOpenParen(program.text),
   },
   {
     id: 'sh-ast-heredoc-crlf-literal-position',
