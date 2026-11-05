@@ -274,6 +274,31 @@ describe('criterion 2: getPrintedReplacement prints an edited copy into a fix', 
     ).toBe("echo 'new'\n");
   });
 
+  it.each(['script\v.sh', 'script\f.sh', new TextEncoder().encode('script\v\f.sh')])(
+    'allows unprinted filename metadata %j in a whole-file fix',
+    (filename) => {
+      const result = fix("echo 'old'\n", (context) => ({
+        Word(word) {
+          if (context.sourceCode.resolveWordText(word) !== 'old') return;
+          const file = context.sourceCode.getEditableSyntax(context.sourceCode.ast);
+          if (file.Type !== 'File') throw new Error('expected an editable File');
+          file.Name = filename;
+          syntax.walk(file, (node) => {
+            if (node?.Type === 'SglQuoted') node.Value = 'new';
+            return true;
+          });
+          const { range, text } = context.sourceCode.getPrintedReplacement(word, file);
+          context.report({
+            node: word,
+            message: 'regenerate',
+            fix: (fixer) => fixer.replaceTextRange(range, text),
+          });
+        },
+      }));
+      expect(result).toEqual({ fixed: true, messages: [], output: "echo 'new'\n" });
+    },
+  );
+
   it('replaces the whole text for a File root, whatever node is reported', () => {
     const source = "# keep\necho 'old'\n";
     const messages = verify(source, (context) => ({
