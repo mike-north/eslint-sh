@@ -65,7 +65,8 @@ points but 4.3 for U+0080 to U+00FF, because the Bash 4.2 release writes those a
 instead of UTF-8. `sh/compat/no-nounset-empty-array` gates a behavior, not syntax: every Bash has
 `"${a[@]}"`, but through 4.3 an empty array aborts the script under `set -u`. `every` means every Bash release has the feature, so only
 `dialect: "posix"` can lack it: those three are the POSIX-only gates, and the other twenty-two are
-the version gates. The `bash-3.2` preset enables the version gates and the `posix-portable` preset
+the version gates. The `bash-3.2` preset enables twenty-one version gates, excluding the opt-in
+`sh/compat/no-nounset-empty-array`, and the `posix-portable` preset
 enables all twenty-five; see
 [Presets](#presets).
 
@@ -109,12 +110,15 @@ A gated feature is available, and its rule reports nothing, according to these r
 
 ## Presets
 
-Two presets name a deployment target and enable every rule that enforces it, so you do not list
-the rules yourself:
+Two presets name a deployment target and enable its checks, with the empty-array nounset check
+an explicit opt-in for Bash:
 
 - **`sh.configs['bash-3.2']`** sets `languageOptions: { dialect: 'bash', shellVersion: '3.2' }`
-  and enables all twenty-two version-gated `compat/*` rules at `error`. Use it for scripts that must run on the Bash
-  3.2 that macOS ships as `/bin/bash`.
+  and enables twenty-one version-gated `compat/*` rules at `error`. Use it for scripts that must run on the Bash
+  3.2 that macOS ships as `/bin/bash`. It leaves `sh/compat/no-nounset-empty-array` off: enable
+  that rule explicitly when a script uses `set -u` and arrays that can really be empty. The rule
+  cannot prove safety across every caller or helper contract; see its
+  [configuration example](./rules/compat/no-nounset-empty-array.md#options).
 - **`sh.configs['posix-portable']`** reports the Bash-only constructs in the table above, which
   fail or read as unset on dash, but not `local`, `echo -e` or the others listed under
   [What `posix-portable` does not report](#what-posix-portable-does-not-report), so a clean run does

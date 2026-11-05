@@ -91,7 +91,8 @@ export type { WrapperSpec } from 'sh-ast/analyze';
  * every `recommended` rule plus the contract rules, all at `error`.
  * `configs['bash-3.2']` and `configs['posix-portable']` are deployment-target
  * packs: the first sets `languageOptions.shellVersion: "3.2"` and enables
- * every version-gated `compat/*` rule; the second sets
+ * the version-gated `compat/*` rules except the opt-in
+ * `compat/no-nounset-empty-array`; the second sets
  * `languageOptions.dialect: "posix"`, enables the `compat/*` rules and the
  * shebang/dialect check, and requires `set -eu`; it reports named constructs
  * that fail on dash, not every non-POSIX construct, and leaves `local`,
