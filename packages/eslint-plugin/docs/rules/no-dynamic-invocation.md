@@ -30,7 +30,8 @@ wrappers_: commands that run the word after them. `time ls` runs `ls`, and
   `bash ./build.sh` runs `./build.sh`. `bash -c STRING`, including a one-letter cluster such as
   `bash -lc STRING`, runs an embedded string. `bash -s` and a bare `bash` read commands from
   standard input, so the shell itself is the command.
-- Any names you add with `allowWrappers`.
+- Project wrappers declared in `settings: { sh: { transparentWrappers: ['with-retry'] } }`,
+  and the shared network wrapper. See [shared transparent wrappers](../transparent-wrappers.md).
 
 A command then reports in one of two ways:
 
@@ -45,8 +46,9 @@ A command then reports in one of two ways:
 
 The rule is syntactic by design. It doesn't track values, so `cmd=ls; "$cmd"` reports. Aliases
 need no handling: non-interactive shells don't expand them, so an alias name is an ordinary
-static command word. Wrapper names match exactly, so `/bin/bash -c …` is a static command named
-`/bin/bash`, not a shell wrapper.
+static command word. Utility wrappers match absolute paths by basename, so `/bin/bash -c …` runs an
+embedded command. Configured utility wrappers also match relative paths; builtin specs
+require exact names.
 
 It does not depend on `languageOptions`.
 
@@ -56,18 +58,20 @@ It does not depend on `languageOptions`.
   `dynamicInvocation` inside a function with one of these names, at any nesting depth, does not
   report. The same command outside that function still reports. `embeddedCommand` still reports
   inside these functions. Each use of the dispatcher stays visible at its call sites.
-- `allowWrappers` (`string[]`, default `[]`): extra transparent wrappers, added to the built-in
-  list above. The word after one is checked as the command that runs. An added wrapper has no
-  known options, so a flag right after it (`with-retry -n 3 curl`) makes the command unknown and
-  reports. A name already in the built-in list keeps its built-in option handling.
+Project wrapper facts belong in shared settings, with no rule override. The former
+`allowWrappers` option is rejected. It added checks rather than suppressing them:
+move its list to shared settings to preserve those checks across all wrapper-following
+rules. Use `allowInFunctions` or a justified ESLint disable comment for an actual allowance.
+See [migration](../transparent-wrappers.md#migration).
 
 ```js
 // eslint.config.js
 {
+  settings: { sh: { transparentWrappers: ['with-retry'] } },
   rules: {
     'sh/no-dynamic-invocation': [
       'error',
-      { allowInFunctions: ['dispatch'], allowWrappers: ['with-retry'] },
+      { allowInFunctions: ['dispatch'] },
     ],
   },
 }
@@ -91,9 +95,9 @@ bash -c "$script"         # embeddedCommand: a string of shell code
 sh -c 'make test'         # embeddedCommand, even for a literal string
 ```
 
-With `{ allowWrappers: ['with-retry'] }`:
+With `settings: { sh: { transparentWrappers: ['with-retry'] } }`:
 
-<!-- example: {"options": {"allowWrappers": ["with-retry"]}, "findings": 1, "messageIds": ["dynamicInvocation"]} -->
+<!-- example: {"settings": {"sh": {"transparentWrappers": ["with-retry"]}}, "findings": 1, "messageIds": ["dynamicInvocation"]} -->
 ```sh
 with-retry "$c"           # the wrapped command is dynamic
 ```
@@ -110,9 +114,10 @@ alias ll='ls -l'
 ll                        # an alias name is a static command word
 ```
 
-With `{ allowInFunctions: ['dispatch'], allowWrappers: ['with-retry'] }`:
+With `{ allowInFunctions: ['dispatch'] }` and
+`settings: { sh: { transparentWrappers: ['with-retry'] } }`:
 
-<!-- example: {"options": {"allowInFunctions": ["dispatch"], "allowWrappers": ["with-retry"]}} -->
+<!-- example: {"options": {"allowInFunctions": ["dispatch"]}, "settings": {"sh": {"transparentWrappers": ["with-retry"]}}} -->
 ```sh
 dispatch() {
   "$@"                    # allowed inside the dispatcher

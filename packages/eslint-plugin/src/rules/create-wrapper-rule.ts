@@ -38,6 +38,8 @@
  */
 import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
 import type { Argv0ChainWord, Argv0Resolution, WrapperSpec } from 'sh-ast/analyze';
+
+import { resolveTransparentWrappers } from './resolve-transparent-wrappers.js';
 import { definedFunctionNames } from '../command-harvest/harvest-commands.js';
 import type { ShellCommandSite } from '../language/command-resolution.js';
 import { createRule, packageDocsUrl } from './create-rule.js';
@@ -580,7 +582,14 @@ export function buildWrapperRule<RuleOptions extends unknown[] = []>(
       schema: [],
       messages: WRAPPER_RULE_MESSAGES,
     },
-    create: (context) => wrapperRuleListeners(compiled, context),
+    create: (context) =>
+      wrapperRuleListeners(
+        {
+          ...compiled,
+          transparentWrappers: resolveTransparentWrappers(context, compiled.transparentWrappers),
+        },
+        context,
+      ),
   });
 }
 

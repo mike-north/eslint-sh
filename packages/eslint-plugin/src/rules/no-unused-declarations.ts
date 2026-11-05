@@ -71,6 +71,8 @@
 import type { RuleTextEditor } from '@eslint/core';
 import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
 import type { Argv0Resolution, WordResolution, WrapperSpec } from 'sh-ast/analyze';
+
+import { resolveTransparentWrappers } from './resolve-transparent-wrappers.js';
 import { harvestCommands } from '../command-harvest/harvest-commands.js';
 import { harvestWrapperTable } from '../command-harvest/wrapper-table.js';
 import type { ShellCommandSite } from '../language/command-resolution.js';
@@ -81,29 +83,10 @@ import type {
 } from '../declaration-conventions/declaration-convention.js';
 import { readDeclaredCommands } from '../declaration-conventions/read-declared-commands.js';
 import { resolveDeclarationConvention } from './resolve-declaration-convention.js';
-import { networkWrapperSpec } from './resolve-network-wrapper.js';
 import { SHELL_WRAPPER } from './transparent-wrappers.js';
 
 /** The registry name of this rule (`sh/no-unused-declarations` in a user's config). */
 const RULE_NAME = 'no-unused-declarations';
-
-/**
- * The rule's single options object. It mirrors `no-undeclared-commands`'
- * options, so a project configures both rules with the same wrappers and
- * they compute the same usage.
- *
- * @internal
- */
-export interface NoUnusedDeclarationsOptions {
-  /**
-   * Names of project-specific transparent wrappers (`with-retry`), added to
-   * the default wrapper table (see `harvestWrapperTable`). The word after a
-   * listed wrapper is the command it runs, so `with-retry curl` uses `curl`
-   * as well as `with-retry`, and `with-retry "$tool"` runs a command the
-   * file cannot name.
-   */
-  readonly transparentWrappers?: readonly string[];
-}
 
 /**
  * A shell name (`cleanup`, `_on_exit`): the form of a `trap` action that
@@ -276,7 +259,7 @@ function sourceText(declared: FileDeclaredCommand | DescribedDeclaredCommand): s
  * @internal
  */
 export const noUnusedDeclarations = createRule<
-  [NoUnusedDeclarationsOptions?],
+  [],
   'unusedDeclaration' | 'unusedFileDeclaration' | 'unusedDescribedDeclaration'
 >({
   name: RULE_NAME,
@@ -287,19 +270,7 @@ export const noUnusedDeclarations = createRule<
         'Disallow declaring external commands that a script never uses, per the configured declaration convention',
     },
     fixable: 'code',
-    schema: [
-      {
-        type: 'object',
-        properties: {
-          transparentWrappers: {
-            type: 'array',
-            items: { type: 'string', minLength: 1 },
-            uniqueItems: true,
-          },
-        },
-        additionalProperties: false,
-      },
-    ],
+    schema: [],
     messages: {
       unusedDeclaration:
         "'{{command}}' is declared but never used. Remove the declaration so the script's stated dependencies match what it runs.",
@@ -315,10 +286,9 @@ export const noUnusedDeclarations = createRule<
       return {};
     }
     const { sourceCode } = context;
-    const transparentWrappers = harvestWrapperTable(
-      sourceCode.dialect,
-      context.options[0]?.transparentWrappers ?? [],
-      networkWrapperSpec(context.settings),
+    const transparentWrappers = resolveTransparentWrappers(
+      context,
+      harvestWrapperTable(sourceCode.dialect),
     );
     // The completeness check follows the harvest's table plus shells
     // invoked as commands, so `bash -c '…'` and `sh -c '…'` resolve to an

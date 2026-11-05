@@ -6,6 +6,10 @@ Disallow reading secret-shaped environment variables, such as `$GITHUB_TOKEN`, o
 | ---------------- | ----------- | --------- |
 | `agent-authored` (error) | not fixable | `sh/sh`   |
 
+Project wrapper facts are shared through
+`settings: { sh: { transparentWrappers: ['with-retry'] } }`. This rule follows
+those wrappers and the shared network wrapper; see [shared transparent wrappers](../transparent-wrappers.md).
+
 ## Rule details
 
 Once a secret is expanded into a command's arguments, every user on the machine can read it

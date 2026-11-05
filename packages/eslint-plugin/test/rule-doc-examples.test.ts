@@ -92,9 +92,15 @@ async function runExample(
             ? {}
             : { shellVersion: annotation.shellVersion }),
         },
-        ...(annotation.convention === undefined
-          ? {}
-          : { settings: { sh: { declarationConvention: commentPragma } } }),
+        settings: {
+          ...annotation.settings,
+          sh: {
+            ...annotation.settings?.sh,
+            ...(annotation.convention === undefined
+              ? {}
+              : { declarationConvention: commentPragma }),
+          },
+        },
         rules: {
           [`sh/${ruleName}`]:
             annotation.options === undefined ? 'error' : ['error', annotation.options],
@@ -183,6 +189,12 @@ describe('example extraction', () => {
     'e',
     '```',
   ].join('\n');
+
+  it('retains nested shared settings for an executable example', () => {
+    const settings = { sh: { transparentWrappers: ['with-retry'] } };
+    const markdown = `### Incorrect\n<!-- example: ${JSON.stringify({ settings })} -->\n\`\`\`sh\nwith-retry eval x\n\`\`\`\n`;
+    expect(extractExamples('no-eval.md', markdown)[0].annotation).toEqual({ settings });
+  });
 
   it('collects only sh fences under the Incorrect and Correct headings, in order', () => {
     expect(

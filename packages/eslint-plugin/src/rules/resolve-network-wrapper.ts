@@ -1,24 +1,6 @@
 /**
- * The shared `settings.sh.networkWrapper` binding: the one place a project
- * names the wrapper its network commands must run through, so every rule
- * whose findings depend on that wrapper reads the same declaration.
- *
- * Two different statements are involved, and this setting makes only one of
- * them:
- *
- * - **Policy:** network commands must run through this wrapper. That is what
- *   `sh/require-network-wrapper` enforces, and this setting states it.
- * - **Fact:** this wrapper runs the command named after it. The policy implies
- *   the fact (a wrapper that encloses `curl` runs `curl`), so
- *   `sh/no-undeclared-commands` and `sh/no-unused-declarations` look through
- *   the network wrapper when it is set here. The converse does not hold: a
- *   transparent wrapper such as `with-lock` is not the network wrapper, and
- *   stays in those rules' `transparentWrappers` option.
- *
- * ESLint gives a rule no way to read another rule's options, so a wrapper set
- * only as `require-network-wrapper`'s `wrapper` option is invisible to the
- * declaration rules. Shared settings are visible to every rule; that is why
- * the one declaration lives here.
+ * Reads the shared network policy and validates JSON-expressible wrapper specs.
+ * A network wrapper also supplies a transparent-wrapper fact to every consumer.
  */
 import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
 import type { WrapperSpec } from 'sh-ast/analyze';
@@ -48,16 +30,16 @@ function isStringList(value: unknown): value is readonly string[] {
   );
 }
 
-/** Throws the setting's configuration error with `detail`. */
-function invalid(detail: string): never {
-  throw new Error(`Invalid ${SETTING}: ${detail}`);
-}
-
 /**
  * Checks a configured value and returns it typed: a non-empty command name,
  * or a `WrapperSpec` object made of the JSON-expressible fields.
+ * @internal
  */
-function validate(value: unknown): string | WrapperSpec {
+export function validateWrapperSetting(value: unknown, setting: string): string | WrapperSpec {
+  /** Names the configuration binding instead of exposing an analysis failure. */
+  function invalid(detail: string): never {
+    throw new Error(`Invalid ${setting}: ${detail}`);
+  }
   if (typeof value === 'string') {
     if (value.length === 0) invalid('expected a command name or a wrapper spec, but got "".');
     return value;
@@ -106,7 +88,7 @@ export function readNetworkWrapperSetting(
   const sh = settings.sh;
   if (typeof sh !== 'object' || sh === null) return undefined;
   const value = (sh as Record<string, unknown>).networkWrapper;
-  return value === undefined ? undefined : validate(value);
+  return value === undefined ? undefined : validateWrapperSetting(value, SETTING);
 }
 
 /**
@@ -128,4 +110,21 @@ export function networkWrapperSpec(
       names: [wrapper],
     }
   );
+}
+
+/**
+ * Structural equality for JSON wrapper facts, independent of object key order.
+ * Names and flag lists are sets; spelling a spec's fields in another order must
+ * not create a policy conflict.
+ * @internal
+ */
+export function sameWrapperSpec(left: WrapperSpec, right: WrapperSpec): boolean {
+  const canonical = (spec: WrapperSpec): string =>
+    JSON.stringify(
+      [...KNOWN_FIELDS].sort().flatMap((key) => {
+        const value: unknown = (spec as unknown as Record<string, unknown>)[key];
+        return value === undefined ? [] : [[key, isStringList(value) ? [...value].sort() : value]];
+      }),
+    );
+  return canonical(left) === canonical(right);
 }

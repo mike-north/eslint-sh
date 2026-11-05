@@ -1,0 +1,72 @@
+# Shared transparent wrappers
+
+A transparent wrapper runs a command named in its arguments. Declare that project fact
+once so every wrapper-following rule sees the same command chain:
+
+```js
+{
+  settings: {
+    sh: {
+      transparentWrappers: ['with-retry', { names: ['audit-run'], argFlags: ['--ticket'] }],
+    },
+  },
+}
+```
+
+Entries are non-empty names or JSON-expressible `WrapperSpec` objects. A name preserves
+the known option shape of a default wrapper such as `timeout`; an unfamiliar name
+takes no flags. A spec can declare `names`, `noArgFlags`, `argFlags`,
+`unresolvableFlags`, `stopsChainFlags`, `positionalOperandsBeforeCommand`,
+`assignmentOperands` (`shell-identifier`, `env`, or `sudo`), and `shellBuiltin`.
+`names` is required and non-empty. Regex fields and functions are not accepted.
+An unknown flag stops analysis rather than guessing which operand is the command.
+
+Project specs precede each rule's built-in table, including when a project spec names a
+default wrapper. Duplicate project names and malformed entries are configuration errors.
+The shared network policy, for example
+`settings: { sh: { networkWrapper: 'with-retry' } }`, also supplies a transparent-wrapper
+fact. Conflicting specs for the same name in these two settings are errors. A network
+rule's `wrapper` option must agree with a configured shared network policy; it cannot
+override it silently. Equivalent names/specs are accepted regardless of object key order
+or flag-list order.
+
+Utility wrappers invoked by absolute or relative path match by basename:
+`/opt/bin/with-retry curl x` and `./bin/with-retry curl x` both run `curl`.
+The written wrapper path remains a dependency in declaration harvesting. Specs with
+`shellBuiltin: true` require exact names: `/tmp/command` cannot acquire the shell
+builtin's semantics. These are syntactic declarations; no wrapper or corpus script is
+executed or inspected to infer its behavior.
+
+Every built-in that follows wrappers reads these facts: `no-undeclared-commands`,
+`no-unused-declarations`, `no-dynamic-invocation`, `no-eval`, `no-unchecked-cd`,
+`no-secret-env-reads`, `no-masked-exit-status`, and the command-based compatibility
+rules. `require-network-wrapper` and rules made with `createWrapperRule` do too.
+Rules retain their own built-in scopes and reporting policies. `quote-expansions`
+checks expansion positions directly and does not follow wrappers.
+
+## Migration
+
+Remove the `transparentWrappers` option from `no-undeclared-commands` and
+`no-unused-declarations`, and remove `allowWrappers` from `no-dynamic-invocation`.
+Move the list to `settings: { sh: { transparentWrappers: ['with-retry'] } }`.
+Removed rule options fail ESLint schema validation; no per-rule override exists.
+
+`allowWrappers` added checks: it made the rule follow the wrapper and report a
+dynamic operand such as `with-retry "$cmd"`. Moving its list preserves that check
+and makes every other wrapper-following rule see it too. To suppress a dynamic
+dispatcher, use `allowInFunctions` or a justified ESLint disable comment.
+
+Findings can change on unchanged scripts once project wrappers are configured:
+wrapped `eval`, unchecked `cd`, dynamic invocations, compatibility features, and
+unwrapped network commands become visible. An allowed secret sink behind a project
+wrapper can become recognized, and incomplete usage behind a wrapper can prevent an
+unsafe unused-declaration fix.
+
+## Rule packs
+
+Call `resolveTransparentWrappers(context, builtIns)` from a rule's `create()` and
+pass its result as the analysis `transparentWrappers` table. Omit `builtIns` to use
+the default table. The resolver composes shared facts with that scope, validates
+configuration, and adds path spellings from the linted file without mutating inputs.
+Both `eslint-sh` and `@eslint-sh/eslint-plugin` export it and
+`TransparentWrappersBindingContext`.

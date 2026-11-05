@@ -156,9 +156,14 @@ ShellLanguage }, rules, configs: { recommended, 'agent-authored', 'bash-3.2', 'p
   `ShellRuleVisitor`. See [Writing your own rules](#writing-your-own-rules).
 - `resolveDeclarationConvention` / `DeclarationConventionBindingContext` — resolves the declaration
   convention bound for a rule (its `declarationConvention` option, else
-  `settings.sh.declarationConvention`, else `null`) with the validation and error messages the
+  `settings: { sh: { declarationConvention: commentPragma } }`, else `null`) with the validation and error messages the
   built-in consumers use, so a rule of your own can read the convention. See [declaration
   conventions](./docs/declaration-conventions.md#reading-the-convention-in-your-own-rule).
+- `resolveTransparentWrappers` / `TransparentWrappersBindingContext` — resolves project wrapper
+  facts from `settings: { sh: { transparentWrappers: ['with-retry'] } }` and the shared network
+  wrapper, composed with a rule's built-in scope. Every wrapper-following built-in uses it;
+  rule packs can use the same validation, precedence and path matching. See
+  [shared transparent wrappers](./docs/transparent-wrappers.md).
 - `createWrapperRule` / `WrapperRuleConfig` / `WrapperRuleSubcommands` / `WrapperSpec` — the
   factory for "command X must be run through wrapper Y" rules a rule pack
   binds to its own commands and wrapper. `sh/require-network-wrapper` is the built-in rule made

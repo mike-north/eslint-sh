@@ -93,9 +93,10 @@ export const noSource = createCompatRule<NoSourceMessageId>({
   create(context, gate) {
     const { sourceCode } = context;
     const fileDefinesSource = definedFunctionNames(sourceCode).has(SOURCE);
+    const reachableWord = reachableCommandWord(context, SOURCE);
     return {
       CallExpr(node) {
-        const word = reachableCommandWord(sourceCode, node, SOURCE);
+        const word = reachableWord(node);
         if (word === undefined) return;
         // Only a name written directly can run a function: a wrapper skips it.
         if (fileDefinesSource && sourceCode.getCommandName(node) === SOURCE) return;

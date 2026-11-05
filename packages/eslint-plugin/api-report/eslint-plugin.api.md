@@ -133,6 +133,9 @@ export { ResolveArgv0Options }
 export function resolveDeclarationConvention(context: DeclarationConventionBindingContext): DeclarationConvention | null;
 
 // @public
+export function resolveTransparentWrappers(context: TransparentWrappersBindingContext, builtIns?: readonly WrapperSpec[]): readonly WrapperSpec[];
+
+// @public
 export function resolveWord(word: ShellNodeOf<'Word'>, options?: ResolveWordOptions): WordResolution;
 
 // @public
@@ -360,6 +363,12 @@ export class ShellSourceCode extends TextSourceCodeBase<{
 export type ShellTypedListeners = {
     [Type in ShellNodeType as Type | `${Type}:exit`]?: ShellListener<ShellNodeOf<Type>>;
 };
+
+// @public
+export interface TransparentWrappersBindingContext {
+    readonly settings: SettingsConfig;
+    readonly sourceCode: ShellSourceCode;
+}
 
 export { WordResolution }
 

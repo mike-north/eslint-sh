@@ -15,7 +15,7 @@ script's real surface. This rule reports each declared command the script never 
 converse of [`sh/no-undeclared-commands`](./no-undeclared-commands.md).
 
 The rule needs a **declaration convention**, which says how your project declares commands. Bind
-one with `settings.sh.declarationConvention`. The plugin ships one, `commentPragma`, which reads
+one with `settings: { sh: { declarationConvention: commentPragma } }`. The plugin ships one, `commentPragma`, which reads
 `# uses: jq curl` comments from a script's header. See
 [Declaration conventions](../declaration-conventions.md) to write your own. **With no convention
 bound, the rule reports nothing**, so turning it on is safe until your project picks a convention.
@@ -135,18 +135,17 @@ the whole line goes with its `\n` or `\r\n`. When several names on one line are 
 edits touch, so ESLint applies one per pass. `eslint --fix` runs passes until nothing changes, so
 a line whose every name is unused is removed entirely.
 
-## Options
+## Shared settings
 
-- `transparentWrappers` (`string[]`, default `[]`): names of your project's own wrapper
-  commands, added to the built-in wrappers. The word after a listed wrapper is the command it
-  runs. With `['with-retry']`, `with-retry curl x` runs `curl`, and `with-retry "$tool"` runs a
-  command the rule can't name, so the file is incomplete usage and reports nothing. A listed
-  wrapper takes no flags, so `with-retry -n 3 curl` is incomplete usage too: the rule stops at
-  `-n` and can't tell what runs. Give this option the same value as
-  `sh/no-undeclared-commands`' option of the same name, or the two rules will disagree about what
-  the script uses. Your network wrapper doesn't need listing here when it is set in
-  `settings.sh.networkWrapper`: this rule looks through it, with the options its spec declares
-  (see [`sh/require-network-wrapper`](./require-network-wrapper.md#declaring-the-wrapper-once-settingsshnetworkwrapper)).
+This rule has no options. Declare project wrapper facts once with
+`settings: { sh: { transparentWrappers: ['with-retry'] } }`.
+Every wrapper-following rule reads that setting, including the other declaration rule.
+Entries accept names or flag-bearing specs, for example
+`settings: { sh: { transparentWrappers: [{ names: ['with-retry'], argFlags: ['-n'] }] } }`.
+Then `with-retry -n 3 curl` uses both `with-retry` and `curl`.
+The shared network wrapper is also followed automatically. Utility wrappers invoked
+by absolute or relative path count by basename; builtin specs require exact names.
+See [shared transparent wrappers](../transparent-wrappers.md) for precedence and migration.
 
 The convention is not a rule option. Bind it in `settings`, because ESLint copies rule options
 with `structuredClone`, which cannot copy a convention's methods.
@@ -155,17 +154,15 @@ with `structuredClone`, which cannot copy a convention's methods.
 // eslint.config.js
 import sh, { commentPragma } from '@eslint-sh/eslint-plugin';
 
-const wrappers = { transparentWrappers: ['with-retry'] };
-
 export default [
   {
     files: ['**/*.sh'],
     plugins: { sh },
     language: 'sh/sh',
-    settings: { sh: { declarationConvention: commentPragma } },
+    settings: { sh: { declarationConvention: commentPragma, transparentWrappers: ['with-retry'] } },
     rules: {
-      'sh/no-undeclared-commands': ['error', wrappers],
-      'sh/no-unused-declarations': ['error', wrappers],
+      'sh/no-undeclared-commands': 'error',
+      'sh/no-unused-declarations': 'error',
     },
   },
 ];
@@ -173,11 +170,11 @@ export default [
 
 ## Examples
 
-With `commentPragma` bound and `{ transparentWrappers: ['with-retry'] }`:
+With `commentPragma` bound and `settings: { sh: { transparentWrappers: ['with-retry'] } }`:
 
 ### Incorrect
 
-<!-- example: {"convention": "commentPragma", "options": {"transparentWrappers": ["with-retry"]}, "findings": 3} -->
+<!-- example: {"convention": "commentPragma", "settings": {"sh": {"transparentWrappers": ["with-retry"]}}, "findings": 3} -->
 ```sh
 #!/usr/bin/env bash
 # uses: jq curl docker   # docker is never run
@@ -189,7 +186,7 @@ curl -s "$URL" | jq .
 
 ### Correct
 
-<!-- example: {"convention": "commentPragma", "options": {"transparentWrappers": ["with-retry"]}} -->
+<!-- example: {"convention": "commentPragma", "settings": {"sh": {"transparentWrappers": ["with-retry"]}}} -->
 ```sh
 #!/usr/bin/env bash
 # uses: jq curl git sudo date with-retry

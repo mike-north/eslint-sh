@@ -132,6 +132,19 @@ A rule that receives `null` should register no listeners: with no convention bou
 </td></tr>
 <tr><td>
 
+[resolveTransparentWrappers(context, builtIns)](./eslint-plugin.resolvetransparentwrappers.md)
+
+
+</td><td>
+
+Returns the shared project wrappers followed by `builtIns` (defaults when omitted). Entries accept command names or JSON-expressible `WrapperSpec`<!-- -->s in `settings: { sh: { transparentWrappers: [...] } }`<!-- -->. The shared network wrapper is also transparent; conflicting specs for the same project name throw rather than allowing policies to disagree. Duplicate project names are rejected so list order cannot silently choose their meaning.
+
+Utility wrappers match absolute and relative paths by basename. Path words remain unchanged in analysis results. `shellBuiltin: true` entries match exact names only: an executable path cannot acquire in-process semantics. The input tables are never mutated.
+
+
+</td></tr>
+<tr><td>
+
 [resolveWord(word, options)](./eslint-plugin.resolveword.md)
 
 
@@ -327,6 +340,17 @@ What a rule author hands to [defineShellRule()](./eslint-plugin.defineshellrule.
 The listener map a shell rule's `create()` returns. Keys are node types or esquery selectors written against the lint view's spelling (for example `CallExpr[args.0.parts.0.value='jq']` or the `:command` selector class), optionally suffixed with `:exit`<!-- -->. ESLint calls each listener with the matched node and its parent (the parent is `undefined` for the root `File`<!-- -->).
 
 A key that is exactly a node type, with or without `:exit` (`CallExpr`<!-- -->, `Word:exit`<!-- -->), types its listener's node as that node type, so `CallExpr(node) { node.args }` reads `args` with no `type` check. Any other selector string (`*`<!-- -->, `CallExpr[…]`<!-- -->, `:command`<!-- -->, `Stmt > CallExpr`<!-- -->) matches nodes of more than one type, or of one type the key does not state, so its listener receives the whole [ShellNode](./eslint-plugin.shellnode.md) union: narrow it on `type`<!-- -->.
+
+
+</td></tr>
+<tr><td>
+
+[TransparentWrappersBindingContext](./eslint-plugin.transparentwrappersbindingcontext.md)
+
+
+</td><td>
+
+The rule-context fields needed to resolve shared wrappers and their path spellings.
 
 
 </td></tr>

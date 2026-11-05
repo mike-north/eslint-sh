@@ -6,6 +6,10 @@ Require the failure of `cd`, `pushd` and `popd` to be checked, so a script never
 | ------------------------------- | ---------------------------- | --------- |
 | `recommended`, `agent-authored` | suggestions (append `\|\| exit`) | `sh/sh`   |
 
+Project wrapper facts are shared through
+`settings: { sh: { transparentWrappers: ['with-retry'] } }`. This rule follows
+those wrappers and the shared network wrapper; see [shared transparent wrappers](../transparent-wrappers.md).
+
 ## Rule details
 
 When `cd` fails, the script keeps running in the directory it was already in, and every relative

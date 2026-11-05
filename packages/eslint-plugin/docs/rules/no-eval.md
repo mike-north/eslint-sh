@@ -7,6 +7,10 @@ of code a script runs can be reviewed before it runs.
 | ------- | ------------ | --------- |
 | `recommended`, `agent-authored` | not fixable | `sh/sh` |
 
+Project wrapper facts are shared through
+`settings: { sh: { transparentWrappers: ['with-retry'] } }`. This rule follows
+those wrappers and the shared network wrapper; see [shared transparent wrappers](../transparent-wrappers.md).
+
 ## Rule details
 
 A script you can review is a script whose code is all in front of you. Two constructs defeat

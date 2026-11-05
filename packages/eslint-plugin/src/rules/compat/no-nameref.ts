@@ -48,7 +48,7 @@ export const noNameref = createCompatRule<NoNamerefMessageId>({
     const { sourceCode } = context;
     const messageId = sourceCode.dialect === 'posix' ? 'namerefPosix' : 'nameref';
     return declarationFlagVisitor(
-      sourceCode,
+      context,
       'n',
       (node, command) => {
         context.report({ node, messageId, data: { ...gate, command } });

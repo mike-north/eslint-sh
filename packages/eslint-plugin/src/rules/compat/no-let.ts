@@ -56,9 +56,10 @@ export const noLet = createCompatRule<NoLetMessageId>({
   create(context, gate) {
     const { sourceCode } = context;
     const fileDefinesLet = definedFunctionNames(sourceCode).has(LET);
+    const reachableWord = reachableCommandWord(context, LET);
     return {
       CallExpr(node) {
-        const word = reachableCommandWord(sourceCode, node, LET);
+        const word = reachableWord(node);
         if (word === undefined) return;
         // Only a name written directly can run a function: a wrapper skips it.
         if (fileDefinesLet && sourceCode.getCommandName(node) === LET) return;

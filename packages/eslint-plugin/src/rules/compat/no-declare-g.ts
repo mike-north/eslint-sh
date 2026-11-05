@@ -55,7 +55,7 @@ export const noDeclareG = createCompatRule<NoDeclareGMessageId>({
     },
   },
   create(context, gate) {
-    return declarationFlagVisitor(context.sourceCode, 'g', (node, command, options) => {
+    return declarationFlagVisitor(context, 'g', (node, command, options) => {
       if (!isPlainAssignmentEquivalent(options)) {
         context.report({
           node,

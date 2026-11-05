@@ -28,6 +28,8 @@
  * - Matching is a name pattern, not secret detection.
  */
 import { AlternateUnset, AlternateUnsetOrNull } from 'sh-ast/analyze';
+
+import { resolveTransparentWrappers } from './resolve-transparent-wrappers.js';
 import { createRule } from './create-rule.js';
 import { compileUserPattern } from './user-pattern.js';
 import type { ShellNode, ShellNodeOf } from '../language/syntax-view.js';
@@ -120,6 +122,7 @@ export const noSecretEnvReads = createRule<[NoSecretEnvReadsOptions?], 'secretEn
     );
     const allowedSinks = new Set(options?.allowedSinks ?? []);
     const { sourceCode } = context;
+    const transparentWrappers = resolveTransparentWrappers(context);
 
     const isSecretName = (name: string): boolean => patterns.some((pattern) => pattern.test(name));
 
@@ -130,6 +133,7 @@ export const noSecretEnvReads = createRule<[NoSecretEnvReadsOptions?], 'secretEn
       // command-string selector does not change that recipient; judging its code
       // belongs to no-dynamic-invocation rather than this explicit allowance.
       const effective = sourceCode.resolveInvokedCommand(callExpr, {
+        transparentWrappers,
         embeddedCommandInterpreters: [],
       })?.effective;
       if (!effective?.static) return false;

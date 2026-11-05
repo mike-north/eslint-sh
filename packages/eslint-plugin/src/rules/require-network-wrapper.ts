@@ -4,8 +4,8 @@
  *
  * This is the built-in instance of `createWrapperRule`: the commands
  * default to common network clients, and the wrapper comes from the user's
- * rule's `wrapper` option, or else from the shared `settings.sh.networkWrapper`
- * (which the declaration rules also read). The wrapper has **no default**.
+ * shared `settings: { sh: { networkWrapper: 'with-retry' } }` or the local
+ * `wrapper` option. Conflicting values throw, so policies cannot silently disagree. The wrapper has **no default**.
  * Which wrapper guards network calls is a project's policy, and a generic
  * linter must not invent it, so with neither set the rule is inert: it
  * registers no listeners, reports nothing, and never analyzes the file.
@@ -14,6 +14,7 @@
  * `clone`, `pull`, `push`), found after git's own global options
  * (`git -C dir fetch`).
  */
+import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
 import type { WrapperSpec } from 'sh-ast/analyze';
 import { createRule } from './create-rule.js';
 import { WRAPPER_RULE_MESSAGES, buildWrapperRule } from './create-wrapper-rule.js';
@@ -24,7 +25,11 @@ import type {
   WrapperRuleSubcommands,
 } from './create-wrapper-rule.js';
 import type { ShellRuleVisitor } from './define-shell-rule.js';
-import { readNetworkWrapperSetting } from './resolve-network-wrapper.js';
+import {
+  networkWrapperSpec,
+  readNetworkWrapperSetting,
+  sameWrapperSpec,
+} from './resolve-network-wrapper.js';
 
 /** The registry name of this rule (`sh/require-network-wrapper` in a user's config). */
 const RULE_NAME = 'require-network-wrapper';
@@ -202,7 +207,8 @@ export interface RequireNetworkWrapperOptions {
   /**
    * The wrapper network commands must be run through: a name, or a
    * `WrapperSpec` declaring the wrapper's option shape. Unset falls back to
-   * `settings.sh.networkWrapper`; with neither, the rule is inert.
+   * `settings: { sh: { networkWrapper: 'with-retry' } }`; conflicting values
+   * throw instead of overriding the shared policy. With neither, the rule is inert.
    */
   readonly wrapper?: string | WrapperSpec;
   /** Commands checked in addition to `commands` (or its default). */
@@ -245,9 +251,23 @@ function wrapperRuleConfig(
   options: RequireNetworkWrapperOptions | undefined,
   settings: Readonly<Record<string, unknown>>,
 ): WrapperRuleConfig | null {
-  // The rule option wins; otherwise the shared setting, which the
-  // declaration rules read too (see `./resolve-network-wrapper.ts`).
-  const wrapper = options?.wrapper ?? readNetworkWrapperSetting(settings);
+  const shared = readNetworkWrapperSetting(settings);
+  if (options?.wrapper !== undefined && shared !== undefined) {
+    const configured = options.wrapper;
+    const option =
+      typeof configured === 'string'
+        ? (DEFAULT_TRANSPARENT_WRAPPERS.find((spec) => spec.names.includes(configured)) ?? {
+            names: [configured],
+          })
+        : configured;
+    const network = networkWrapperSpec(settings);
+    if (network !== null && !sameWrapperSpec(option, network)) {
+      throw new Error(
+        'sh/require-network-wrapper: `wrapper` conflicts with the shared networkWrapper; configure one shared network policy.',
+      );
+    }
+  }
+  const wrapper = shared ?? options?.wrapper;
   if (wrapper === undefined) return null;
   return {
     commands: [

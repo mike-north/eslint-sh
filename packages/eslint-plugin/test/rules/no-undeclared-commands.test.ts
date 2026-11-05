@@ -81,14 +81,12 @@ describe('sh/no-undeclared-commands', () => {
       {
         name: 'criterion 5: a configured wrapper and its wrapped command, both declared',
         code: '# uses: with-retry curl\nwith-retry curl x\n',
-        settings: withPragma,
-        options: [{ transparentWrappers: ['with-retry'] }],
+        settings: { sh: { ...withPragma.sh, transparentWrappers: ['with-retry'] } },
       },
       {
         name: 'criterion 5: a configured wrapper defined as a function needs no declaration',
         code: '# uses: curl\nwith-retry() { "$@"; }\nwith-retry curl x\n',
-        settings: withPragma,
-        options: [{ transparentWrappers: ['with-retry'] }],
+        settings: { sh: { ...withPragma.sh, transparentWrappers: ['with-retry'] } },
       },
       {
         name: 'bats: load and skip are bats-core helpers, not commands',
@@ -156,8 +154,7 @@ describe('sh/no-undeclared-commands', () => {
       {
         name: 'criterion 5: with-retry curl counts as a use of curl',
         code: '# uses: with-retry\nwith-retry curl x\n',
-        settings: withPragma,
-        options: [{ transparentWrappers: ['with-retry'] }],
+        settings: { sh: { ...withPragma.sh, transparentWrappers: ['with-retry'] } },
         errors: [undeclared('curl', 2, 12, 16)],
       },
       {
@@ -169,8 +166,7 @@ describe('sh/no-undeclared-commands', () => {
       {
         name: 'criterion 5: configured wrappers add to the defaults rather than replacing them',
         code: '# uses: with-retry sudo\nsudo curl x\nwith-retry jq .\n',
-        settings: withPragma,
-        options: [{ transparentWrappers: ['with-retry'] }],
+        settings: { sh: { ...withPragma.sh, transparentWrappers: ['with-retry'] } },
         errors: [undeclared('curl', 2, 6, 10), undeclared('jq', 3, 12, 14)],
       },
       {
@@ -205,7 +201,7 @@ describe('sh/no-undeclared-commands', () => {
             'sh/no-undeclared-commands': ['error', { declarationConvention: {} }],
           },
         }),
-      ).toThrow(/should NOT have additional properties|must NOT have additional properties/u);
+      ).toThrow(/should NOT have more than 0 items/u);
     });
 
     it('a settings value that is not a convention stops linting with a named error', () => {

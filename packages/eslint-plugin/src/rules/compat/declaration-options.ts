@@ -15,6 +15,9 @@
  */
 import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
 import type { WrapperSpec } from 'sh-ast/analyze';
+
+import { resolveTransparentWrappers } from '../resolve-transparent-wrappers.js';
+import type { TransparentWrappersBindingContext } from '../resolve-transparent-wrappers.js';
 import type { ShellSourceCode } from '../../language/shell-source-code.js';
 import type { ShellNode, ShellNodeOf } from '../../language/syntax-view.js';
 import { BUILTIN_WRAPPER } from '../transparent-wrappers.js';
@@ -106,11 +109,13 @@ function declClauseArgs(node: ShellNodeOf<'DeclClause'>): OptionCandidate[] {
  * @internal
  */
 export function declarationFlagVisitor(
-  sourceCode: ShellSourceCode,
+  context: TransparentWrappersBindingContext,
   flag: string,
   report: (option: ShellNode, command: string, options: readonly string[]) => void,
   commands: ReadonlySet<string> = DECLARATION_COMMANDS,
 ): ShellRuleVisitor {
+  const { sourceCode } = context;
+  const transparentWrappers = resolveTransparentWrappers(context, TRANSPARENT_WRAPPERS);
   const flagPattern = new RegExp(`^-[a-zA-Z]*${flag}[a-zA-Z]*$`, 'u');
   return {
     DeclClause(node) {
@@ -121,7 +126,7 @@ export function declarationFlagVisitor(
     },
     CallExpr(node) {
       const invoked = sourceCode.resolveInvokedCommand(node, {
-        transparentWrappers: TRANSPARENT_WRAPPERS,
+        transparentWrappers,
       });
       if (invoked?.effective.static !== true) return;
       const command = invoked.effective.text;

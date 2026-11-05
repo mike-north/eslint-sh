@@ -86,6 +86,8 @@
  */
 import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
 import type { WrapperSpec } from 'sh-ast/analyze';
+
+import { resolveTransparentWrappers } from './resolve-transparent-wrappers.js';
 import type { ShellFile, ShellNode, ShellNodeOf } from '../language/syntax-view.js';
 import { childNodes } from '../language/syntax-view.js';
 import type { ShellSourceCode } from '../language/shell-source-code.js';
@@ -271,19 +273,22 @@ function runsUnseenCode(
   node: ShellNode,
   functionNames: ReadonlySet<string>,
   sourceCode: ShellSourceCode,
+  transparentWrappers: readonly WrapperSpec[],
 ): boolean {
   if (node.type === 'CallExpr' && node.args.length > 0) {
     // This check names the launched program; opaque child-interpreter text
     // does not turn its program identity into dynamic lookup.
     const invoked = sourceCode.resolveInvokedCommand(node, {
-      transparentWrappers: TRANSPARENT_WRAPPERS,
+      transparentWrappers,
       embeddedCommandInterpreters: [],
     });
     if (invoked?.effective.static !== true) return true;
     const name = invoked.effective.text;
     if (CODE_RUNNING_BUILTINS.has(name) || functionNames.has(name)) return true;
   }
-  return childNodes(node).some((child) => runsUnseenCode(child, functionNames, sourceCode));
+  return childNodes(node).some((child) =>
+    runsUnseenCode(child, functionNames, sourceCode, transparentWrappers),
+  );
 }
 
 /**
@@ -539,6 +544,7 @@ function splitText(
   separator: string,
   functionNames: ReadonlySet<string>,
   sourceCode: ShellSourceCode,
+  transparentWrappers: readonly WrapperSpec[],
 ): {
   readonly text: string;
   readonly messageId: 'declareThenAssign' | 'assignThenExport' | 'assignThenReadonly';
@@ -585,7 +591,9 @@ function splitText(
   if (
     mayObserveDeclaration &&
     operands.some((operand) =>
-      operand.values.some((value) => runsUnseenCode(value, functionNames, sourceCode)),
+      operand.values.some((value) =>
+        runsUnseenCode(value, functionNames, sourceCode, transparentWrappers),
+      ),
     )
   ) {
     return null;
@@ -673,6 +681,7 @@ export const noMaskedExitStatus = createRule<
   create(context) {
     const [options] = context.options;
     const { sourceCode } = context;
+    const transparentWrappers = resolveTransparentWrappers(context, TRANSPARENT_WRAPPERS);
     const checked = new Set(options.builtins ?? ALL_BUILTINS);
     const parentOf = (node: ShellNode): ShellNode | undefined => sourceCode.getParent(node);
     let errexitBefore: ReadonlyMap<ShellNode, boolean> = new Map();
@@ -728,7 +737,14 @@ export const noMaskedExitStatus = createRule<
         const indent = text.slice(lineStart + 1, start);
         const separator = /^[ \t]*$/u.test(indent) ? lineBreakOf(text) + indent : '; ';
         const scoped = SCOPED_BUILTINS.has(builtin) && inFunction;
-        suggestion = splitText(declaration, scoped, separator, functionNames, sourceCode);
+        suggestion = splitText(
+          declaration,
+          scoped,
+          separator,
+          functionNames,
+          sourceCode,
+          transparentWrappers,
+        );
       }
 
       for (const operand of substituted) {
@@ -767,7 +783,7 @@ export const noMaskedExitStatus = createRule<
       },
       CallExpr(node) {
         const invoked = sourceCode.resolveInvokedCommand(node, {
-          transparentWrappers: TRANSPARENT_WRAPPERS,
+          transparentWrappers,
           embeddedCommandInterpreters: [],
         });
         if (invoked?.effective.static !== true) return;
