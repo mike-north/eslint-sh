@@ -79,7 +79,10 @@ read name
 if [ -t 0 ]; then read name; fi
 ```
 
-A multi-line statement is wrapped on lines of its own. A statement run in the background (`read x &`)
+A multi-line statement that starts its own line is wrapped on lines of its own. Anywhere else the
+wrapper goes around it in place, because an earlier command on the line may have opened a
+here-document whose body begins at the next line break; a line break goes before `fi` only when the
+statement ends in a here-document of its own. A statement run in the background (`read x &`)
 gets no suggestion, because wrapping it would change what is backgrounded. A statement whose exit
 status steers control flow (an `if`/`while`/`until` condition, or an operand of `&&` or `||`) is
 reported without a suggestion too: the wrapper would exit 0 when there is no terminal, which

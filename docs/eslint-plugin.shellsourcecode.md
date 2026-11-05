@@ -233,6 +233,22 @@ The copy's position fields keep their original values, and the copy has no view 
 </td></tr>
 <tr><td>
 
+[getIndexFromLoc(loc)](./eslint-plugin.shellsourcecode.getindexfromloc.md)
+
+
+</td><td>
+
+
+</td><td>
+
+The UTF-16 index of a one-based `loc` in this file's text: the inverse of [ShellSourceCode.getLocFromIndex()](./eslint-plugin.shellsourcecode.getlocfromindex.md)<!-- -->. The column may name any position on its line up to and including the line break.
+
+Overrides the base class for the same reason as `getLocFromIndex`<!-- -->.
+
+
+</td></tr>
+<tr><td>
+
 [getIndexFromSyntaxPos(pos)](./eslint-plugin.shellsourcecode.getindexfromsyntaxpos.md)
 
 
@@ -258,6 +274,22 @@ The conversion is only correct for positions of this file's original parse, as r
 </td><td>
 
 Returns every `Comment` node whose text is a directive or inline-config candidate for this source code's `directivePrefix` — the pool both [ShellSourceCode.getDisableDirectives()](./eslint-plugin.shellsourcecode.getdisabledirectives.md) and [ShellSourceCode.applyInlineConfig()](./eslint-plugin.shellsourcecode.applyinlineconfig.md) draw from, and the array ESLint core itself asks for directly (to warn "has no effect" when `linterOptions.noInlineConfig` is set — see `eslint`<!-- -->'s `lib/linter/linter.js`<!-- -->, the `warnInlineConfig` branch).
+
+
+</td></tr>
+<tr><td>
+
+[getLocFromIndex(index)](./eslint-plugin.shellsourcecode.getlocfromindex.md)
+
+
+</td><td>
+
+
+</td><td>
+
+The one-based location of a UTF-16 `index` in this file's text, where `index` may be anywhere from 0 to `text.length`<!-- -->. CRLF counts as one line break.
+
+Overrides the base class, which measures every index from the root node's own start and so assumes the root spans the whole text. A shell file's root starts at its first statement or comment, so the base answer was shifted by any leading blank lines or indentation.
 
 
 </td></tr>

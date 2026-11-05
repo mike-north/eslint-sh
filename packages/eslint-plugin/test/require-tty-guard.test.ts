@@ -206,6 +206,34 @@ describe('sh/require-tty-guard', () => {
         ],
       },
       {
+        // Found by the generator fuzzer (scripts/fuzz): a line break after `then`
+        // started the pending here-document's body, so the result did not parse.
+        name: 'a multi-line statement after an open here-document on its line is wrapped in place',
+        code: "cat <<EOF; select x in 'a\nb'; do break; done\nbody\nEOF\n",
+        errors: [
+          unguarded(
+            'select',
+            1,
+            12,
+            "cat <<EOF; if [ -t 0 ]; then select x in 'a\nb'; do break; done; fi\nbody\nEOF\n",
+          ),
+        ],
+      },
+      {
+        name: 'a multi-line statement that does not start its line is wrapped in place',
+        code: ': ; select x in a b\ndo break; done\n',
+        errors: [
+          unguarded('select', 1, 5, ': ; if [ -t 0 ]; then select x in a b\ndo break; done; fi\n'),
+        ],
+      },
+      {
+        name: 'a statement ending in its own here-document keeps the terminator on its own line',
+        code: 'cat <<A; read x 3<<B\na\nA\nb\nB\n',
+        errors: [
+          unguarded('read', 1, 10, 'cat <<A; if [ -t 0 ]; then read x 3<<B\na\nA\nb\nB\nfi\n'),
+        ],
+      },
+      {
         name: 'a background statement gets a report but no suggestion',
         code: 'read x &\n',
         errors: [
