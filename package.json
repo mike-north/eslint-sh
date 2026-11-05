@@ -15,7 +15,7 @@
     "eslint-config-prettier": "^10.1.8",
     "husky": "^9.1.7",
     "knip": "^6.26.0",
-    "lint-staged": "^17.2.0",
+    "lint-staged": "^17.6.0",
     "marked": "^18.1.2",
     "nx": "^23.1.0",
     "prettier": "^3.9.5",
