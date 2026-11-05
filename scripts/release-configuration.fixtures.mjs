@@ -223,23 +223,6 @@ Preserve release history.
     published(version) {
       publishedVersion = version;
     },
-    /** Executes the workflow's stale-event guard against a real local checkout and trigger SHA. */
-    async checkRevision(cwd, script, trigger = undefined) {
-      const output = join(cwd, 'revision-output');
-      await writeFile(output, '');
-      const result = await command(
-        'bash',
-        ['--noprofile', '--norc', '-e', '-o', 'pipefail', '-c', script],
-        cwd,
-        {
-          ...env,
-          GITHUB_OUTPUT: output,
-          TRIGGER_SHA: trigger ?? (await git(['rev-parse', 'HEAD'], cwd)),
-        },
-      );
-      assert.equal(result.status, 0, result.stdout + result.stderr);
-      return readFile(output, 'utf8');
-    },
     /** Models checkout's depth before its temporary authentication has been removed. */
     async clone(depth, visibility = 'private') {
       const cwd = join(root, `clone-${cloneId++}`);

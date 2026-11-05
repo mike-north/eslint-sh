@@ -127,20 +127,56 @@ test('release concurrency rejects a missing lock, cancellation, or a per-run loc
   }
 });
 
-test('queued stale pushes cannot select a version or publication after a newer main revision', async (t) => {
-  const selection = release.jobs['select-mode'];
-  assert.equal(actionStep(selection, 'actions/checkout').with.ref, '${{ github.ref }}');
-  const guard = selection.steps.find((step) => step.id === 'revision');
-  assert.ok(guard, 'selection must check the authenticated branch tip before using the event SHA');
-  assert.deepEqual(guard.env, { TRIGGER_SHA: '${{ github.sha }}' });
-  assert.equal(
-    actionStep(selection, 'changesets/action/select-mode').if,
-    "steps.revision.outputs.current == 'true'",
+/** Every admitted event must inspect its own snapshot, even if a newer main commit exists. */
+function assertEventSelection(document) {
+  const selection = document.jobs['select-mode'];
+  assert.equal(selection.if, undefined, 'a queued event must reach selection');
+  assert.equal(actionStep(selection, 'actions/checkout').with?.ref, undefined);
+  assert.deepEqual(
+    selection.steps.map((step) => step.uses?.split('@')[0] ?? step.run),
+    [
+      'actions/checkout',
+      'pnpm/action-setup',
+      'actions/setup-node',
+      'pnpm install --frozen-lockfile',
+      'changesets/action/select-mode',
+    ],
+    'selection must use the upstream setup and selector without an event-suppression step',
   );
-  const fixture = await releaseFixture(t);
-  const checkout = await fixture.clone(1);
-  assert.equal(await fixture.checkRevision(checkout, guard.run), 'current=true\n');
-  assert.equal(await fixture.checkRevision(checkout, guard.run, fixture.changesetCommit), '');
+  for (const step of selection.steps) {
+    assert.equal(
+      step.if,
+      undefined,
+      'each admitted event must execute the selector setup and action',
+    );
+  }
+}
+
+test('every queued event selects from its triggering commit without a freshness guard', () => {
+  assertEventSelection(release);
+});
+
+test('event selection rejects branch-tip checkout or conditional suppression', () => {
+  assert.doesNotThrow(() => assertEventSelection(release));
+  for (const mutate of [
+    (document) => {
+      document.jobs['select-mode'].if = 'github.sha == vars.CURRENT_MAIN';
+    },
+    (document) => {
+      actionStep(document.jobs['select-mode'], 'actions/checkout').with.ref = '${{ github.ref }}';
+    },
+    (document) => {
+      actionStep(document.jobs['select-mode'], 'changesets/action/select-mode').if =
+        "steps.fresh.outputs.current == 'true'";
+    },
+    (document) => {
+      document.jobs['select-mode'].steps.unshift({ run: 'exit 0', id: 'freshness' });
+    },
+  ]) {
+    const changed = structuredClone(release);
+    mutate(changed);
+    assert.throws(() => assertEventSelection(changed));
+  }
 });
 
 for (const mode of ['version', 'publish']) {
@@ -379,10 +415,10 @@ test('every examples/* package is ignored by Changesets', () => {
 });
 
 /**
- * Assembles a deliberate fixture plan with Changesets' own libraries, loaded through
+ * Assembles supplied changesets with Changesets' own libraries, loaded through
  * `@changesets/cli` (which depends on them) so no git base branch is needed. Reads the real
- * workspace and `.changeset/config.json`, but never the repository's pending changesets: both
- * unversioned and already-versioned trees are valid inputs to the check/test gate.
+ * workspace and `.changeset/config.json`. Callers supply either deliberate fixtures or real
+ * pending changesets; an empty set is valid and must not imply any particular package bump.
  */
 async function releasePlanFor(changesets) {
   const fromCli = createRequire(
@@ -425,6 +461,16 @@ test('no examples/* package appears in the release plan with a version bump', as
   for (const name of examplePackageNames) {
     assert.ok(!bumped.includes(name), `${name} must not be released: planned bumps are ${bumped}`);
   }
+});
+
+/** Real inputs must satisfy the same configuration rules as fixture plans, without requiring a release. */
+test('repository pending changesets form a valid release plan, including an empty set', async () => {
+  const fromCli = createRequire(
+    createRequire(import.meta.url).resolve('@changesets/cli/package.json'),
+  );
+  const { readChangesets } = await import(pathToFileURL(fromCli.resolve('@changesets/read')).href);
+  const pending = await readChangesets(fileURLToPath(new URL('..', import.meta.url)));
+  await assert.doesNotReject(releasePlanFor(pending));
 });
 
 test('an already-versioned tree can have an empty release plan', async () => {

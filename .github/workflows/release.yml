@@ -4,6 +4,9 @@ on:
     branches: [main]
 # The API version transport shares a temporary ref. Keep selection and both writing jobs
 # inside one lock, and let publication finish before the next queued run examines the registry.
+# Every admitted event uses its triggering commit: a newer empty-only changeset can select
+# none without checking unpublished versions. An older version run may briefly regress the
+# generated PR until the next push corrects it; preserve a queued publication rather than skip it.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
@@ -23,18 +26,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-          # Inspect the current branch tip so an older event arriving late cannot replace a
-          # newer Version Packages update. Selection reads files/registry, not changeset history.
-          ref: ${{ github.ref }}
-      - name: Check triggering revision
-        id: revision
-        env:
-          TRIGGER_SHA: ${{ github.sha }}
-        run: |
-          checkout_sha="$(git rev-parse HEAD)"
-          if [ "$checkout_sha" = "$TRIGGER_SHA" ]; then
-            echo "current=true" >> "$GITHUB_OUTPUT"
-          fi
+          # Selection reads files/registry, not changeset introduction history.
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -42,7 +34,6 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - uses: changesets/action/select-mode@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
         id: select-mode
-        if: steps.revision.outputs.current == 'true'
   version:
     needs: select-mode
     if: needs.select-mode.outputs.mode == 'version'
