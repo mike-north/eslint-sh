@@ -11,6 +11,8 @@
  */
 import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
 import type { WrapperSpec } from 'sh-ast/analyze';
+
+import { resolveTransparentWrappers } from '../resolve-transparent-wrappers.js';
 import type { ShellNode } from '../../language/syntax-view.js';
 import { BUILTIN_WRAPPER } from '../transparent-wrappers.js';
 import type { ShellRuleContext, ShellRuleVisitor } from '../define-shell-rule.js';
@@ -36,10 +38,11 @@ export function shoptEnableVisitor<MessageIds extends string>(
   report: (word: ShellNode) => void,
 ): ShellRuleVisitor {
   const { sourceCode } = context;
+  const transparentWrappers = resolveTransparentWrappers(context, TRANSPARENT_WRAPPERS);
   return {
     CallExpr(node) {
       const invoked = sourceCode.resolveInvokedCommand(node, {
-        transparentWrappers: TRANSPARENT_WRAPPERS,
+        transparentWrappers,
       });
       if (invoked?.effective.static !== true || invoked.effective.text !== 'shopt') return;
       // `chainIndices` index `node.args` directly, so slice before filtering.

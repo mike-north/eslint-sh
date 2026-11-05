@@ -1,24 +1,6 @@
 /**
- * The shared `settings.sh.networkWrapper` binding: the one place a project
- * names the wrapper its network commands must run through, so every rule
- * whose findings depend on that wrapper reads the same declaration.
- *
- * Two different statements are involved, and this setting makes only one of
- * them:
- *
- * - **Policy:** network commands must run through this wrapper. That is what
- *   `sh/require-network-wrapper` enforces, and this setting states it.
- * - **Fact:** this wrapper runs the command named after it. The policy implies
- *   the fact (a wrapper that encloses `curl` runs `curl`), so
- *   `sh/no-undeclared-commands` and `sh/no-unused-declarations` look through
- *   the network wrapper when it is set here. The converse does not hold: a
- *   transparent wrapper such as `with-lock` is not the network wrapper, and
- *   stays in those rules' `transparentWrappers` option.
- *
- * ESLint gives a rule no way to read another rule's options, so a wrapper set
- * only as `require-network-wrapper`'s `wrapper` option is invisible to the
- * declaration rules. Shared settings are visible to every rule; that is why
- * the one declaration lives here.
+ * Reads the shared network policy and validates JSON-expressible wrapper specs.
+ * A network wrapper also supplies a transparent-wrapper fact to every consumer.
  */
 import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
 import type { WrapperSpec } from 'sh-ast/analyze';
@@ -48,16 +30,16 @@ function isStringList(value: unknown): value is readonly string[] {
   );
 }
 
-/** Throws the setting's configuration error with `detail`. */
-function invalid(detail: string): never {
-  throw new Error(`Invalid ${SETTING}: ${detail}`);
-}
-
 /**
  * Checks a configured value and returns it typed: a non-empty command name,
  * or a `WrapperSpec` object made of the JSON-expressible fields.
+ * @internal
  */
-function validate(value: unknown): string | WrapperSpec {
+export function validateWrapperSetting(value: unknown, setting: string): string | WrapperSpec {
+  /** Names the configuration binding instead of exposing an analysis failure. */
+  function invalid(detail: string): never {
+    throw new Error(`Invalid ${setting}: ${detail}`);
+  }
   if (typeof value === 'string') {
     if (value.length === 0) invalid('expected a command name or a wrapper spec, but got "".');
     return value;
@@ -106,7 +88,7 @@ export function readNetworkWrapperSetting(
   const sh = settings.sh;
   if (typeof sh !== 'object' || sh === null) return undefined;
   const value = (sh as Record<string, unknown>).networkWrapper;
-  return value === undefined ? undefined : validate(value);
+  return value === undefined ? undefined : validateWrapperSetting(value, SETTING);
 }
 
 /**
@@ -127,5 +109,57 @@ export function networkWrapperSpec(
     DEFAULT_TRANSPARENT_WRAPPERS.find((spec) => spec.names.includes(wrapper)) ?? {
       names: [wrapper],
     }
+  );
+}
+
+/**
+ * Canonical effective grammar from sh-ast 0.9.0's WrapperSpec matcher, excluding
+ * the names that select it. Flags are membership sets; omitted lists are empty,
+ * shellBuiltin defaults to false (utility matching), and positional count
+ * defaults to zero. An explicit assignment grammar supersedes the legacy
+ * shell-identifier alias; otherwise there is no assignment grammar.
+ *
+ * Expanded built-ins may contain a flag pattern even though JSON settings may
+ * not. Compare its source and flags structurally, including absence, rather
+ * than attempting regex-language equivalence or inheriting omitted fields.
+ */
+function canonicalWrapperGrammar(spec: WrapperSpec): string {
+  /** Stable membership representation for the matcher's four flag lists. */
+  const flags = (values: readonly string[] | undefined): readonly string[] =>
+    [...new Set(values ?? [])].sort();
+  const pattern = spec.noArgFlagPattern;
+  return JSON.stringify({
+    noArgFlags: flags(spec.noArgFlags),
+    argFlags: flags(spec.argFlags),
+    unresolvableFlags: flags(spec.unresolvableFlags),
+    stopsChainFlags: flags(spec.stopsChainFlags),
+    shellBuiltin: spec.shellBuiltin ?? false,
+    positionalOperandsBeforeCommand: spec.positionalOperandsBeforeCommand ?? 0,
+    assignmentOperands:
+      spec.assignmentOperands ?? (spec.skipAssignmentOperands === true ? 'shell-identifier' : null),
+    noArgFlagPattern:
+      pattern === undefined ? null : { source: pattern.source, flags: pattern.flags },
+  });
+}
+
+/**
+ * Whether overlapping wrapper names receive the same effective matcher grammar.
+ * Extra aliases are independent facts, not a conflict for the shared names.
+ * @internal
+ */
+export function sameWrapperOptions(left: WrapperSpec, right: WrapperSpec): boolean {
+  return canonicalWrapperGrammar(left) === canonicalWrapperGrammar(right);
+}
+
+/**
+ * Whether both specs approve the same names with the same effective grammar.
+ * Network policy compares the full name set: a transparent alias alone must
+ * not become an approved network wrapper. Name and flag order do not matter.
+ * @internal
+ */
+export function sameWrapperSpec(left: WrapperSpec, right: WrapperSpec): boolean {
+  return (
+    JSON.stringify([...left.names].sort()) === JSON.stringify([...right.names].sort()) &&
+    sameWrapperOptions(left, right)
   );
 }

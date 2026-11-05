@@ -24,6 +24,9 @@
  */
 import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
 import type { WrapperSpec } from 'sh-ast/analyze';
+
+import { resolveTransparentWrappers } from '../resolve-transparent-wrappers.js';
+import type { TransparentWrappersBindingContext } from '../resolve-transparent-wrappers.js';
 import type { ShellSourceCode } from '../../language/shell-source-code.js';
 import type { ShellNode, ShellNodeOf } from '../../language/syntax-view.js';
 import { BUILTIN_WRAPPER } from '../transparent-wrappers.js';
@@ -121,23 +124,23 @@ function isGuarded(sourceCode: ShellSourceCode, node: ShellNode): boolean {
 }
 
 /**
- * The word that names `command` in `node`, when `command` is what `node`
- * effectively runs and a shell without it can reach `node` (see the module
- * comment), or `undefined` otherwise. Reporting this word rather than the whole
- * command matters for `[[`: the parser ends that command at the first `&&` or
- * `||`, so the node would cover an arbitrary part of the expression.
- *
+ * Builds a lookup for the word that names `command` when an invocation runs it
+ * and the target shell can reach it outside a shell-version guard. Resolve
+ * the wrapper table once for the file, rather than once per invocation.
+ * Reporting this word matters for `[[`: the parser can end that command at
+ * the first boolean operator, so the whole node is not the expression.
  * @internal
  */
 export function reachableCommandWord(
-  sourceCode: ShellSourceCode,
-  node: ShellNodeOf<'CallExpr'>,
+  context: TransparentWrappersBindingContext,
   command: string,
-): ShellNode | undefined {
-  const invoked = sourceCode.resolveInvokedCommand(node, {
-    transparentWrappers: TRANSPARENT_WRAPPERS,
-  });
-  if (invoked?.effective.static !== true || invoked.effective.text !== command) return undefined;
-  if (isGuarded(sourceCode, node)) return undefined;
-  return node.args[invoked.chainIndices.at(-1) ?? 0];
+): (node: ShellNodeOf<'CallExpr'>) => ShellNode | undefined {
+  const { sourceCode } = context;
+  const transparentWrappers = resolveTransparentWrappers(context, TRANSPARENT_WRAPPERS);
+  return (node) => {
+    const invoked = sourceCode.resolveInvokedCommand(node, { transparentWrappers });
+    if (invoked?.effective.static !== true || invoked.effective.text !== command) return undefined;
+    if (isGuarded(sourceCode, node)) return undefined;
+    return node.args[invoked.chainIndices.at(-1) ?? 0];
+  };
 }

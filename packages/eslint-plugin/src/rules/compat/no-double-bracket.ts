@@ -48,10 +48,10 @@ export const noDoubleBracket = createCompatRule<NoDoubleBracketMessageId>({
     },
   },
   create(context, gate) {
-    const { sourceCode } = context;
+    const reachableWord = reachableCommandWord(context, '[[');
     return {
       CallExpr(node) {
-        const word = reachableCommandWord(sourceCode, node, '[[');
+        const word = reachableWord(node);
         if (word === undefined) return;
         context.report({ node: word, messageId: 'doubleBracket', data: { target: gate.target } });
       },

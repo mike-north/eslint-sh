@@ -17,6 +17,8 @@
  */
 import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
 import type { WrapperSpec } from 'sh-ast/analyze';
+
+import { resolveTransparentWrappers } from '../resolve-transparent-wrappers.js';
 import { BUILTIN_WRAPPER } from '../transparent-wrappers.js';
 import { createCompatRule } from './create-compat-rule.js';
 
@@ -80,10 +82,11 @@ export const noPrintfTimeFormat = createCompatRule<NoPrintfTimeFormatMessageId>(
   },
   create(context, gate) {
     const { sourceCode } = context;
+    const transparentWrappers = resolveTransparentWrappers(context, TRANSPARENT_WRAPPERS);
     return {
       CallExpr(node) {
         const invoked = sourceCode.resolveInvokedCommand(node, {
-          transparentWrappers: TRANSPARENT_WRAPPERS,
+          transparentWrappers,
         });
         if (invoked?.effective.static !== true || invoked.effective.text !== 'printf') return;
         // `chainIndices` index `node.args` directly, so slice before filtering.

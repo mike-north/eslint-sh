@@ -36,7 +36,7 @@ import {
   toLintedFile,
 } from '../declaration-conventions/read-declared-commands.js';
 import { resolveDeclarationConvention } from './resolve-declaration-convention.js';
-import { networkWrapperSpec } from './resolve-network-wrapper.js';
+import { resolveTransparentWrappers } from './resolve-transparent-wrappers.js';
 import type {
   DeclarationConvention,
   LintedFile,
@@ -73,84 +73,52 @@ function howToDeclare(
 }
 
 /**
- * The rule's single options object.
- *
- * @internal
- */
-export interface NoUndeclaredCommandsOptions {
-  /**
-   * Names of project-specific transparent wrappers (`with-retry`), added to
-   * the default wrapper table (see `harvestWrapperTable`). The word after a listed
-   * wrapper is the command it runs, so `with-retry curl` uses `curl` as well
-   * as `with-retry`.
-   */
-  readonly transparentWrappers?: readonly string[];
-}
-
-/**
  * The `sh/no-undeclared-commands` rule module.
  *
  * @internal
  */
-export const noUndeclaredCommands = createRule<[NoUndeclaredCommandsOptions?], 'undeclaredCommand'>(
-  {
-    name: RULE_NAME,
-    meta: {
-      type: 'problem',
-      docs: {
-        description:
-          'Require every external command a script uses to be declared by the configured declaration convention',
-      },
-      schema: [
-        {
-          type: 'object',
-          properties: {
-            transparentWrappers: {
-              type: 'array',
-              items: { type: 'string', minLength: 1 },
-              uniqueItems: true,
-            },
-          },
-          additionalProperties: false,
-        },
-      ],
-      messages: {
-        undeclaredCommand: "'{{command}}' is used but not declared. {{howToDeclare}}",
-      },
+export const noUndeclaredCommands = createRule<[], 'undeclaredCommand'>({
+  name: RULE_NAME,
+  meta: {
+    type: 'problem',
+    docs: {
+      description:
+        'Require every external command a script uses to be declared by the configured declaration convention',
     },
-    create(context) {
-      const convention = resolveDeclarationConvention(context);
-      if (convention === null) {
-        return {};
-      }
-      const { sourceCode } = context;
-      const transparentWrappers = harvestWrapperTable(
-        sourceCode.dialect,
-        context.options[0]?.transparentWrappers ?? [],
-        networkWrapperSpec(context.settings),
-      );
-
-      return {
-        File() {
-          // Only names matter here, so every kind of declaration counts the same.
-          const declared = new Set(
-            readDeclaredCommands(convention, context).map(({ name }) => name),
-          );
-          for (const { name, node } of harvestCommands(sourceCode, {
-            transparentWrappers,
-          }).values()) {
-            if (declared.has(name)) continue;
-            context.report({
-              node,
-              messageId: 'undeclaredCommand',
-              data: {
-                command: name,
-                howToDeclare: howToDeclare(convention, name, sourceCode, toLintedFile(context)),
-              },
-            });
-          }
-        },
-      };
+    schema: [],
+    messages: {
+      undeclaredCommand: "'{{command}}' is used but not declared. {{howToDeclare}}",
     },
   },
-);
+  create(context) {
+    const convention = resolveDeclarationConvention(context);
+    if (convention === null) {
+      return {};
+    }
+    const { sourceCode } = context;
+    const transparentWrappers = resolveTransparentWrappers(
+      context,
+      harvestWrapperTable(sourceCode.dialect),
+    );
+
+    return {
+      File() {
+        // Only names matter here, so every kind of declaration counts the same.
+        const declared = new Set(readDeclaredCommands(convention, context).map(({ name }) => name));
+        for (const { name, node } of harvestCommands(sourceCode, {
+          transparentWrappers,
+        }).values()) {
+          if (declared.has(name)) continue;
+          context.report({
+            node,
+            messageId: 'undeclaredCommand',
+            data: {
+              command: name,
+              howToDeclare: howToDeclare(convention, name, sourceCode, toLintedFile(context)),
+            },
+          });
+        }
+      },
+    };
+  },
+});

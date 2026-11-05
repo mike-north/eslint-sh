@@ -6,6 +6,10 @@ Disallow `local`, `declare`, `typeset`, `export` and `readonly` with a value tak
 | ---------------- | ----------------------------------------- | --------- |
 | `agent-authored` | suggestions (split into two statements) | `sh/sh`   |
 
+Project wrapper facts are shared through
+`settings: { sh: { transparentWrappers: ['with-retry'] } }`. This rule follows
+those wrappers and the shared network wrapper; see [shared transparent wrappers](../transparent-wrappers.md).
+
 ## Rule details
 
 `local x=$(cmd)` runs `cmd`, then runs `local`, and the statement's exit status is the status of

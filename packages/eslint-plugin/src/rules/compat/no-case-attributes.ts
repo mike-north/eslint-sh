@@ -55,7 +55,7 @@ export const noCaseAttributes = createCompatRule<NoCaseAttributesMessageId>({
   create(context, gate) {
     const { sourceCode } = context;
     return declarationFlagVisitor(
-      sourceCode,
+      context,
       '[lu]',
       (node, command) => {
         const option = (node.type === 'Word' ? sourceCode.resolveWordText(node) : null) ?? '';

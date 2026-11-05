@@ -28,6 +28,8 @@
 import { TsVarSet } from 'sh-ast';
 import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
 import type { WrapperSpec } from 'sh-ast/analyze';
+
+import { resolveTransparentWrappers } from '../resolve-transparent-wrappers.js';
 import type { ShellNode, ShellNodeOf } from '../../language/syntax-view.js';
 import { BUILTIN_WRAPPER } from '../transparent-wrappers.js';
 import { createCompatRule } from './create-compat-rule.js';
@@ -230,6 +232,7 @@ export const noTestV = createCompatRule<NoTestVMessageId>({
   },
   create(context, gate) {
     const { sourceCode } = context;
+    const transparentWrappers = resolveTransparentWrappers(context, TRANSPARENT_WRAPPERS);
 
     /** The variable name shown in the message for `operand`. */
     function nameOf(operand: ShellNode | undefined): string {
@@ -263,7 +266,7 @@ export const noTestV = createCompatRule<NoTestVMessageId>({
       },
       CallExpr(node) {
         const invoked = sourceCode.resolveInvokedCommand(node, {
-          transparentWrappers: TRANSPARENT_WRAPPERS,
+          transparentWrappers,
         });
         if (invoked?.effective.static !== true) return;
         const command = invoked.effective.text;

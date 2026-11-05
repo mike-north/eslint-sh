@@ -14,7 +14,7 @@ machine it lands on. When your project states each script's dependencies, this r
 statement complete: it reports each command the script uses but does not declare.
 
 The rule needs a **declaration convention**, which says how your project declares commands. Bind
-one with `settings.sh.declarationConvention`. The plugin ships one, `commentPragma`, which reads
+one with `settings: { sh: { declarationConvention: commentPragma } }`. The plugin ships one, `commentPragma`, which reads
 `# uses: jq curl` comments from a script's header. See
 [Declaration conventions](../declaration-conventions.md) to write your own. **With no convention
 bound, the rule reports nothing**, so turning it on is safe until your project picks a convention.
@@ -61,16 +61,17 @@ In a file without a shebang, the message says to add the line as the first line 
 instead. A convention without a hint ends the message with the generic sentence
 "Declare it with the project's declaration convention." A command run by path (`./build.sh`) is reported by that path.
 
-## Options
+## Shared settings
 
-- `transparentWrappers` (`string[]`, default `[]`): names of your project's own wrapper
-  commands, added to the built-in wrappers above. The word after a listed wrapper is the command
-  it runs, so with `['with-retry']`, `with-retry curl x` uses both `with-retry` and `curl`. A
-  listed wrapper takes no flags: in `with-retry -n 3 curl`, the rule stops at `-n` and does not
-  count `curl`. If the wrapper is a function defined in the same file, only the wrapped command
-  needs declaring. Your network wrapper doesn't need listing here when it is set in
-  `settings.sh.networkWrapper`: this rule looks through it, with the options its spec declares
-  (see [`sh/require-network-wrapper`](./require-network-wrapper.md#declaring-the-wrapper-once-settingsshnetworkwrapper)).
+This rule has no options. Declare project wrapper facts once with
+`settings: { sh: { transparentWrappers: ['with-retry'] } }`.
+Every wrapper-following rule reads that setting, including the other declaration rule.
+Entries accept names or flag-bearing specs, for example
+`settings: { sh: { transparentWrappers: [{ names: ['with-retry'], argFlags: ['-n'] }] } }`.
+Then `with-retry -n 3 curl` uses both `with-retry` and `curl`.
+The shared network wrapper is also followed automatically. Utility wrappers invoked
+by absolute or relative path count by basename; builtin specs require exact names.
+See [shared transparent wrappers](../transparent-wrappers.md) for precedence and migration.
 
 The convention is not a rule option. Bind it in `settings`, because ESLint copies rule options
 with `structuredClone`, which cannot copy a convention's methods.
@@ -84,9 +85,9 @@ export default [
     files: ['**/*.sh'],
     plugins: { sh },
     language: 'sh/sh',
-    settings: { sh: { declarationConvention: commentPragma } },
+    settings: { sh: { declarationConvention: commentPragma, transparentWrappers: ['with-retry'] } },
     rules: {
-      'sh/no-undeclared-commands': ['error', { transparentWrappers: ['with-retry'] }],
+      'sh/no-undeclared-commands': 'error',
     },
   },
 ];
@@ -94,11 +95,11 @@ export default [
 
 ## Examples
 
-With `commentPragma` bound and `{ transparentWrappers: ['with-retry'] }`:
+With `commentPragma` bound and `settings: { sh: { transparentWrappers: ['with-retry'] } }`:
 
 ### Incorrect
 
-<!-- example: {"convention": "commentPragma", "options": {"transparentWrappers": ["with-retry"]}, "findings": 6} -->
+<!-- example: {"convention": "commentPragma", "settings": {"sh": {"transparentWrappers": ["with-retry"]}}, "findings": 6} -->
 ```sh
 #!/usr/bin/env bash
 # uses: jq
@@ -110,7 +111,7 @@ with-retry git pull          # git, run by the wrapper, is not declared (nor is 
 
 ### Correct
 
-<!-- example: {"convention": "commentPragma", "options": {"transparentWrappers": ["with-retry"]}} -->
+<!-- example: {"convention": "commentPragma", "settings": {"sh": {"transparentWrappers": ["with-retry"]}}} -->
 ```sh
 #!/usr/bin/env bash
 # uses: curl jq date

@@ -26,6 +26,8 @@
  */
 import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
 import type { WrapperSpec } from 'sh-ast/analyze';
+
+import { resolveTransparentWrappers } from './resolve-transparent-wrappers.js';
 import { createRule } from './create-rule.js';
 import { BUILTIN_WRAPPER } from './transparent-wrappers.js';
 
@@ -75,10 +77,11 @@ export const noEval = createRule<[], NoEvalMessageId>({
   },
   create(context) {
     const { sourceCode } = context;
+    const transparentWrappers = resolveTransparentWrappers(context, TRANSPARENT_WRAPPERS);
     return {
       CallExpr(node) {
         const invoked = sourceCode.resolveInvokedCommand(node, {
-          transparentWrappers: TRANSPARENT_WRAPPERS,
+          transparentWrappers,
         });
         if (!invoked?.effective.static) {
           return;

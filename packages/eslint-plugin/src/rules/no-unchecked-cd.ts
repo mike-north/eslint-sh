@@ -49,6 +49,8 @@
  */
 import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
 import type { WrapperSpec } from 'sh-ast/analyze';
+
+import { resolveTransparentWrappers } from './resolve-transparent-wrappers.js';
 import type { ShellNode, ShellNodeOf } from '../language/syntax-view.js';
 import type { ShellSourceCode } from '../language/shell-source-code.js';
 import { createRule } from './create-rule.js';
@@ -224,6 +226,7 @@ export const noUncheckedCd = createRule<[NoUncheckedCdOptions], NoUncheckedCdMes
   create(context) {
     const [options] = context.options;
     const { sourceCode } = context;
+    const transparentWrappers = resolveTransparentWrappers(context, TRANSPARENT_WRAPPERS);
     let errexitInForce = false;
 
     return {
@@ -235,7 +238,7 @@ export const noUncheckedCd = createRule<[NoUncheckedCdOptions], NoUncheckedCdMes
       CallExpr(node) {
         if (errexitInForce) return;
         const invoked = sourceCode.resolveInvokedCommand(node, {
-          transparentWrappers: TRANSPARENT_WRAPPERS,
+          transparentWrappers,
         });
         if (invoked?.effective.static !== true || !DIRECTORY_COMMANDS.has(invoked.effective.text)) {
           return;

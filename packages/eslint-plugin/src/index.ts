@@ -42,6 +42,8 @@ export type {
 export { readDeclaredCommands } from './declaration-conventions/read-declared-commands.js';
 export type { DeclarationReadContext } from './declaration-conventions/read-declared-commands.js';
 export { commentPragma } from './declaration-conventions/comment-pragma.js';
+export { resolveTransparentWrappers } from './rules/resolve-transparent-wrappers.js';
+export type { TransparentWrappersBindingContext } from './rules/resolve-transparent-wrappers.js';
 export { resolveDeclarationConvention } from './rules/resolve-declaration-convention.js';
 export type { DeclarationConventionBindingContext } from './rules/resolve-declaration-convention.js';
 export { defineShellRule } from './rules/define-shell-rule.js';

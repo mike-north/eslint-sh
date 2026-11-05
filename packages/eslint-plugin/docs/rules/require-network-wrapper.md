@@ -62,7 +62,7 @@ It does not depend on `languageOptions`.
 ## Options
 
 - `wrapper` (`string` or `WrapperSpec` object, no default): the wrapper network commands must be
-  run through. When it is unset, the rule uses `settings.sh.networkWrapper` (below); with
+  run through. When it is unset, the rule uses `settings: { sh: { networkWrapper: 'with-retry' } }` (below); with
   neither, the rule reports nothing. A string names a wrapper that takes no options
   (or one of the default transparent wrappers, such as `timeout`, whose options are known). An
   object declares the wrapper's options so the command after them is found:
@@ -85,31 +85,36 @@ It does not depend on `languageOptions`.
 }
 ```
 
-### Declaring the wrapper once: `settings.sh.networkWrapper`
+### Declaring the wrapper once
 
-`sh/no-undeclared-commands` and `sh/no-unused-declarations` also need to know about your wrapper:
-in `with-retry curl x` the script runs `curl`, and only a rule that looks through `with-retry` sees
-that. ESLint doesn't let one rule read another rule's options, so a wrapper set only as this rule's
-`wrapper` option is invisible to them, and an undeclared `curl` behind it goes unreported.
-
-Set the wrapper in shared settings instead, and all three rules read it:
+Set the network policy in shared settings so every wrapper-following rule sees the
+same command chain, including the declaration rules, `sh/no-eval`, and
+`sh/no-dynamic-invocation`:
 
 ```js
 // eslint.config.js
 {
   settings: { sh: { declarationConvention: commentPragma, networkWrapper: 'with-retry' } },
-  rules: { 'sh/require-network-wrapper': 'error' }, // or extend sh.configs['agent-authored']
+  rules: { 'sh/require-network-wrapper': 'error' },
 }
 ```
 
-`networkWrapper` takes the same values as the `wrapper` option, a name or a `WrapperSpec` object,
-and the declaration rules follow a spec's options too (`with-retry -n 3 curl`). This rule's
-`wrapper` option, when set, takes precedence for this rule only. A malformed value stops linting
-with an error starting `Invalid settings.sh.networkWrapper:`.
+`networkWrapper` accepts a name or a JSON-expressible `WrapperSpec` object, like the
+`wrapper` rule option. A custom spec for a default wrapper name takes effect in every
+consumer. Absolute and relative utility wrapper paths match by basename:
+`/opt/bin/with-retry curl x` and `./bin/with-retry curl x` both run `curl` through
+`with-retry`, and an undeclared `curl` is reported by the declaration rule.
 
-The setting names your **network** wrapper, a policy. Other wrappers that run a command, such as
-a `with-lock` helper, aren't network policy: list those in the declaration rules'
-`transparentWrappers` option.
+A `wrapper` option that disagrees with the shared network policy now throws a clear
+configuration error. Equivalent values are accepted; there is no silent override.
+A wrapper set only as a rule option remains local to this network policy because other
+rules cannot read its options. Prefer the shared setting. Malformed settings also stop linting.
+
+Other project wrappers belong in
+`settings: { sh: { transparentWrappers: ['with-lock'] } }`. This factory-based rule
+reads those facts too, so `with-lock curl x` cannot hide an unwrapped network call.
+[Shared transparent wrappers](../transparent-wrappers.md) documents the common resolver,
+conflicting specs, path matching, and migration from the removed per-rule options.
 
 ## Examples
 

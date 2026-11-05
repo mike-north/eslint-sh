@@ -20,6 +20,7 @@ import { join } from 'node:path';
  * The payload after `example:` is a JSON object with these optional keys:
  *
  * - `options`: the rule's single options value, exactly as it is written in a config.
+ * - `settings`: the full nested ESLint settings object for shared project facts.
  * - `dialect`, `minBashVersion`: the `languageOptions` the example is documented under.
  * - `convention`: `"commentPragma"` binds that declaration convention in `settings.sh`.
  * - `filename`: the linted file's name (default `example.sh`).
@@ -41,7 +42,7 @@ import { join } from 'node:path';
  * Prose elsewhere on a page may show a rule rewriting code (a suggestion or an autofix). Such a fence
  * sits under `<!-- transform: {"kind": "suggestion"} -->` (or `"fix"`), carries the source, a line
  * that is exactly `# becomes` (or `# before` / `# after` around two blocks), and the expected result.
- * It accepts the same `options`, `dialect`, `minBashVersion`, `convention` and `filename` keys.
+ * It accepts the same `settings`, `options`, `dialect`, `minBashVersion`, `convention` and `filename` keys.
  */
 
 /**
@@ -70,6 +71,8 @@ export type ExampleHeading = 'Incorrect' | 'Correct';
  */
 export interface ExampleAnnotation {
   readonly options?: unknown;
+  /** Full nested ESLint settings needed by this example. */
+  readonly settings?: { readonly sh?: Readonly<Record<string, unknown>> };
   readonly dialect?: string;
   readonly minBashVersion?: string;
   readonly convention?: 'commentPragma';
@@ -108,7 +111,14 @@ export interface ExampleExemption {
 }
 
 /** Keys valid on both headings. */
-const COMMON_KEYS = ['options', 'dialect', 'minBashVersion', 'convention', 'filename'] as const;
+const COMMON_KEYS = [
+  'settings',
+  'options',
+  'dialect',
+  'minBashVersion',
+  'convention',
+  'filename',
+] as const;
 /** Keys that only make sense when the example is expected to report. */
 const INCORRECT_ONLY_KEYS = ['findings', 'messageIds', 'output', 'suggestionOutputs'] as const;
 

@@ -4,9 +4,9 @@
 
 ## resolveDeclarationConvention() function
 
-Resolves the declaration convention bound for the rule running in `context`<!-- -->: the rule's `declarationConvention` option, else `settings.sh.declarationConvention`<!-- -->, else `null` (the rule is inert).
+Resolves the declaration convention bound for the rule running in `context`<!-- -->: the rule's `declarationConvention` option, else `settings: { sh: { declarationConvention: convention } }`<!-- -->, else `null` (the rule is inert).
 
-Throws an `Error` naming the offending setting when the configured value is present but does not implement `declaredCommands` (or has a non-function `removeDeclaration`<!-- -->). The message names where the value came from and what it was, for example one beginning `Invalid settings.sh.declarationConvention: expected a declaration convention` and ending `but got string "jq".` Call it from `create()`<!-- -->, so the error surfaces as ESLint's configuration message for the file being linted.
+Throws an `Error` naming the offending setting when the configured value is present but does not implement `declaredCommands` (or has a non-function `removeDeclaration`<!-- -->). The message names where the value came from and what it was, including the expected convention shape and the received value. Call it from `create()`<!-- -->, so the error surfaces as ESLint's configuration message for the file being linted.
 
 A rule that receives `null` should register no listeners: with no convention bound, a convention consumer has nothing to check.
 

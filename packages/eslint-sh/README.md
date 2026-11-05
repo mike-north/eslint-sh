@@ -140,9 +140,11 @@ export default defineConfig([{ files: ['**/*.sh', 'bin/?*'], extends: [sh.config
 
 Three `agent-authored` rules report nothing until you configure them. `sh/no-undeclared-commands`
 and `sh/no-unused-declarations` need a declaration convention bound in
-`settings.sh.declarationConvention`, and `sh/require-network-wrapper` needs the wrapper your
-network commands must run through, set once in `settings.sh.networkWrapper`. The declaration rules
-read that setting too, so they count `curl` in `with-retry curl …` as used:
+`settings: { sh: { declarationConvention: commentPragma } }`, and `sh/require-network-wrapper` needs the wrapper your
+network commands must run through, set once in `settings: { sh: { networkWrapper: 'with-retry' } }`. The declaration rules
+read that setting too, so they count `curl` in `with-retry curl …` as used. Every wrapper-following
+rule also reads project facts from `settings: { sh: { transparentWrappers: ['with-lock'] } }`;
+see [shared transparent wrappers](https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-plugin/docs/transparent-wrappers.md):
 
 ```js
 import { defineConfig } from 'eslint/config';

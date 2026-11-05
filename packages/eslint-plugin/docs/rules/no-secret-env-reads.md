@@ -6,6 +6,10 @@ Disallow reading secret-shaped environment variables, such as `$GITHUB_TOKEN`, o
 | ---------------- | ----------- | --------- |
 | `agent-authored` (error) | not fixable | `sh/sh`   |
 
+Project wrapper facts are shared through
+`settings: { sh: { transparentWrappers: ['with-retry'] } }`. This rule follows
+those wrappers and the shared network wrapper; see [shared transparent wrappers](../transparent-wrappers.md).
+
 ## Rule details
 
 Once a secret is expanded into a command's arguments, every user on the machine can read it
@@ -33,6 +37,13 @@ Four things are not reported:
 - **Arguments of an allowed sink.** A command named in `allowedSinks` may read a secret. The
   command is resolved through transparent wrappers (`sudo vault …` is `vault`), and a command run
   by path matches by basename.
+
+Only arguments actually passed after the final resolved sink command receive this
+exemption. Wrapper-owned options and operands are checked normally. With an approved
+`sink` and `settings: { sh: { transparentWrappers: [{ names: ['with-retry'], argFlags: ['--log'] }] } }`,
+`with-retry --log "$API_TOKEN" sink` reports, while
+`with-retry --log audit.log sink "$API_TOKEN"` stays clean. Likewise, the secret in
+`env -u "$API_TOKEN" sink` is owned by `env`, so approving `sink` does not exempt it.
 
 Matching is a name pattern, not secret detection.
 
@@ -67,7 +78,8 @@ The rule matches parameter expansions only. These reads are not reported:
 
   Default: `["(_TOKEN|_SECRET|_PASSWORD|_KEY)$"]`.
 
-- `allowedSinks` (`string[]`). Command names whose arguments may read a secret-shaped variable.
+- `allowedSinks` (`string[]`). Command names whose own arguments may read a secret-shaped variable. Wrapper-owned
+  operands are not exempt.
 
   Default: `[]`.
 

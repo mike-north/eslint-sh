@@ -16,6 +16,8 @@ export interface VerifyShellOptions {
   readonly filename?: string;
   readonly languageOptions?: Record<string, unknown>;
   readonly rules?: Record<string, unknown>;
+  /** Shared project facts supplied to every enabled rule. */
+  readonly settings?: Record<string, unknown>;
   readonly plugins?: Record<string, Plugin>;
   /** Defaults to this package's own plugin; pass the umbrella's default
    * export here to prove the two are interchangeable (criterion 6). */
@@ -39,6 +41,7 @@ export function verifyShell(
       language: 'sh/sh',
       ...(options.languageOptions ? { languageOptions: options.languageOptions } : {}),
       ...(options.rules ? { rules: options.rules } : {}),
+      ...(options.settings ? { settings: options.settings } : {}),
     },
     { filename: options.filename ?? 'test.sh' },
   );

@@ -30,6 +30,8 @@
 import { Minus } from 'sh-ast';
 import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
 import type { WrapperSpec } from 'sh-ast/analyze';
+
+import { resolveTransparentWrappers } from '../resolve-transparent-wrappers.js';
 import { BUILTIN_WRAPPER } from '../transparent-wrappers.js';
 import type { ShellNode } from '../../language/syntax-view.js';
 import { createCompatRule } from './create-compat-rule.js';
@@ -105,6 +107,7 @@ export const noNegativeArrayIndex = createCompatRule<NoNegativeArrayIndexMessage
   },
   create(context, gate) {
     const { sourceCode } = context;
+    const transparentWrappers = resolveTransparentWrappers(context, TRANSPARENT_WRAPPERS);
 
     /** Whether `index` is a unary minus on a nonzero static integer token. */
     function isNegativeLiteral(index: ShellNode | undefined): boolean {
@@ -120,7 +123,7 @@ export const noNegativeArrayIndex = createCompatRule<NoNegativeArrayIndexMessage
     return {
       CallExpr(node) {
         const invoked = sourceCode.resolveInvokedCommand(node, {
-          transparentWrappers: TRANSPARENT_WRAPPERS,
+          transparentWrappers,
         });
         if (invoked?.effective.static !== true || invoked.effective.text !== 'unset') return;
         // `chainIndices` index `node.args` directly, so slice before filtering.

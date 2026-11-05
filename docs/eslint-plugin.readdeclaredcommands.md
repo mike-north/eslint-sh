@@ -8,7 +8,7 @@ Returns the declarations `convention` makes for the file `context` is linting, a
 
 The convention receives a frozen [LintedFile](./eslint-plugin.lintedfile.md) holding only `filename`<!-- -->, `physicalFilename` and `cwd`<!-- -->, never the whole context, so it sees which file it is reading and nothing it could report through.
 
-Throws an `Error` that names the setting, starting `Invalid settings.sh.declarationConvention:`<!-- -->, and shows the offending value when `declaredCommands` does not return an array, or returns a declaration with a missing or unknown `kind`<!-- -->, without its kind's fields, or with a `range` outside the linted text.
+Throws an `Error` naming the declaration-convention setting and showing the offending value when `declaredCommands` does not return an array, or returns a declaration with a missing or unknown `kind`<!-- -->, without its kind's fields, or with a `range` outside the linted text.
 
 **Signature:**
 

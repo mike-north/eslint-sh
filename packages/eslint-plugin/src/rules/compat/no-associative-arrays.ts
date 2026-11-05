@@ -42,7 +42,7 @@ export const noAssociativeArrays = createCompatRule<NoAssociativeArraysMessageId
     },
   },
   create(context, gate) {
-    return declarationFlagVisitor(context.sourceCode, 'A', (node, command) => {
+    return declarationFlagVisitor(context, 'A', (node, command) => {
       context.report({ node, messageId: 'associativeArray', data: { ...gate, command } });
     });
   },

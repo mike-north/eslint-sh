@@ -22,7 +22,7 @@
  *   reports as `dynamicInvocation`.
  * - The wrappers followed are `sh-ast/analyze`'s defaults, Bash's `builtin`,
  *   shells invoked as commands (so `bash -c` is an embedded command and
- *   `bash script.sh` runs `script.sh`), and the names in `allowWrappers`.
+ *   `bash script.sh` runs `script.sh`), and the shared project wrapper facts.
  *
  * The analysis is syntactic by design: `cmd=ls; "$cmd"` reports, because
  * resolving it would need dataflow. Aliases need no handling: they are not
@@ -32,6 +32,8 @@
  */
 import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
 import type { CommandContext, WrapperSpec } from 'sh-ast/analyze';
+
+import { resolveTransparentWrappers } from './resolve-transparent-wrappers.js';
 import { createRule } from './create-rule.js';
 import { BUILTIN_WRAPPER, SHELL_WRAPPER } from './transparent-wrappers.js';
 
@@ -59,22 +61,9 @@ export interface NoDynamicInvocationOptions {
    * `dynamicInvocation`. Embedded commands still report.
    */
   readonly allowInFunctions?: readonly string[];
-  /**
-   * Command names to treat as transparent wrappers, in addition to the
-   * built-in list: the word after one is the command that runs. Each is
-   * followed by name only, with no options of its own, so a flag after it
-   * makes the effective command unknown. A name already in the built-in list
-   * keeps its built-in option handling.
-   */
-  readonly allowWrappers?: readonly string[];
 }
 
-/**
- * The wrappers every invocation is followed through before any configured in
- * `allowWrappers`: `sh-ast/analyze`'s defaults, then Bash's `builtin`, then
- * shells invoked as commands. `resolveArgv0` uses the first entry whose name
- * matches, so the built-in entries take precedence over a user's.
- */
+/** Default scope for dynamic invocations, including builtin and shell entrypoints. */
 const BUILT_IN_WRAPPERS: readonly WrapperSpec[] = [
   ...DEFAULT_TRANSPARENT_WRAPPERS,
   BUILTIN_WRAPPER,
@@ -120,12 +109,11 @@ export const noDynamicInvocation = createRule<
         type: 'object',
         properties: {
           allowInFunctions: NAME_LIST_SCHEMA,
-          allowWrappers: NAME_LIST_SCHEMA,
         },
         additionalProperties: false,
       },
     ],
-    defaultOptions: [{ allowInFunctions: [], allowWrappers: [] }],
+    defaultOptions: [{ allowInFunctions: [] }],
     messages: {
       dynamicInvocation:
         'The command this runs is not known until run time, so the script cannot be statically reviewed. Name the command with a literal word instead.',
@@ -135,13 +123,10 @@ export const noDynamicInvocation = createRule<
   },
   create(context) {
     const { sourceCode } = context;
-    // `defaultOptions` guarantees the options object; either list may still be omitted in it.
-    const [{ allowInFunctions = [], allowWrappers = [] }] = context.options;
+    // The options object exists by default; its dispatcher list may still be omitted.
+    const [{ allowInFunctions = [] }] = context.options;
     const dispatchers = new Set(allowInFunctions);
-    const transparentWrappers: readonly WrapperSpec[] = [
-      ...BUILT_IN_WRAPPERS,
-      ...allowWrappers.map((name): WrapperSpec => ({ names: [name] })),
-    ];
+    const transparentWrappers = resolveTransparentWrappers(context, BUILT_IN_WRAPPERS);
 
     return {
       File() {

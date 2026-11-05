@@ -130,25 +130,16 @@ describe('settings.sh.networkWrapper', () => {
       expect(lint('curl x\n', {}, { 'sh/require-network-wrapper': 'error' })).toEqual([]);
     });
 
-    it('the rule option wins over the setting for require-network-wrapper', () => {
-      // `sudo` is a known transparent wrapper, so `sudo curl x` is wrapped exactly
-      // when `sudo` is the configured wrapper. Here the option names `audit-run`.
-      const code = 'audit-run curl y\nsudo curl x\n';
-      const rules = { 'sh/require-network-wrapper': ['error', { wrapper: 'audit-run' }] } as const;
-      expect(lint(code, { networkWrapper: 'sudo' }, rules)).toEqual([
-        {
-          ruleId: 'sh/require-network-wrapper',
-          messageId: 'unwrappedCommand',
-          line: 2,
-          column: 1,
-          endColumn: 12,
-        },
-      ]);
-      // With the setting alone, `sudo` is the wrapper and the same line is clean.
-      expect(lint('sudo curl x\n', { networkWrapper: 'sudo' }, ALL_THREE)).toEqual([
-        undeclared(1, 1, 5),
-        undeclared(1, 6, 10),
-      ]);
+    it('a disagreeing rule option fails instead of overriding the shared network policy', () => {
+      expect(() =>
+        lint(
+          'audit-run curl x\n',
+          { networkWrapper: 'sudo' },
+          {
+            'sh/require-network-wrapper': ['error', { wrapper: 'audit-run' }],
+          },
+        ),
+      ).toThrow(/wrapper.*networkWrapper/u);
     });
 
     it('transparentWrappers still adds other wrappers alongside the network wrapper', () => {
@@ -156,8 +147,8 @@ describe('settings.sh.networkWrapper', () => {
       expect(
         lint(
           code,
-          { networkWrapper: 'with-retry' },
-          { 'sh/no-undeclared-commands': ['error', { transparentWrappers: ['with-lock'] }] },
+          { networkWrapper: 'with-retry', transparentWrappers: ['with-lock'] },
+          { 'sh/no-undeclared-commands': 'error' },
         ),
       ).toEqual([undeclared(2, 11, 13), undeclared(3, 12, 16)]);
     });

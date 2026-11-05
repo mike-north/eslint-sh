@@ -9,6 +9,10 @@ Which commands need a wrapper, and which wrapper, is your project's policy. This
 wrapper name. You bind both, either in a rule pack with `createWrapperRule` or in your config
 with [`sh/require-network-wrapper`](./rules/require-network-wrapper.md)'s `wrapper` option.
 
+Project wrapper facts are shared through
+`settings: { sh: { transparentWrappers: ['with-retry'] } }`. This rule follows
+those wrappers and the shared network wrapper; see [shared transparent wrappers](./transparent-wrappers.md).
+
 ## `createWrapperRule`
 
 ```ts

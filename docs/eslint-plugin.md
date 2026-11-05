@@ -111,7 +111,7 @@ Returns the declarations `convention` makes for the file `context` is linting, a
 
 The convention receives a frozen [LintedFile](./eslint-plugin.lintedfile.md) holding only `filename`<!-- -->, `physicalFilename` and `cwd`<!-- -->, never the whole context, so it sees which file it is reading and nothing it could report through.
 
-Throws an `Error` that names the setting, starting `Invalid settings.sh.declarationConvention:`<!-- -->, and shows the offending value when `declaredCommands` does not return an array, or returns a declaration with a missing or unknown `kind`<!-- -->, without its kind's fields, or with a `range` outside the linted text.
+Throws an `Error` naming the declaration-convention setting and showing the offending value when `declaredCommands` does not return an array, or returns a declaration with a missing or unknown `kind`<!-- -->, without its kind's fields, or with a `range` outside the linted text.
 
 
 </td></tr>
@@ -122,11 +122,24 @@ Throws an `Error` that names the setting, starting `Invalid settings.sh.declarat
 
 </td><td>
 
-Resolves the declaration convention bound for the rule running in `context`<!-- -->: the rule's `declarationConvention` option, else `settings.sh.declarationConvention`<!-- -->, else `null` (the rule is inert).
+Resolves the declaration convention bound for the rule running in `context`<!-- -->: the rule's `declarationConvention` option, else `settings: { sh: { declarationConvention: convention } }`<!-- -->, else `null` (the rule is inert).
 
-Throws an `Error` naming the offending setting when the configured value is present but does not implement `declaredCommands` (or has a non-function `removeDeclaration`<!-- -->). The message names where the value came from and what it was, for example one beginning `Invalid settings.sh.declarationConvention: expected a declaration convention` and ending `but got string "jq".` Call it from `create()`<!-- -->, so the error surfaces as ESLint's configuration message for the file being linted.
+Throws an `Error` naming the offending setting when the configured value is present but does not implement `declaredCommands` (or has a non-function `removeDeclaration`<!-- -->). The message names where the value came from and what it was, including the expected convention shape and the received value. Call it from `create()`<!-- -->, so the error surfaces as ESLint's configuration message for the file being linted.
 
 A rule that receives `null` should register no listeners: with no convention bound, a convention consumer has nothing to check.
+
+
+</td></tr>
+<tr><td>
+
+[resolveTransparentWrappers(context, builtIns)](./eslint-plugin.resolvetransparentwrappers.md)
+
+
+</td><td>
+
+Returns the shared project wrappers followed by `builtIns` (defaults when omitted). Entries accept command names or JSON-expressible `WrapperSpec`<!-- -->s in `settings: { sh: { transparentWrappers: [...] } }`<!-- -->. The shared network wrapper is also transparent; conflicting specs for the same project name throw rather than allowing policies to disagree. Shared specs compare effective grammars for overlapping names, normalizing matcher defaults and retaining expanded built-in flag patterns; an extra transparent alias does not acquire network approval. Explicit specs remain complete replacements. Duplicate project names are rejected so list order cannot silently choose their meaning.
+
+Utility wrappers match absolute and relative paths by basename. Path words remain unchanged in analysis results. `shellBuiltin: true` entries match exact names only: an executable path cannot acquire in-process semantics. An explicit path spec takes precedence over a basename fallback regardless of configuration order. Aliases are built even when only `builtIns` are supplied. Overridden names are removed from lower-priority entries, preserving their unrelated aliases and preventing a utility entry from undoing an exact-name builtin override. The input tables are never mutated.
 
 
 </td></tr>
@@ -327,6 +340,17 @@ What a rule author hands to [defineShellRule()](./eslint-plugin.defineshellrule.
 The listener map a shell rule's `create()` returns. Keys are node types or esquery selectors written against the lint view's spelling (for example `CallExpr[args.0.parts.0.value='jq']` or the `:command` selector class), optionally suffixed with `:exit`<!-- -->. ESLint calls each listener with the matched node and its parent (the parent is `undefined` for the root `File`<!-- -->).
 
 A key that is exactly a node type, with or without `:exit` (`CallExpr`<!-- -->, `Word:exit`<!-- -->), types its listener's node as that node type, so `CallExpr(node) { node.args }` reads `args` with no `type` check. Any other selector string (`*`<!-- -->, `CallExpr[…]`<!-- -->, `:command`<!-- -->, `Stmt > CallExpr`<!-- -->) matches nodes of more than one type, or of one type the key does not state, so its listener receives the whole [ShellNode](./eslint-plugin.shellnode.md) union: narrow it on `type`<!-- -->.
+
+
+</td></tr>
+<tr><td>
+
+[TransparentWrappersBindingContext](./eslint-plugin.transparentwrappersbindingcontext.md)
+
+
+</td><td>
+
+The rule-context fields needed to resolve shared wrappers and their path spellings.
 
 
 </td></tr>
