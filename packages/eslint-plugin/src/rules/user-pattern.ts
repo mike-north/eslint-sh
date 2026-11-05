@@ -1,6 +1,7 @@
 /**
  * Compiling regular-expression sources that a rule takes from its options and
- * tests against text from the linted script.
+ * tests against text from the linted script. Every source uses Unicode (`u`)
+ * semantics; callers choose whether matching also ignores case.
  *
  * The configuration is trusted, but the subject is not: when the plugin lints
  * a repository it does not control, the script's author picks the names a
@@ -175,7 +176,7 @@ export function findNestedRepetition(source: string): NestedRepetition | undefin
 /**
  * Compiles a regular-expression source from a rule option that will be tested
  * against script-controlled text. Throws a `TypeError` naming the rule and the
- * option when the source is not a valid expression, or when it nests one
+ * option and source when it is not a valid Unicode expression, or when it nests one
  * repetition inside another (see {@link findNestedRepetition}). ESLint reports
  * the error from the rule's `create()`, so it surfaces on the first file linted
  * with the rule ("Occurred while linting <file>"), not when the config loads.
@@ -183,7 +184,8 @@ export function findNestedRepetition(source: string): NestedRepetition | undefin
  * @param rule - The rule's full name, such as `sh/prefer-local`.
  * @param option - The option as the user wrote it, such as `patterns[0]`.
  * @param source - The regular-expression source.
- * @param flags - The flags to compile with.
+ * @param flags - Rule-specific flags. Unicode semantics are always added;
+ * case-insensitivity is preserved without changing the subject or source.
  *
  * @internal
  */
@@ -195,7 +197,7 @@ export function compileUserPattern(
 ): RegExp {
   let pattern: RegExp;
   try {
-    pattern = new RegExp(source, flags);
+    pattern = new RegExp(source, flags.includes('u') ? flags : `${flags}u`);
   } catch {
     throw new TypeError(
       `${rule}: \`${option}\` must be a valid regular expression; got ${JSON.stringify(source)}.`,

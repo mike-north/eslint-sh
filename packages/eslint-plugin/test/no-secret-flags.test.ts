@@ -196,9 +196,9 @@ describe('criterion 4: configurable pattern', () => {
       });
   }
 
-  it('rejects an invalid regex source at config validation, naming the rule and the source', () => {
+  it('rejects an invalid regex source when creating the rule, naming the option and source', () => {
     expect(lintWithOptions({ patterns: ['(unclosed'] })).toThrow(
-      /local\/no-secret-flags[\s\S]*Value "\(unclosed" should match format "regex"/u,
+      'sh/no-secret-flags: `patterns[0]` must be a valid regular expression; got "(unclosed".',
     );
   });
 

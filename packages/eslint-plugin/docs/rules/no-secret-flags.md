@@ -60,8 +60,10 @@ positive with a disable comment that says why, or narrow the `patterns` option f
 
 - `patterns` (`string[]`, at least one entry). Regular-expression sources tested against each flag's
   name, without `=` or the value. They **replace** the default list. Each source is compiled
-  case-insensitively, like the default. An invalid source fails config validation with an error that
-  names the rule and the source.
+  with `iu` (Unicode, case-insensitive), like the default. For example, `patterns: ['token']`
+  catches `cli --TOKEN=abc`; capitals in a custom pattern also match lowercase flag names.
+  See [regular-expression options](./README.md#regular-expression-options) for compilation and
+  configuration errors, which name the rule, option index and source.
 
   Default: `["^(?!.*-(?:stdin|file)$)--?(?:access-|auth-?)?(?:password|passwd|token|secret|api-?key|auth(?:key|orization)?)(?![a-z])"]`.
 
@@ -77,6 +79,17 @@ positive with a disable comment that says why, or narrow the `patterns` option f
   },
 }
 ```
+
+### Matching examples
+
+These examples use only this rule; `patterns` replaces the defaults. Option values below are JSON.
+
+| Option value | Shell input | Findings |
+| --- | --- | --- |
+| `{"patterns":["token"]}` | `cli --TOKEN=abc` | 1 |
+| `{"patterns":["TOKEN"]}` | `cli --token=abc` | 1 |
+| `{"patterns":["token"]}` | `cli --other=abc` | 0 |
+| `{"patterns":["^--\\p{Lu}+$"]}` | `cli --TOKEN=abc` | 1 |
 
 ### Patterns run against script-controlled text
 

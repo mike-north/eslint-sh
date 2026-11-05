@@ -48,7 +48,8 @@ const DEFAULT_PATTERNS: readonly string[] = ['(_TOKEN|_SECRET|_PASSWORD|_KEY)$']
  */
 export interface NoSecretEnvReadsOptions {
   /**
-   * Regex sources tested against each expanded variable's name. Replaces
+   * Case-sensitive Unicode regex sources tested against each expanded
+   * variable's name. Replaces
    * {@link DEFAULT_PATTERNS} entirely.
    */
   readonly patterns?: readonly string[];
@@ -96,7 +97,9 @@ export const noSecretEnvReads = createRule<[NoSecretEnvReadsOptions?], 'secretEn
         properties: {
           patterns: {
             type: 'array',
-            items: { type: 'string', format: 'regex' },
+            // The shared compiler validates Unicode syntax and identifies
+            // the option index and source; flagless schema checks cannot.
+            items: { type: 'string' },
             minItems: 1,
           },
           allowedSinks: {
@@ -116,7 +119,7 @@ export const noSecretEnvReads = createRule<[NoSecretEnvReadsOptions?], 'secretEn
   create(context) {
     const options = context.options[0];
     const patterns = (options?.patterns ?? DEFAULT_PATTERNS).map((source, index) =>
-      compileUserPattern('sh/no-secret-env-reads', `patterns[${String(index)}]`, source, ''),
+      compileUserPattern('sh/no-secret-env-reads', `patterns[${String(index)}]`, source, 'u'),
     );
     const allowedSinks = new Set(options?.allowedSinks ?? []);
     const { sourceCode } = context;
