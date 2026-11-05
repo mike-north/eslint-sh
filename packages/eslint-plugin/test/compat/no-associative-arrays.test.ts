@@ -15,7 +15,7 @@ import { noAssociativeArrays } from '../../src/rules/compat/no-associative-array
 import { runShellRuleTests } from '../rule-tester.js';
 import { verifyShell } from '../helpers.js';
 
-const BASH_3_2 = { dialect: 'bash', shellVersion: '3.2' } as const;
+const BASH_3_2 = { dialect: 'bash', minBashVersion: '3.2' } as const;
 const POSIX = { dialect: 'posix' } as const;
 
 /** One report at `line:column`..`endColumn` for `command`, against `target`. */
@@ -46,23 +46,23 @@ describe('sh/compat/no-associative-arrays', () => {
       {
         name: '(b) declare -A at bash 4.0',
         code: 'declare -A map\n',
-        languageOptions: { shellVersion: '4.0' },
+        languageOptions: { minBashVersion: '4.0' },
       },
       {
         name: '(b) declare -A at bash 5.2',
         code: 'declare -A map\n',
-        languageOptions: { shellVersion: '5.2' },
+        languageOptions: { minBashVersion: '5.2' },
       },
       {
         name: '(b) typeset -A at bash 4',
         code: 'typeset -A map\n',
-        languageOptions: { shellVersion: '4' },
+        languageOptions: { minBashVersion: '4' },
       },
-      { name: '(b) shellVersion unset means the newest bash', code: 'declare -A map\n' },
+      { name: '(b) minBashVersion unset means the newest bash', code: 'declare -A map\n' },
       {
         name: '(b) mksh has no gate data, so no report',
         code: 'typeset -A map\n',
-        languageOptions: { dialect: 'mksh', shellVersion: '3.2' },
+        languageOptions: { dialect: 'mksh' },
       },
       // (c) the suggested alternative → clean.
       { name: '(c) jq keyed lookup at bash 3.2', code: JQ_LOOKUP, languageOptions: BASH_3_2 },
@@ -106,7 +106,7 @@ describe('sh/compat/no-associative-arrays', () => {
       {
         name: '(a) -A inside an option cluster, with an initializer',
         code: 'declare -gA map=([k]=v)\n',
-        languageOptions: { shellVersion: '3' },
+        languageOptions: { minBashVersion: '3' },
         errors: [reported('declare', 'bash 3', 1, 9, 12)],
       },
       {
@@ -118,7 +118,7 @@ describe('sh/compat/no-associative-arrays', () => {
       {
         name: '(a) 3.10 is still older than 4.0',
         code: 'declare -A map\n',
-        languageOptions: { shellVersion: '3.10' },
+        languageOptions: { minBashVersion: '3.10' },
         errors: [reported('declare', 'bash 3.10', 1, 9, 11)],
       },
       {
@@ -130,13 +130,13 @@ describe('sh/compat/no-associative-arrays', () => {
       {
         name: '(a) bats files are gated as bash',
         code: 'declare -A map\n',
-        languageOptions: { dialect: 'bats', shellVersion: '3.2' },
+        languageOptions: { dialect: 'bats', minBashVersion: '3.2' },
         errors: [reported('declare', 'bash 3.2', 1, 9, 11)],
       },
       {
         name: '(a) posix parses declare as a command; reported at any version',
         code: 'declare -A map\n',
-        languageOptions: { dialect: 'posix', shellVersion: '5.2' },
+        languageOptions: { dialect: 'posix' },
         errors: [reported('declare', 'POSIX sh', 1, 9, 11)],
       },
       {
@@ -169,7 +169,7 @@ describe('sh/compat/no-associative-arrays message', () => {
       rules: { 'sh/compat/no-associative-arrays': 'error' },
     });
     expect(messages.map(({ message }) => message)).toEqual([
-      'Associative arrays (`declare -A`) need bash 4.0 or newer, but this file targets bash 3.2. Consider moving the keyed lookup into `jq`, for example `jq -r --arg k "$key" \'.[$k]\' map.json`.',
+      'Associative arrays (`declare -A`) need bash 4.0 or newer, but this file must support bash 3.2. Consider moving the keyed lookup into `jq`, for example `jq -r --arg k "$key" \'.[$k]\' map.json`.',
     ]);
   });
 });

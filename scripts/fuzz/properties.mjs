@@ -6,7 +6,7 @@
  * (and one program in eight with every built-in rule), unused directives
  * reported (so the language's own directive-removal fix runs too), the
  * reference `commentPragma` declaration convention bound, and the program's
- * dialect and target Bash version. Then:
+ * dialect and minimum supported Bash version. Then:
  *
  * - `crash`: linting, and `--fix`, never throw.
  * - `parse`: a program the shells run cleanly also parses.
@@ -205,20 +205,20 @@ export async function createChecker({ runShells = true } = {}) {
 
   const configs = new Map();
   /**
-   * The flat config for a dialect, target version and rule set, built once
+   * The flat config for a dialect, minimum supported version and rule set, built once
    * each. `all` enables every rule; otherwise only the rules that fix or
    * suggest, which are the ones whose edits the properties check.
    */
-  function configFor(dialect, shellVersion, all) {
+  function configFor(dialect, minBashVersion, all) {
     const rules = all ? allRules : editingOnly;
-    const key = `${dialect}|${shellVersion ?? ''}|${all}`;
+    const key = `${dialect}|${minBashVersion ?? ''}|${all}`;
     if (!configs.has(key)) {
       configs.set(key, [
         {
           files: ['**'],
           plugins: { sh: plugin },
           language: 'sh/sh',
-          languageOptions: { dialect, ...(shellVersion ? { shellVersion } : {}) },
+          languageOptions: { dialect, ...(minBashVersion ? { minBashVersion } : {}) },
           linterOptions: {
             reportUnusedDisableDirectives: 'error',
             reportUnusedInlineConfigs: 'error',
@@ -253,10 +253,10 @@ export async function createChecker({ runShells = true } = {}) {
   function check(program) {
     const failures = [];
     const stats = { messages: 0, fixes: 0, suggestions: 0, behaviourRuns: 0, slowPreferLocal: 0 };
-    const { seed, dialect, shellVersion, text } = program;
+    const { seed, dialect, minBashVersion, text } = program;
     // Every rule runs on one program in `ALL_RULES_EVERY`, chosen by seed, so
     // rules without edits are still checked for crashes and locations.
-    const config = configFor(dialect, shellVersion, seed % ALL_RULES_EVERY === 0);
+    const config = configFor(dialect, minBashVersion, seed % ALL_RULES_EVERY === 0);
     const ending = lineEndingsOf(text);
     const fail = (property, ruleId, kind, detail) =>
       failures.push({

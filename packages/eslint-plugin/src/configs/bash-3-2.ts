@@ -2,15 +2,15 @@
  * The `sh/bash-3.2` shared config: the preset for scripts that must run on the
  * Bash 3.2 that macOS ships as `/bin/bash`.
  *
- * The parser accepts every construct its grammar knows whatever target is
- * configured, so a Bash 3.2 target is enforced only by the `compat/*` rules.
- * This preset names that target once (`languageOptions.shellVersion: '3.2'`)
+ * The parser accepts every construct its grammar knows whatever floor is
+ * configured, so required Bash 3.2 support is enforced only by the `compat/*` rules.
+ * This preset names that floor once (`languageOptions.minBashVersion: '3.2'`)
  * and enables the version gates except the opt-in empty-array nounset check,
- * so a project states its deployment target as a config choice instead of
+ * so a project states its minimum supported Bash as a config choice instead of
  * enumerating rules.
  *
  * It follows the shape contract in `./recommended.ts`, with one deliberate
- * extension: it carries `languageOptions`, because the target version is the
+ * extension: it carries `languageOptions`, because the minimum supported version is the
  * preset's whole meaning and a pack that left it to the user would enable
  * rules that report nothing. It still carries no `files` or `ignores`, so it
  * inherits the user's globs, and it composes with the other presets through
@@ -70,7 +70,7 @@ export function createBash32Config(plugin: Plugin): ConfigObject {
     name: 'sh/bash-3.2',
     plugins: { sh: plugin },
     language: 'sh/sh',
-    languageOptions: { dialect: 'bash', shellVersion: '3.2' },
+    languageOptions: { dialect: 'bash', minBashVersion: '3.2' },
     rules: { ...bash32Rules },
   };
 }

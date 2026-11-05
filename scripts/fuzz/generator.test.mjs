@@ -80,7 +80,7 @@ describe('generateProgram', () => {
     const features = {
       'a Bash program': some((p) => p.dialect === 'bash'),
       'a POSIX program': some((p) => p.dialect === 'posix'),
-      'a Bash 3.2 target': some((p) => p.shellVersion === '3.2'),
+      'a Bash 3.2 support floor': some((p) => p.minBashVersion === '3.2'),
       'a CRLF program': some((p) => p.lineEnding === 'crlf' && !/[^\r]\n/u.test(p.text)),
       'a mixed line-ending program': some((p) => p.lineEnding === 'mixed'),
       'an astral-plane character': some((p) => /[\u{10000}-\u{10FFFF}]/u.test(p.text)),

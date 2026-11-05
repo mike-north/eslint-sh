@@ -88,9 +88,9 @@ async function runExample(
         language: 'sh/sh',
         languageOptions: {
           ...(annotation.dialect === undefined ? {} : { dialect: annotation.dialect }),
-          ...(annotation.shellVersion === undefined
+          ...(annotation.minBashVersion === undefined
             ? {}
-            : { shellVersion: annotation.shellVersion }),
+            : { minBashVersion: annotation.minBashVersion }),
         },
         settings: {
           ...annotation.settings,
@@ -190,10 +190,11 @@ describe('example extraction', () => {
     '```',
   ].join('\n');
 
-  it('retains nested shared settings for an executable example', () => {
+  it('retains nested shared settings and a Bash floor for an executable example', () => {
     const settings = { sh: { transparentWrappers: ['with-retry'] } };
-    const markdown = `### Incorrect\n<!-- example: ${JSON.stringify({ settings })} -->\n\`\`\`sh\nwith-retry eval x\n\`\`\`\n`;
-    expect(extractExamples('no-eval.md', markdown)[0].annotation).toEqual({ settings });
+    const annotation = { settings, dialect: 'bash', minBashVersion: '3.2' };
+    const markdown = `### Incorrect\n<!-- example: ${JSON.stringify(annotation)} -->\n\`\`\`sh\nwith-retry eval x\n\`\`\`\n`;
+    expect(extractExamples('no-eval.md', markdown)[0].annotation).toEqual(annotation);
   });
 
   it('collects only sh fences under the Incorrect and Correct headings, in order', () => {

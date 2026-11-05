@@ -11,7 +11,7 @@ import { describe } from 'vitest';
 import { noEpochVariables } from '../../src/rules/compat/no-epoch-variables.js';
 import { runShellRuleTests } from '../rule-tester.js';
 
-const BASH_3_2 = { dialect: 'bash', shellVersion: '3.2' } as const;
+const BASH_3_2 = { dialect: 'bash', minBashVersion: '3.2' } as const;
 
 /** One report on `line`, columns `column`..`endColumn`. */
 function reported(
@@ -37,9 +37,9 @@ describe('sh/compat/no-epoch-variables', () => {
       {
         name: '(b) bash 5.0',
         code: 'echo "$EPOCHSECONDS"\n',
-        languageOptions: { shellVersion: '5.0' },
+        languageOptions: { minBashVersion: '5.0' },
       },
-      { name: '(b) shellVersion unset', code: 'echo "$EPOCHREALTIME"\n' },
+      { name: '(b) minBashVersion unset', code: 'echo "$EPOCHREALTIME"\n' },
       { name: '(c) the suggested date', code: 'now=$(date +%s)\n', languageOptions: BASH_3_2 },
       { name: 'in single quotes', code: "echo '$EPOCHSECONDS'\n", languageOptions: BASH_3_2 },
       {
@@ -66,7 +66,7 @@ describe('sh/compat/no-epoch-variables', () => {
       {
         name: '(a) $EPOCHREALTIME at bash 4.4',
         code: 'start=$EPOCHREALTIME\n',
-        languageOptions: { shellVersion: '4.4' },
+        languageOptions: { minBashVersion: '4.4' },
         errors: [reported('epochRealtime', 1, 7, 21, 'bash 4.4')],
       },
       {
@@ -96,7 +96,7 @@ describe('sh/compat/no-epoch-variables', () => {
       {
         name: '(a) posix, any version',
         code: 'echo "$EPOCHSECONDS"\n',
-        languageOptions: { dialect: 'posix', shellVersion: '5.2' },
+        languageOptions: { dialect: 'posix' },
         errors: [reported('epochSeconds', 1, 7, 20, 'POSIX sh')],
       },
       {

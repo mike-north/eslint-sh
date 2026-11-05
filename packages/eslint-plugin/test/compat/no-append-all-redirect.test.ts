@@ -10,7 +10,7 @@ import { describe } from 'vitest';
 import { noAppendAllRedirect } from '../../src/rules/compat/no-append-all-redirect.js';
 import { runShellRuleTests } from '../rule-tester.js';
 
-const BASH_3_2 = { dialect: 'bash', shellVersion: '3.2' } as const;
+const BASH_3_2 = { dialect: 'bash', minBashVersion: '3.2' } as const;
 
 /** One report on line 1, columns `column`..`endColumn`, with its suggestion. */
 function reported(column: number, endColumn: number, file: string, output: string) {
@@ -28,8 +28,8 @@ function reported(column: number, endColumn: number, file: string, output: strin
 describe('sh/compat/no-append-all-redirect', () => {
   runShellRuleTests('compat/no-append-all-redirect', noAppendAllRedirect, {
     valid: [
-      { name: '(b) bash 4.0', code: 'a &>> log\n', languageOptions: { shellVersion: '4.0' } },
-      { name: '(b) shellVersion unset', code: 'a &>> log\n' },
+      { name: '(b) bash 4.0', code: 'a &>> log\n', languageOptions: { minBashVersion: '4.0' } },
+      { name: '(b) minBashVersion unset', code: 'a &>> log\n' },
       { name: '(c) the suggested spelling', code: 'a >> log 2>&1\n', languageOptions: BASH_3_2 },
       { name: 'the two-way &> (in Bash 3.2)', code: 'a &> log\n', languageOptions: BASH_3_2 },
       { name: 'a plain append', code: 'a >> log\n', languageOptions: BASH_3_2 },
@@ -54,7 +54,7 @@ describe('sh/compat/no-append-all-redirect', () => {
       {
         name: '(a) bash 3.9 is older than 4.0',
         code: 'a &>> log\n',
-        languageOptions: { shellVersion: '3.9' },
+        languageOptions: { minBashVersion: '3.9' },
         errors: [
           {
             messageId: 'appendAll',

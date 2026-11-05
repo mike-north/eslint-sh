@@ -92,7 +92,7 @@ export type { WrapperSpec } from 'sh-ast/analyze';
  * machine-written, human-reviewed scripts:
  * every `recommended` rule plus the contract rules, all at `error`.
  * `configs['bash-3.2']` and `configs['posix-portable']` are deployment-target
- * packs: the first sets `languageOptions.shellVersion: "3.2"` and enables
+ * packs: the first sets `languageOptions.minBashVersion: "3.2"` and enables
  * the version-gated `compat/*` rules except the opt-in
  * `compat/no-nounset-empty-array`; the second sets
  * `languageOptions.dialect: "posix"`, enables the `compat/*` rules and the

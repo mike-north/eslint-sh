@@ -69,7 +69,6 @@
  *   bulk suppressions) or by fixing the declaration.
  */
 import type { RuleTextEditor } from '@eslint/core';
-import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
 import type { Argv0Resolution, WordResolution, WrapperSpec } from 'sh-ast/analyze';
 
 import { resolveTransparentWrappers } from './resolve-transparent-wrappers.js';
@@ -136,18 +135,6 @@ const SHELL_NAMES: ReadonlySet<string> = new Set(SHELL_WRAPPER.names);
 /** The builtins that run another file's code in this shell: POSIX `.` and Bash's `source`. */
 const SOURCE_COMMANDS: ReadonlySet<string> = new Set(['.', 'source']);
 
-/**
- * The wrappers whose path forms (`/bin/bash`, `/usr/bin/env`) the completeness
- * check also follows, by basename: shells invoked as commands and `env`,
- * the wrappers that can run an embedded command string. sh-ast already follows
- * absolute wrapper paths; these entries also preserve the policy for relative
- * paths such as `./bin/bash -c '…'`.
- */
-const PATH_FOLLOWED_WRAPPERS: readonly WrapperSpec[] = [
-  SHELL_WRAPPER,
-  ...DEFAULT_TRANSPARENT_WRAPPERS.filter((spec) => spec.names.includes('env')),
-];
-
 /** The basename of `text` when it is a path (contains a slash), else `null`. */
 function pathBasename(text: string): string | null {
   const slash = text.lastIndexOf('/');
@@ -155,12 +142,11 @@ function pathBasename(text: string): string | null {
 }
 
 /**
- * The effective command of `site` under `table`, also following a shell or
- * `env` named by path: while the effective command is a path whose basename
- * names one of {@link PATH_FOLLOWED_WRAPPERS}, that path is added as a
- * wrapper with the same spec and the site is resolved again. This mirrors how
- * `createWrapperRule` follows path-named wrappers. Each round adds a new
- * path, and a site has finitely many words, so the loop ends.
+ * The effective command of `site` under the resolved completeness `table`.
+ * Relative utility paths use only specs already in that table, including its
+ * shell-interpreter entries. Recreating a built-in spec here would undo a
+ * project's exact-name override and make completeness disagree with usage.
+ * Each round adds a new path from the finite argv, so the loop ends.
  */
 function resolveEffective(site: ShellCommandSite, table: readonly WrapperSpec[]): Argv0Resolution {
   let current = table;
@@ -171,7 +157,7 @@ function resolveEffective(site: ShellCommandSite, table: readonly WrapperSpec[])
     const path = effective.text;
     const base = pathBasename(path);
     if (base === null || current.some((spec) => spec.names.includes(path))) return resolution;
-    const spec = PATH_FOLLOWED_WRAPPERS.find((entry) => entry.names.includes(base));
+    const spec = current.find((entry) => entry.shellBuiltin !== true && entry.names.includes(base));
     if (spec === undefined) return resolution;
     current = [{ ...spec, names: [path] }, ...current];
   }

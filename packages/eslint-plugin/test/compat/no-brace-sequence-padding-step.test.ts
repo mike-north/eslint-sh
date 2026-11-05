@@ -14,7 +14,7 @@ import { describe } from 'vitest';
 import { noBraceSequencePaddingStep } from '../../src/rules/compat/no-brace-sequence-padding-step.js';
 import { runShellRuleTests } from '../rule-tester.js';
 
-const BASH_3_2 = { dialect: 'bash', shellVersion: '3.2' } as const;
+const BASH_3_2 = { dialect: 'bash', minBashVersion: '3.2' } as const;
 
 /** One report on line 1, columns `column`..`endColumn`. */
 function reported(
@@ -41,13 +41,13 @@ describe('sh/compat/no-brace-sequence-padding-step', () => {
       {
         name: '(b) bash 4.0, padded and stepped',
         code: 'echo {01..03} {1..9..4}\n',
-        languageOptions: { shellVersion: '4.0' },
+        languageOptions: { minBashVersion: '4.0' },
       },
-      { name: '(b) shellVersion unset', code: 'echo {01..03} {1..9..4}\n' },
+      { name: '(b) minBashVersion unset', code: 'echo {01..03} {1..9..4}\n' },
       {
         name: '(b) mksh has no gate data',
         code: 'echo {01..03} {1..9..4}\n',
-        languageOptions: { dialect: 'mksh', shellVersion: '3.2' },
+        languageOptions: { dialect: 'mksh' },
       },
       // (c) the suggested loops
       {
@@ -401,13 +401,13 @@ describe('sh/compat/no-brace-sequence-padding-step', () => {
       {
         name: '(a) bash 3.0 is older than the gate',
         code: 'echo {01..03}\n',
-        languageOptions: { dialect: 'bash', shellVersion: '3.0' },
+        languageOptions: { dialect: 'bash', minBashVersion: '3.0' },
         errors: [reported('padded', '{01..03}', 6, 14, 'bash 3.0')],
       },
       {
         name: '(a) posix, any version, reads as no brace expansion',
         code: 'echo {01..03} {1..9..4}\n',
-        languageOptions: { dialect: 'posix', shellVersion: '5.2' },
+        languageOptions: { dialect: 'posix' },
         errors: [
           reported('posixPadded', '{01..03}', 6, 14, 'POSIX sh'),
           reported('posixStepped', '{1..9..4}', 15, 24, 'POSIX sh'),

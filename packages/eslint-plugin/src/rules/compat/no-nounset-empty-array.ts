@@ -92,7 +92,7 @@ export const noNounsetEmptyArray = createCompatRule<NoNounsetEmptyArrayMessageId
     },
     messages: {
       emptyArray:
-        'This expansion is not proven safe. If this array is empty, `${{{name}}[{{subscript}}]}` under `set -u` needs {{required}}, but this file targets {{target}}, where it aborts with "unbound variable". Guard it, for example `{{example}}`.',
+        'This expansion is not proven safe. If this array is empty, `${{{name}}[{{subscript}}]}` under `set -u` needs {{required}}, but this file must support {{target}}, where it aborts with "unbound variable". Guard it, for example `{{example}}`.',
       guardExpansion: 'Replace with `{{replacement}}`.',
     },
   },

@@ -36,10 +36,12 @@ object key order and flag-list order do not matter.
 
 Utility wrappers invoked by absolute or relative path match by basename:
 `/opt/bin/with-retry curl x` and `./bin/with-retry curl x` both run `curl`.
+An explicit path spec takes precedence over a basename fallback in either list order.
 Path aliases are also built for a rule's built-in table when no shared setting is present.
 The written wrapper path remains a dependency in declaration harvesting. Specs with
 `shellBuiltin: true` require exact names: `/tmp/command` cannot acquire the shell
-builtin's semantics. These are syntactic declarations; no wrapper or corpus script is
+builtin's semantics. Unused-declaration completeness uses the resolved table too,
+without restoring overridden built-in path semantics. These are syntactic declarations; no wrapper or corpus script is
 executed or inspected to infer its behavior.
 
 Every built-in that follows wrappers reads these facts: `no-undeclared-commands`,

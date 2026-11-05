@@ -77,7 +77,7 @@ export const noPrintfTimeFormat = createCompatRule<NoPrintfTimeFormatMessageId>(
     },
     messages: {
       printfTime:
-        "`printf '%({{format}})T'` needs {{required}}, but this file targets {{target}}. For the current time, run `date '+{{format}}'` instead.",
+        "`printf '%({{format}})T'` needs {{required}}, but this file must support {{target}}. For the current time, run `date '+{{format}}'` instead.",
     },
   },
   create(context, gate) {

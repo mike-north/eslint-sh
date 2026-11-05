@@ -11,7 +11,7 @@ import { describe } from 'vitest';
 import { noCaseAttributes } from '../../src/rules/compat/no-case-attributes.js';
 import { runShellRuleTests } from '../rule-tester.js';
 
-const BASH_3_2 = { dialect: 'bash', shellVersion: '3.2' } as const;
+const BASH_3_2 = { dialect: 'bash', minBashVersion: '3.2' } as const;
 
 const TR_LOWER = "tr '[:upper:]' '[:lower:]'";
 const TR_UPPER = "tr '[:lower:]' '[:upper:]'";
@@ -43,8 +43,8 @@ function reported(
 describe('sh/compat/no-case-attributes', () => {
   runShellRuleTests('compat/no-case-attributes', noCaseAttributes, {
     valid: [
-      { name: '(b) bash 4.0', code: 'declare -l v\n', languageOptions: { shellVersion: '4.0' } },
-      { name: '(b) shellVersion unset', code: 'f() { local -u v; }\n' },
+      { name: '(b) bash 4.0', code: 'declare -l v\n', languageOptions: { minBashVersion: '4.0' } },
+      { name: '(b) minBashVersion unset', code: 'f() { local -u v; }\n' },
       {
         name: '(c) the suggested tr conversion',
         code: `v=$(printf '%s' "$v" | ${TR_LOWER})\n`,
@@ -71,7 +71,7 @@ describe('sh/compat/no-case-attributes', () => {
       {
         name: '(a) local -u at bash 3.9',
         code: 'f() { local -u up; }\n',
-        languageOptions: { shellVersion: '3.9' },
+        languageOptions: { minBashVersion: '3.9' },
         errors: [reported('local', 'u', 13, 15, 'bash 3.9')],
       },
       {
@@ -116,7 +116,7 @@ describe('sh/compat/no-case-attributes', () => {
       {
         name: '(a) posix, any version',
         code: 'local -u v\n',
-        languageOptions: { dialect: 'posix', shellVersion: '5.2' },
+        languageOptions: { dialect: 'posix' },
         errors: [reported('local', 'u', 7, 9, 'POSIX sh')],
       },
       {

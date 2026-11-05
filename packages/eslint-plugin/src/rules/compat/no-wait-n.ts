@@ -56,7 +56,7 @@ export const noWaitN = createCompatRule<NoWaitNMessageId>({
     },
     messages: {
       waitNext:
-        '`wait -n` needs {{required}}, but this file targets {{target}}. Wait for one job at a time instead: keep each job\'s `$!` and run `wait "$pid"`, which returns that job\'s exit status.',
+        '`wait -n` needs {{required}}, but this file must support {{target}}. Wait for one job at a time instead: keep each job\'s `$!` and run `wait "$pid"`, which returns that job\'s exit status.',
     },
   },
   create(context, gate) {

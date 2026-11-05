@@ -250,7 +250,7 @@ async function main() {
       const { failures } = checker.check(program);
       if (command === 'check') {
         process.stdout.write(
-          `seed ${seed}: ${program.dialect}, ${program.lineEnding}, shellVersion ${program.shellVersion ?? '-'}\n`,
+          `seed ${seed}: ${program.dialect}, ${program.lineEnding}, minBashVersion ${program.minBashVersion ?? '-'}\n`,
         );
         for (const f of failures) {
           const known = knownIssueOf(f, program);
@@ -273,7 +273,7 @@ async function main() {
         `shrunk ${program.text.length} -> ${shrunk.text.length} characters, keeping ${target}\n`,
       );
       process.stdout.write(
-        `${JSON.stringify({ dialect: shrunk.dialect, shellVersion: shrunk.shellVersion, text: shrunk.text })}\n`,
+        `${JSON.stringify({ dialect: shrunk.dialect, minBashVersion: shrunk.minBashVersion, text: shrunk.text })}\n`,
       );
     } finally {
       checker.dispose();

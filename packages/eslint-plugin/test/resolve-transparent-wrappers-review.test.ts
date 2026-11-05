@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import umbrella, {
   resolveTransparentWrappers as umbrellaResolver,
 } from '../../eslint-sh/dist/index.js';
-import plugin, { resolveTransparentWrappers } from '../src/index.js';
+import plugin, { commentPragma, resolveTransparentWrappers } from '../src/index.js';
 import type { WrapperSpec } from '../src/index.js';
 import { sourceCodeFor } from './declaration-convention-harness.js';
 
@@ -27,6 +27,32 @@ for (const [name, sh, resolve] of [
   ['umbrella', umbrella, umbrellaResolver],
 ] as const) {
   describe(`${name}: wrapper precedence and comparison`, () => {
+    it.each([
+      ['./runner', 'basename first'],
+      ['./runner', 'exact first'],
+      ['/opt/bin/runner', 'basename first'],
+      ['/opt/bin/runner', 'exact first'],
+    ])('%s: the explicit path spec wins with %s', (path, order) => {
+      const exact = { names: [path], argFlags: ['--ticket'] };
+      const transparentWrappers =
+        order === 'basename first' ? ['runner', exact] : [exact, 'runner'];
+      expect(
+        lint(sh, `${path} --ticket 3 eval x\n`, { transparentWrappers }).map((m) => m.messageId),
+      ).toEqual(['noEval']);
+    });
+
+    it('unused-declaration completeness honors the resolved exact-name env override', () => {
+      const facts = {
+        declarationConvention: commentPragma,
+        transparentWrappers: [{ names: ['env'], shellBuiltin: true }],
+      };
+      expect(
+        lint(sh, '# uses: curl\n./env "$cmd"\n', facts, 'no-unused-declarations').map(
+          (m) => m.messageId,
+        ),
+      ).toEqual(['unusedDeclaration']);
+    });
+
     it.each(['transparentWrappers', 'networkWrapper'])(
       '%s: an exact-name override removes default utility path semantics',
       (binding) => {

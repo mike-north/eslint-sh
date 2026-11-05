@@ -4,7 +4,7 @@
  * A compat rule reports one gated feature (a row of the gate table in
  * `./version-gates.ts`) wherever a file uses it while its `languageOptions`
  * say the feature is unavailable. The factory owns the gate decision, so no
- * compat rule reads `shellVersion` or `dialect` itself:
+ * compat rule reads `minBashVersion` or `dialect` itself:
  *
  * - when {@link isFeatureAvailable} says the feature is available, the rule
  *   returns no listeners at all, so it costs nothing and cannot report;

@@ -43,7 +43,7 @@ import sh from '@eslint-sh/eslint-plugin'; // or the umbrella: import sh from "e
 export default defineConfig([
   {
     files: ['**/*.sh', '**/*.bash'],
-    languageOptions: { dialect: 'bash', shellVersion: '3.2' },
+    languageOptions: { dialect: 'bash', minBashVersion: '3.2' },
     extends: [sh.configs.recommended, sh.configs['bash-3.2']],
   },
 ]);
@@ -70,7 +70,7 @@ export default plugin;
 
 ### Shared config shape (decided 2026-10-30)
 
-Every entry in `configs` is a **single config object with no `files` key** (also no `ignores`). `recommended` and `agent-authored` carry no `languageOptions`; the deployment-target packs `bash-3.2` (`dialect: 'bash'`, `shellVersion: '3.2'`) and `posix-portable` (`dialect: 'posix'`) do, because the target they name is their meaning. `recommended` ships as:
+Every entry in `configs` is a **single config object with no `files` key** (also no `ignores`). `recommended` and `agent-authored` carry no `languageOptions`; the deployment-target packs `bash-3.2` (`dialect: 'bash'`, `minBashVersion: '3.2'`) and `posix-portable` (`dialect: 'posix'`) do, because the target they name is their meaning. `recommended` ships as:
 
 ```js
 { name: 'sh/recommended', plugins: { sh }, language: 'sh/sh', rules: { /* rule membership */ } }
@@ -100,8 +100,8 @@ class ShellSourceCode {
   resolveInvokedCommand(callExpr: ShellNode, options?: ResolveArgv0Options): Argv0Resolution | null;
   /** Normalized `languageOptions.dialect` (default `"bash"`). */
   get dialect(): ShellDialect;
-  /** Configured `languageOptions.shellVersion`, or undefined. */
-  get shellVersion(): string | undefined;
+  /** Configured `languageOptions.minBashVersion`, or undefined. */
+  get minBashVersion(): string | undefined;
 }
 ```
 

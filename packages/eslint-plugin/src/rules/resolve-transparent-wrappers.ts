@@ -48,6 +48,8 @@ function asSpec(value: string | WrapperSpec): WrapperSpec {
  * Utility wrappers match absolute and relative paths by basename. Path words
  * remain unchanged in analysis results. `shellBuiltin: true` entries match
  * exact names only: an executable path cannot acquire in-process semantics.
+ * An explicit path spec takes precedence over a basename fallback regardless
+ * of configuration order.
  * Aliases are built even when only `builtIns` are supplied. Overridden names
  * are removed from lower-priority entries, preserving their unrelated aliases
  * and preventing a utility entry from undoing an exact-name builtin override.
@@ -118,12 +120,12 @@ export function resolveTransparentWrappers(
         continue;
       }
       const base = word.text.slice(word.text.lastIndexOf('/') + 1);
-      const spec = table.find(
-        (entry) =>
-          entry.names.includes(word.text) ||
-          (entry.shellBuiltin !== true && entry.names.includes(base)),
-      );
-      if (spec !== undefined && !spec.names.includes(word.text)) {
+      const spec =
+        table.find((entry) => entry.names.includes(word.text)) ??
+        table.find((entry) => entry.shellBuiltin !== true && entry.names.includes(base));
+      // Keep the selected exact spelling ahead of generic entries; deriving
+      // an alias from an earlier basename would erase an explicit path's flags.
+      if (spec !== undefined) {
         paths.set(word.text, { ...spec, names: [word.text] });
       }
     }

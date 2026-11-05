@@ -24,3 +24,7 @@ Wrapper overrides also remove the lower-priority name's path semantics while ret
 aliases. Omitted and empty flag lists are equivalent. Shared specs compare option shapes only for
 overlapping names; extra transparent aliases do not become approved network wrappers. Relative
 utility wrapper paths are followed consistently even without shared settings or in rule-pack tables.
+
+Explicit path specs take precedence over basename fallbacks in either configuration order.
+Unused-declaration completeness also honors the resolved wrapper table instead of restoring
+an overridden default's path semantics.

@@ -11,7 +11,7 @@ import { describe } from 'vitest';
 import { noTestV } from '../../src/rules/compat/no-test-v.js';
 import { runShellRuleTests } from '../rule-tester.js';
 
-const BASH_3_2 = { dialect: 'bash', shellVersion: '3.2' } as const;
+const BASH_3_2 = { dialect: 'bash', minBashVersion: '3.2' } as const;
 
 /** One report on line 1, columns `column`..`endColumn`. */
 function reported(name: string, column: number, endColumn: number, target = 'bash 3.2') {
@@ -31,9 +31,9 @@ describe('sh/compat/no-test-v', () => {
       {
         name: '(b) bash 4.2',
         code: '[[ -v x ]]\ntest -v y\n',
-        languageOptions: { shellVersion: '4.2' },
+        languageOptions: { minBashVersion: '4.2' },
       },
-      { name: '(b) shellVersion unset', code: '[[ -v x ]]\n' },
+      { name: '(b) minBashVersion unset', code: '[[ -v x ]]\n' },
       { name: '(c) the suggested test', code: '[ -n "${x+set}" ]\n', languageOptions: BASH_3_2 },
       { name: '-v as the right operand of =', code: '[ "$a" = -v ]\n', languageOptions: BASH_3_2 },
       { name: '-v as the left operand of =', code: '[ -v = "$a" ]\n', languageOptions: BASH_3_2 },
@@ -66,7 +66,7 @@ describe('sh/compat/no-test-v', () => {
       {
         name: '(a) test -v at bash 4.1',
         code: 'test -v y\n',
-        languageOptions: { shellVersion: '4.1' },
+        languageOptions: { minBashVersion: '4.1' },
         errors: [reported('y', 6, 8, 'bash 4.1')],
       },
       {
@@ -114,7 +114,7 @@ describe('sh/compat/no-test-v', () => {
       {
         name: '(a) posix, any version',
         code: '[ -v x ]\n',
-        languageOptions: { dialect: 'posix', shellVersion: '5.2' },
+        languageOptions: { dialect: 'posix' },
         errors: [reported('x', 3, 5, 'POSIX sh')],
       },
       {

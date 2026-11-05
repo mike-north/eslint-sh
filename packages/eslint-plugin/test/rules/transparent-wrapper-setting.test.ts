@@ -24,7 +24,7 @@ function lint(
   return new Linter().verify(code, {
     plugins: { sh },
     language: 'sh/sh',
-    languageOptions: dialect === 'bash' ? { dialect, shellVersion: '3.2' } : { dialect },
+    languageOptions: dialect === 'bash' ? { dialect, minBashVersion: '3.2' } : { dialect },
     settings: {
       sh: { declarationConvention: commentPragma, transparentWrappers: ['with-retry'], ...facts },
     },

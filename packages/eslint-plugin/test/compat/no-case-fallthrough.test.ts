@@ -11,7 +11,7 @@ import { describe } from 'vitest';
 import { noCaseFallthrough } from '../../src/rules/compat/no-case-fallthrough.js';
 import { runShellRuleTests } from '../rule-tester.js';
 
-const BASH_3_2 = { dialect: 'bash', shellVersion: '3.2' } as const;
+const BASH_3_2 = { dialect: 'bash', minBashVersion: '3.2' } as const;
 
 /** One report on `line`, columns `column`..`endColumn`. */
 function reported(messageId: string, line: number, column: number, endColumn: number) {
@@ -31,9 +31,9 @@ const RESUME = 'case $x in\n  a) echo a ;;&\n  b) echo b ;;\nesac\n';
 describe('sh/compat/no-case-fallthrough', () => {
   runShellRuleTests('compat/no-case-fallthrough', noCaseFallthrough, {
     valid: [
-      { name: '(b) bash 4.0, ;&', code: FALLTHROUGH, languageOptions: { shellVersion: '4.0' } },
-      { name: '(b) bash 4.0, ;;&', code: RESUME, languageOptions: { shellVersion: '4.0' } },
-      { name: '(b) shellVersion unset', code: FALLTHROUGH },
+      { name: '(b) bash 4.0, ;&', code: FALLTHROUGH, languageOptions: { minBashVersion: '4.0' } },
+      { name: '(b) bash 4.0, ;;&', code: RESUME, languageOptions: { minBashVersion: '4.0' } },
+      { name: '(b) minBashVersion unset', code: FALLTHROUGH },
       {
         name: '(c) the suggested rewrite',
         code: 'case $x in a) r=a ;; esac\ncase $x in b) r=b ;; a) r=c ;; esac\n',

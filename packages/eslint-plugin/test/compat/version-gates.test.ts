@@ -1,6 +1,6 @@
 /**
  * The compat gate's semantics (issue #151 criteria 1 and 2): how
- * `languageOptions.shellVersion` and `dialect` decide whether a gated
+ * `languageOptions.minBashVersion` and `dialect` decide whether a gated
  * feature is available. Every expected value is written by hand from the
  * rules stated in `docs/compat.md` and the Bash release notes (associative
  * arrays and `mapfile` both arrived in Bash 4.0).
@@ -67,23 +67,22 @@ describe('isFeatureAvailable: gate table rows (criterion 1)', () => {
     ['unicodeEscape', '4.2', true],
     ['unicodeEscapeLatin1', '4.2', false],
     ['unicodeEscapeLatin1', '4.3', true],
-  ] as const)('%s at bash %s is available: %s', (feature, shellVersion, expected) => {
-    expect(isFeatureAvailable(feature, { dialect: 'bash', shellVersion })).toBe(expected);
+  ] as const)('%s at bash %s is available: %s', (feature, minBashVersion, expected) => {
+    expect(isFeatureAvailable(feature, { dialect: 'bash', minBashVersion })).toBe(expected);
   });
 });
 
 describe('isFeatureAvailable: POSIX-only gates (issue #210)', () => {
   const POSIX_ONLY = ['doubleBracket', 'letCommand', 'sourceCommand'] as const;
 
-  it.each(POSIX_ONLY)('%s is unavailable under posix at any shellVersion', (feature) => {
+  it.each(POSIX_ONLY)('%s is unavailable under posix without a Bash floor', (feature) => {
     expect(isFeatureAvailable(feature, { dialect: 'posix' })).toBe(false);
-    expect(isFeatureAvailable(feature, { dialect: 'posix', shellVersion: '5.2' })).toBe(false);
   });
 
   it.each(POSIX_ONLY)('%s is available on every bash, including 3.2', (feature) => {
     expect(isFeatureAvailable(feature, {})).toBe(true);
-    expect(isFeatureAvailable(feature, { dialect: 'bash', shellVersion: '3.2' })).toBe(true);
-    expect(isFeatureAvailable(feature, { dialect: 'bats', shellVersion: '3.2' })).toBe(true);
+    expect(isFeatureAvailable(feature, { dialect: 'bash', minBashVersion: '3.2' })).toBe(true);
+    expect(isFeatureAvailable(feature, { dialect: 'bats', minBashVersion: '3.2' })).toBe(true);
   });
 
   it.each(POSIX_ONLY)('%s is not gated for mksh or zsh', (feature) => {
@@ -99,8 +98,8 @@ describe('isFeatureAvailable: POSIX-only gates (issue #210)', () => {
   });
 });
 
-describe('isFeatureAvailable: shellVersion semantics (criterion 2)', () => {
-  it('treats an unset shellVersion as the newest Bash', () => {
+describe('isFeatureAvailable: minBashVersion semantics (criterion 2)', () => {
+  it('treats an unset minBashVersion as no Bash version constraint', () => {
     expect(isFeatureAvailable('mapfile', {})).toBe(true);
     expect(isFeatureAvailable('mapfile', { dialect: 'bash' })).toBe(true);
   });
@@ -115,41 +114,39 @@ describe('isFeatureAvailable: shellVersion semantics (criterion 2)', () => {
     ['5.2', true],
     ['10', true],
   ])('compares numerically, major then minor: bash %s against 4.0 is available: %s', (v, ok) => {
-    expect(isFeatureAvailable('associativeArrays', { shellVersion: v })).toBe(ok);
+    expect(isFeatureAvailable('associativeArrays', { minBashVersion: v })).toBe(ok);
   });
 
   it('defaults an unset dialect to bash', () => {
-    expect(isFeatureAvailable('mapfile', { shellVersion: '3.2' })).toBe(false);
+    expect(isFeatureAvailable('mapfile', { minBashVersion: '3.2' })).toBe(false);
   });
 
   it('gates bats files as bash', () => {
-    expect(isFeatureAvailable('mapfile', { dialect: 'bats', shellVersion: '3.2' })).toBe(false);
-    expect(isFeatureAvailable('mapfile', { dialect: 'bats', shellVersion: '4.0' })).toBe(true);
+    expect(isFeatureAvailable('mapfile', { dialect: 'bats', minBashVersion: '3.2' })).toBe(false);
+    expect(isFeatureAvailable('mapfile', { dialect: 'bats', minBashVersion: '4.0' })).toBe(true);
   });
 });
 
 describe('isFeatureAvailable: dialect semantics (criterion 2)', () => {
-  it.each<GateLanguageOptions>([
-    { dialect: 'posix' },
-    { dialect: 'posix', shellVersion: '3.2' },
-    { dialect: 'posix', shellVersion: '5.2' },
-    { dialect: 'posix', shellVersion: '99' },
-  ])('makes Bash-only features unavailable under posix at any version: %o', (options) => {
-    expect(isFeatureAvailable('associativeArrays', options)).toBe(false);
-    expect(isFeatureAvailable('mapfile', options)).toBe(false);
-  });
+  it.each<GateLanguageOptions>([{ dialect: 'posix' }])(
+    'makes Bash-only features unavailable under posix at any version: %o',
+    (options) => {
+      expect(isFeatureAvailable('associativeArrays', options)).toBe(false);
+      expect(isFeatureAvailable('mapfile', options)).toBe(false);
+    },
+  );
 
-  it.each<GateLanguageOptions>([
-    { dialect: 'mksh', shellVersion: '3.2' },
-    { dialect: 'zsh', shellVersion: '3.2' },
-  ])('applies no gate to a dialect the table has no data for: %o', (options) => {
-    expect(isFeatureAvailable('mapfile', options)).toBe(true);
-  });
+  it.each<GateLanguageOptions>([{ dialect: 'mksh' }, { dialect: 'zsh' }])(
+    'applies no gate to a dialect the table has no data for: %o',
+    (options) => {
+      expect(isFeatureAvailable('mapfile', options)).toBe(true);
+    },
+  );
 });
 
 describe('describeGate', () => {
   it('names the minimum Bash and the configured Bash target', () => {
-    expect(describeGate('mapfile', { dialect: 'bash', shellVersion: '3.2' })).toEqual({
+    expect(describeGate('mapfile', { dialect: 'bash', minBashVersion: '3.2' })).toEqual({
       required: 'bash 4.0 or newer',
       target: 'bash 3.2',
     });
@@ -185,6 +182,6 @@ describe('isFeatureAvailable: rows from issues #225-#239 under posix', () => {
     'unicodeEscapeLatin1',
     'waitNext',
   ] as const)('%s is unavailable under dialect posix (dash 0.5.12 fails its probe)', (feature) => {
-    expect(isFeatureAvailable(feature, { dialect: 'posix', shellVersion: '5.3' })).toBe(false);
+    expect(isFeatureAvailable(feature, { dialect: 'posix' })).toBe(false);
   });
 });

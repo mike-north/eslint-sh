@@ -10,7 +10,7 @@ Directive support (`getDisableDirectives`<!-- -->, `getInlineConfigNodes`<!-- --
 
 Selector-class support (`matchesSelectorClass`<!-- -->, the six launch esquery classes) is implemented on `ShellLanguage` — see `shell-language.ts` and `selector-classes.ts`<!-- -->.
 
-Rule-author helpers (`resolveWordText`<!-- -->, `getCommandName`<!-- -->, `resolveInvokedCommand`<!-- -->, `getCommandSites`<!-- -->) answer "is this word statically the string `jq`<!-- -->?", "which command does this invocation run?", and "which commands does this file run, and where?" by delegating to `sh-ast/analyze`<!-- -->. They never reinterpret words themselves, so every rule gets the same answer for the same syntax. `dialect` and `shellVersion` expose the file's normalized language options.
+Rule-author helpers (`resolveWordText`<!-- -->, `getCommandName`<!-- -->, `resolveInvokedCommand`<!-- -->, `getCommandSites`<!-- -->) answer "is this word statically the string `jq`<!-- -->?", "which command does this invocation run?", and "which commands does this file run, and where?" by delegating to `sh-ast/analyze`<!-- -->. They never reinterpret words themselves, so every rule gets the same answer for the same syntax. `dialect` and `minBashVersion` expose the file's normalized language options.
 
 Syntax access (`getSyntax`<!-- -->, `getViewNode`<!-- -->, `getIndexFromSyntaxPos`<!-- -->, `getLocFromSyntaxPos`<!-- -->) reaches behind the lint view to the sh-ast records this file was parsed into: from a view node to its record and back, and from a record's byte positions (such as `BinaryCmd.OpPos`<!-- -->, which the view leaves out) to ESLint coordinates in this file's text.
 
@@ -108,7 +108,7 @@ The shell dialect this file was parsed as: the normalized `languageOptions.diale
 </td></tr>
 <tr><td>
 
-[shellVersion](./eslint-plugin.shellsourcecode.shellversion.md)
+[minBashVersion](./eslint-plugin.shellsourcecode.minbashversion.md)
 
 
 </td><td>
@@ -123,7 +123,7 @@ string \| undefined
 
 </td><td>
 
-The configured `languageOptions.shellVersion` (a `MAJOR[.MINOR]` string such as `"3.2"`<!-- -->), or `undefined` when the config does not set one. The parser never reads it; it exists for rules that gate on shell version.
+The configured `languageOptions.minBashVersion` (a `MAJOR[.MINOR]` string such as `"3.2"`<!-- -->), or `undefined` when the config does not set one. The script must support this Bash and every newer release. The parser never reads it; compatibility rules use it as a floor with no upper limit.
 
 
 </td></tr>

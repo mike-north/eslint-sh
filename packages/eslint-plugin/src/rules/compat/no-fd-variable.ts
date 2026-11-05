@@ -43,7 +43,7 @@ export const noFdVariable = createCompatRule<NoFdVariableMessageId>({
     },
     messages: {
       fdVariable:
-        '`{{{name}}}` descriptor allocation needs {{required}}, but this file targets {{target}}. Use a fixed descriptor number instead, for example `exec 3>file`, then `>&3`, then `exec 3>&-`.',
+        '`{{{name}}}` descriptor allocation needs {{required}}, but this file must support {{target}}. Use a fixed descriptor number instead, for example `exec 3>file`, then `>&3`, then `exec 3>&-`.',
     },
   },
   create(context, gate) {

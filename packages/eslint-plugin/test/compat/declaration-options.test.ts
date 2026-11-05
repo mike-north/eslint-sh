@@ -19,7 +19,7 @@ import { describe } from 'vitest';
 import { noAssociativeArrays } from '../../src/rules/compat/no-associative-arrays.js';
 import { runShellRuleTests } from '../rule-tester.js';
 
-const BASH_3_2 = { dialect: 'bash', shellVersion: '3.2' } as const;
+const BASH_3_2 = { dialect: 'bash', minBashVersion: '3.2' } as const;
 const POSIX = { dialect: 'posix' } as const;
 
 describe('sh/compat/no-associative-arrays: where declaration options end', () => {

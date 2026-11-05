@@ -99,7 +99,7 @@ export interface NormalizedShellLanguageOptions extends Record<string, unknown> 
     // (undocumented)
     readonly directivePrefix: string;
     // (undocumented)
-    readonly shellVersion?: string;
+    readonly minBashVersion?: string;
     // (undocumented)
     toJSON(): ShellLanguageOptionsJSON;
 }
@@ -193,7 +193,7 @@ export interface ShellLanguageOptions extends Record<string, unknown> {
     // (undocumented)
     readonly dialect?: ShellDialect;
     readonly directivePrefix?: string;
-    readonly shellVersion?: string;
+    readonly minBashVersion?: string;
 }
 
 // @public
@@ -203,7 +203,7 @@ export interface ShellLanguageOptionsJSON {
     // (undocumented)
     readonly directivePrefix: string;
     // (undocumented)
-    readonly shellVersion?: string;
+    readonly minBashVersion?: string;
 }
 
 // @public
@@ -313,7 +313,7 @@ export class ShellSourceCode extends TextSourceCodeBase<{
         ast: ShellFile;
         directivePrefix?: string;
         dialect?: ShellDialect;
-        shellVersion?: string;
+        minBashVersion?: string;
     });
     applyInlineConfig(): {
         configs: {
@@ -353,9 +353,9 @@ export class ShellSourceCode extends TextSourceCodeBase<{
     };
     getSyntax(node: ShellNode): Node | undefined;
     getViewNode(syntax: Node): ShellNode | undefined;
+    get minBashVersion(): string | undefined;
     resolveInvokedCommand(callExpr: ShellNodeOf<'CallExpr'>, options?: ResolveArgv0Options): Argv0Resolution | null;
     resolveWordText(word: ShellNodeOf<'Word'>, options?: ResolveWordOptions): string | null;
-    get shellVersion(): string | undefined;
     traverse(): Iterable<TraversalStep>;
 }
 
