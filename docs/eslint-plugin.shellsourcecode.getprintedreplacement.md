@@ -97,7 +97,7 @@ The range to replace and the printed text to put there.
 
 ## Exceptions
 
-TypeError when `node` has no original record in this file (see [ShellSourceCode.getEditableSyntax()](./eslint-plugin.shellsourcecode.geteditablesyntax.md)<!-- -->), when `edited` is not a printable root (the message names its type), or when the printer's output is not valid UTF-8. Non-UTF-8 output comes back from `printSync` as a `Uint8Array` and is never decoded lossily into a fix.
+TypeError when `node` has no original record in this file (see [ShellSourceCode.getEditableSyntax()](./eslint-plugin.shellsourcecode.geteditablesyntax.md)<!-- -->), when `edited` is not a printable root (the message names its type), or when the printer's output is not valid UTF-8, or the edited syntax contains literal vertical tabs or form feeds that the printer cannot preserve. Non-UTF-8 output comes back from `printSync` as a `Uint8Array` and is never decoded lossily into a fix.
 
 `PrintError` or `PrintPanicError` (from sh-ast) when upstream's printer fails for `edited` or `options`<!-- -->.
 
