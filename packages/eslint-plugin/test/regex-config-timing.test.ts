@@ -155,11 +155,9 @@ describe('the actual CLI preserves first-lint regex validation', () => {
 });
 
 describe('published timing guidance', () => {
-  for (const path of ['../docs/rules/README.md', '../../../.changeset/unicode-regex-options.md']) {
-    it(`${path} says --print-config will not catch any regex syntax errors`, () => {
-      const text = readFileSync(new URL(path, import.meta.url), 'utf8');
-      expect(text).toContain('`--print-config` will not catch any regex syntax errors');
-      expect(text).toContain('including `(`');
-    });
-  }
+  it('the durable rules index says --print-config will not catch any regex syntax errors', () => {
+    const text = readFileSync(new URL('../docs/rules/README.md', import.meta.url), 'utf8');
+    expect(text).toContain('`--print-config` will not catch any regex syntax errors');
+    expect(text).toContain('including `(`');
+  });
 });
