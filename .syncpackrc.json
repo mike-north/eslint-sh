@@ -1,9 +1,22 @@
 {
   "versionGroups": [
     {
+      "dependencies": ["@eslint-sh/eslint-plugin"],
+      "dependencyTypes": ["peer"],
+      "packages": ["example-shell-rule-pack", "example-container-entrypoint-pack"],
+      "isIgnored": true,
+      "label": "example packs: they are templates third-party authors copy, so they declare the plugin peer as a real semver range (not the workspace version); the workspace link lives in devDependencies"
+    },
+    {
+      "dependencies": ["eslint"],
+      "dependencyTypes": ["peer"],
+      "packages": ["@eslint-sh/eslint-plugin", "eslint-sh"],
+      "label": "eslint peer range: @eslint-sh/eslint-plugin and eslint-sh promise consumers the same ESLint support, so their peerDependencies.eslint must be identical (floor ^10.2.0, the first release enforcing rule meta.languages)"
+    },
+    {
       "dependencies": ["eslint"],
       "isIgnored": true,
-      "label": "eslint: the workspace root lints this repo's own source at v9; @eslint-sh/eslint-plugin and eslint-sh target ESLint v10 as their peer/test dependency (design/ARCHITECTURE.md) — two semantically distinct concerns, not a version drift to unify"
+      "label": "eslint: the workspace root lints this repo's own source at v9; @eslint-sh/eslint-plugin and eslint-sh target ESLint v10 as their peer/test dependency (design/ARCHITECTURE.md) \u2014 two semantically distinct concerns, not a version drift to unify"
     }
   ],
   "semverGroups": []

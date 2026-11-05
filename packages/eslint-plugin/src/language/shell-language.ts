@@ -1,104 +1,110 @@
-import { ShAstError, ShParseError, parseSync, visitorKeys as shellVisitorKeys } from 'sh-ast';
-import type { ShFile, ShellDialect, ShNode } from 'sh-ast';
+/** Adapts upstream parsing and diagnostics to ESLint's synchronous Language contract. */
+import {
+  LangBash,
+  LangBats,
+  LangError,
+  LangMirBSDKorn,
+  LangPOSIX,
+  LangZsh,
+  ParseError,
+  parseWithPositionsSync,
+  type ParseOptions,
+} from 'sh-ast';
 import type { File, FileError, Language, OkParseResult, ParseResult } from '@eslint/core';
+import { firstDroppedTextIndex } from './end-of-input-marker.js';
+import { nonShellFileError } from './non-shell-file-guard.js';
 import { matchesSelectorClass as matchesShellSelectorClass } from './selector-classes.js';
 import { ShellSourceCode } from './shell-source-code.js';
+import { SourceCoordinates } from './source-coordinates.js';
+import { adaptSyntaxFile, shellVisitorKeys } from './syntax-view.js';
+import type { ShellFile, ShellNode } from './syntax-view.js';
 import {
   normalizeShellLanguageOptions,
   validateShellLanguageOptions,
   type NormalizedShellLanguageOptions,
+  type ShellDialect,
   type ShellLanguageOptions,
 } from './shell-language-options.js';
 
-/**
- * `sh-ast`'s `visitorKeys` is deep-frozen and typed with
- * `readonly string[]` arrays (a shared, immutable table safe to hand to any
- * number of consumers). `@eslint/core`'s `Language.visitorKeys` types this
- * property as mutable `Record<string, string[]>` for historical reasons,
- * even though ESLint itself only ever reads it. Rather than cast away the
- * mismatch, build one genuinely mutable (if still logically frozen-in-spirit)
- * copy at module load — a one-time, small-object cost.
- */
+/** Configuration labels map to exact upstream constants; no shell-version policy is added to parsing. */
+const DIALECT_VARIANTS: Readonly<Record<ShellDialect, number>> = {
+  bash: LangBash,
+  posix: LangPOSIX,
+  mksh: LangMirBSDKorn,
+  bats: LangBats,
+  zsh: LangZsh,
+};
+
+/** ESLint declares mutable visitor arrays; give it its own copy of the shared consumer relationships. */
 const mutableShellVisitorKeys: Record<string, string[]> = Object.fromEntries(
   Object.entries(shellVisitorKeys).map(([type, keys]) => [type, [...keys]]),
 );
 
 /**
- * Escapes every regex-special character in `value` so it can be embedded
- * literally inside a `RegExp` source string. Used by
- * {@link stripPositionPrefix} to build a filename-specific prefix pattern
- * without the filename's own characters (e.g. `.` in `b.sh`, or any
- * sandbox-path characters) being interpreted as regex metacharacters.
- */
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-/**
- * Strips mvdan/sh's own `<filename>:<line>:<col>: ` prefix from a
- * `ShParseError.message`, if present. mvdan/sh's `.message` is its own
- * formatted error string (`sh-ast`'s `parse.ts` passes
- * `result.parseError.message` to `ShParseError` verbatim — see that file's
- * doc comment), which already embeds the same `filename:line:col` ESLint's
- * own fatal-message header prints from `FileError.line`/`.column` — see
- * issue #36. Left un-stripped, ESLint's console formatter (and any other
- * consumer that reads `message.message`) shows the position twice and
- * exposes the sandbox-absolute `file.path` a second time inside the message
- * body.
- *
- * Only strips a prefix that names *this exact* `filename` (escaped, so the
- * filename's own characters can't be misread as regex syntax), matched
- * against `\d+:\d+` for line/column — mvdan/sh's message uses its own raw
- * byte column, which is not always numerically identical to
- * `ShParseError.column` (UTF-16-converted; see `ShParseErrorInfo.column`'s
- * doc comment). A message that doesn't start with that exact prefix (e.g.
- * mvdan/sh changes its format, or `filename` doesn't appear verbatim) is
- * returned unchanged rather than mangled.
+ * Strip the exact upstream filename/position prefix ESLint renders separately.
+ * Upstream formats saturated line/column components as `?`; the source byte
+ * offset can still provide an exact UTF-16 location independently of that text.
  */
 function stripPositionPrefix(message: string, filename: string): string {
-  const prefixPattern = new RegExp(`^${escapeRegExp(filename)}:\\d+:\\d+:\\s*`);
-  return message.replace(prefixPattern, '');
+  const escaped = filename.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return message.replace(new RegExp(`^${escaped}:(?:\\d+|\\?):(?:\\d+|\\?):\\s*`), '');
 }
 
 /**
- * Converts a caught `parseSync` failure into the `FileError` ESLint expects
- * from a `NotOkParseResult`. A `ShParseError` carries mvdan/sh's *real*
- * reported position (`.line`/`.column`, already UTF-16 — see
- * `sh-ast`'s `ShParseError` doc comment) and is used verbatim;
- * this is the fix for the retired spike's known flaw (`spike/language.mjs`
- * hardcoded `{ line: 1, column: 1 }` for every parse failure, discarding the
- * position mvdan/sh actually reported). The message text has its duplicated
- * `filename:line:col:` prefix stripped (see {@link stripPositionPrefix}) —
- * ESLint already renders that position from `.line`/`.column` in its own
- * fatal-message header, so embedding it again in the message body is both
- * noisy and, for absolute `file.path` values, an unwanted disclosure of the
- * sandbox-absolute path (issue #36).
- *
- * Any other error reaching here (`ShInvalidDialectError` — unreachable in
- * practice, since `validateLanguageOptions` rejects a bad dialect before
- * ESLint ever calls `parse()`; or `ShInternalError` — a shim contract
- * violation) has no real source position to report, so `1:1` is used as an
- * explicit, honest fallback for the "no position available" case — not a
- * stand-in for an actual parse error's position.
+ * Starts the message of a parse failure that is not a syntax error: the parser
+ * runtime aborted or the bridge to it failed, so nothing is known about the
+ * input. A syntax error never carries it. ESLint itself puts `Parsing error: `
+ * in front of every message a language returns from `parse`; this prefix is
+ * what tells the two kinds apart after that, for users and for tooling such as
+ * the corpus soak.
  */
-function toFileError(error: unknown): FileError {
-  if (error instanceof ShParseError) {
+const PARSER_RUNTIME_FAILURE_PREFIX =
+  'eslint-sh parser runtime failure (not a syntax error in this file): ';
+
+/** Preserve actual syntax positions while converting byte offsets into this source's UTF-16 diagnostics. */
+function toFileError(error: unknown, source: string): FileError {
+  if (error instanceof ParseError || error instanceof LangError) {
+    const filename =
+      typeof error.Filename === 'string'
+        ? error.Filename
+        : new TextDecoder('utf-8', { fatal: true }).decode(error.Filename);
+    const location =
+      error.Pos.IsValid && !error.Pos.IsRecovered
+        ? new SourceCoordinates(source).fromByteOffset(error.Pos.Offset)
+        : { line: 1, column: 1 };
     return {
-      message: stripPositionPrefix(error.message, error.filename),
-      line: error.line,
-      column: error.column,
+      message: stripPositionPrefix(error.message, filename),
+      line: location.line,
+      column: location.column,
     };
   }
-  const message =
-    error instanceof ShAstError || error instanceof Error ? error.message : String(error);
-  return { message, line: 1, column: 1 };
+  // Bridge/input failures carry no asserted syntax position. The fallback is an ESLint presentation policy.
+  const detail = error instanceof Error ? error.message : String(error);
+  return { message: `${PARSER_RUNTIME_FAILURE_PREFIX}${detail}`, line: 1, column: 1 };
+}
+
+/**
+ * The fatal parse error for a source in which the parser drops text at a U+0080, at that
+ * character, or `undefined` when nothing is dropped. Checked before parsing so a silently
+ * truncated tree never reaches the rules. A U+0080 the parser reads as an ordinary character
+ * (inside a quoted-delimiter heredoc body, after a backslash) is not an error; one the parser
+ * rejects (inside quotes or an expansion) is reported by the parser itself.
+ */
+function endOfInputMarkerError(source: string, options: ParseOptions): FileError | undefined {
+  const index = firstDroppedTextIndex(source, options);
+  if (index === undefined) return undefined;
+  const location = new SourceCoordinates(source).atIndex(index);
+  return {
+    message: 'the character U+0080 is not supported: the parser reads it as end of input',
+    line: location.line,
+    column: location.column,
+  };
 }
 
 /**
  * `ShellLanguage` — the `@eslint/core` `Language` implementation for shell
- * scripts (design/ARCHITECTURE.md, "SourceCode and Language objects";
- * design/PACKAGES.md, `@eslint-sh/eslint-plugin`). Registered by the plugin
- * as `languages.sh`, so consumers select it via `language: "sh/sh"`.
+ * scripts. Registered by the plugin as `languages.sh`, so consumers select
+ * it via `language: "sh/sh"`.
  *
  * Implements `matchesSelectorClass` (the six launch esquery selector
  * classes — see `./selector-classes.js`), so rules and end users can write
@@ -148,32 +154,53 @@ export class ShellLanguage implements Language {
    * needed there, but `:loop :command` is) match a whole family of node
    * types instead of one literal type name. Delegates to
    * `./selector-classes.js`'s `SELECTOR_CLASS_NODE_TYPES` table for the six
-   * launch classes (design/ARCHITECTURE.md, "SourceCode and Language
-   * objects"); `ancestry` is unused today because none of the six launch
+   * launch classes; `ancestry` is unused today because none of the six launch
    * classes need ancestor context, but the parameter is accepted to match
    * `Language.matchesSelectorClass`'s signature exactly.
    */
-  matchesSelectorClass(className: string, node: ShNode, _ancestry: ShNode[]): boolean {
+  matchesSelectorClass(className: string, node: ShellNode, _ancestry: ShellNode[]): boolean {
     return matchesShellSelectorClass(className, node);
   }
 
   /**
    * Parses `file.body` (guaranteed to be a `string`, since `fileType` is
-   * `"text"`) via `sh-ast`'s `parseSync`, mapping the result to
+   * `"text"`) with one synchronous parse and its original-position snapshot,
+   * mapping the result to
    * the `{ok: true, ast}` / `{ok: false, errors}` shape `Language.parse` is
    * required to return. Never throws — parse failures are reported as
-   * fatal lint messages, per the `Language` contract
-   * (design/ARCHITECTURE.md, "Parse errors and dialects").
+   * fatal lint messages, per the `Language` contract.
+   *
+   * A file whose extension marks it as a known non-shell source type (for
+   * example `.js` or `.json`) is never shell-parsed: it fails with a single
+   * diagnostic explaining that a `language: 'sh/sh'` config entry without
+   * `files` reached it, and how to scope that entry. A source in which
+   * the parser silently drops text at a U+0080 fails at that character; a
+   * U+0080 the parser reads as an ordinary character does not.
    */
-  parse(file: File, context: { languageOptions: ShellLanguageOptions }): ParseResult<ShFile> {
+  parse(file: File, context: { languageOptions: ShellLanguageOptions }): ParseResult<ShellFile> {
+    const misappliedError = nonShellFileError(file.path);
+    if (misappliedError !== undefined) {
+      return { ok: false, errors: [misappliedError] };
+    }
+
     const text = file.body as string;
     const dialect: ShellDialect = context.languageOptions.dialect ?? 'bash';
+    const parseOptions: ParseOptions = {
+      Variant: DIALECT_VARIANTS[dialect],
+      Filename: file.path,
+      KeepComments: true,
+    };
+    const unsupported = endOfInputMarkerError(text, parseOptions);
+    if (unsupported !== undefined) {
+      return { ok: false, errors: [unsupported] };
+    }
 
     try {
-      const ast = parseSync(text, { dialect, filename: file.path });
+      const parsed = parseWithPositionsSync(text, parseOptions);
+      const ast = adaptSyntaxFile(parsed.File, text, parsed.Positions);
       return { ok: true, ast };
     } catch (error) {
-      return { ok: false, errors: [toFileError(error)] };
+      return { ok: false, errors: [toFileError(error, text)] };
     }
   }
 
@@ -186,17 +213,23 @@ export class ShellLanguage implements Language {
    * `createSourceCode` is called) — `directivePrefix` is therefore always
    * present, but `?? 'eslint'` stays as an explicit, honest fallback for
    * direct construction (e.g. tests that skip the `Language` normalization
-   * step), mirroring `parse()`'s `dialect` default above.
+   * step), mirroring `parse()`'s `dialect` default above. `dialect` and
+   * `shellVersion` are forwarded so rules read the same normalized values
+   * through `sourceCode.dialect` / `sourceCode.shellVersion`.
    */
   createSourceCode(
     file: File,
-    parseResult: OkParseResult<ShFile>,
+    parseResult: OkParseResult<ShellFile>,
     context: { languageOptions: ShellLanguageOptions },
   ): ShellSourceCode {
     return new ShellSourceCode({
       text: file.body as string,
       ast: parseResult.ast,
       directivePrefix: context.languageOptions.directivePrefix ?? 'eslint',
+      dialect: context.languageOptions.dialect ?? 'bash',
+      ...(context.languageOptions.shellVersion === undefined
+        ? {}
+        : { shellVersion: context.languageOptions.shellVersion }),
     });
   }
 }

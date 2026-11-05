@@ -37,7 +37,7 @@ node
 
 </td><td>
 
-ShNode
+[ShNode](./eslint-plugin.shellnode.md)
 
 
 </td><td>
@@ -48,5 +48,5 @@ ShNode
 
 **Returns:**
 
-ShNode \| undefined
+[ShNode](./eslint-plugin.shellnode.md) \| undefined
 

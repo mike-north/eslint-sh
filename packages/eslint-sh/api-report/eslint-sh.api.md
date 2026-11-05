@@ -8,6 +8,9 @@ import sh from '@eslint-sh/eslint-plugin';
 
 export default sh;
 
+
+export * from "@eslint-sh/eslint-plugin";
+
 // (No @packageDocumentation comment for this package)
 
 ```

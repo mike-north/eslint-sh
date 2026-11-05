@@ -21,17 +21,24 @@
  * `resolveWord` re-exported from `@eslint-sh/eslint-plugin`), the rule
  * loads, fires on `rm -rf`, and stays silent on a clean script.
  *
+ * It also backs criterion 2 of https://github.com/mike-north/eslint-sh/issues/111: in the same
+ * installed project, `@eslint-sh/eslint-plugin/syntax` and `…/syntax/analyze` must be the very
+ * `sh-ast` modules the installed plugin's language imports, not merely equal-looking copies.
+ *
  * Criterion → test mapping:
  *   - "install only @eslint-sh/eslint-plugin into a default CommonJS
  *     project, copy both example files verbatim, run eslint" -> the
  *     `beforeAll` setup below (real `npm pack`/`npm install`/file copy).
  *   - "the rule FIRES (and does not fire on a clean script)" ->
  *     `describe('the rule fires through a real packaged install')`.
+ *   - issue #111 criterion 2 (same instance, from the packed tarball) ->
+ *     `describe('the syntax subpaths share the installed language's sh-ast instance')`.
  *
  * @see ../docs/custom-rule-tutorial.md — the tutorial this suite backs
  * @see ../docs/examples/no-rm-rf-rule.mjs — the shipped, canonical rule module
  * @see ../docs/examples/eslint.config.mjs — the shipped, canonical flat config
  * @see https://docs.npmjs.com/cli/v10/commands/npm-pack — `--json` output shape
+ * @see https://nodejs.org/api/packages.html#subpath-exports — how the subpaths resolve
  */
 import { execFileSync, spawnSync } from 'node:child_process';
 import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -39,14 +46,52 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  assertCandidatePackage,
+  readCandidateReceipt,
+  resolveCandidatePackage,
+} from './candidate/receipt.js';
 
+/** Package under test; the temporary installation must consume its actual packed distribution. */
 const packageDir = join(dirname(fileURLToPath(import.meta.url)), '..');
+/** Explicit configuration distinguishes candidate acceptance from the ordinary registry baseline. */
+const candidateReceiptPath = process.env.SH_AST_CANDIDATE_RECEIPT;
 
 interface NpmPackEntry {
   readonly filename: string;
 }
 
 let projectDir: string;
+
+/**
+ * Runs inside the installed project. It imports the subpaths by their public specifiers, then
+ * imports `sh-ast` and `sh-ast/analyze` exactly as the installed plugin's language module
+ * resolves them, and reports whether each pair is the same module (same function identities).
+ */
+const SYNTAX_IDENTITY_PROBE = `import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
+
+const fromLanguage = createRequire(
+  createRequire(import.meta.url)
+    .resolve('@eslint-sh/eslint-plugin')
+    .replace(/index\\.js$/, 'language/shell-language.js'),
+);
+const languageSyntax = await import(pathToFileURL(fromLanguage.resolve('sh-ast')).href);
+const languageAnalyze = await import(pathToFileURL(fromLanguage.resolve('sh-ast/analyze')).href);
+const syntax = await import('@eslint-sh/eslint-plugin/syntax');
+const analyze = await import('@eslint-sh/eslint-plugin/syntax/analyze');
+
+console.log(
+  JSON.stringify({
+    printSyncIsFunction: typeof syntax.printSync === 'function',
+    printSync: syntax.printSync === languageSyntax.printSync,
+    walk: syntax.walk === languageSyntax.walk,
+    enumerateCommands: analyze.enumerateCommands === languageAnalyze.enumerateCommands,
+    defaultTransparentWrappers:
+      analyze.DEFAULT_TRANSPARENT_WRAPPERS === languageAnalyze.DEFAULT_TRANSPARENT_WRAPPERS,
+  }),
+);
+`;
 let tarballAbsPath: string;
 
 /**
@@ -65,6 +110,7 @@ function runEslint(fixture: string): { status: number | null; output: string } {
 
 describe('packaged-install smoke test: the custom-rule tutorial in a real npm init -y project', () => {
   beforeAll(() => {
+    const candidate = candidateReceiptPath ? readCandidateReceipt(candidateReceiptPath) : undefined;
     // Real `npm pack` (not --dry-run): produces the actual tarball a
     // consumer would `npm install`, including `docs/` per `files` in
     // package.json. `--ignore-scripts` skips `prepack` (`api-extractor
@@ -85,6 +131,21 @@ describe('packaged-install smoke test: the custom-rule tutorial in a real npm in
     // A fresh, default `npm init -y` project: CommonJS, no "type": "module".
     projectDir = mkdtempSync(join(tmpdir(), 'eslint-sh-packaged-install-'));
     execFileSync('npm', ['init', '-y'], { cwd: projectDir, encoding: 'utf8' });
+
+    // Override the plugin's transitive dependency without adding a direct sh-ast
+    // dependency: the tutorial still proves resolveWord is reachable via the plugin.
+    // The receipt has already verified these tarball bytes before npm consumes them.
+    if (candidate) {
+      writeFileSync(
+        join(projectDir, 'package.json'),
+        JSON.stringify({
+          name: 'eslint-sh-candidate-fixture',
+          version: '1.0.0',
+          private: true,
+          overrides: { 'sh-ast': `file:${candidate.tarballPath}` },
+        }),
+      );
+    }
 
     // Install eslint (the tutorial's peer dependency) and the real,
     // packed @eslint-sh/eslint-plugin tarball — nothing else. In
@@ -116,7 +177,12 @@ describe('packaged-install smoke test: the custom-rule tutorial in a real npm in
       join(projectDir, 'eslint.config.mjs'),
     );
 
+    writeFileSync(join(projectDir, 'syntax-identity.mjs'), SYNTAX_IDENTITY_PROBE);
     writeFileSync(join(projectDir, 'dirty.sh'), 'rm -rf "$BUILD_DIR"\n');
+    // The copied example must retain invocation-wide short-option matching
+    // after packing and installation, not just when imported from the source tree.
+    writeFileSync(join(projectDir, 'separate-flags.sh'), 'rm -r -f build\n');
+    writeFileSync(join(projectDir, 'single-flags.sh'), 'rm -r build\nrm -f build\n');
     writeFileSync(join(projectDir, 'clean.sh'), 'echo "building..."\nmkdir -p "$BUILD_DIR"\n');
   }, 180_000);
 
@@ -128,6 +194,49 @@ describe('packaged-install smoke test: the custom-rule tutorial in a real npm in
       rmSync(projectDir, { recursive: true, force: true });
     }
   });
+
+  it.skipIf(!candidateReceiptPath)(
+    'resolves the exact candidate in the installed plugin and lints synchronously on first use',
+    () => {
+      const receipt = readCandidateReceipt(candidateReceiptPath);
+      const importer = join(
+        projectDir,
+        'node_modules',
+        '@eslint-sh',
+        'eslint-plugin',
+        'dist',
+        'index.js',
+      );
+      const resolved = assertCandidatePackage(receipt, resolveCandidatePackage(importer), false);
+      const stdout = execFileSync(
+        process.execPath,
+        [
+          '--experimental-strip-types',
+          fileURLToPath(new URL('./candidate/cold-lint.mjs', import.meta.url)),
+          importer,
+          'installed',
+        ],
+        { encoding: 'utf8', env: process.env, timeout: 30_000 },
+      );
+      const observation: unknown = JSON.parse(stdout);
+      expect(observation).toMatchObject({
+        packageDir: resolved,
+        tarballSha256: receipt.tarballSha256,
+        firstLintSynchronous: true,
+        operations: ['parse-with-positions'],
+        printedFix: {
+          firstFixSynchronous: true,
+          fixed: true,
+          output: "printf '%s\\n' 'new 🎉'\n",
+          arguments: ['printf', '%s\\n', 'new 🎉'],
+          stableSecondPass: true,
+          originalViewsUnchanged: true,
+        },
+      });
+      console.info(`candidate installed receipt: ${stdout.trim()}`);
+    },
+    40_000,
+  );
 
   describe('the rule fires through a real packaged install', () => {
     it('does not crash on load: eslint runs the copy-pasted example files without a module-type SyntaxError', () => {
@@ -148,11 +257,43 @@ describe('packaged-install smoke test: the custom-rule tutorial in a real npm in
       expect(output).toContain('Avoid `rm -rf`');
     });
 
+    it('fires on separate recursive and force flags in the installed example', () => {
+      const { status, output } = runEslint('separate-flags.sh');
+
+      expect(status).toBe(1);
+      expect(output).toContain('my-rules/no-rm-rf');
+      expect(output).toContain('Avoid `rm -rf`');
+    });
+
+    it('does not fire when either recursive or force is absent in the installed example', () => {
+      const { status, output } = runEslint('single-flags.sh');
+
+      expect(status).toBe(0);
+      expect(output).not.toContain('my-rules/no-rm-rf');
+    });
+
     it('does not fire on a clean script with no `rm -rf`/`rm -fr` invocation', () => {
       const { status, output } = runEslint('clean.sh');
 
       expect(status).toBe(0);
       expect(output).not.toContain('my-rules/no-rm-rf');
+    });
+  });
+
+  describe("the syntax subpaths share the installed language's sh-ast instance", () => {
+    it('resolves …/syntax and …/syntax/analyze to the sh-ast modules the language imports', () => {
+      const stdout = execFileSync(process.execPath, ['syntax-identity.mjs'], {
+        cwd: projectDir,
+        encoding: 'utf8',
+      });
+
+      expect(JSON.parse(stdout)).toEqual({
+        printSyncIsFunction: true,
+        printSync: true,
+        walk: true,
+        enumerateCommands: true,
+        defaultTransparentWrappers: true,
+      });
     });
   });
 });

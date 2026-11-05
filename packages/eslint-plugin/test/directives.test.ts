@@ -27,7 +27,7 @@
  * the assertion is about the *shape* of the data our `SourceCode` returns
  * (justification text, rule-list values) rather than about suppression
  * happening, `ShellSourceCode` is constructed directly against
- * `sh-ast`'s real `parseSync` output — this asserts our
+ * `sh-ast`'s real parse-with-positions output — this asserts our
  * object's return shape against the `@eslint/core` `Directive` contract
  * directly, which a `Linter.verify()` run cannot observe (ESLint never
  * surfaces `justification` in its own lint messages).
@@ -41,8 +41,9 @@
  */
 import { Linter } from 'eslint';
 import type { Linter as LinterNS } from 'eslint';
-import { parseSync } from 'sh-ast';
-import type { ShNode } from 'sh-ast';
+import { parseWithPositionsSync } from 'sh-ast';
+import { adaptSyntaxFile } from '../src/language/syntax-view.js';
+import type { ShellNode as ShNode, ShellNodeOf } from '../src/index.js';
 import { describe, expect, it } from 'vitest';
 import shPlugin from '../src/index.js';
 import { ShellSourceCode } from '../src/language/shell-source-code.js';
@@ -76,9 +77,8 @@ function alwaysReportRule(id: string) {
 const onlyEchoRule = {
   create(context: { report: (descriptor: { node: ShNode; message: string }) => void }) {
     return {
-      CallExpr(node: ShNode) {
-        const first = (node.args as ShNode[] | undefined)?.[0];
-        const firstPart = (first?.parts as ShNode[] | undefined)?.[0];
+      CallExpr(node: ShellNodeOf<'CallExpr'>) {
+        const firstPart = node.args.at(0)?.parts.at(0);
         if (firstPart?.type === 'Lit' && firstPart.value === 'echo') {
           context.report({ node, message: 'only-echo' });
         }
@@ -208,6 +208,12 @@ echo four
     expect(reportedLines(messages, 'b')).toEqual([1, 3, 4, 6]);
   });
 
+  // Backs the `eslint-sh` README Troubleshooting entry "A disable
+  // directive's rule id doesn't match anything I've registered" — that
+  // entry's exact quoted message and "at the directive's location" claim
+  // are pinned here, not just exercised loosely by a substring/ruleId check.
+  // @see ../../eslint-sh/README.md — "A disable directive's rule id doesn't
+  //   match anything I've registered"
   it('negative: a comment referencing an unrecognized rule id in the disable list reports a config error and does not suppress anything else', () => {
     const fixture = sh`echo one
 # eslint-disable-next-line probe/no-such-rule
@@ -219,12 +225,16 @@ echo two
     });
 
     // ESLint core itself flags the unresolvable rule id in the directive —
-    // not something our SourceCode has to special-case.
-    expect(
-      messages.some(
-        (m) => m.ruleId === 'probe/no-such-rule' && m.message.includes('was not found'),
-      ),
-    ).toBe(true);
+    // not something our SourceCode has to special-case. Pin the exact
+    // message text the README quotes verbatim, and the location: the
+    // directive comment is on line 2, column 1 (whole-line comment, no
+    // indentation) of the fixture above.
+    const notFoundMessage = messages.find((m) => m.ruleId === 'probe/no-such-rule');
+    expect(notFoundMessage).toMatchObject({
+      message: "Definition for rule 'probe/no-such-rule' was not found.",
+      line: 2,
+      column: 1,
+    });
     // Since the directive never resolved to a real rule, `always-a` (which
     // has nothing to do with the bogus directive) still fires everywhere.
     expect(reportedLines(messages, 'a')).toEqual([1, 3]);
@@ -256,7 +266,8 @@ echo three # eslint-disable-line probe/c -- line reason
 echo four
 # eslint-enable probe/d
 `;
-    const ast = parseSync(source, { dialect: 'bash' });
+    const parsed = parseWithPositionsSync(source, { KeepComments: true });
+    const ast = adaptSyntaxFile(parsed.File, source, parsed.Positions);
     const sourceCode = new ShellSourceCode({ text: source, ast });
     const { directives, problems } = sourceCode.getDisableDirectives();
 
@@ -276,7 +287,8 @@ echo four
 # eslint-disable-next-line probe/a
 echo two
 `;
-    const ast = parseSync(source, { dialect: 'bash' });
+    const parsed = parseWithPositionsSync(source, { KeepComments: true });
+    const ast = adaptSyntaxFile(parsed.File, source, parsed.Positions);
     const sourceCode = new ShellSourceCode({ text: source, ast });
     const { directives } = sourceCode.getDisableDirectives();
 
@@ -301,7 +313,8 @@ describe('regression: comments are returned in source order regardless of AST fi
 ) # eslint-disable-next-line probe/outer -- outer
 echo three
 `;
-    const ast = parseSync(source, { dialect: 'bash' });
+    const parsed = parseWithPositionsSync(source, { KeepComments: true });
+    const ast = adaptSyntaxFile(parsed.File, source, parsed.Positions);
     const sourceCode = new ShellSourceCode({ text: source, ast });
 
     const inlineConfigNodes = sourceCode.getInlineConfigNodes();

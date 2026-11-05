@@ -4,7 +4,7 @@
 
 ## ShellSourceCode.applyInlineConfig() method
 
-Returns the whole-file inline rule configuration found among [ShellSourceCode.getInlineConfigNodes()](./eslint-plugin.shellsourcecode.getinlineconfignodes.md)<!-- -->'s comments — a bare `<prefix> <rule-config>` comment (e.g. `# eslint sh/rule-a: "error"`<!-- -->), parsed with `ConfigCommentParser.parseJSONLikeConfig`<!-- -->. Mirrors `@eslint/json`<!-- -->'s `JSONSourceCode.applyInlineConfig`<!-- -->. This is the surface `linterOptions.noInlineConfig: true` suppresses (ESLint core skips calling this method — and `getDisableDirectives`<!-- -->, together, since both are gated by the same flag in `eslint`<!-- -->'s own `linter.js` — and instead calls `getInlineConfigNodes` to emit a "has no effect" warning per comment; see design/ARCHITECTURE.md, "SourceCode and Language objects").
+Returns the whole-file inline rule configuration found among [ShellSourceCode.getInlineConfigNodes()](./eslint-plugin.shellsourcecode.getinlineconfignodes.md)<!-- -->'s comments — a bare `<prefix> <rule-config>` comment (e.g. `# eslint sh/rule-a: "error"`<!-- -->), parsed with `ConfigCommentParser.parseJSONLikeConfig`<!-- -->. Mirrors `@eslint/json`<!-- -->'s `JSONSourceCode.applyInlineConfig`<!-- -->. This is the surface `linterOptions.noInlineConfig: true` suppresses (ESLint core skips calling this method — and `getDisableDirectives`<!-- -->, together, since both are gated by the same flag in `eslint`<!-- -->'s own `linter.js` — and instead calls `getInlineConfigNodes` to emit a "has no effect" warning per comment).
 
 **Signature:**
 

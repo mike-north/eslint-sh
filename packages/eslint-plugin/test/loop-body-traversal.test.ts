@@ -16,20 +16,17 @@
  * @see design/ARCHITECTURE.md — "SourceCode and Language objects"
  */
 import { describe, expect, it } from 'vitest';
-import type { ShNode } from 'sh-ast';
+import type { ShellNode as ShNode } from '../src/index.js';
 import { verifyShell } from './helpers.js';
 
 /** Best-effort literal command name for a `CallExpr`: the text of its first
  * arg iff that arg is a single statically-known `Lit` (good enough for
  * these fixtures' `true`/`echo` calls; not a general-purpose resolver). */
 function commandName(callExpr: ShNode): string | null {
-  const args = callExpr.args as ShNode[] | undefined;
-  const firstArg = args?.[0];
-  const parts = (firstArg?.parts as ShNode[] | undefined) ?? [];
-  if (parts.length === 1 && parts[0]?.type === 'Lit') {
-    return String(parts[0].value);
-  }
-  return null;
+  if (callExpr.type !== 'CallExpr') return null;
+  const parts = callExpr.args.at(0)?.parts ?? [];
+  const [only] = parts;
+  return parts.length === 1 && only.type === 'Lit' ? only.value : null;
 }
 
 interface CallExprVisit {

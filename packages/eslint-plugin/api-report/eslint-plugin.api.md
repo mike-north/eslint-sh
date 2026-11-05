@@ -4,35 +4,93 @@
 
 ```ts
 
+import { Argv0Resolution } from 'sh-ast/analyze';
+import { CommandContext } from 'sh-ast/analyze';
+import type { ConfigObject } from '@eslint/core';
 import type { Directive } from '@eslint/core';
+import type { Expansion } from 'sh-ast';
 import type { File as File_2 } from '@eslint/core';
 import type { FileProblem } from '@eslint/core';
 import type { Language } from '@eslint/core';
+import type { Node } from 'sh-ast';
 import type { OkParseResult } from '@eslint/core';
 import type { ParseResult } from '@eslint/core';
-import { resolveWord as resolveWord_2 } from 'sh-ast/analyze';
+import type { PrintOptions } from 'sh-ast';
+import type { Replace } from 'sh-ast';
+import { ResolveArgv0Options } from 'sh-ast/analyze';
+import type { ResolveWordOptions } from 'sh-ast/analyze';
+import type { RuleContext } from '@eslint/core';
+import { RuleDefinition } from '@eslint/core';
+import { RuleDefinitionTypeOptions } from '@eslint/core';
 import type { RulesConfig } from '@eslint/core';
-import type { ShellDialect } from 'sh-ast';
-import type { ShFile } from 'sh-ast';
-import type { ShNode } from 'sh-ast';
-import type { ShNodes } from 'sh-ast';
+import type { RulesMeta } from '@eslint/core';
+import type { RuleTextEdit } from '@eslint/core';
+import type { RuleTextEditor } from '@eslint/core';
+import type { SettingsConfig } from '@eslint/core';
+import type { Slice } from 'sh-ast';
 import type { SourceLocation } from '@eslint/core';
+import type { SyntaxPos } from 'sh-ast';
 import { TextSourceCodeBase } from '@eslint/plugin-kit';
 import type { TraversalStep } from '@eslint/core';
+import { WordResolution } from 'sh-ast/analyze';
+import { WrapperSpec } from 'sh-ast/analyze';
+
+export { Argv0Resolution }
+
+export { CommandContext }
 
 // @public
-const _default: {
-    meta: {
-        name: string;
-        version: string;
-        namespace: string;
-    };
-    languages: {
-        sh: ShellLanguage;
-    };
-    rules: {};
-};
-export default _default;
+export const commentPragma: Readonly<Required<DeclarationConvention>>;
+
+// @public
+export function createWrapperRule(config: WrapperRuleConfig): ShellRule<[], 'unwrappedCommand'>;
+
+// @public
+export interface DeclarationConvention {
+    declarationHint?(command: string, sourceCode: ShellSourceCode, file: LintedFile): string | null;
+    declaredCommands(sourceCode: ShellSourceCode, file: LintedFile): DeclaredCommand[];
+    removeDeclaration?(sourceCode: ShellSourceCode, declared: ScriptDeclaredCommand, fixer: RuleTextEditor): RuleTextEdit | RuleTextEdit[] | null;
+}
+
+// @public
+export interface DeclarationConventionBindingContext {
+    readonly id: string;
+    readonly options: readonly unknown[];
+    readonly settings: SettingsConfig;
+}
+
+// @public
+export interface DeclarationReadContext extends LintedFile {
+    readonly sourceCode: ShellSourceCode;
+}
+
+// @public
+export type DeclaredCommand = ScriptDeclaredCommand | FileDeclaredCommand | DescribedDeclaredCommand;
+
+// @public
+export function defineShellRule<RuleOptions extends unknown[] = [], MessageIds extends string = string>(spec: ShellRuleSpec<RuleOptions, MessageIds>): ShellRule<RuleOptions, MessageIds>;
+
+// @public
+export interface DescribedDeclaredCommand {
+    readonly description: string;
+    readonly kind: 'described';
+    readonly name: string;
+}
+
+// @public
+export interface FileDeclaredCommand {
+    readonly kind: 'file';
+    readonly line?: number;
+    readonly name: string;
+    readonly path: string;
+}
+
+// @public
+export interface LintedFile {
+    readonly cwd: string;
+    readonly filename: string;
+    readonly physicalFilename: string;
+}
 
 // @public
 export interface NormalizedShellLanguageOptions extends Record<string, unknown> {
@@ -47,13 +105,66 @@ export interface NormalizedShellLanguageOptions extends Record<string, unknown> 
 }
 
 // @public
-export const resolveWord: typeof resolveWord_2;
+const plugin: {
+    meta: {
+        name: string;
+        version: string;
+        namespace: string;
+    };
+    languages: {
+        sh: ShellLanguage;
+    };
+    rules: Record<string, RuleDefinition<RuleDefinitionTypeOptions>>;
+    configs: {
+        recommended: ConfigObject;
+        "agent-authored": ConfigObject;
+        "bash-3.2": ConfigObject;
+        "posix-portable": ConfigObject;
+    };
+};
+export default plugin;
+
+// @public
+export function readDeclaredCommands(convention: DeclarationConvention, context: DeclarationReadContext): DeclaredCommand[];
+
+export { ResolveArgv0Options }
+
+// @public
+export function resolveDeclarationConvention(context: DeclarationConventionBindingContext): DeclarationConvention | null;
+
+// @public
+export function resolveWord(word: ShellNodeOf<'Word'>, options?: ResolveWordOptions): WordResolution;
+
+// @public
+export interface ScriptDeclaredCommand {
+    readonly kind: 'script';
+    readonly name: string;
+    readonly range: readonly [number, number];
+}
+
+// @public
+export interface ShellCommandSite {
+    readonly argv: readonly WordResolution[];
+    readonly argv0: WordResolution;
+    readonly context: readonly CommandContext[];
+    readonly node: ShellNodeOf<'CallExpr'>;
+    resolveInvokedCommand(options?: ResolveArgv0Options): Argv0Resolution;
+}
+
+// @public
+export type ShellComment = ShellNodeOf<'Comment'>;
+
+// @public
+export type ShellDialect = 'bash' | 'posix' | 'mksh' | 'bats' | 'zsh';
+
+// @public
+export type ShellFile = ShellNodeOf<'File'>;
 
 // @public
 export class ShellLanguage implements Language {
     // (undocumented)
     readonly columnStart: 1;
-    createSourceCode(file: File_2, parseResult: OkParseResult<ShFile>, context: {
+    createSourceCode(file: File_2, parseResult: OkParseResult<ShellFile>, context: {
         languageOptions: ShellLanguageOptions;
     }): ShellSourceCode;
     // (undocumented)
@@ -62,13 +173,13 @@ export class ShellLanguage implements Language {
     readonly fileType: "text";
     // (undocumented)
     readonly lineStart: 1;
-    matchesSelectorClass(className: string, node: ShNode, _ancestry: ShNode[]): boolean;
+    matchesSelectorClass(className: string, node: ShellNode, _ancestry: ShellNode[]): boolean;
     // (undocumented)
     readonly nodeTypeKey: string;
     normalizeLanguageOptions(languageOptions: ShellLanguageOptions): NormalizedShellLanguageOptions;
     parse(file: File_2, context: {
         languageOptions: ShellLanguageOptions;
-    }): ParseResult<ShFile>;
+    }): ParseResult<ShellFile>;
     validateLanguageOptions(languageOptions: ShellLanguageOptions): void;
     // (undocumented)
     readonly visitorKeys: Record<string, string[]>;
@@ -79,7 +190,6 @@ export interface ShellLanguageOptions extends Record<string, unknown> {
     // (undocumented)
     readonly dialect?: ShellDialect;
     readonly directivePrefix?: string;
-    // (undocumented)
     readonly shellVersion?: string;
 }
 
@@ -94,16 +204,113 @@ export interface ShellLanguageOptionsJSON {
 }
 
 // @public
+export type ShellListener<Node extends ShellNode = ShellNode> = {
+    listener(node: Node, parent: ShellNode | undefined): void;
+}['listener'];
+
+// @public
+export type ShellNode = ShellNodeMap[ShellNodeType];
+
+// @public
+export type ShellNodeField<Value> = Exclude<Value, null | {
+    readonly Type: 'TypedNil';
+}> extends infer Present ? Present extends readonly (infer Element)[] ? readonly ShellNodeField<Element>[] : Present extends {
+    readonly Type: infer Type extends ShellNodeType;
+} ? ShellNodeMap[Type] : Present extends string | Uint8Array ? string : Present : never;
+
+// @public
+export type ShellNodeMap = {
+    [Record in Exclude<Node, {
+        readonly Type: 'TypedNil';
+    }> | Expansion | Replace | Slice as Record['Type']]: {
+        readonly type: Record['Type'];
+        range: [number, number];
+        readonly loc: {
+            readonly start: ShellPosition;
+            readonly end: ShellPosition;
+        };
+    } & {
+        readonly [Name in keyof Record & string as Name extends 'Type' ? never : [Record[Name]] extends [SyntaxPos] ? never : null extends Record[Name] ? Exclude<Record[Name], null | {
+            readonly Type: 'TypedNil';
+        }> extends {
+            readonly Type: string;
+        } ? never : Lowercase<Name> : Lowercase<Name>]: ShellNodeField<Record[Name]>;
+    } & {
+        readonly [Name in keyof Record & string as null extends Record[Name] ? Exclude<Record[Name], null | {
+            readonly Type: 'TypedNil';
+        }> extends {
+            readonly Type: string;
+        } ? Lowercase<Name> : never : never]?: ShellNodeField<Record[Name]>;
+    };
+};
+
+// @public
+export type ShellNodeOf<Type extends ShellNodeType> = ShellNodeMap[Type];
+
+// @public
+export type ShellNodeType = keyof ShellNodeMap;
+
+// @public
+export interface ShellPosition {
+    readonly column: number;
+    readonly line: number;
+}
+
+// @public
+export type ShellRule<RuleOptions extends unknown[] = [], MessageIds extends string = string> = Omit<RuleDefinition<{
+    LangOptions: NormalizedShellLanguageOptions;
+    Code: ShellSourceCode;
+    RuleOptions: RuleOptions;
+    Visitor: ShellRuleVisitor;
+    Node: ShellNode;
+    MessageIds: MessageIds;
+    ExtRuleDocs: unknown;
+}>, 'meta'> & {
+    readonly meta: Omit<RulesMeta<MessageIds, RuleOptions>, 'languages'> & {
+        languages: ['sh/sh'];
+    };
+};
+
+// @public
+export type ShellRuleContext<RuleOptions extends unknown[] = [], MessageIds extends string = string> = RuleContext<{
+    LangOptions: NormalizedShellLanguageOptions;
+    Code: ShellSourceCode;
+    RuleOptions: RuleOptions;
+    Node: ShellNode;
+    MessageIds: MessageIds;
+}>;
+
+// @public
+export type ShellRuleMeta<RuleOptions extends unknown[] = [], MessageIds extends string = string> = Omit<RulesMeta<MessageIds, RuleOptions>, 'languages' | 'language'> & {
+    readonly languages?: never;
+    readonly language?: never;
+};
+
+// @public
+export interface ShellRuleSpec<RuleOptions extends unknown[] = [], MessageIds extends string = string> {
+    readonly create: (context: ShellRuleContext<RuleOptions, MessageIds>) => ShellRuleVisitor;
+    readonly meta: ShellRuleMeta<RuleOptions, MessageIds>;
+}
+
+// @public
+export interface ShellRuleVisitor extends ShellTypedListeners {
+    // (undocumented)
+    [selector: string]: ShellListener | undefined;
+}
+
+// @public
 export class ShellSourceCode extends TextSourceCodeBase<{
     LangOptions: ShellLanguageOptions;
-    RootNode: ShFile;
-    SyntaxElementWithLoc: ShNode;
-    ConfigNode: ShNodes.ShCommentNode;
+    RootNode: ShellFile;
+    SyntaxElementWithLoc: ShellNode;
+    ConfigNode: ShellComment;
 }> {
     constructor(options: {
         text: string;
-        ast: ShFile;
+        ast: ShellFile;
         directivePrefix?: string;
+        dialect?: ShellDialect;
+        shellVersion?: string;
     });
     applyInlineConfig(): {
         configs: {
@@ -114,14 +321,77 @@ export class ShellSourceCode extends TextSourceCodeBase<{
         }[];
         problems: FileProblem[];
     };
+    get dialect(): ShellDialect;
+    getCommandName(callExpr: ShellNodeOf<'CallExpr'>): string | null;
+    getCommandSites(): readonly ShellCommandSite[];
     getDisableDirectives(): {
         directives: Directive[];
         problems: FileProblem[];
     };
-    getInlineConfigNodes(): ShNodes.ShCommentNode[];
-    getParent(node: ShNode): ShNode | undefined;
+    getEditableSyntax(node: ShellNode): Node;
+    getIndexFromLoc(loc: {
+        line: number;
+        column: number;
+    }): number;
+    getIndexFromSyntaxPos(pos: SyntaxPos): number;
+    getInlineConfigNodes(): ShellComment[];
+    getLocFromIndex(index: number): {
+        line: number;
+        column: number;
+    };
+    getLocFromSyntaxPos(pos: SyntaxPos): {
+        line: number;
+        column: number;
+    };
+    getParent(node: ShellNode): ShellNode | undefined;
+    getPrintedReplacement(node: ShellNode, edited: Node, options?: PrintOptions): {
+        range: [number, number];
+        text: string;
+    };
+    getSyntax(node: ShellNode): Node | undefined;
+    getViewNode(syntax: Node): ShellNode | undefined;
+    resolveInvokedCommand(callExpr: ShellNodeOf<'CallExpr'>, options?: ResolveArgv0Options): Argv0Resolution | null;
+    resolveWordText(word: ShellNodeOf<'Word'>, options?: ResolveWordOptions): string | null;
+    get shellVersion(): string | undefined;
     traverse(): Iterable<TraversalStep>;
 }
+
+// @public
+export type ShellTypedListeners = {
+    [Type in ShellNodeType as Type | `${Type}:exit`]?: ShellListener<ShellNodeOf<Type>>;
+};
+
+export { WordResolution }
+
+// @public
+export interface WrapperRuleConfig {
+    readonly commands: readonly string[];
+    readonly docs?: {
+        readonly url?: string;
+        readonly description?: string;
+    };
+    readonly localInvocations?: Readonly<Record<string, WrapperRuleLocalInvocation>>;
+    readonly subcommands?: Readonly<Record<string, WrapperRuleSubcommands>>;
+    readonly wrapper: string | WrapperSpec;
+}
+
+// @public
+export interface WrapperRuleLocalInvocation {
+    readonly argLists?: readonly (readonly string[])[];
+    readonly localOperand?: WrapperRuleLocalOperand;
+}
+
+// @public
+export interface WrapperRuleLocalOperand extends Pick<WrapperSpec, 'noArgFlags' | 'argFlags'> {
+    readonly localPrefixes: readonly string[];
+}
+
+// @public
+export interface WrapperRuleSubcommands extends Pick<WrapperSpec, 'noArgFlags' | 'argFlags' | 'stopsChainFlags'> {
+    readonly names: readonly string[];
+}
+
+export { WrapperSpec }
 
 // (No @packageDocumentation comment for this package)
 

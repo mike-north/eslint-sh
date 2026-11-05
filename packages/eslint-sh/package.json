@@ -1,7 +1,7 @@
 {
   "name": "eslint-sh",
-  "description": "Shell script parsing and syntax-error reporting for ESLint, with custom-rule authoring over a typed shell AST",
-  "version": "0.3.0",
+  "description": "Shell script linting for ESLint, with built-in policy rules, shared presets, and custom rules over a typed shell AST",
+  "version": "0.6.0",
   "author": "Mike North <michael.l.north@gmail.com>",
   "dependencies": {
     "@eslint-sh/eslint-plugin": "workspace:*"
@@ -10,16 +10,28 @@
     "eslint": "^10.7.0"
   },
   "peerDependencies": {
-    "eslint": "^10.0.0"
+    "eslint": "^10.2.0"
+  },
+  "engines": {
+    "node": "^22.13.0 || >=24"
   },
   "exports": {
     ".": {
       "types": "./dist/eslint-sh.d.ts",
       "default": "./dist/index.js"
+    },
+    "./syntax": {
+      "types": "./dist/eslint-sh-syntax.d.ts",
+      "default": "./dist/syntax/index.js"
+    },
+    "./syntax/analyze": {
+      "types": "./dist/eslint-sh-syntax-analyze.d.ts",
+      "default": "./dist/syntax/analyze.js"
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "!dist/**/*.map"
   ],
   "license": "MIT",
   "main": "./dist/index.js",
@@ -28,8 +40,7 @@
       "check:api-report": {
         "outputs": [
           "{projectRoot}/api-report",
-          "{projectRoot}/temp",
-          "{projectRoot}/dist/eslint-sh.d.ts"
+          "{projectRoot}/temp"
         ]
       },
       "uplevel-api-reports": {
@@ -43,7 +54,11 @@
         ],
         "outputs": [
           "{workspaceRoot}/api-report-combined/eslint-sh.api.md",
-          "{workspaceRoot}/api-docs-temp/eslint-sh.api.json"
+          "{workspaceRoot}/api-docs-temp/eslint-sh.api.json",
+          "{workspaceRoot}/api-report-combined/eslint-sh-syntax.api.md",
+          "{workspaceRoot}/api-docs-temp/eslint-sh-syntax.api.json",
+          "{workspaceRoot}/api-report-combined/eslint-sh-syntax-analyze.api.md",
+          "{workspaceRoot}/api-docs-temp/eslint-sh-syntax-analyze.api.json"
         ]
       }
     }
@@ -52,18 +67,23 @@
     "access": "public"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && node ../../scripts/rollup-declarations.mjs api-extractor.json syntax/api-extractor.json syntax/analyze/api-extractor.json",
     "check": "concurrently -n lint,types,api-report \"pnpm run check:lint-ts\" \"pnpm run check:typecheck\" \"pnpm run check:api-report\"",
-    "check:api-report": "api-extractor run",
+    "check:api-report": "api-extractor run && api-extractor run --config syntax/api-extractor.json && api-extractor run --config syntax/analyze/api-extractor.json",
     "check:lint-ts": "eslint .",
     "check:typecheck": "tsc --noEmit",
     "clean": "rimraf --glob dist \"temp/*\" \"*.tsbuildinfo\"",
-    "fix:api-report": "api-extractor run --local",
+    "fix:api-report": "api-extractor run --local && api-extractor run --local --config syntax/api-extractor.json && api-extractor run --local --config syntax/analyze/api-extractor.json",
     "fix:lint-ts": "eslint . --fix",
-    "prepack": "api-extractor run",
+    "prepack": "api-extractor run && api-extractor run --config syntax/api-extractor.json && api-extractor run --config syntax/analyze/api-extractor.json",
     "test": "vitest run",
-    "uplevel-api-reports": "mkdir -p ../../api-report-combined ../../api-docs-temp && cp api-report/eslint-sh.api.md ../../api-report-combined/ && cp temp/eslint-sh.api.json ../../api-docs-temp/"
+    "uplevel-api-reports": "mkdir -p ../../api-report-combined ../../api-docs-temp && cp api-report/eslint-sh.api.md api-report/eslint-sh-syntax.api.md api-report/eslint-sh-syntax-analyze.api.md ../../api-report-combined/ && cp temp/eslint-sh.api.json temp/eslint-sh-syntax.api.json temp/eslint-sh-syntax-analyze.api.json ../../api-docs-temp/"
   },
   "type": "module",
-  "types": "./dist/eslint-sh.d.ts"
+  "types": "./dist/eslint-sh.d.ts",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mike-north/eslint-sh.git",
+    "directory": "packages/eslint-sh"
+  }
 }

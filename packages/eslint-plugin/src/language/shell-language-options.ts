@@ -1,17 +1,16 @@
-import type { ShellDialect } from 'sh-ast';
+/** Owns ESLint configuration labels and validates their consumer-facing meaning before parsing. */
+/** The dialect labels understood by ESLint configuration, mapped to upstream numeric variants when parsing. @public */
+export type ShellDialect = 'bash' | 'posix' | 'mksh' | 'bats' | 'zsh';
 
 /**
  * The full set of dialects {@link ShellLanguage.validateLanguageOptions}
  * accepts, in the order surfaced by its error message. Mirrors
- * `sh-ast`'s `SUPPORTED_SHELL_DIALECTS` (see
- * design/ARCHITECTURE.md, "Parse errors and dialects", and
- * design/PACKAGES.md's `languageOptions` schema) — kept as an independent
- * constant here (rather than imported) because the bridge does not export
- * its internal list; both lists are exercised by tests that pin the same
- * five dialect names.
+ * the consumer's configuration labels; the syntax interface itself accepts
+ * upstream numeric constants rather than these configuration strings.
  */
 const SUPPORTED_SHELL_DIALECTS: readonly ShellDialect[] = ['bash', 'posix', 'mksh', 'bats', 'zsh'];
 
+/** Narrows configuration labels without treating arbitrary strings as parser variants. */
 function isShellDialect(value: unknown): value is ShellDialect {
   return (
     typeof value === 'string' && (SUPPORTED_SHELL_DIALECTS as readonly string[]).includes(value)
@@ -20,9 +19,8 @@ function isShellDialect(value: unknown): value is ShellDialect {
 
 /**
  * Default for {@link ShellLanguageOptions.directivePrefix} — the
- * ESLint-conventional spelling (design/ARCHITECTURE.md, "SourceCode and
- * Language objects": "The directive prefix is configurable but defaults to
- * the ESLint-conventional spelling").
+ * ESLint-conventional spelling. The directive prefix is configurable but
+ * defaults to the ESLint-conventional spelling.
  */
 const DEFAULT_DIRECTIVE_PREFIX = 'eslint';
 
@@ -37,6 +35,7 @@ const DEFAULT_DIRECTIVE_PREFIX = 'eslint';
  */
 const DIRECTIVE_PREFIX_PATTERN = /^[a-z]+(?:-[a-z]+)*$/u;
 
+/** Requires a label that the directive parser can recognize once a command suffix is appended. */
 function isValidDirectivePrefix(value: unknown): value is string {
   return typeof value === 'string' && DIRECTIVE_PREFIX_PATTERN.test(value);
 }
@@ -48,9 +47,10 @@ function isValidDirectivePrefix(value: unknown): value is string {
  * string — including `''` and `'not-a-version'` — with zero feedback). This
  * validates *shape only*, not membership in a known-versions list: a
  * shape-valid but nonexistent version like `'99.99'` is intentionally
- * accepted, per this issue's acceptance criteria and non-goals (deciding
- * `shellVersion`'s consumption semantics, and per-dialect known-version
- * allowlists, are separate concerns left to the rule layer).
+ * accepted, per this issue's acceptance criteria and non-goals (per-dialect
+ * known-version allowlists are out of scope). How rules consume
+ * `shellVersion` is defined by the `compat/*` rules' gate
+ * (`src/rules/compat/version-gates.ts`, documented in `docs/compat.md`).
  */
 const SHELL_VERSION_PATTERN = /^\d+(?:\.\d+)?$/u;
 
@@ -59,12 +59,10 @@ function isValidShellVersionShape(value: string): boolean {
 }
 
 /**
- * `languageOptions` accepted by {@link ShellLanguage} (design/PACKAGES.md's
- * `languageOptions` schema): `dialect` selects mvdan/sh's `LangVariant` by
- * string name (default `"bash"`); `shellVersion` is consumed by the
- * rule layer (e.g. the bash-3.2 compatibility pack), never by the parser
- * itself (see design/ARCHITECTURE.md, "A verified nuance worth stating
- * loudly").
+ * `languageOptions` accepted by {@link ShellLanguage}: `dialect` selects
+ * mvdan/sh's `LangVariant` through a consumer-owned mapping (default `"bash"`); `shellVersion`
+ * is consumed by the rule layer (e.g. the bash-3.2 compatibility pack),
+ * never by the parser itself.
  *
  * Extends `Record<string, unknown>` (rather than a bare interface) so this
  * type satisfies the `@eslint/core` package's `LanguageOptions` bound
@@ -77,6 +75,14 @@ function isValidShellVersionShape(value: string): boolean {
  */
 export interface ShellLanguageOptions extends Record<string, unknown> {
   readonly dialect?: ShellDialect;
+
+  /**
+   * The Bash version (`MAJOR[.MINOR]`, such as `"3.2"`) the scripts must run
+   * on. The parser ignores it. The `compat/*` rules read it: unset means the
+   * newest version, versions compare numerically by major then minor, and
+   * under `dialect: "posix"` Bash-only features are unavailable at any
+   * version.
+   */
   readonly shellVersion?: string;
 
   /**
@@ -84,8 +90,7 @@ export interface ShellLanguageOptions extends Record<string, unknown> {
    * default `"eslint"` recognizes `# eslint-disable-next-line ...` and
    * `# eslint <rule-config>`. Consumers who embed shell-linting inside a
    * larger toolchain that already overloads `#eslint-*` comments for
-   * something else can configure a different prefix (design/ARCHITECTURE.md,
-   * "SourceCode and Language objects").
+   * something else can configure a different prefix.
    * @defaultValue `"eslint"`
    */
   readonly directivePrefix?: string;
@@ -142,8 +147,7 @@ export interface NormalizedShellLanguageOptions extends Record<string, unknown> 
  * nonexistent version like `'99.99'` is accepted — shape is validated, not
  * membership in a known-versions list), or when `directivePrefix` is present
  * but not a valid directive-comment label (see {@link DIRECTIVE_PREFIX_PATTERN}).
- * Unknown keys are silently ignored, per the ESLint `Language` contract
- * (design/ARCHITECTURE.md's `languageOptions` schema comment).
+ * Unknown keys are silently ignored, per the ESLint `Language` contract.
  *
  * The parameter is treated as `Record<string, unknown>` internally (rather
  * than trusting {@link ShellLanguageOptions}'s declared field types) because

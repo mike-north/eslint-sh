@@ -13,7 +13,7 @@
  * @see https://eslint.org/docs/latest/extend/selectors — ESLint rule selectors
  */
 import { describe, expect, it } from 'vitest';
-import type { ShNode } from 'sh-ast';
+import type { ShellNode as ShNode } from '../src/index.js';
 import { verifyShell } from './helpers.js';
 
 const fixture = `jq '.' file.json\necho not-jq\n`;

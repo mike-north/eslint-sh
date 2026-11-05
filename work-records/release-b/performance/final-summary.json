@@ -1,0 +1,270 @@
+{
+  "receipt": "/Users/mnorth/.codex/worktrees/consumer-printed-fix-b/eslint-sh/scratch/release-b-final/receipt.json",
+  "tarballSha256": "9c7d46ad9bd5906616bd4a8bd6da6ce82d06362ae931a013c2d49ba6592a6116",
+  "wasmSha256": "fd1ee7cd380abac985c4732a0a4e831a671b3907b6af83ba0e0e1c6ffe3ffad4",
+  "sourceCommit": "4c69b7dfed64f9cfc1964ea04ede16f82ba6e6e5",
+  "processes": 36,
+  "timedSamples": 144,
+  "summary": [
+    {
+      "fixture": "representative-1",
+      "mode": "walk",
+      "engineState": "first-operation-after-parse-warm-engine",
+      "firstMedianMs": 0.3087500000000034,
+      "warmMedianMs": 0.030292000000002872,
+      "warmMinMs": 0.015500000000002956,
+      "warmMaxMs": 0.0402909999999963,
+      "entries": 76,
+      "markers": 1,
+      "sourceBytes": 285,
+      "firstOperations": []
+    },
+    {
+      "fixture": "representative-1",
+      "mode": "print",
+      "engineState": "first-operation-after-parse-warm-engine",
+      "firstMedianMs": 4.797874999999991,
+      "warmMedianMs": 1.1341249999999832,
+      "warmMinMs": 0.9595840000000067,
+      "warmMaxMs": 1.356624999999994,
+      "entries": 76,
+      "markers": 1,
+      "sourceBytes": 285,
+      "firstOperations": [
+        {
+          "operation": "print",
+          "payloadBytes": 13620
+        }
+      ]
+    },
+    {
+      "fixture": "representative-1",
+      "mode": "fix",
+      "engineState": "first-use-fix-cold-process",
+      "firstMedianMs": 41.09125,
+      "warmMedianMs": 7.512415999999973,
+      "warmMinMs": 6.559750000000008,
+      "warmMaxMs": 15.335374999999999,
+      "entries": 76,
+      "markers": 1,
+      "sourceBytes": 285,
+      "firstOperations": [
+        {
+          "operation": "parse-with-positions",
+          "payloadBytes": 285
+        },
+        {
+          "operation": "parse",
+          "payloadBytes": 285
+        },
+        {
+          "operation": "print",
+          "payloadBytes": 13620
+        },
+        {
+          "operation": "parse-with-positions",
+          "payloadBytes": 276
+        },
+        {
+          "operation": "parse",
+          "payloadBytes": 276
+        }
+      ]
+    },
+    {
+      "fixture": "representative-50",
+      "mode": "walk",
+      "engineState": "first-operation-after-parse-warm-engine",
+      "firstMedianMs": 1.166374999999988,
+      "warmMedianMs": 0.39545799999999076,
+      "warmMinMs": 0.19291699999999423,
+      "warmMaxMs": 0.7271670000000086,
+      "entries": 3359,
+      "markers": 50,
+      "sourceBytes": 13145,
+      "firstOperations": []
+    },
+    {
+      "fixture": "representative-50",
+      "mode": "print",
+      "engineState": "first-operation-after-parse-warm-engine",
+      "firstMedianMs": 44.975458,
+      "warmMedianMs": 36.35970900000001,
+      "warmMinMs": 30.65337500000001,
+      "warmMaxMs": 41.25520899999998,
+      "entries": 3359,
+      "markers": 50,
+      "sourceBytes": 13145,
+      "firstOperations": [
+        {
+          "operation": "print",
+          "payloadBytes": 633289
+        }
+      ]
+    },
+    {
+      "fixture": "representative-50",
+      "mode": "fix",
+      "engineState": "first-use-fix-cold-process",
+      "firstMedianMs": 326.501917,
+      "warmMedianMs": 238.17762499999992,
+      "warmMinMs": 225.72558299999992,
+      "warmMaxMs": 260.2505410000001,
+      "entries": 3359,
+      "markers": 50,
+      "sourceBytes": 13145,
+      "firstOperations": [
+        {
+          "operation": "parse-with-positions",
+          "payloadBytes": 13145
+        },
+        {
+          "operation": "parse",
+          "payloadBytes": 13145
+        },
+        {
+          "operation": "print",
+          "payloadBytes": 633289
+        },
+        {
+          "operation": "parse-with-positions",
+          "payloadBytes": 12548
+        },
+        {
+          "operation": "parse",
+          "payloadBytes": 12548
+        }
+      ]
+    },
+    {
+      "fixture": "nested-8",
+      "mode": "walk",
+      "engineState": "first-operation-after-parse-warm-engine",
+      "firstMedianMs": 0.39091599999997584,
+      "warmMedianMs": 0.032166999999986956,
+      "warmMinMs": 0.018624999999985903,
+      "warmMaxMs": 0.05220800000000736,
+      "entries": 120,
+      "markers": 1,
+      "sourceBytes": 437,
+      "firstOperations": []
+    },
+    {
+      "fixture": "nested-8",
+      "mode": "print",
+      "engineState": "first-operation-after-parse-warm-engine",
+      "firstMedianMs": 5.999708999999996,
+      "warmMedianMs": 1.8932499999999948,
+      "warmMinMs": 1.5996250000000032,
+      "warmMaxMs": 2.730124999999987,
+      "entries": 120,
+      "markers": 1,
+      "sourceBytes": 437,
+      "firstOperations": [
+        {
+          "operation": "print",
+          "payloadBytes": 22279
+        }
+      ]
+    },
+    {
+      "fixture": "nested-8",
+      "mode": "fix",
+      "engineState": "first-use-fix-cold-process",
+      "firstMedianMs": 53.641041,
+      "warmMedianMs": 11.999000000000024,
+      "warmMinMs": 10.949292000000014,
+      "warmMaxMs": 18.525499999999994,
+      "entries": 120,
+      "markers": 1,
+      "sourceBytes": 437,
+      "firstOperations": [
+        {
+          "operation": "parse-with-positions",
+          "payloadBytes": 437
+        },
+        {
+          "operation": "parse",
+          "payloadBytes": 437
+        },
+        {
+          "operation": "print",
+          "payloadBytes": 22279
+        },
+        {
+          "operation": "parse-with-positions",
+          "payloadBytes": 536
+        },
+        {
+          "operation": "parse",
+          "payloadBytes": 536
+        }
+      ]
+    },
+    {
+      "fixture": "nested-64",
+      "mode": "walk",
+      "engineState": "first-operation-after-parse-warm-engine",
+      "firstMedianMs": 0.4965829999999869,
+      "warmMedianMs": 0.06725000000000136,
+      "warmMinMs": 0.050042000000019016,
+      "warmMaxMs": 0.11595800000000622,
+      "entries": 568,
+      "markers": 1,
+      "sourceBytes": 2171,
+      "firstOperations": []
+    },
+    {
+      "fixture": "nested-64",
+      "mode": "print",
+      "engineState": "first-operation-after-parse-warm-engine",
+      "firstMedianMs": 11.66362500000001,
+      "warmMedianMs": 6.624917000000011,
+      "warmMinMs": 6.024624999999986,
+      "warmMaxMs": 10.811334000000016,
+      "entries": 568,
+      "markers": 1,
+      "sourceBytes": 2171,
+      "firstOperations": [
+        {
+          "operation": "print",
+          "payloadBytes": 112242
+        }
+      ]
+    },
+    {
+      "fixture": "nested-64",
+      "mode": "fix",
+      "engineState": "first-use-fix-cold-process",
+      "firstMedianMs": 134.93254100000001,
+      "warmMedianMs": 84.40783399999998,
+      "warmMinMs": 76.38837500000005,
+      "warmMaxMs": 99.13970899999998,
+      "entries": 568,
+      "markers": 1,
+      "sourceBytes": 2171,
+      "firstOperations": [
+        {
+          "operation": "parse-with-positions",
+          "payloadBytes": 2171
+        },
+        {
+          "operation": "parse",
+          "payloadBytes": 2171
+        },
+        {
+          "operation": "print",
+          "payloadBytes": 112242
+        },
+        {
+          "operation": "parse-with-positions",
+          "payloadBytes": 6526
+        },
+        {
+          "operation": "parse",
+          "payloadBytes": 6526
+        }
+      ]
+    }
+  ]
+}

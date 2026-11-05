@@ -1,6 +1,11 @@
-import type { Plugin } from '@eslint/core';
-import { resolveWord as shAstResolveWord } from 'sh-ast/analyze';
+/** Exposes the ESLint language, source view, and rule-author helpers as one plugin boundary. */
+import type { ConfigObject, Plugin } from '@eslint/core';
+import { createAgentAuthoredConfig } from './configs/agent-authored.js';
+import { createBash32Config } from './configs/bash-3-2.js';
+import { createPosixPortableConfig } from './configs/posix-portable.js';
+import { createRecommendedConfig } from './configs/recommended.js';
 import { ShellLanguage } from './language/shell-language.js';
+import { rules } from './rules/index.js';
 import { readPackageVersion } from './version.js';
 
 export { ShellLanguage } from './language/shell-language.js';
@@ -11,38 +16,97 @@ export type {
   ShellLanguageOptionsJSON,
 } from './language/shell-language-options.js';
 
+export { resolveWord } from './language/word-resolution.js';
+export type { Argv0Resolution } from 'sh-ast/analyze';
+export type { CommandContext, ResolveArgv0Options, WordResolution } from 'sh-ast/analyze';
+export type { ShellCommandSite } from './language/command-resolution.js';
+export type {
+  ShellComment,
+  ShellFile,
+  ShellNode,
+  ShellNodeField,
+  ShellNodeMap,
+  ShellNodeOf,
+  ShellNodeType,
+  ShellPosition,
+} from './language/syntax-view.js';
+export type { ShellDialect } from './language/shell-language-options.js';
+export type {
+  DeclarationConvention,
+  DeclaredCommand,
+  FileDeclaredCommand,
+  LintedFile,
+  DescribedDeclaredCommand,
+  ScriptDeclaredCommand,
+} from './declaration-conventions/declaration-convention.js';
+export { readDeclaredCommands } from './declaration-conventions/read-declared-commands.js';
+export type { DeclarationReadContext } from './declaration-conventions/read-declared-commands.js';
+export { commentPragma } from './declaration-conventions/comment-pragma.js';
+export { resolveDeclarationConvention } from './rules/resolve-declaration-convention.js';
+export type { DeclarationConventionBindingContext } from './rules/resolve-declaration-convention.js';
+export { defineShellRule } from './rules/define-shell-rule.js';
+export type {
+  ShellListener,
+  ShellRule,
+  ShellRuleContext,
+  ShellRuleMeta,
+  ShellRuleSpec,
+  ShellRuleVisitor,
+  ShellTypedListeners,
+} from './rules/define-shell-rule.js';
+export { createWrapperRule } from './rules/create-wrapper-rule.js';
+export type {
+  WrapperRuleConfig,
+  WrapperRuleLocalInvocation,
+  WrapperRuleLocalOperand,
+  WrapperRuleSubcommands,
+} from './rules/create-wrapper-rule.js';
+export type { WrapperSpec } from 'sh-ast/analyze';
+
+/* eslint-disable @api-extractor-tools/public-on-non-exported -- `plugin` is exported below as
+   `export default plugin`; the rule only recognizes inline exports. */
 /**
- * Re-exported from `sh-ast/analyze` so a project that installs only
- * `@eslint-sh/eslint-plugin` can write custom rules that resolve static
- * shell words (e.g. `docs/custom-rule-tutorial.md`'s `no-rm-rf` example)
- * without a separate `sh-ast` install or relying on npm hoisting to make
- * `sh-ast` resolvable from the consumer's own `node_modules`. Declared
- * locally (instead of a bare re-export statement) so API Extractor
- * attaches this doc comment and its public release tag to the committed
- * api-report instead of emitting it as an untagged export.
+ * The `@eslint-sh/eslint-plugin` plugin object, this package's default
+ * export (`import sh from '@eslint-sh/eslint-plugin'`). `languages.sh` provides
+ * `ShellLanguage` / `ShellSourceCode`, selected in a flat config via
+ * `language: "sh/sh"` (`namespace: "sh"`). `meta.version` is read from this
+ * package's own `package.json` at runtime — never hardcoded (see
+ * `version.ts`).
+ *
+ * `rules` holds the plugin's built-in rules, each built with
+ * `defineShellRule` (so each declares `meta.languages: ["sh/sh"]`) and
+ * linking its docs page from `meta.docs.url`. Consumers can also supply their
+ * own rules, built with the same `defineShellRule`, while sharing parsing,
+ * selectors, source coordinates, and directive semantics.
+ *
+ * `configs.recommended` is the `sh/recommended` preset: a single config
+ * object carrying `plugins: { sh }` and `language: "sh/sh"` but no `files`,
+ * so it inherits the globs of the entry that extends it:
+ * `{ files: [...], extends: [sh.configs.recommended] }`. It enables the
+ * convention-free policy rules. The rules index at
+ * https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-plugin/docs/rules/README.md
+ * describes preset membership and available autofixes.
+ * `configs['agent-authored']` is the strict `sh/agent-authored` preset for
+ * machine-written, human-reviewed scripts:
+ * every `recommended` rule plus the contract rules, all at `error`.
+ * `configs['bash-3.2']` and `configs['posix-portable']` are deployment-target
+ * packs: the first sets `languageOptions.shellVersion: "3.2"` and enables
+ * every version-gated `compat/*` rule; the second sets
+ * `languageOptions.dialect: "posix"`, enables the `compat/*` rules and the
+ * shebang/dialect check, and requires `set -eu`; it reports named constructs
+ * that fail on dash, not every non-POSIX construct, and leaves `local`,
+ * `echo -e` and the rest of shellcheck's SC3xxx catalog to shellcheck. Every
+ * shipped config is a
+ * single object with no `files`; the two packs also carry `languageOptions`,
+ * because the target they name is their meaning.
+ *
+ * Re-exported, unchanged, as the default export of the `eslint-sh` umbrella
+ * package: importing this package or the umbrella package both yield the
+ * same plugin object.
  *
  * @public
  */
-export const resolveWord = shAstResolveWord;
-
-/**
- * The `@eslint-sh/eslint-plugin` plugin object (design/PACKAGES.md,
- * `@eslint-sh/eslint-plugin`): `languages.sh` provides `ShellLanguage` /
- * `ShellSourceCode` (design/ARCHITECTURE.md, "SourceCode and Language
- * objects"), selected in a flat config via `language: "sh/sh"`
- * (`namespace: "sh"`). `meta.version` is read from this package's own
- * `package.json` at runtime — never hardcoded (see `version.ts`).
- *
- * `rules` is empty at this milestone (M2 — `ShellLanguage`/`ShellSourceCode`
- * core, plus the six launch esquery selector classes); rules and shared
- * `configs` are Milestone 3 (design/MILESTONES.md). Adding them later is
- * additive, not a breaking change to this object's shape.
- *
- * Re-exported, unchanged, as the default export of the `eslint-sh` umbrella
- * package (design/PACKAGES.md's Naming decision): importing this package or
- * the umbrella package both yield the same plugin object.
- */
-export default {
+const plugin = {
   meta: {
     name: '@eslint-sh/eslint-plugin',
     version: readPackageVersion(),
@@ -51,5 +115,21 @@ export default {
   languages: {
     sh: new ShellLanguage(),
   },
-  rules: {},
+  rules,
+  // Filled in below: each shipped config registers this very object under
+  // `plugins.sh`, so the plugin must exist before its configs can.
+  configs: {} as {
+    recommended: ConfigObject;
+    'agent-authored': ConfigObject;
+    'bash-3.2': ConfigObject;
+    'posix-portable': ConfigObject;
+  },
 } satisfies Plugin;
+/* eslint-enable @api-extractor-tools/public-on-non-exported */
+
+plugin.configs.recommended = createRecommendedConfig(plugin);
+plugin.configs['agent-authored'] = createAgentAuthoredConfig(plugin);
+plugin.configs['bash-3.2'] = createBash32Config(plugin);
+plugin.configs['posix-portable'] = createPosixPortableConfig(plugin);
+
+export default plugin;

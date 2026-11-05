@@ -4,7 +4,7 @@
 
 ## ShellLanguageOptions interface
 
-`languageOptions` accepted by [ShellLanguage](./eslint-plugin.shelllanguage.md) (design/PACKAGES.md's `languageOptions` schema): `dialect` selects mvdan/sh's `LangVariant` by string name (default `"bash"`<!-- -->); `shellVersion` is consumed by the rule layer (e.g. the bash-3.2 compatibility pack), never by the parser itself (see design/ARCHITECTURE.md, "A verified nuance worth stating loudly").
+`languageOptions` accepted by [ShellLanguage](./eslint-plugin.shelllanguage.md)<!-- -->: `dialect` selects mvdan/sh's `LangVariant` through a consumer-owned mapping (default `"bash"`<!-- -->); `shellVersion` is consumed by the rule layer (e.g. the bash-3.2 compatibility pack), never by the parser itself.
 
 Extends `Record<string, unknown>` (rather than a bare interface) so this type satisfies the `@eslint/core` package's `LanguageOptions` bound (itself `Record<string, unknown>`<!-- -->) wherever it is used as a `Language`<!-- -->/`SourceCode` type parameter — ESLint's own contract for language options is that they are arbitrary user-supplied records, not a closed shape.
 
@@ -50,7 +50,7 @@ Description
 
 </td><td>
 
-ShellDialect
+[ShellDialect](./eslint-plugin.shelldialect.md)
 
 
 </td><td>
@@ -76,7 +76,7 @@ string
 
 </td><td>
 
-_(Optional)_ The prefix directive/inline-config comments must start with — e.g. the default `"eslint"` recognizes `# eslint-disable-next-line ...` and `# eslint <rule-config>`<!-- -->. Consumers who embed shell-linting inside a larger toolchain that already overloads `#eslint-*` comments for something else can configure a different prefix (design/ARCHITECTURE.md, "SourceCode and Language objects").
+_(Optional)_ The prefix directive/inline-config comments must start with — e.g. the default `"eslint"` recognizes `# eslint-disable-next-line ...` and `# eslint <rule-config>`<!-- -->. Consumers who embed shell-linting inside a larger toolchain that already overloads `#eslint-*` comments for something else can configure a different prefix.
 
 
 </td></tr>
@@ -97,7 +97,7 @@ string
 
 </td><td>
 
-_(Optional)_
+_(Optional)_ The Bash version (`MAJOR[.MINOR]`<!-- -->, such as `"3.2"`<!-- -->) the scripts must run on. The parser ignores it. The `compat/*` rules read it: unset means the newest version, versions compare numerically by major then minor, and under `dialect: "posix"` Bash-only features are unavailable at any version.
 
 
 </td></tr>

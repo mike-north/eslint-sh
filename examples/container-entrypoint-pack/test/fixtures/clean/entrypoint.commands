@@ -1,0 +1,2 @@
+# Commands the clean image provides.
+gosu   # drops privileges

@@ -1,0 +1,299 @@
+/**
+ * `sh/require-network-wrapper`: every network command must be run through the
+ * project's configured wrapper (a retry, audit, or proxy helper).
+ *
+ * This is the built-in instance of `createWrapperRule`: the commands
+ * default to common network clients, and the wrapper comes from the user's
+ * rule's `wrapper` option, or else from the shared `settings.sh.networkWrapper`
+ * (which the declaration rules also read). The wrapper has **no default**.
+ * Which wrapper guards network calls is a project's policy, and a generic
+ * linter must not invent it, so with neither set the rule is inert: it
+ * registers no listeners, reports nothing, and never analyzes the file.
+ *
+ * `git` counts only for the subcommands that talk to a remote (`fetch`,
+ * `clone`, `pull`, `push`), found after git's own global options
+ * (`git -C dir fetch`).
+ */
+import type { WrapperSpec } from 'sh-ast/analyze';
+import { createRule } from './create-rule.js';
+import { WRAPPER_RULE_MESSAGES, buildWrapperRule } from './create-wrapper-rule.js';
+import type {
+  WrapperRuleConfig,
+  WrapperRuleLocalInvocation,
+  WrapperRuleMessageId,
+  WrapperRuleSubcommands,
+} from './create-wrapper-rule.js';
+import type { ShellRuleVisitor } from './define-shell-rule.js';
+import { readNetworkWrapperSetting } from './resolve-network-wrapper.js';
+
+/** The registry name of this rule (`sh/require-network-wrapper` in a user's config). */
+const RULE_NAME = 'require-network-wrapper';
+
+/**
+ * The commands checked when the `commands` option is not set: clients whose
+ * normal job is to talk to another host.
+ */
+const DEFAULT_NETWORK_COMMANDS: readonly string[] = [
+  'curl',
+  'wget',
+  'nc',
+  'ssh',
+  'scp',
+  'rsync',
+  'git',
+];
+
+/**
+ * `git`'s network subcommands, and the global options that may precede a
+ * subcommand, so that `git -C dir fetch` is found as `fetch`.
+ *
+ * The option lists follow git(1)'s synopsis and OPTIONS. Options git treats
+ * as "print something and exit" (`--version`, `--help`, the `--*-path`
+ * queries, and `--exec-path` without a value) run no subcommand. An option not
+ * listed here leaves the subcommand unknown, so the invocation is not
+ * reported rather than guessed.
+ *
+ * @see https://git-scm.com/docs/git#_options
+ */
+const GIT_NETWORK_SUBCOMMANDS: WrapperRuleSubcommands = {
+  names: ['fetch', 'clone', 'pull', 'push'],
+  noArgFlags: [
+    '-p',
+    '--paginate',
+    '-P',
+    '--no-pager',
+    '--no-replace-objects',
+    '--no-lazy-fetch',
+    '--no-optional-locks',
+    '--no-advice',
+    '--bare',
+    '--literal-pathspecs',
+    '--glob-pathspecs',
+    '--noglob-pathspecs',
+    '--icase-pathspecs',
+  ],
+  argFlags: [
+    '-C',
+    '-c',
+    '--git-dir',
+    '--work-tree',
+    '--namespace',
+    '--config-env',
+    '--attr-source',
+    // Only `--exec-path=<path>` reaches here: the bare flag is in
+    // `stopsChainFlags`, which is checked first.
+    '--exec-path',
+  ],
+  stopsChainFlags: [
+    '-v',
+    '--version',
+    '-h',
+    '--help',
+    '--html-path',
+    '--man-path',
+    '--info-path',
+    '--exec-path',
+  ],
+};
+
+/**
+ * The subcommand restrictions this rule always applies: `git` counts only for
+ * its network subcommands, whether it comes from the default `commands`, a
+ * configured `commands`, or `alsoTreatAsNetwork`.
+ */
+const NETWORK_SUBCOMMANDS: Readonly<Record<string, WrapperRuleSubcommands>> = {
+  git: GIT_NETWORK_SUBCOMMANDS,
+};
+
+/**
+ * The invocations of the default network commands that touch no network:
+ * their version and help output, and `git clone` from a local path. These
+ * are the rule's own binding of the factory's `localInvocations`; the factory
+ * names no command.
+ *
+ * `curl --help all` is curl's full help listing, and `-V` and `-h` are the
+ * short forms of `--version` and `--help`. The argument lists match exactly,
+ * so `curl --version https://example.com`, which still makes the request, is
+ * reported. A clone source is local when it is a path (`./x`, `../x`, `/x`) or
+ * a `file://` URL; a dynamic source or a remote URL is not, and only the
+ * source decides, so a dynamic destination does not matter. The `git clone`
+ * option lists follow git-clone(1), minus the options that can reach a
+ * remote whatever the source is: `--recurse-submodules`, `--recursive` and
+ * `--remote-submodules` (a local repository's `.gitmodules` may point at a
+ * remote URL) and `--bundle-uri` (which fetches the bundle from its URL). Such
+ * a clone is not provably local and is reported. `--no-recurse-submodules`
+ * only turns recursion off, so it is skipped.
+ *
+ * @see https://git-scm.com/docs/git-clone
+ */
+const NETWORK_LOCAL_INVOCATIONS: Readonly<Record<string, WrapperRuleLocalInvocation>> = {
+  curl: {
+    argLists: [['--version'], ['-V'], ['--help'], ['-h'], ['--help', 'all'], ['-h', 'all']],
+  },
+  wget: { argLists: [['--version'], ['-V'], ['--help'], ['-h']] },
+  'git clone': {
+    localOperand: {
+      localPrefixes: ['./', '../', '/', 'file://'],
+      noArgFlags: [
+        '-l',
+        '--local',
+        '--no-hardlinks',
+        '-s',
+        '--shared',
+        '--dissociate',
+        '-q',
+        '--quiet',
+        '-v',
+        '--verbose',
+        '--progress',
+        '-n',
+        '--no-checkout',
+        '--bare',
+        '--mirror',
+        '--single-branch',
+        '--no-single-branch',
+        '--no-tags',
+        '--shallow-submodules',
+        '--no-shallow-submodules',
+        '--sparse',
+        '--reject-shallow',
+        '--no-reject-shallow',
+        '--no-recurse-submodules',
+        '--also-filter-submodules',
+        '-4',
+        '--ipv4',
+        '-6',
+        '--ipv6',
+      ],
+      argFlags: [
+        '-o',
+        '--origin',
+        '-b',
+        '--branch',
+        '-u',
+        '--upload-pack',
+        '--reference',
+        '--reference-if-able',
+        '--separate-git-dir',
+        '--depth',
+        '--shallow-since',
+        '--shallow-exclude',
+        '-c',
+        '--config',
+        '--template',
+        '--filter',
+        '-j',
+        '--jobs',
+        '--server-option',
+        '--ref-format',
+      ],
+    },
+  },
+};
+
+/**
+ * The options of `sh/require-network-wrapper`.
+ *
+ * @internal
+ */
+export interface RequireNetworkWrapperOptions {
+  /** Replaces the default network commands. */
+  readonly commands?: readonly string[];
+  /**
+   * The wrapper network commands must be run through: a name, or a
+   * `WrapperSpec` declaring the wrapper's option shape. Unset falls back to
+   * `settings.sh.networkWrapper`; with neither, the rule is inert.
+   */
+  readonly wrapper?: string | WrapperSpec;
+  /** Commands checked in addition to `commands` (or its default). */
+  readonly alsoTreatAsNetwork?: readonly string[];
+}
+
+/** A JSON-schema array of non-empty strings. */
+const STRING_LIST_SCHEMA = {
+  type: 'array',
+  items: { type: 'string', minLength: 1 },
+} as const;
+
+/**
+ * The JSON-expressible form of a `WrapperSpec`, for the `wrapper` option.
+ * `noArgFlagPattern` (a `RegExp`) and the legacy `skipAssignmentOperands` are
+ * left out; a rule pack that needs them binds its wrapper with
+ * `createWrapperRule` instead.
+ */
+const WRAPPER_SPEC_SCHEMA = {
+  type: 'object',
+  properties: {
+    names: { ...STRING_LIST_SCHEMA, minItems: 1 },
+    noArgFlags: STRING_LIST_SCHEMA,
+    argFlags: STRING_LIST_SCHEMA,
+    unresolvableFlags: STRING_LIST_SCHEMA,
+    stopsChainFlags: STRING_LIST_SCHEMA,
+    positionalOperandsBeforeCommand: { type: 'integer', minimum: 0 },
+    assignmentOperands: { enum: ['shell-identifier', 'env', 'sudo'] },
+  },
+  required: ['names'],
+  additionalProperties: false,
+} as const;
+
+/**
+ * Resolves the factory config this rule enforces for one set of options, or
+ * `null` when no wrapper is configured.
+ */
+function wrapperRuleConfig(
+  options: RequireNetworkWrapperOptions | undefined,
+  settings: Readonly<Record<string, unknown>>,
+): WrapperRuleConfig | null {
+  // The rule option wins; otherwise the shared setting, which the
+  // declaration rules read too (see `./resolve-network-wrapper.ts`).
+  const wrapper = options?.wrapper ?? readNetworkWrapperSetting(settings);
+  if (wrapper === undefined) return null;
+  return {
+    commands: [
+      ...(options?.commands ?? DEFAULT_NETWORK_COMMANDS),
+      ...(options?.alsoTreatAsNetwork ?? []),
+    ],
+    wrapper,
+    subcommands: NETWORK_SUBCOMMANDS,
+    localInvocations: NETWORK_LOCAL_INVOCATIONS,
+  };
+}
+
+/**
+ * The `sh/require-network-wrapper` rule module.
+ *
+ * @internal
+ */
+export const requireNetworkWrapper = createRule<
+  [RequireNetworkWrapperOptions?],
+  WrapperRuleMessageId
+>({
+  name: RULE_NAME,
+  meta: {
+    type: 'problem',
+    docs: {
+      description: 'Require network commands to be run through the configured wrapper',
+    },
+    schema: [
+      {
+        type: 'object',
+        properties: {
+          commands: STRING_LIST_SCHEMA,
+          wrapper: { oneOf: [{ type: 'string', minLength: 1 }, WRAPPER_SPEC_SCHEMA] },
+          alsoTreatAsNetwork: STRING_LIST_SCHEMA,
+        },
+        additionalProperties: false,
+      },
+    ],
+    messages: WRAPPER_RULE_MESSAGES,
+  },
+  create(context): ShellRuleVisitor {
+    const config = wrapperRuleConfig(context.options[0], context.settings);
+    if (config === null) return {};
+    // The check itself is the rule `createWrapperRule` makes for this config
+    // (`buildWrapperRule` is that factory, typed for built-in rules); this
+    // rule only derives the config from the user's options and reports
+    // through its own context.
+    return buildWrapperRule<[RequireNetworkWrapperOptions?]>(config).create(context);
+  },
+});

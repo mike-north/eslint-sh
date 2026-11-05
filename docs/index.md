@@ -19,6 +19,15 @@ Description
 </th></tr></thead>
 <tbody><tr><td>
 
+[@eslint-sh/ast-services](./ast-services.md)
+
+
+</td><td>
+
+
+</td></tr>
+<tr><td>
+
 [@eslint-sh/eslint-plugin](./eslint-plugin.md)
 
 
@@ -28,10 +37,66 @@ Description
 </td></tr>
 <tr><td>
 
+[eslint-plugin-syntax](./eslint-plugin-syntax.md)
+
+
+</td><td>
+
+The faithful shell syntax surface (`@eslint-sh/eslint-plugin/syntax`<!-- -->): the complete public surface of `sh-ast`<!-- -->'s root entry point, re-exported unchanged from the very `sh-ast` instance this plugin's language parses with.
+
+Use it when a custom rule edits or analyzes the parser's own records rather than the plugin's lint view: `walk`<!-- -->, `parseSync`<!-- -->, `printSync` and `PrintOptions`<!-- -->, the record types (`Node`<!-- -->, `Word`<!-- -->, `CallExpr`<!-- -->, `SyntaxPos`<!-- -->, `GoString`<!-- -->, …), and the operator and language constants. Importing them from here, instead of installing `sh-ast` separately, means a rule always gets the same `sh-ast` version and module instance as the language that produced its syntax. Under 0.x a different `sh-ast` minor is a breaking change, and records from one copy are not guaranteed to be accepted by another.
+
+This entry point tracks the plugin's pinned `sh-ast` minor, so an `sh-ast` 0.x minor bump is a minor release of this plugin. It never wraps or renames anything: every name has `sh-ast`<!-- -->'s own contract. The plugin root (`@eslint-sh/eslint-plugin`<!-- -->) keeps the view-aware helpers such as `resolveWord(ShellNode)`<!-- -->, which differ from the raw helpers of the same name in `@eslint-sh/eslint-plugin/syntax/analyze`<!-- -->. That is why these names live on their own subpath and are not merged into the root.
+
+
+</td></tr>
+<tr><td>
+
+[eslint-plugin-syntax-analyze](./eslint-plugin-syntax-analyze.md)
+
+
+</td><td>
+
+The faithful shell analysis surface (`@eslint-sh/eslint-plugin/syntax/analyze`<!-- -->): the complete public surface of `sh-ast/analyze`<!-- -->, re-exported unchanged from the very `sh-ast` instance this plugin's language parses with.
+
+It provides `enumerateCommands`<!-- -->, `resolveArgv0` (whose `chainIndices` locate a resolved command's arguments in its site's `argv`<!-- -->), `DEFAULT_TRANSPARENT_WRAPPERS`<!-- -->, `WrapperSpec`<!-- -->, the raw `resolveWord(Node)`<!-- -->, and the named operator constants with `rawOperator` for comparing and constructing the operator values those records carry. All of it works on the faithful records from `@eslint-sh/eslint-plugin/syntax`<!-- -->. The plugin root's `resolveWord` takes a lint-view `ShellNode` instead; the two share a name but not an input contract, so this subpath is kept separate from the root.
+
+Like `@eslint-sh/eslint-plugin/syntax`<!-- -->, it tracks the plugin's pinned `sh-ast` minor and never wraps or renames anything.
+
+
+</td></tr>
+<tr><td>
+
 [eslint-sh](./eslint-sh.md)
 
 
 </td><td>
+
+
+</td></tr>
+<tr><td>
+
+[eslint-sh-syntax](./eslint-sh-syntax.md)
+
+
+</td><td>
+
+The faithful shell syntax surface (`eslint-sh/syntax`<!-- -->): `@eslint-sh/eslint-plugin/syntax`<!-- -->, re-exported unchanged. It is the complete public surface of `sh-ast`<!-- -->'s root entry point, taken from the same `sh-ast` instance the plugin's language parses with, so a project that installs only `eslint-sh` can edit or analyze faithful syntax without installing `sh-ast` itself.
+
+It tracks the plugin's pinned `sh-ast` minor, so an `sh-ast` 0.x minor bump is a minor release of this package.
+
+
+</td></tr>
+<tr><td>
+
+[eslint-sh-syntax-analyze](./eslint-sh-syntax-analyze.md)
+
+
+</td><td>
+
+The faithful shell analysis surface (`eslint-sh/syntax/analyze`<!-- -->): `@eslint-sh/eslint-plugin/syntax/analyze`<!-- -->, re-exported unchanged. It is the complete public surface of `sh-ast/analyze`<!-- -->, taken from the same `sh-ast` instance the plugin's language parses with. Its `resolveWord` takes a faithful `Node`<!-- -->, unlike the view-aware `resolveWord` exported from `eslint-sh` itself.
+
+It tracks the plugin's pinned `sh-ast` minor, so an `sh-ast` 0.x minor bump is a minor release of this package.
 
 
 </td></tr>

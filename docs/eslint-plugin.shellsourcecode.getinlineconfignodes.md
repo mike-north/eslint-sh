@@ -9,9 +9,9 @@ Returns every `Comment` node whose text is a directive or inline-config candidat
 **Signature:**
 
 ```typescript
-getInlineConfigNodes(): ShNodes.ShCommentNode[];
+getInlineConfigNodes(): ShellComment[];
 ```
 **Returns:**
 
-ShNodes.ShCommentNode\[\]
+[ShellComment](./eslint-plugin.shellcomment.md)<!-- -->\[\]
 

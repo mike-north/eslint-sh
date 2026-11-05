@@ -1,0 +1,16 @@
+{
+  "name": "nested-8",
+  "source": "# Nested deployment input: 你好 🎉 é\ndeploy() {\nfor item0 in one two; do\nfor item1 in one two; do\nfor item2 in one two; do\nfor item3 in one two; do\nfor item4 in one two; do\nfor item5 in one two; do\nfor item6 in one two; do\nfor item7 in one two; do\nresult=\"$(printf '%s' \"你好🎉\" | sed 's/好/好/g')\"\nprintf '%s\\n' 'old 🎉'\nprintf '%s\\n' \"$result\" BENCHMARK_TOKEN # leaf 🎉\ndone\ndone\ndone\ndone\ndone\ndone\ndone\ndone\n}\ndeploy\n",
+  "markers": 1,
+  "dimensions": {
+    "functions": 1,
+    "nestedForLoops": 8,
+    "commandSubstitutions": 1,
+    "pipelineLinks": 1
+  },
+  "originalFixturePath": "/Users/mnorth/.codex/worktrees/e1eb/sh-ast/scratch/performance-review/fixtures/nested-8.json",
+  "originalFixtureSha256": "67f937d3cd8b435bce74cfeaad2c5c329499d0af1e29f31f28932fee15b2465a",
+  "originalSourceSha256": "bf0420269d4e915bfe0e2e06e6d1a3b25e2ea83bb6f4fb1ce23303d127a5becd",
+  "insertedSource": "printf '%s\\n' 'old 🎉'\n",
+  "insertionIndex": 292
+}

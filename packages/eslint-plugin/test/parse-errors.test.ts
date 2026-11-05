@@ -1,27 +1,8 @@
 /**
- * Criterion 2 of https://github.com/mike-north/eslint-sh/issues/20: a parse
- * failure surfaces as a fatal ESLint lint message at mvdan/sh's *real*
- * reported line/column — not the retired spike's hardcoded `1:1`
- * (`spike/language.mjs`'s `parse()` returned `{ message, line: 1, column: 1
- * }` for every failure, discarding the actual position). `ShellLanguage`
- * fixes this by forwarding `ShParseError.line`/`.column` verbatim (see
- * `src/language/shell-language.ts`'s `toFileError`).
- *
- * The expected position (line 1, column 10) is not derived from this
- * package's own implementation — it is mvdan/sh's real reported position
- * for this exact fixture, independently verified two ways:
- *   1. `sh-ast`'s own `test/errors.test.ts` asserts the same
- *      `parseSync('if true; then\n', { filename: 'b.sh' })` throws
- *      `ShParseError` with `.line === 1` and `.column === 10`.
- *   2. design/ARCHITECTURE.md, "Parse errors and dialects", cites mvdan/sh's
- *      own formatted error text verbatim: `` b.sh:1:10: `then` must be
- *      followed by a statement list ``.
- *   3. Hand count of `if true; then` (ASCII, so byte column == UTF-16
- *      column): i=1 f=2 ' '=3 t=4 r=5 u=6 e=7 ;=8 ' '=9 t=10 — column 10 is
- *      the 't' that starts "then", exactly where mvdan/sh reports the
- *      "must be followed by a statement list" failure.
- *
- * @see design/ARCHITECTURE.md — "Parse errors and dialects"
+ * Syntax failures become fatal ESLint diagnostics at their actual source position.
+ * The ASCII fixture independently fixes column 10 as the first letter of `then`:
+ * `if true; then`. Multibyte conversion is covered by faithful-language.test.ts.
+ * Error messages omit the filename/position prefix ESLint renders separately.
  */
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -55,8 +36,7 @@ describe("parse failures surface at mvdan/sh's real position (criterion 2)", () 
 /**
  * Regression test for https://github.com/mike-north/eslint-sh/issues/36:
  * `ShellLanguage.parse`'s fatal message text used to embed mvdan/sh's own
- * `<filename>:<line>:<col>:` prefix verbatim (`ShParseError.message` is that
- * formatted string as-is — see `sh-ast`'s `parse.ts`), duplicating the
+ * `<filename>:<line>:<col>:` prefix verbatim (the upstream parse error message carries that formatted prefix), duplicating the
  * position ESLint already renders from `FileError.line`/`.column`, and
  * exposing the (often sandbox-absolute) `file.path` a second time inside
  * the message body. `toFileError`'s `stripPositionPrefix` strips that

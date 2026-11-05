@@ -12,9 +12,16 @@
  *   equivalent)"
  */
 import { Linter } from 'eslint';
+import { defineConfig } from 'eslint/config';
 import { describe, expect, it } from 'vitest';
 import shFromUmbrella from '../src/index.js';
+import * as umbrellaRoot from '../src/index.js';
+import * as umbrellaSyntaxAnalyze from '../src/syntax/analyze.js';
+import * as umbrellaSyntax from '../src/syntax/index.js';
 import shFromPlugin from '@eslint-sh/eslint-plugin';
+import * as pluginRoot from '@eslint-sh/eslint-plugin';
+import * as pluginSyntax from '@eslint-sh/eslint-plugin/syntax';
+import * as pluginSyntaxAnalyze from '@eslint-sh/eslint-plugin/syntax/analyze';
 
 const fixture = 'echo hello\n';
 
@@ -64,5 +71,72 @@ describe('eslint-sh umbrella default export (criterion 6)', () => {
 
   it('exposes plugin.meta identically (name, namespace, version) through both imports', () => {
     expect(shFromUmbrella.meta).toEqual(shFromPlugin.meta);
+  });
+});
+
+describe('eslint-sh umbrella configs (https://github.com/mike-north/eslint-sh/issues/78, criterion 7)', () => {
+  it("exposes configs.recommended by reference equality with the plugin's", () => {
+    expect(shFromUmbrella.configs.recommended).toBe(shFromPlugin.configs.recommended);
+  });
+
+  it.each(['bash-3.2', 'posix-portable'] as const)(
+    "exposes configs['%s'] by reference equality with the plugin's (issue #154)",
+    (name) => {
+      expect(shFromUmbrella.configs[name]).toBe(shFromPlugin.configs[name]);
+    },
+  );
+
+  it("exposes configs['agent-authored'] by reference equality with the plugin's (https://github.com/mike-north/eslint-sh/issues/101, criterion 6)", () => {
+    expect(shFromUmbrella.configs['agent-authored']).toBe(shFromPlugin.configs['agent-authored']);
+  });
+
+  it('lints a .sh fixture through the umbrella preset with no language key', () => {
+    const messages = new Linter().verify(
+      '#!/usr/bin/env bash\nset -euo pipefail\nif [[ "$1" == "foo" ]]; then echo matched; fi\n',
+      defineConfig({ files: ['**/*.sh'], extends: [shFromUmbrella.configs.recommended] }),
+      { filename: 'test.sh' },
+    );
+
+    expect(messages).toEqual([]);
+  });
+});
+
+/** Names `upstream` exports at runtime that `mirror` does not export as the very same value. */
+function missingOrDifferent(upstream: object, mirror: object): string[] {
+  const mirrorRecord = mirror as Record<string, unknown>;
+  return Object.entries(upstream)
+    .filter(([name, value]) => !(name in mirrorRecord) || mirrorRecord[name] !== value)
+    .map(([name]) => name)
+    .sort();
+}
+
+describe('eslint-sh umbrella parity (https://github.com/mike-north/eslint-sh/issues/111, criterion 5)', () => {
+  it('re-exports every named export of the plugin root, as the identical value', () => {
+    expect(missingOrDifferent(pluginRoot, umbrellaRoot)).toEqual([]);
+    expect(umbrellaRoot.resolveWord).toBe(pluginRoot.resolveWord);
+  });
+
+  it('adds no named exports of its own to the root', () => {
+    expect(Object.keys(umbrellaRoot).sort()).toEqual(Object.keys(pluginRoot).sort());
+  });
+
+  it('provides eslint-sh/syntax as exactly @eslint-sh/eslint-plugin/syntax', () => {
+    expect(missingOrDifferent(pluginSyntax, umbrellaSyntax)).toEqual([]);
+    expect(Object.keys(umbrellaSyntax).sort()).toEqual(Object.keys(pluginSyntax).sort());
+    expect(umbrellaSyntax.printSync).toBe(pluginSyntax.printSync);
+  });
+
+  it('provides eslint-sh/syntax/analyze as exactly @eslint-sh/eslint-plugin/syntax/analyze', () => {
+    expect(missingOrDifferent(pluginSyntaxAnalyze, umbrellaSyntaxAnalyze)).toEqual([]);
+    expect(Object.keys(umbrellaSyntaxAnalyze).sort()).toEqual(
+      Object.keys(pluginSyntaxAnalyze).sort(),
+    );
+    expect(umbrellaSyntaxAnalyze.DEFAULT_TRANSPARENT_WRAPPERS).toBe(
+      pluginSyntaxAnalyze.DEFAULT_TRANSPARENT_WRAPPERS,
+    );
+  });
+
+  it('keeps the view-aware resolveWord on the root and the raw one on syntax/analyze', () => {
+    expect(umbrellaRoot.resolveWord).not.toBe(umbrellaSyntaxAnalyze.resolveWord);
   });
 });

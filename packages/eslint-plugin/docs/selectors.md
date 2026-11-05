@@ -5,8 +5,8 @@
 classes** against shell ASTs, in addition to matching bare node type names
 (`CallExpr`, `IfClause`, ...). Selector-first rule authoring — writing a rule as a selector string
 rather than a `create()` full of manual type checks — is a headline feature of this plugin; this
-page is a copy-paste cookbook of real selectors, each backed by a passing test (see
-`test/selectors-cookbook.test.ts`) so the examples can't silently rot as the plugin evolves.
+page is a copy-paste cookbook of real selectors, each backed by a passing test in this package's
+test suite so the examples can't silently rot as the plugin evolves.
 
 Looking for a complete, runnable `create()` that uses one of these selectors — the full
 `{ meta, create(context) }` rule module, `context.report`, and the `eslint.config.mjs`
@@ -26,6 +26,15 @@ Looking for a complete, runnable `create()` that uses one of these selectors —
 `:loop` deliberately does **not** include `CStyleLoop` — that node is `ForClause.loop`'s nested
 C-style arithmetic header (`init`/`cond`/`post`), not a loop statement in its own right. A
 `for ((i=0;i<3;i++))` loop's outer node is still `ForClause`, so `:loop` already reaches it.
+
+## Node-type names vs. TypeScript interface names
+
+Selectors and `node.type` use the **bare** node-type name shown in the table above and
+throughout this cookbook (`CallExpr`, `IfClause`, `FuncDecl`, ...). The plugin's `ShellNode`
+view preserves these discriminator values while supplying lowercase child fields, UTF-16
+ranges, and locations. The underlying `sh-ast` syntax uses its own `Type` discriminator and
+upstream field spellings; rule listeners receive the plugin view. Import view types from
+`@eslint-sh/eslint-plugin` (or `eslint-sh`) when typing a custom rule.
 
 ## Recipes
 

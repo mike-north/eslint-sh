@@ -1,14 +1,15 @@
 # eslint-sh
 
-Shell script parsing and syntax-error reporting for ESLint, with custom-rule authoring over a
-typed shell AST.
+Shell script linting for ESLint: enforce project conventions and contracts with built-in rules,
+shared presets, and custom rules over a typed shell AST.
 
 ## Get started
 
 Install the [`eslint-sh`](./packages/eslint-sh/README.md) package — its README is the canonical
 quickstart for this project (installation, config example, the `languageOptions` reference, the
-current capability caveat, and troubleshooting), and applies whether you end up depending on
-`eslint-sh` or the underlying `@eslint-sh/eslint-plugin` package directly.
+rules and shellcheck positioning, and troubleshooting), and applies whether you end up depending on
+`eslint-sh` or the underlying `@eslint-sh/eslint-plugin` package directly. To run it beside
+shellcheck, see [`docs/shellcheck.md`](./packages/eslint-plugin/docs/shellcheck.md).
 
 ## Project structure
 

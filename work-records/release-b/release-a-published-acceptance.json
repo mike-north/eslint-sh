@@ -1,0 +1,150 @@
+{
+  "scope": "Published consumer A prerequisite acceptance; not Release B acceptance",
+  "observedAt": "2026-11-02T18:09:45.069813+00:00",
+  "releaseCommit": "819c00f1888d04e8636edf5c10abda345ce85923",
+  "releaseWorkflow": "https://github.com/mike-north/eslint-sh/actions/runs/41496585431",
+  "runtime": {
+    "node": "v24.14.0",
+    "npm": "11.18.0",
+    "eslint": "10.14.0"
+  },
+  "installation": "Only eslint-sh@0.4.0 and compatible ESLint requested; no local overrides or direct plugin/parser dependency.",
+  "packages": {
+    "node_modules/@eslint-sh/eslint-plugin": {
+      "version": "0.4.0",
+      "resolved": "https://registry.npmjs.org/@eslint-sh/eslint-plugin/-/eslint-plugin-0.4.0.tgz",
+      "integrity": "sha512-d/M9C5feVe+yefqmF9JmUgjad3YL/a3jEnzo+SR3K50wokfqUaF7YPEkkCpY2P7hMLgEN/83CtQG/mjwuzcN4g==",
+      "license": "MIT",
+      "dependencies": {
+        "@eslint/core": "^1.2.1",
+        "@eslint/plugin-kit": "^0.7.2",
+        "sh-ast": "^0.4.0"
+      },
+      "peerDependencies": {
+        "eslint": "^10.0.0"
+      }
+    },
+    "node_modules/eslint-sh": {
+      "version": "0.4.0",
+      "resolved": "https://registry.npmjs.org/eslint-sh/-/eslint-sh-0.4.0.tgz",
+      "integrity": "sha512-EroMD64QHaZwjgiOEXLW7c4K0X5u9n+7VL29yzPBWctsr4asESia4yZagNlnH5MJyTGUaH1KIp39PAOjuAR80A==",
+      "license": "MIT",
+      "dependencies": {
+        "@eslint-sh/eslint-plugin": "0.4.0"
+      },
+      "peerDependencies": {
+        "eslint": "^10.0.0"
+      }
+    },
+    "node_modules/sh-ast": {
+      "version": "0.4.0",
+      "resolved": "https://registry.npmjs.org/sh-ast/-/sh-ast-0.4.0.tgz",
+      "integrity": "sha512-hDi3EXVabdlo+ROzVoKgBLkN/oNQSgn+iYmv2C/6SQrr6Vsl/YKhD/V7J4WCSNjnO17sBts76WNGCP6P4M/iJQ==",
+      "license": "MIT"
+    }
+  },
+  "consumerArtifacts": {
+    "eslint-sh": {
+      "tarballSha256": "15c7dc12614e1354356ad5ab5f1f084b831ce60e11aa868848da6bbe582cc62d",
+      "installedAssetCount": 8,
+      "everyPackedFileMatchesInstalled": true
+    },
+    "@eslint-sh/eslint-plugin": {
+      "tarballSha256": "4ae7e559c1bc12b9e56f2b4fa1c199d744fac577ccdf401980f3a2d4fbd8053a",
+      "installedAssetCount": 44,
+      "everyPackedFileMatchesInstalled": true
+    }
+  },
+  "parserAssetsVerified": 74,
+  "parserTarballSha256": "16ba4818153950a0e3a5e1c4f96ef87bc6100eba91b05f95b8ebe129d0996f68",
+  "firstLintSynchronous": true,
+  "firstLintOperations": ["parse-with-positions"],
+  "spans": [
+    {
+      "text": "🎉",
+      "range": [6, 8]
+    },
+    {
+      "text": "你好",
+      "range": [10, 12]
+    },
+    {
+      "text": "é",
+      "range": [13, 15]
+    },
+    {
+      "text": "target",
+      "range": [17, 23]
+    }
+  ],
+  "diagnostics": [
+    {
+      "message": "span:🎉",
+      "line": 1,
+      "column": 7,
+      "endLine": 1,
+      "endColumn": 9,
+      "fatal": false
+    },
+    {
+      "message": "span:你好",
+      "line": 1,
+      "column": 11,
+      "endLine": 1,
+      "endColumn": 13,
+      "fatal": false
+    },
+    {
+      "message": "span:é",
+      "line": 1,
+      "column": 14,
+      "endLine": 1,
+      "endColumn": 16,
+      "fatal": false
+    },
+    {
+      "message": "span:target",
+      "line": 1,
+      "column": 18,
+      "endLine": 1,
+      "endColumn": 24,
+      "fatal": false
+    }
+  ],
+  "malformedDiagnostic": [
+    {
+      "ruleId": null,
+      "fatal": true,
+      "severity": 2,
+      "message": "Parsing error: reached EOF without closing quote `\"`",
+      "line": 1,
+      "column": 11
+    }
+  ],
+  "publicAccess": {
+    "eslint-sh": "public",
+    "@eslint-sh/eslint-plugin": "public"
+  },
+  "earlierTarballFailures": [
+    {
+      "startedAt": "2026-11-02T18:03:24Z",
+      "log": "install.log",
+      "freshFixture": "fixture",
+      "result": "E404 downloading scoped plugin tarball"
+    },
+    {
+      "startedAt": "2026-11-02T18:04:50Z",
+      "log": "install-attempt-2.log",
+      "freshFixture": "fixture-attempt-2",
+      "result": "E404 downloading scoped plugin tarball"
+    },
+    {
+      "startedAt": "2026-11-02T18:06:32Z",
+      "log": "install-attempt-3.log",
+      "freshFixture": "fixture-attempt-3",
+      "result": "E404 downloading scoped plugin tarball"
+    }
+  ],
+  "recoveryCause": "Unknown; the same registry URL recovered without publishing, account, permissions, or dependency override changes.",
+  "originalEvidenceDirectory": "/Users/mnorth/.codex/worktrees/consumer-candidate-gate/eslint-sh/scratch/published-consumer-a"
+}

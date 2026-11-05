@@ -1,0 +1,128 @@
+# `sh/require-tty-guard`
+
+Require interactive commands such as `read` and `select` to be guarded by a `[ -t 0 ]` test, or to
+have their input supplied explicitly.
+
+| Configs          | Fixable                      | Languages |
+| ---------------- | ---------------------------- | --------- |
+| `agent-authored` | suggestions (wrap in a guard) | `sh/sh`   |
+
+## Rule details
+
+A prompt that waits on the terminal hangs forever when a script runs without one: in CI, from
+cron, or from an agent's tool call. In automation it also reads whatever happens to be on stdin.
+This rule reports `read` and `select` (and any command you add with `commands`) that are not
+guarded.
+
+The check is **purely syntactic**. The rule never follows data or control flow, so what it treats
+as guarded is exactly the following.
+
+A command is guarded by a test when it is:
+
+- lexically inside the `then` or `else` body of an `if` whose condition contains a TTY test, or
+- on the right of an `&&` whose left side contains a TTY test (`[ -t 0 ] && [ -n "$X" ] && read x`).
+
+A TTY test is `[ -t 0 ]`, `test -t 0` or `[[ -t 0 ]]`. Only file descriptor `0` counts, and the
+test may sit anywhere in the condition: `[ ! -t 0 ]` is also recognized as a TTY test, because
+the rule does not interpret negation.
+
+A command has its input supplied explicitly, and is not reported, when:
+
+- it, or any statement that encloses it, redirects fd 0 from a file, here-document or
+  here-string (`read x < file`, `read x <<< "$v"`, `while read l; do …; done < file`), or from
+  another descriptor (`read x <&3`);
+- it is on the right of a pipe (`echo a | read x`, `cat f | while read l; do …; done`);
+- it is inside a `coproc`, which reads its own input pipe;
+- it is `read -u N` for a descriptor other than `0` (`read -u 3 x`, `read -ru3 x`). A descriptor
+  that is not a static value is also treated as not stdin.
+
+A `read` with `-p` is still reported: the prompt does not make it safe without a terminal.
+
+### Limits
+
+The rule is honest about what it cannot see:
+
+- **A guard in a calling function is not seen.** If `ask() { read x; }` is only ever called as
+  `[ -t 0 ] && ask`, the `read` is still reported.
+- **Early exits are not seen.** `[ -t 0 ] || exit 1` followed by `read x` does not guard the
+  `read`; neither does a guard in an earlier statement, a `||` list, or a `while` condition.
+- **Negation is not interpreted.** `if [ ! -t 0 ]; then read x; fi` counts as guarded.
+- **Variables are not tracked.** `is_tty=$([ -t 0 ] && echo 1)` is not a guard.
+- **Command names are read as written.** A command reached through a wrapper (`command read x`)
+  or with a dynamic name is not matched.
+
+## Options
+
+- `commands` (`string[]`, default `['read', 'select']`): the interactive commands to check. A
+  configured list **replaces** the default, as with `sh/require-network-wrapper`; include `read`
+  and `select` to keep them. `select` is parsed as a loop, not a command, and is checked whenever
+  the list contains `select`.
+
+```js
+// eslint.config.js
+{
+  rules: {
+    'sh/require-tty-guard': ['error', { commands: ['read', 'select', 'confirm'] }],
+  },
+}
+```
+
+## Suggestion
+
+The rule offers one suggestion per report: wrap the statement in `if [ -t 0 ]; then … fi`:
+
+<!-- transform: {"kind": "suggestion"} -->
+
+```sh
+read name
+# becomes
+if [ -t 0 ]; then read name; fi
+```
+
+A multi-line statement that starts its own line is wrapped on lines of its own. Anywhere else the
+wrapper goes around it in place, because an earlier command on the line may have opened a
+here-document whose body begins at the next line break; a line break goes before `fi` only when the
+statement ends in a here-document of its own. A statement run in the background (`read x &`)
+gets no suggestion, because wrapping it would change what is backgrounded. A statement whose exit
+status steers control flow (an `if`/`while`/`until` condition, or an operand of `&&` or `||`) is
+reported without a suggestion too: the wrapper would exit 0 when there is no terminal, which
+changes which way the construct goes. The suggestion is
+never applied by `--fix`; whether the script should skip the prompt or fail when there is no
+terminal is your decision.
+
+## Examples
+
+### Incorrect
+
+<!-- example: {"findings": 4, "messageIds": ["unguardedInteractive", "unguardedInteractive", "unguardedInteractive", "unguardedInteractive"]} -->
+```sh
+read name                      # waits on stdin with no terminal check
+read -p "Name: " name          # a prompt does not make it safe
+select opt in a b; do :; done  # select reads the terminal too
+[ -t 0 ] || read x             # `||` is not a guard
+```
+
+### Correct
+
+```sh
+if [ -t 0 ]; then read name; fi
+[ -t 0 ] && read -p "Name: " name
+read name < answers.txt
+read name <<< "$default"
+cat answers.txt | while read -r line; do :; done
+read -u 3 name                 # from descriptor 3, not stdin
+```
+
+## When not to use it
+
+Turn the rule off for scripts that are interactive by definition and never run unattended, such
+as a local setup wizard.
+
+## Relationship to shellcheck
+
+eslint-sh is a convention and contract linter: a policy layer, where shellcheck is the gotcha
+layer. Run shellcheck beside it.
+
+shellcheck has no equivalent check: it does not report a `read` that can run without a terminal.
+Its `read` diagnostics (for example SC2162, `read` without `-r`) concern how input is parsed, not
+where it comes from.
