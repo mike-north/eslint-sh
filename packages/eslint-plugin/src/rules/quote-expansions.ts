@@ -41,6 +41,7 @@
 import { DashHdoc, Hdoc } from 'sh-ast/analyze';
 import type { ShellNode, ShellNodeOf } from '../language/syntax-view.js';
 import { createRule } from './create-rule.js';
+import { isBashIntegerVariable } from './bash-variable-semantics.js';
 import { messageExcerpt } from '../language/line-breaks.js';
 
 /** The registry name of this rule (`sh/quote-expansions` in a user's config). */
@@ -62,34 +63,7 @@ export type QuoteExpansionsMessageId = 'unquotedExpansion' | 'wrapInQuotes';
  */
 const SINGLE_WORD_SPECIALS: ReadonlySet<string> = new Set(['#', '?', '$', '!', '-']);
 
-/**
- * Bash variables that always expand to a decimal integer, so an unquoted
- * reference is one word with no glob characters, like the specials above.
- * Bash keeps them integers: assigning text to `RANDOM`, `SECONDS` or `OPTIND`
- * evaluates it arithmetically, `LINENO` and `BASH_SUBSHELL` ignore
- * assignments, and `PPID` is read-only; a hostile value in the environment is
- * ignored for each of them. Each exists in every Bash from 3.2, the oldest
- * target eslint-sh supports.
- *
- * Left out on purpose: `UID` and `EUID`, which Bash imports verbatim from the
- * environment (`env UID='a *' bash -c 'echo "[$UID]"'` prints `[a *]`), so
- * they can hold text that splits and globs; `BASHPID` (Bash 4.0), `EPOCHSECONDS` (5.0) and
- * `SRANDOM` (5.1), which an older Bash leaves unset, so an unquoted reference
- * there expands to no word at all; `EPOCHREALTIME`, whose decimal separator
- * follows the locale; and variables a script or the environment may set to
- * any text (`COLUMNS`, `SHLVL`). The list does not apply outside Bash: in a
- * POSIX shell such as dash these are ordinary variables.
- */
-const BASH_INTEGER_VARIABLES: ReadonlySet<string> = new Set([
-  'RANDOM',
-  'SECONDS',
-  'LINENO',
-  'PPID',
-  'OPTIND',
-  'BASH_SUBSHELL',
-]);
-
-/** The dialects whose scripts run under Bash, where {@link BASH_INTEGER_VARIABLES} holds. */
+/** The dialects whose scripts run under Bash, where {@link isBashIntegerVariable} holds. */
 const BASH_DIALECTS: ReadonlySet<string> = new Set(['bash', 'bats']);
 
 /** Redirection operators that introduce a here-document (`<<`, `<<-`). */
@@ -110,7 +84,7 @@ function isSingleWordParamExp(node: ShellNodeOf<'ParamExp'>, bashIntegers: boole
   const name = node.param?.value;
   return (
     name !== undefined &&
-    (SINGLE_WORD_SPECIALS.has(name) || (bashIntegers && BASH_INTEGER_VARIABLES.has(name))) &&
+    (SINGLE_WORD_SPECIALS.has(name) || (bashIntegers && isBashIntegerVariable(name))) &&
     !node.excl &&
     node.exp === undefined &&
     node.repl === undefined &&
