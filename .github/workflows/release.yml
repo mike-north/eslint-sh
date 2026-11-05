@@ -64,6 +64,10 @@ jobs:
     runs-on: ubuntu-latest
     # Preserve the workflow filename and environment matched by npm's trusted publisher.
     environment: npm-publish
+    env:
+      # pnpm 11 reads pnpm_config_*; npm provenance requires a public source repository.
+      # Request it explicitly for public releases, and disable it for private source repositories.
+      pnpm_config_provenance: ${{ github.event.repository.private == false }}
     permissions:
       # Creating lightweight tag refs and GitHub releases requires contents write, not PR write.
       contents: write
@@ -86,5 +90,3 @@ jobs:
         with:
           script: pnpm release
           github-token: ${{ secrets.GITHUB_TOKEN }}
-        env:
-          NPM_CONFIG_PROVENANCE: true

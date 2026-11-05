@@ -4,6 +4,7 @@
  * runs a release, authenticates to GitHub/npm, or allows a registry write.
  */
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import test from 'node:test';
@@ -59,8 +60,6 @@ function assertChangesetsConfiguration(step, mode) {
   assert.equal(step.env?.GITHUB_TOKEN, undefined, 'v2 authenticates through github-token');
   if (mode === 'publish') {
     assert.equal(step.with?.script, 'pnpm release');
-    // The existing provenance configuration is retained here; its pnpm 11 replacement is separate.
-    assert.equal(step.env?.NPM_CONFIG_PROVENANCE, true);
   }
 }
 
@@ -213,7 +212,6 @@ test('Changesets rejects unsupported inputs after comments and blank lines', () 
 test('Changesets rejects combined-action inputs and ignored token variables on sub-actions', () => {
   const valid = {
     with: { 'github-token': '${{ secrets.GITHUB_TOKEN }}', script: 'pnpm release' },
-    env: { NPM_CONFIG_PROVENANCE: true },
   };
   assert.doesNotThrow(() => assertChangesetsConfiguration(valid, 'publish'));
   for (const input of ['publish', 'publish-script', 'commitMode']) {
@@ -230,6 +228,95 @@ test('Changesets rejects combined-action inputs and ignored token variables on s
       'publish',
     ),
   );
+});
+
+/**
+ * Provenance belongs to the publishing job so its package-manager processes inherit one policy.
+ * Other scopes must not supply or override it. The key is intentionally not prescribed: the
+ * real pnpm reader below must recognize it instead of merely satisfying a spelling assertion.
+ */
+function provenanceSetting(document) {
+  const assignments = (env) =>
+    Object.entries(env ?? {}).filter(([key]) => /provenance$/i.test(key));
+  assert.deepEqual(assignments(document.env), [], 'provenance must not be workflow-wide');
+  for (const [name, job] of Object.entries(document.jobs)) {
+    if (name !== 'publish') {
+      assert.deepEqual(assignments(job.env), [], `${name} must not configure provenance`);
+    }
+    for (const step of job.steps) {
+      assert.deepEqual(assignments(step.env), [], 'steps must inherit the publishing job policy');
+    }
+  }
+  const settings = assignments(document.jobs.publish.env);
+  assert.equal(settings.length, 1, 'the publishing job must have one provenance assignment');
+  const [[name, value]] = settings;
+  return { name, value };
+}
+
+/**
+ * Query the installed package manager without publishing or authenticating. Clearing inherited
+ * provenance settings prevents a user's shell from masking a workflow key that pnpm ignores.
+ * JSON output distinguishes boolean false from an unset value or a truthy string "false".
+ */
+function pnpmProvenance(name, value) {
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(([key]) => !/^(npm|pnpm)_config_provenance$/i.test(key)),
+  );
+  const result = spawnSync('pnpm', ['config', 'get', 'provenance', '--json'], {
+    cwd: fileURLToPath(new URL('..', import.meta.url)),
+    env: { ...env, [name]: value },
+    encoding: 'utf8',
+    timeout: 30_000,
+  });
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr);
+  return result.stdout.trim() ? JSON.parse(result.stdout) : undefined;
+}
+
+test('provenance is explicitly requested only for a public source repository', () => {
+  assert.equal(provenanceSetting(release).value, '${{ github.event.repository.private == false }}');
+});
+
+for (const [visibility, isPrivate] of [
+  ['private', true],
+  ['public', false],
+]) {
+  test(`pnpm reads the ${visibility}-repository provenance policy as a boolean`, () => {
+    const { name } = provenanceSetting(release);
+    assert.equal(pnpmProvenance(name, String(isPrivate === false)), !isPrivate);
+  });
+}
+
+test('the actual pnpm reader exposes the ignored legacy npm provenance variable', () => {
+  assert.equal(pnpmProvenance('NPM_CONFIG_PROVENANCE', 'true'), undefined);
+});
+
+test('provenance cannot be moved outside the publishing job or overridden by a step', () => {
+  const fixture = {
+    jobs: { version: { steps: [] }, publish: { env: { pnpm_config_provenance: true }, steps: [] } },
+  };
+  assert.doesNotThrow(() => provenanceSetting(fixture));
+  for (const mutate of [
+    (document) => {
+      document.env = { pnpm_config_provenance: true };
+    },
+    (document) => {
+      document.jobs.version.env = { pnpm_config_provenance: true };
+    },
+    (document) => {
+      document.jobs.publish.steps.push({ env: { pnpm_config_provenance: false } });
+    },
+    (document) => {
+      document.jobs.publish.env.NPM_CONFIG_PROVENANCE = true;
+    },
+    (document) => {
+      delete document.jobs.publish.env;
+    },
+  ]) {
+    const changed = structuredClone(fixture);
+    mutate(changed);
+    assert.throws(() => provenanceSetting(changed));
+  }
 });
 
 test('release routing separates version authority from publish-only OIDC', () => {
