@@ -70,7 +70,7 @@ the version gates. The `bash-3.2` preset enables twenty-one version gates, exclu
 enables all twenty-five; see
 [Presets](#presets).
 
-## Setting the target
+## Setting required shell support
 
 Every `compat/*` rule reads the same two `languageOptions`, and nothing else. They have no rule
 options of their own:
@@ -117,6 +117,27 @@ rule reads of `sourceCode.shellVersion` with `sourceCode.minBashVersion`. The ol
 is removed, with no alias: ESLint rejects it with migration guidance. The normalized and
 JSON option types use `minBashVersion` too. For `posix`, `mksh` and `zsh`, remove the old
 option rather than renaming it, because a Bash floor does not apply to these dialects.
+
+Check inherited options too. Extending `sh.configs['bash-3.2']` and then setting
+`languageOptions: { dialect: 'posix' }` retains the preset's Bash 3.2 floor and now
+throws a config error. Extending `[sh.configs['bash-3.2'], sh.configs['posix-portable']]`
+also throws: the later POSIX preset changes the dialect without removing the inherited
+floor. Setting `minBashVersion: undefined` does **not** clear that floor during ESLint's
+config merge, so it does not fix either composition.
+
+For scripts that must support POSIX sh, replace the Bash preset with the intended POSIX
+preset, without inheriting `bash-3.2` from any config that applies to those files:
+
+```js
+// eslint.config.js
+import { defineConfig } from 'eslint/config';
+import sh from '@eslint-sh/eslint-plugin';
+
+export default defineConfig({
+  files: ['**/*.sh'],
+  extends: [sh.configs.recommended, sh.configs['posix-portable']],
+});
+```
 
 ## Presets
 

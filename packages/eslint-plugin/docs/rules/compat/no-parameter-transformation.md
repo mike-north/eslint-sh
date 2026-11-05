@@ -12,13 +12,13 @@ and `@k` needs Bash 5.2. POSIX sh has none of them.
 
 Bash 4.4 added the first transformations (Bash NEWS for 4.4), Bash 5.1 the case operators and `@K`, and Bash 5.2 `@k`. A release that lacks the operator fails with `${v@Q}: bad substitution` at the moment the word is expanded. The boundary of each operator was checked against real shells; see [Evidence](../../compat.md#evidence).
 
-The rule reads every parameter expansion whose operator is `@` followed by one of the ten letters. It reports when the file's target lacks that letter's release; the report is on the whole expansion. A target of Bash 5.0, for example, gets reports for `@U` but not for `@Q`. An `@` inside another expansion's word (`${v:-@Q}`) and text in single quotes are not expansions and are not reported.
+The rule reads every parameter expansion whose operator is `@` followed by one of the ten letters. It reports when the minimum Bash version the file must support predates that letter's release; the report is on the whole expansion. A file that must support Bash 5.0, for example, gets reports for `@U` but not for `@Q`. An `@` inside another expansion's word (`${v:-@Q}`) and text in single quotes are not expansions and are not reported.
 
-The message names a portable alternative where one exists for the target:
+The message names an alternative that works on the shells the file must support:
 
-- `@Q`: `printf '%q' "$v"`. It quotes differently (`a\ b` instead of `'a b'`), but `eval` reads it back as the same value. Not offered for a POSIX target, whose `printf` has no `%q`.
+- `@Q`: `printf '%q' "$v"`. It quotes differently (`a\ b` instead of `'a b'`), but `eval` reads it back as the same value. Not offered for a file that must support POSIX sh, whose `printf` has no `%q`.
 - `@E`: `printf '%b' "$v"`.
-- `@A`: `declare -p v`. It prints the declaration rather than expanding to it, so capture it (`s=$(declare -p v)`) and `eval "$s"` to re-create the variable. Not offered for a POSIX target.
+- `@A`: `declare -p v`. It prints the declaration rather than expanding to it, so capture it (`s=$(declare -p v)`) and `eval "$s"` to re-create the variable. Not offered for a file that must support POSIX sh.
 - `@U`, `@u`, `@L`: the Bash 4.0 case expansions `"${v^^}"`, `"${v^}"`, `"${v,,}"` when the minimum supported Bash is from 4.0 to 5.0, or a `tr` conversion for an older Bash.
 - `@P`, `@a`, `@K`, `@k`: no equivalent expansion; the message says so.
 
