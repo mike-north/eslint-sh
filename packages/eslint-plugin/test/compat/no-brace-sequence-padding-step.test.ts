@@ -127,10 +127,42 @@ describe('sh/compat/no-brace-sequence-padding-step', () => {
         languageOptions: BASH_3_2,
       },
       {
-        name: 'a redirection target, an ambiguous redirect on every Bash',
-        code: 'echo x > out{01..03}\n',
+        name: 'a multi-result redirection target is an ambiguous redirect on every Bash',
+        code: 'echo x > out{01..03}\n: > out{1..3..1}\n',
         languageOptions: BASH_3_2,
       },
+      {
+        name: 'a redirection target with another brace group, whose product is not counted',
+        code: ': > out{01..01}{a,b}\n: > out{01..01}{1..2}\n',
+        languageOptions: BASH_3_2,
+      },
+      {
+        name: 'a here-string with a one-word sequence',
+        code: 'cat <<< {01..01}\n',
+        languageOptions: BASH_3_2,
+      },
+      // numbers past the 64-bit bounds leave the word literal on Bash 5.3
+      {
+        name: 'a step past 64 bits',
+        code: 'echo {1..3..999999999999999999999} {a..c..999999999999999999999}\n',
+        languageOptions: BASH_3_2,
+      },
+      {
+        name: 'a step of the most negative 64-bit value, which Bash 5.3 leaves literal',
+        code: 'echo {1..3..-9223372036854775808}\n',
+        languageOptions: BASH_3_2,
+      },
+      {
+        name: 'endpoints in range whose distance is not, literal on Bash 5.3',
+        code: 'echo {-1..9223372036854775807..9223372036854775807} {9223372036854775807..-1..1}\n',
+        languageOptions: BASH_3_2,
+      },
+      {
+        name: 'an endpoint past 64 bits, padded or not',
+        code: 'echo {01..9223372036854775808} {1..99999999999999999999} {-9223372036854775809..-9223372036854775808}\n',
+        languageOptions: BASH_3_2,
+      },
+
       { name: 'a keyed array element', code: 'a=(a [5]={01..03})\n', languageOptions: BASH_3_2 },
       {
         name: 'a parameter-expansion word',
@@ -255,6 +287,45 @@ describe('sh/compat/no-brace-sequence-padding-step', () => {
         code: "echo 'x' {01..03}\n",
         languageOptions: BASH_3_2,
         errors: [reported('padded', '{01..03}', 10, 18)],
+      },
+      {
+        name: '(a) the largest 64-bit step and endpoints are still sequences',
+        code: 'echo {1..3..9223372036854775807} {9223372036854775806..9223372036854775807..1}\n',
+        languageOptions: BASH_3_2,
+        errors: [
+          reported('stepped', '{1..3..9223372036854775807}', 6, 33),
+          reported('stepped', '{9223372036854775806..9223372036854775807..1}', 34, 79),
+        ],
+      },
+      {
+        name: '(a) leading zeros do not count towards the 64-bit bound',
+        code: 'echo {1..00000000000000000003} {1..3..00000000000000000001}\n',
+        languageOptions: BASH_3_2,
+        errors: [
+          reported('padded', '{1..00000000000000000003}', 6, 31),
+          reported('stepped', '{1..3..00000000000000000001}', 32, 60),
+        ],
+      },
+      {
+        name: '(a) a one-word padded redirection target: out1 on Bash 3.2, out01 on 5.3',
+        code: ': > out{01..01}\n',
+        languageOptions: BASH_3_2,
+        errors: [reported('padded', '{01..01}', 5, 16)],
+      },
+      {
+        name: '(a) a one-word stepped redirection target: literal on Bash 3.2, out1 on 5.3',
+        code: ': > out{1..3..5}\n: > out{a..a..2}\n',
+        languageOptions: BASH_3_2,
+        errors: [
+          { ...reported('stepped', '{1..3..5}', 5, 17) },
+          { ...reported('stepped', '{a..a..2}', 5, 17), line: 2, endLine: 2 },
+        ],
+      },
+      {
+        name: '(a) a one-word redirection target under posix',
+        code: ': > out{01..01}\n',
+        languageOptions: { dialect: 'posix' },
+        errors: [reported('posix', '{01..01}', 5, 16, 'POSIX sh')],
       },
       {
         name: '(a) bash 3.0 is older than the gate',

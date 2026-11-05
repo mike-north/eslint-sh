@@ -32,18 +32,39 @@
  * `{` or `}` that is quoted or backslash-escaped, since quoted text is a
  * separate part of the word and an escape is skipped when scanning.
  *
+ * Numbers are bounded as Bash 5.3 bounds them, because past the bounds the
+ * word stays literal on every Bash and nothing differs: endpoints must fit a
+ * signed 64-bit integer, so must the distance between them, and so must the
+ * step's magnitude (a step of -9223372036854775808 or a value past 64 bits
+ * leaves the word literal;
+ * leading zeros do not count towards the value, so `{1..00000000000000000003}`
+ * is a sequence). Bash 3.2 reads the same words as literal or wraps them
+ * (its integers are narrower), and the older 4.x releases' bound was not
+ * measured, so a sequence inside the 64-bit range is reported and one outside
+ * it is not.
+ *
  * Only words that are brace-expanded are read: command words and arguments,
  * `for`/`select` lists, the elements of an array literal without an index,
  * and the operands of `declare`, `local`, `export` and `readonly`. Not read,
  * because the shell does no brace expansion there: a plain assignment
  * (`a={01..03}`), a `case` subject or pattern, the operands of `[[ ]]`,
- * here-strings and here-documents, and parameter-expansion words. A
- * redirection target is not read either: a sequence yields several words
- * there, which is an "ambiguous redirect" error on every Bash. The report is
- * on the whole word, once per word.
+ * here-strings and here-documents, and parameter-expansion words.
+ *
+ * A redirection target (`: > out{01..01}`) is read only when the sequence
+ * can be shown to yield exactly one word, since several words make it an
+ * "ambiguous redirect" error on Bash 4 and newer (on 3.2 too for a padded
+ * one), and the script is then wrong on every Bash that has the feature,
+ * not a portability gap. The word must hold that one sequence and no other
+ * brace group, whose product with it could not be counted here. A single-word
+ * result differs by target: `out{01..01}` names `out1` on Bash 3.2 and
+ * `out01` on 5.3, and `out{1..3..5}` names a file called `out{1..3..5}` on
+ * 3.2 and `out1` on 5.3. A sequence is always static text here (a variable
+ * endpoint is no sequence), so its length is always known. The report is on
+ * the whole word, once per word.
  */
 import { createCompatRule } from './create-compat-rule.js';
-import type { ShellNode } from '../../language/syntax-view.js';
+import { DashHdoc, Hdoc, WordHdoc } from 'sh-ast/analyze';
+import type { ShellNode, ShellNodeOf } from '../../language/syntax-view.js';
 
 /**
  * Message ids this rule reports with: `padded` for a zero-padded sequence on
@@ -62,6 +83,8 @@ interface Sequence {
   /** The sequence as written, braces included, such as `{01..03}`. */
   readonly text: string;
   readonly kind: SequenceKind;
+  /** How many words the sequence expands to on a Bash that has it. */
+  readonly results: bigint;
 }
 
 /** The sequence between braces: two endpoints and an optional step. */
@@ -75,6 +98,10 @@ const ZERO_PADDED = /^-?0\d+$/u;
 
 /** An integer endpoint. */
 const INTEGER = /^[+-]?\d+$/u;
+
+/** The signed 64-bit range Bash 5.3 accepts for an endpoint. */
+const INT64_MIN = -(2n ** 63n);
+const INT64_MAX = 2n ** 63n - 1n;
 
 /**
  * `text` with every backslash escape (the backslash and the character it
@@ -94,11 +121,30 @@ function maskEscapes(text: string): string {
   return masked;
 }
 
+/** The value of an endpoint: an integer's number, or a letter's code point. */
+function endpointValue(endpoint: string): bigint {
+  return INTEGER.test(endpoint) ? BigInt(endpoint) : BigInt(endpoint.charCodeAt(0));
+}
+
 /**
- * The first brace sequence in the literal text `text` that needs Bash 4.0,
- * or `undefined`. Innermost brace pairs are the only candidates, which is
- * where Bash finds a sequence, including one nested in a comma list
- * (`{x,{01..03}}`).
+ * The number of words a valid sequence yields. A step of zero counts as 1,
+ * and a step's sign is ignored: the direction follows the endpoints.
+ */
+function resultCount(start: bigint, end: bigint, step: bigint | undefined): bigint {
+  const size = step === undefined || step === 0n ? 1n : step < 0n ? -step : step;
+  return span(start, end) / size + 1n;
+}
+
+/** The distance between two endpoints. */
+function span(start: bigint, end: bigint): bigint {
+  return end > start ? end - start : start - end;
+}
+
+/**
+ * The first brace sequence in the literal text `text` that needs Bash 4.0
+ * and that Bash 5.3 expands, or `undefined`. Innermost brace pairs are the
+ * only candidates, which is where Bash finds a sequence, including one
+ * nested in a comma list (`{x,{01..03}}`).
  */
 function findSequence(text: string): Sequence | undefined {
   const masked = maskEscapes(text);
@@ -109,15 +155,42 @@ function findSequence(text: string): Sequence | undefined {
     const integers = INTEGER.test(start) && INTEGER.test(end);
     const letters = !INTEGER.test(start) && !INTEGER.test(end);
     if (!integers && !letters) continue;
-    const written = text.slice(pair.index, pair.index + pair[0].length);
     // A third `..` field is the step (SEQUENCE has already checked its form).
-    if (match[0].split('..').length === 3) return { text: written, kind: 'stepped' };
+    const stepText = match[0].split('..').length === 3 ? match[0].split('..')[2] : undefined;
+    const step = stepText === undefined ? undefined : BigInt(stepText);
+    const first = endpointValue(start);
+    const last = endpointValue(end);
+    const inRange =
+      first >= INT64_MIN &&
+      first <= INT64_MAX &&
+      last >= INT64_MIN &&
+      last <= INT64_MAX &&
+      (step === undefined || (step > INT64_MIN && step <= INT64_MAX));
+    // The distance between the endpoints must fit too:
+    // `{-1..9223372036854775807..9223372036854775807}` stays literal on Bash
+    // 5.3 although every number in it is in range.
+    if (!inRange || span(first, last) > INT64_MAX) continue;
+    const results = resultCount(first, last, step);
+    const written = text.slice(pair.index, pair.index + pair[0].length);
+    if (step !== undefined) return { text: written, kind: 'stepped', results };
     if (integers && (ZERO_PADDED.test(start) || ZERO_PADDED.test(end))) {
-      return { text: written, kind: 'padded' };
+      return { text: written, kind: 'padded', results };
     }
   }
   return undefined;
 }
+
+/** How many unescaped `{` the literal parts of `word` hold. */
+function braceGroupCount(word: ShellNodeOf<'Word'>): number {
+  let count = 0;
+  for (const part of word.parts) {
+    if (part.type === 'Lit') count += maskEscapes(part.value).split('{').length - 1;
+  }
+  return count;
+}
+
+/** Redirection operators whose word the shell does not brace-expand. */
+const NO_BRACE_REDIRECTS: ReadonlySet<unknown> = new Set([Hdoc, DashHdoc, WordHdoc]);
 
 /**
  * Whether the shell brace-expands `word`, a `Word` node whose parent is
@@ -142,6 +215,10 @@ function isBraceExpanded(
     // not.
     case 'Assign':
       return grandparent?.type === 'DeclClause';
+    // The target of an ordinary redirection; a here-document's delimiter and
+    // a here-string's word are not brace-expanded.
+    case 'Redirect':
+      return parent.word === word && !NO_BRACE_REDIRECTS.has(parent.op);
     default:
       return false;
   }
@@ -178,10 +255,14 @@ export const noBraceSequencePaddingStep = createCompatRule<NoBraceSequencePaddin
         const parent = sourceCode.getParent(node);
         const grandparent = parent === undefined ? undefined : sourceCode.getParent(parent);
         if (!isBraceExpanded(node, parent, grandparent)) return;
+        const redirectTarget = parent?.type === 'Redirect';
         for (const part of node.parts) {
           if (part.type !== 'Lit') continue;
           const sequence = findSequence(part.value);
           if (sequence === undefined) continue;
+          // A redirection target is an ambiguous-redirect error unless it is
+          // exactly one word, which is only certain for a lone sequence.
+          if (redirectTarget && (sequence.results !== 1n || braceGroupCount(node) !== 1)) return;
           context.report({
             node,
             messageId: posix ? 'posix' : sequence.kind,
