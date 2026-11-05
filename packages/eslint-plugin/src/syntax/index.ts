@@ -20,6 +20,10 @@
  * `@eslint-sh/eslint-plugin/syntax/analyze`. That is why these names live on their own subpath
  * and are not merged into the root.
  *
+ * The low-level `printSync` keeps upstream behavior, including changes to literal vertical tabs
+ * and form feeds. It does not apply the high-level content refusal used by `format` and
+ * `ShellSourceCode.getPrintedReplacement`; callers printing directly must account for that loss.
+ *
  * @packageDocumentation
  */
 export * from 'sh-ast';

@@ -38,9 +38,9 @@ function envCommand(words: readonly string[]): string | undefined {
     if (word === '--') {
       return words.slice(index + 1).find((operand) => !ENV_ASSIGNMENT.test(operand));
     }
-    if (word === '-S' || word === '--split-string') {
-      continue;
-    }
+    // GNU env sees the whole kernel argument as an option name unless the long form uses '='.
+    if (word === '--split-string') return undefined;
+    if (word === '-S') continue;
     if (word.startsWith('--split-string=')) {
       return word.slice('--split-string='.length) || words[index + 1];
     }

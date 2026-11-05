@@ -24,6 +24,11 @@ This rule reads line 1 of the file and reports two problems:
     `#!/usr/bin/env -S bash -e`. The rule skips `env` options, their arguments and
     `NAME=value` assignments to find the command `env` runs.
 
+  The space-separated long form `#!/usr/bin/env --split-string bash -eu` is reported:
+  GNU env receives `--split-string bash -eu` as one option name and rejects it. GNU
+  `--split-string=bash -eu` is accepted here, but macOS env does not support the long form;
+  use `-S` across both systems.
+
   A relative interpreter such as `#!bash` or `#!env bash` is reported, because the kernel
   resolves it against the caller's working directory, not `PATH`.
 
