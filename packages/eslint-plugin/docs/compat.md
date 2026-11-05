@@ -362,6 +362,7 @@ How to read it:
 - **Plain assignments.** `declare-g-alt-assign` confirms that `name=value` and `export name=value`
   inside a function leave values visible after the function returns when no caller has a
   same-named local. It is not a discriminating test of `declare -g`: ordinary assignment follows
-  a caller's local scope, whereas `declare -g` explicitly targets the global. The row does not
+  a caller's local scope, whereas `declare -g` explicitly targets the global in Bash 4.3–5.3 but
+  assigns a same-named caller local in Bash 4.2, leaving the global unset. The row does not
   establish that the plain-assignment advice is interchangeable with `declare -g` in that case.
 
