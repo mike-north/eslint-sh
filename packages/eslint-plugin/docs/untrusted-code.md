@@ -3,8 +3,8 @@
 eslint-sh is often a policy gate: CI lints a pull request, an agent's output, or a vendored
 repository whose author does not own the policy. In that setting, the author controls the scripts
 under review and every other file in the checkout. This page covers what that lets them change, how
-to run the lint so that files in the checkout can't change its configuration or its exit code, and
-what a passing run still doesn't tell you:
+to run the lint from a directory outside those files, so that they can't change its configuration
+or its exit code, and what a passing run still doesn't tell you:
 
 - [What a script's comments can switch off](#what-a-scripts-comments-can-switch-off)
 - [A policy config that ignores them](#a-policy-config-that-ignores-them)
@@ -34,7 +34,7 @@ eval "$x"
 | `# eslint-disable-next-line sh/no-eval`      | Silences the rule on the next line.          |
 | `eval "$x" # eslint-disable-line sh/no-eval` | Silences the rule on its own line.           |
 | `# eslint-disable` … `# eslint-enable`       | Silences every rule between the two.         |
-| `# eslint sh/no-eval: off`                   | Turns the rule off for the rest of the file. |
+| `# eslint sh/no-eval: off`                   | Turns the rule off for the whole file.       |
 
 The `eslint` prefix is the default `languageOptions.directivePrefix`. A config that sets it, for
 example to `shellcheck-sh`, makes `# shellcheck-sh-disable-next-line sh/no-eval` the working form
@@ -53,7 +53,7 @@ import { defineConfig, globalIgnores } from 'eslint/config';
 import sh from '@eslint-sh/eslint-plugin';
 
 export default defineConfig([
-  globalIgnores(['!**/node_modules/']),
+  globalIgnores(['!**/node_modules/', 'checkout/.git/']),
   {
     files: ['**/*.sh', '**/*.bash', 'checkout/bin/?*'],
     extends: [sh.configs.recommended],
@@ -64,9 +64,10 @@ export default defineConfig([
 
 `noInlineConfig: true` makes ESLint ignore every comment in the table above, whatever the
 `directivePrefix`. The rule reports as if the comment were not there, and ESLint adds a warning with
-no rule id at the comment itself. For the script above:
+no rule id at the comment itself. For the script above, with its other report:
 
 ```text
+1:1  error    Enable strict mode with `set -euo pipefail` within the first 5 statements; not enabled: errexit, nounset, pipefail                      sh/require-strict-mode
 2:1  warning  '# eslint-disable-next-line sh/no-eval' has no effect because you have 'noInlineConfig' setting in your config
 3:1  error    `eval` runs text as shell code at run time, so the code it executes cannot be statically reviewed. Write the commands directly instead  sh/no-eval
 ```
@@ -89,7 +90,7 @@ import { defineConfig, globalIgnores } from 'eslint/config';
 import sh from '@eslint-sh/eslint-plugin';
 
 export default defineConfig([
-  globalIgnores(['!**/node_modules/']),
+  globalIgnores(['!**/node_modules/', 'checkout/.git/']),
   {
     files: ['**/*.sh', '**/*.bash', 'checkout/bin/?*'],
     extends: [sh.configs.recommended],
@@ -107,7 +108,8 @@ options is allowed, but `reportUnusedDisableDirectives` then reports nothing, be
 
 `linterOptions` only helps if the contributor can't replace the config, ESLint or the plugin, and
 can't change the result some other way. ESLint finds several of its inputs in the directory it runs
-in. When that directory is the checkout, every one of these belongs to the contributor:
+in, and Node looks through that directory's parents for packages. When that directory is the
+checkout, every one of these belongs to the contributor:
 
 - **The config.** `eslint .` without `--config` imports the `eslint.config.mjs` in the directory it
   runs in, as JavaScript, with your job's environment variables. ESLint 10 also loads an
@@ -119,8 +121,9 @@ in. When that directory is the checkout, every one of these belongs to the contr
 - **Which ESLint runs.** `npx eslint` in the checkout runs the checkout's
   `node_modules/.bin/eslint`.
 - **The formatter.** ESLint resolves a formatter name, including the default `stylish`, as the
-  package `eslint-formatter-stylish` from the directory it runs in, with or without `--config`. That
-  package is code in your job. It can print what it likes and set the exit code.
+  package `eslint-formatter-stylish` from the directory it runs in and then from each of its parents,
+  with or without `--config`. That package is code in your job. It can print what it likes and set
+  the exit code.
 - **The suppressions file.** ESLint applies `eslint-suppressions.json` from the directory it runs in
   whenever that file exists, with no flag, and neither `--config` nor `noInlineConfig` affects it.
   An error listed in the file is hidden, and the run exits 0.
@@ -131,7 +134,8 @@ in. When that directory is the checkout, every one of these belongs to the contr
 - **Your job's own relative paths.** A relative entry in `PATH`, or a relative file in
   `NODE_OPTIONS`, resolves against the directory ESLint runs in, so either can run a file from the
   checkout. A version manager may read its settings from there too: `nodenv` runs ESLint under the
-  Node version named in the checkout's `.node-version`. Other version managers were not tested.
+  Node version named in a `.node-version` in the checkout or any parent. Other version managers were
+  not tested.
 
 Installing the checkout is a separate hazard: `npm ci` and `npm install` run the package's lifecycle
 scripts, such as `preinstall`. The lint needs none of the checkout's dependencies, so don't install
@@ -140,7 +144,11 @@ them.
 The recipe is to run ESLint somewhere else and pass the checkout as an argument. Keep the policy
 where the contributor can't change it in the same change, such as a separate repository or a path
 your CI provides, with `eslint` and `@eslint-sh/eslint-plugin` installed there from its own lockfile.
-Put it beside the checkout, in a directory your job creates and the contributor can't write to:
+Put it beside the checkout, in a directory your job creates and the contributor can't write to.
+Neither that directory nor any of its parents may be inside the contributor's files: a CI job often
+starts in a clone of the repository under review, so don't create it there. The recipe refuses a
+`node_modules` in a parent, but it has no guard for the rest of that rule, such as a `.node-version`
+there.
 
 ```text
 job-directory/
@@ -148,27 +156,58 @@ job-directory/
   checkout/    the code under review
 ```
 
+Create `checkout` yourself and put the code inside it, so that nothing of the contributor's lands
+beside it:
+
+```sh
+git clone URL checkout
+# or, for a tarball:
+mkdir checkout && tar -xf x.tar -C checkout
+```
+
 Then, from `job-directory`, not from inside the checkout:
 
 ```sh
+[ "$(ls -A | wc -l)" -eq 2 ] && [ -d policy ] && [ -d checkout ] || {
+  printf 'the job directory must hold only checkout and policy\n' >&2
+  exit 1
+}
+dir=$(pwd -P)
+while :; do
+  if [ -e "$dir/node_modules" ]; then
+    printf 'node_modules in or above the job directory: %s\n' "$dir" >&2
+    exit 1
+  fi
+  [ "$dir" != / ] || break
+  dir=$(dirname "$dir")
+done
 policy/node_modules/.bin/eslint \
   --config policy/eslint.config.mjs \
   --max-warnings 0 \
   checkout
 ```
 
-- The working directory is what closes the list above. The formatter name,
-  `eslint-suppressions.json`, `.eslintcache`, `.eslintignore` and any relative path in your job's
-  environment all resolve in `job-directory`, and the checkout's copies are never consulted.
+- The working directory is what closes the list above. `eslint-suppressions.json`, `.eslintcache`,
+  `.eslintignore` and any relative path in your job's environment resolve in `job-directory`, the
+  formatter name resolves there and in its parents, and the checkout's copies are never consulted.
+- The first guard refuses anything else in `job-directory`, because ESLint reads its inputs from
+  there: a tarball unpacked without `-C checkout` can leave an `eslint-suppressions.json` beside the
+  checkout.
+- The second guard refuses a `node_modules` in `job-directory` or any parent, because Node looks
+  there for the formatter and for a package ESLint's own dependencies ask for on every run, whatever
+  `--format` says, and a package found there runs in your job and can set the exit code.
 - `--config` loads only the policy, and its imports resolve from `policy/node_modules`.
 - The checkout has to be under the working directory. With `--config`, ESLint matches the config's
   `files` and `ignores` against the directory it runs in and treats anything outside it as ignored:
   running from inside `policy/` with `../checkout`, or from elsewhere with an absolute path, exits 2
   with `all of the files matching the glob pattern ... are ignored`. This is also why the policy's
   pattern for the top-level `bin` directory is `checkout/bin/?*`.
-- `globalIgnores(['!**/node_modules/'])` turns off ESLint's default ignore of `**/node_modules/`.
+- `!**/node_modules/` in `globalIgnores` turns off ESLint's default ignore of `**/node_modules/`.
   Without it, a script under any directory named `node_modules`, at any depth, is not linted, and
   the contributor can commit a directory of that name anywhere.
+- `checkout/.git/` in `globalIgnores` keeps the lint out of the clone's repository data, because
+  ESLint's default ignores only a `.git` in the directory it runs in, and a branch called
+  `fix/deploy.sh` is a file there that matches `files`.
 - `--max-warnings 0` makes warnings, including the "has no effect" warnings above, fail the run.
   The exit codes are the ones in the
   [continuous integration table](https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-sh/README.md#continuous-integration).
@@ -217,10 +256,11 @@ and fail the job when there are any. Run this from `job-directory`, before the l
 the contributor can't edit:
 
 ```sh
+[ -d checkout ] && [ ! -L checkout ] || { printf 'no checkout directory here\n' >&2; exit 2; }
 status=0
 while IFS= read -r -d '' file; do
-  if [ -L "$file" ] || [ ! -f "$file" ]; then
-    printf 'symlink or special file: %q\n' "$file" >&2
+  if [ -L "$file" ] || [ ! -f "$file" ] || [ ! -r "$file" ]; then
+    printf 'symlink, special or unreadable file: %q\n' "$file" >&2
     status=1
     continue
   fi
@@ -229,7 +269,7 @@ while IFS= read -r -d '' file; do
     checkout/bin/*/*) ;;
     checkout/bin/?*) continue ;;
   esac
-  if head -c 1024 "$file" | head -n 1 | grep -Eq '^#!(.*[[:space:]/])?[[:alnum:]_.-]*sh[-_.0-9]*([[:space:]]|$)'; then
+  if head -c 1024 "$file" | head -n 1 | LC_ALL=C grep -Eiq '^#!.*sh'; then
     printf 'not linted, but has a shell shebang: %q\n' "$file" >&2
     status=1
   fi
@@ -239,11 +279,17 @@ done < <(find checkout -path checkout/.git -type d -prune -o ! -type d -print0)
 
 This needs `bash` (it uses `read -d` and process substitution). It exits non-zero when it finds
 something and otherwise falls through, so it can sit above the recipe in one script or run as its
-own step. Keep its `case` patterns the same as the policy's `files`. It looks everywhere in the
-checkout except a top-level `.git` directory, including under `node_modules`. It names every file in
-the example above except `ok.sh`, and it fails on any symlink or special file (see
-[symlinks](#what-this-does-not-cover)), so an installed `node_modules`, whose `.bin` holds symlinks,
-fails it too. When it fails, either fix the name or extend the policy's `files` to cover the file.
+own step. Its first line exits 2 without a real `checkout` directory, because a failing `find`
+wouldn't fail the check, and a check run from the wrong directory would pass every time. Keep its
+`case` patterns the same as the policy's `files`. The name `checkout` appears in the policy's
+`files`, the `case` and the `find`, and all three must change together: if only `files` is left
+behind, `.sh` files are still linted, so nothing looks wrong, but `bin/` silently isn't. It looks
+everywhere in the checkout except a top-level `.git` directory, including under `node_modules`. It
+names every file in the example above except `ok.sh`, and it fails on any symlink, special file or
+file it can't read (see [symlinks](#what-this-does-not-cover)), so an installed `node_modules`, whose
+`.bin` holds symlinks, fails it too. It flags any first line starting `#!` that contains `sh` in any
+case, so `#!/usr/local/bin/publish` fails it as well. When it fails, either fix the name or extend
+the policy's `files` to cover the file.
 
 It uses `find` where `git ls-files` would be shorter, because git reads the checkout's own repository
 configuration, which a checkout you did not clone yourself can set, and that configuration can run
@@ -251,16 +297,25 @@ commands. Don't run git in such a checkout, including to list changed files.
 
 It is not a complete answer. A script with no shebang and an unmatched name, one that something
 else runs as `sh deploy` or `source`s, passes both the lint and this check. So does one whose
-shebang names an interpreter that doesn't end in `sh`, such as a wrapper with another name, or
-`#!/usr/bin/env nix-shell`. The check narrows what a contributor can hide; it does not make the set
-of linted files equal to the set of scripts the project runs.
+shebang doesn't contain `sh`, such as a wrapper with another name. The check narrows what a
+contributor can hide; it does not make the set of linted files equal to the set of scripts the
+project runs.
+
+The lint sees the files on disk, not the commit, so run it on a case-sensitive file system: on
+macOS's default, a commit with both `A.sh` and `a.sh` clones to one file, and only that file is
+linted. Lint what you will run, too. A plain clone leaves a submodule's directory empty, so use
+`git clone --recurse-submodules` if anything later fetches submodules. And the contributor's
+`.gitattributes` can mark a file `export-ignore`, which keeps it out of a `git archive` tarball, so
+a tarball can lint clean while a clone of the same commit holds the file.
 
 An honest repository can also fail the recipe. ESLint lints `*.js`, `*.mjs` and `*.cjs` by default,
 whatever the policy's `files` say, and `checkout/bin/?*` covers everything directly in `bin/`: a
 JavaScript file with a disable comment, a JavaScript file that ESLint's default parser rejects, or a
-Python script in `bin/` each exits 1. That failure is closed rather than open. The policy's `files`
-and `ignores` are yours to adjust, as long as the check's `case` patterns stay the same as what you
-leave linted.
+Python script in `bin/` each exits 1. So does any JavaScript file directly in `bin/`, however valid,
+with a message telling you to add a `files` entry that is already there, and an empty `bin/.gitkeep`.
+A checkout with nothing to lint exits 2 with `all of the files matching the glob pattern ... are
+ignored`. These failures are closed rather than open. The policy's `files` and `ignores` are yours
+to adjust, as long as the check's `case` patterns stay the same as what you leave linted.
 
 ## What this does not cover
 
@@ -349,7 +404,7 @@ be followed by a statement list``, and a link to a script outside the checkout p
 messages naming its unquoted variables and their line numbers. If the report is posted where the
 contributor can read it, that leaks a little of whatever the link points to, and text inside an
 unquoted `$(...)` prints verbatim. Other symlinked directories are not followed: files behind a link
-to a directory were not linted or reported. A link to a directory whose own name matches `files`,
-and a link to nothing, stop the run with exit 2. The check above rejects every symlink under the
-checkout, including one named `node_modules` or `.git`, which closes the file case when it runs
-before the lint.
+to a directory were not linted or reported. A link to a directory or to nothing stops the run with
+exit 2 if its own name matches `files` or ESLint's default JavaScript patterns, and is skipped
+otherwise. The check above rejects every symlink under the checkout, including one named
+`node_modules` or `.git`, which closes the file case when it runs before the lint.

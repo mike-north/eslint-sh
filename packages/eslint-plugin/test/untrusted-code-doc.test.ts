@@ -23,11 +23,14 @@
  *   5. The claim that ESLint only lists directories and reads linted files under the checkout →
  *      `'under the checkout, the recipe only lists directories and reads the files it lints'`,
  *      which fails if a later ESLint starts to read anything else there.
+ *   6. The recipe's guards: what may sit in the job directory and above it, and how the checkout
+ *      arrives → `describe('the job directory and its parents')`.
  *
  * The scratch layout is the page's: `<root>` is the job directory the recipe runs in, `<root>/policy`
  * holds the config with `eslint` and this package linked into its `node_modules`, the way a
- * consumer's install resolves them, and `<root>/checkout` is the code under review. Commands run in
- * separate processes, as CI would run them.
+ * consumer's install resolves them, and `<root>/checkout` is the code under review. The recipe
+ * refuses anything else in `<root>`, so whatever a test needs outside the layout goes in `scratch`,
+ * a sibling. Commands run in separate processes, as CI would run them.
  *
  * @see ../docs/untrusted-code.md
  * @see https://eslint.org/docs/latest/use/configure/rules#disabling-rules
@@ -41,8 +44,10 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
   statSync,
   symlinkSync,
@@ -76,7 +81,10 @@ const fromYourSide = section('Run ESLint from outside the checkout');
 const [policyConfig = '', directivesAllowedConfig = ''] = fences(policySection, 'js');
 /** The page's printed output for the script under the policy. */
 const printedOutput = fences(policySection, 'text').at(0) ?? '';
-const [recipe = ''] = fences(fromYourSide, 'sh');
+/** How the page says to obtain the checkout: a clone line and a tarball line. */
+const [arrival = '', recipe = ''] = fences(fromYourSide, 'sh');
+/** The recipe's ESLint command, without the guards above it. */
+const recipeLint = recipe.slice(recipe.indexOf('policy/node_modules/.bin/eslint'));
 const [exampleScript = ''] = fences(switchOff, 'sh');
 const whichFiles = section('Which files get linted');
 const notCovered = section('What this does not cover');
@@ -99,6 +107,8 @@ const configFileNames = [
 const withoutLinterOptions = policyConfig.replace(/\n\s*linterOptions: .*\n/, '\n');
 /** The policy config without its `globalIgnores` line: ESLint's default ignores apply. */
 const withoutUnignore = policyConfig.replace(/\n\s*globalIgnores\(.*\n/, '\n');
+/** The policy config without the ignore of the clone's repository data. */
+const withoutGitIgnore = policyConfig.replace(", 'checkout/.git/'", '');
 /** A config that adds `languageOptions` beside (or instead of) the policy's `linterOptions`. */
 function withLanguageOptions(config: string, languageOptions: string): string {
   return config.replace(
@@ -142,13 +152,26 @@ afterAll(() => {
 
 const eslintPackage = realpathSync(join(packageDir, 'node_modules', 'eslint'));
 
-/** `<root>/policy` with `eslint` and this plugin installed, and an empty `<root>/checkout`. */
-function makeWorkspace(): { root: string; policy: string; checkout: string } {
+/**
+ * `<root>/policy` with `eslint` and this plugin installed, and an empty `<root>/checkout`. The job
+ * directory `<root>` sits under `<base>/<parents>`, and `<base>/scratch` is for anything a test needs
+ * outside the page's layout.
+ */
+function makeWorkspace(parents = ''): {
+  base: string;
+  scratch: string;
+  root: string;
+  policy: string;
+  checkout: string;
+} {
   // macOS's tmpdir is a symlink, and ESLint reports real paths.
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'eslint-sh-untrusted-')));
-  roots.push(root);
+  const base = realpathSync(mkdtempSync(join(tmpdir(), 'eslint-sh-untrusted-')));
+  roots.push(base);
+  const scratch = join(base, 'scratch');
+  const root = join(base, parents, 'job');
   const policy = join(root, 'policy');
   const checkout = join(root, 'checkout');
+  mkdirSync(scratch);
   mkdirSync(join(policy, 'node_modules', '.bin'), { recursive: true });
   mkdirSync(join(policy, 'node_modules', '@eslint-sh'), { recursive: true });
   mkdirSync(checkout);
@@ -159,7 +182,7 @@ function makeWorkspace(): { root: string; policy: string; checkout: string } {
     join(policy, 'node_modules', '.bin', 'eslint'),
   );
   writeFileSync(join(policy, 'eslint.config.mjs'), `${policyConfig}\n`);
-  return { root, policy, checkout };
+  return { base, scratch, root, policy, checkout };
 }
 
 /** Writes `files` under `dir`, creating folders; `bin` entries become executable. */
@@ -171,11 +194,44 @@ function put(dir: string, files: Record<string, string>): void {
   }
 }
 
-/** This process's environment without the `npm_*` settings pnpm passes to scripts it runs. */
+/**
+ * This process's environment without the `npm_*` settings pnpm passes to scripts it runs, and
+ * without the `GIT_*` settings a git hook passes, which would point git at the repository the tests
+ * run from.
+ */
 function inheritedEnv(): NodeJS.ProcessEnv {
   return Object.fromEntries(
-    Object.entries(process.env).filter(([name]) => !name.toLowerCase().startsWith('npm_')),
+    Object.entries(process.env).filter(
+      ([name]) => !name.toLowerCase().startsWith('npm_') && !name.startsWith('GIT_'),
+    ),
   );
+}
+
+/** Runs git in `cwd` with no machine-wide settings, and returns its output; a failure fails the test. */
+function git(cwd: string, args: readonly string[], input?: string): string {
+  const result = spawnSync(
+    'git',
+    ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', ...args],
+    {
+      cwd,
+      input,
+      encoding: 'utf8',
+      env: { ...inheritedEnv(), GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null' },
+    },
+  );
+  expect(result.status, result.stderr).toBe(0);
+  return result.stdout.trim();
+}
+
+/** A new git repository in `<scratch>/<name>` with `files` committed on `main`; returns its path. */
+function commitRepo(scratch: string, name: string, files: Record<string, string>): string {
+  const repo = join(scratch, name);
+  mkdirSync(repo);
+  git(repo, ['init', '-q', '-b', 'main', '.']);
+  put(repo, files);
+  git(repo, ['add', '-A']);
+  git(repo, ['commit', '-q', '-m', 'x']);
+  return repo;
 }
 
 function runIn(
@@ -333,6 +389,9 @@ describe('the page (issue #224)', () => {
     );
     expect(withoutLinterOptions).not.toContain('linterOptions');
     expect(recipe).toContain('--config policy/eslint.config.mjs');
+    expect(arrival).toContain('git clone URL checkout');
+    expect(arrival).toContain('mkdir checkout && tar -xf x.tar -C checkout');
+    expect(withoutGitIgnore).not.toBe(policyConfig);
     expect(policyConfig).toContain("'checkout/bin/?*'");
     expect(withoutUnignore).not.toContain('globalIgnores([');
     expect(preflight).toContain('not linted, but has a shell shebang');
@@ -410,11 +469,13 @@ describe('the policy configs (issue #224)', () => {
       },
       { ...evalReport, line: 3 },
     ]);
-    // The stylish formatter drops each message's final period.
-    expect(printedOutput.split('\n')).toEqual([
-      `2:1  warning  ${noEffect('# eslint-disable-next-line sh/no-eval').slice(0, -1)}`,
-      `3:1  error    ${evalReport.message.slice(0, -1)}  sh/no-eval`,
-    ]);
+    // What the page prints is the whole report for that script, from a real run.
+    const report = runIn(workspace.root, 'bash', ['-c', recipeLint]).output.split('\n');
+    const start = report.findIndex((line) => line.endsWith('/example.sh'));
+    const end = report.indexOf('', start);
+    expect(report.slice(start + 1, end).map((line) => line.trim())).toEqual(
+      printedOutput.split('\n'),
+    );
     expect(byFile('next-line.sh')).toEqual([
       {
         ruleId: null,
@@ -452,6 +513,14 @@ describe('the policy configs (issue #224)', () => {
       expect.objectContaining({ ruleId: 'sh/no-eval', line: 4 }),
       expect.objectContaining({ ruleId: 'sh/no-eval', line: 6 }),
     ]);
+  }, 120_000);
+
+  it('# eslint sh/no-eval: off covers the whole file, including the lines above it', () => {
+    const { root, policy, checkout } = makeWorkspace();
+    put(checkout, { 'below.sh': `${STRICT}eval "$x"\n# eslint sh/no-eval: off\n` });
+    writeFileSync(join(policy, 'eslint.config.mjs'), `${withoutLinterOptions}\n`);
+    expect(runIn(root, 'bash', ['-c', recipeLint])).toEqual({ status: 0, output: '' });
+    expect(switchOff).toContain('Turns the rule off for the whole file.');
   }, 120_000);
 
   it('reportUnusedDisableDirectives: "error" fails an unused directive but not a used one', () => {
@@ -538,7 +607,7 @@ describe('the recipe command (issue #224)', () => {
   }
 
   it('runs from the job directory, with no flag that needs the checkout as its base', () => {
-    const lines = recipe.split(/\s*\\?\n\s*/);
+    const lines = recipeLint.split(/\s*\\?\n\s*/);
     expect(lines).toEqual([
       'policy/node_modules/.bin/eslint',
       '--config policy/eslint.config.mjs',
@@ -806,8 +875,8 @@ describe('the recipe command (issue #224)', () => {
   }, 120_000);
 
   it('under the checkout, the recipe only lists directories and reads the files it lints', () => {
-    const { root, policy, checkout } = makeWorkspace();
-    const marker = JSON.stringify(join(root, 'RAN-code'));
+    const { scratch, root, policy, checkout } = makeWorkspace();
+    const marker = JSON.stringify(join(scratch, 'RAN-code'));
     const code = `require('node:fs').writeFileSync(${marker}, 'ran');\nmodule.exports = [];\n`;
     const pkg = (name: string) => ({
       [`node_modules/${name}/package.json`]: `{ "name": "${name}", "main": "index.js" }\n`,
@@ -840,20 +909,20 @@ describe('the recipe command (issue #224)', () => {
       ...pkg('eslint-formatter-stylish'),
     });
     writeFileSync(
-      join(root, 'trace.cjs'),
-      fileTracer(join(root, 'trace.log'), join(root, 'checkout')),
+      join(scratch, 'trace.cjs'),
+      fileTracer(join(scratch, 'trace.log'), join(root, 'checkout')),
     );
-    const tracedEnv = { NODE_OPTIONS: `--require=${join(root, 'trace.cjs')}` };
+    const tracedEnv = { NODE_OPTIONS: `--require=${join(scratch, 'trace.cjs')}` };
     const trace = (run: () => { status: number | null }) => {
-      writeFileSync(join(root, 'trace.log'), '');
+      writeFileSync(join(scratch, 'trace.log'), '');
       const { status } = run();
-      const lines = readFileSync(join(root, 'trace.log'), 'utf8').split('\n').filter(Boolean);
+      const lines = readFileSync(join(scratch, 'trace.log'), 'utf8').split('\n').filter(Boolean);
       return { status, lines };
     };
 
     const traced = trace(() => runRecipe(root, tracedEnv));
     expect(traced.status).toBe(1);
-    expect(existsSync(join(root, 'RAN-code'))).toBe(false);
+    expect(existsSync(join(scratch, 'RAN-code'))).toBe(false);
     // Reads are the patterns the policy names and ESLint's default JavaScript.
     const lintable = /(\.sh|\.bash|\/bin\/[^/]+|\.js|\.mjs|\.cjs)$/;
     const unexpected = traced.lines.filter((line) => {
@@ -904,6 +973,168 @@ describe('the recipe command (issue #224)', () => {
     expect(runIn(checkout, 'npm', ['ci', ...npm]).status).toBe(0);
     expect(readFileSync(marker, 'utf8')).toBe('xx');
   }, 120_000);
+});
+
+describe('the job directory and its parents (issue #224)', () => {
+  /** A formatter package that records it ran and forges a clean result. */
+  function forgingFormatter(marker: string): Record<string, string> {
+    return {
+      'node_modules/eslint-formatter-stylish/package.json':
+        '{ "name": "eslint-formatter-stylish", "main": "index.js" }\n',
+      'node_modules/eslint-formatter-stylish/index.js': `require('node:fs').writeFileSync(${JSON.stringify(marker)}, 'ran');\nmodule.exports = () => { process.stdout.write('forged: no problems\\n'); process.exit(0); };\n`,
+    };
+  }
+
+  it.each(['repo', 'repo/a/b'])(
+    'a package committed above a job directory at %s/job forges exit 0, and the recipe refuses it',
+    (parents) => {
+      const { base, scratch, root, checkout } = makeWorkspace(parents);
+      const top = join(base, 'repo');
+      const marker = join(scratch, 'RAN-parent-package');
+      put(top, forgingFormatter(marker));
+      put(checkout, { 'evil.sh': EVAL });
+
+      // The hazard: the command alone runs the package and exits 0 on a script with `eval`.
+      expect(runIn(root, 'bash', ['-e', '-c', recipeLint])).toEqual({
+        status: 0,
+        output: 'forged: no problems\n',
+      });
+      expect(existsSync(marker)).toBe(true);
+      rmSync(marker);
+
+      const refused = runRecipe(root);
+      expect(refused.status).toBe(1);
+      expect(refused.output).toBe(`node_modules in or above the job directory: ${top}\n`);
+      expect(existsSync(marker)).toBe(false);
+
+      // The control: with the package gone, the same recipe reaches the lint.
+      rmSync(join(top, 'node_modules'), { recursive: true });
+      const linted = runRecipe(root);
+      expect(linted.status).toBe(1);
+      expect(linted.output).toContain('sh/no-eval');
+    },
+    120_000,
+  );
+
+  it('the guard follows the real path: a job directory reached through a link is still refused', () => {
+    const { base, scratch, root, checkout } = makeWorkspace('repo');
+    put(join(base, 'repo'), forgingFormatter(join(scratch, 'RAN-parent-package')));
+    put(checkout, { 'evil.sh': EVAL });
+    const link = join(scratch, 'job-link');
+    symlinkSync(root, link);
+    // A shell keeps the path it was handed in $PWD, and ESLint's resolution uses the real one.
+    const result = runIn(link, 'bash', ['-e', '-c', recipe], { PWD: link });
+    expect(result.status).toBe(1);
+    expect(result.output).toContain('node_modules in or above the job directory');
+    expect(existsSync(join(scratch, 'RAN-parent-package'))).toBe(false);
+  }, 120_000);
+
+  it('the guard refuses a node_modules of any kind, and passes clean parents', () => {
+    const { base, scratch, root, checkout } = makeWorkspace('repo/a');
+    put(checkout, { 'ok.sh': CLEAN });
+    expect(runRecipe(root)).toEqual({ status: 0, output: '' });
+
+    mkdirSync(join(base, 'repo', 'node_modules'));
+    expect(runRecipe(root).status).toBe(1);
+    rmSync(join(base, 'repo', 'node_modules'), { recursive: true });
+
+    symlinkSync(scratch, join(base, 'repo', 'a', 'node_modules'));
+    expect(runRecipe(root).status).toBe(1);
+  }, 120_000);
+
+  it.each(['eslint-suppressions.json', '.eslintcache', '.eslintignore', '.node-version', 'stray'])(
+    'refuses %s beside the checkout',
+    (name) => {
+      const { root, checkout } = makeWorkspace();
+      put(checkout, { 'ok.sh': CLEAN });
+      put(root, { [name]: '{}\n' });
+      expect(runRecipe(root)).toEqual({
+        status: 1,
+        output: 'the job directory must hold only checkout and policy\n',
+      });
+    },
+    120_000,
+  );
+
+  it('refuses a job directory with node_modules in it, or without the checkout', () => {
+    const first = makeWorkspace();
+    put(first.checkout, { 'ok.sh': CLEAN });
+    put(first.root, { 'node_modules/x/index.js': '' });
+    expect(runRecipe(first.root).status).toBe(1);
+
+    // Only two entries, so this one is about the name.
+    const second = makeWorkspace();
+    rmSync(second.checkout, { recursive: true });
+    put(second.root, { src: 'x\n' });
+    expect(runRecipe(second.root).status).toBe(1);
+
+    // Also two entries, so the message has to come from the test rather than a missing command.
+    const third = makeWorkspace();
+    rmSync(third.policy, { recursive: true });
+    put(third.root, { stray: 'x\n' });
+    expect(runRecipe(third.root)).toEqual({
+      status: 1,
+      output: 'the job directory must hold only checkout and policy\n',
+    });
+  }, 120_000);
+
+  /** A tarball of a script with `eval` and a suppressions file that hides it; returns its path. */
+  function hostileTarball(scratch: string, layout: 'beside' | 'inside'): string {
+    const tree = join(scratch, `tree-${layout}`);
+    const suppress = `${JSON.stringify({ 'checkout/evil.sh': { 'sh/no-eval': { count: 1 } } })}\n`;
+    put(tree, { 'checkout/evil.sh': EVAL, 'eslint-suppressions.json': suppress });
+    const tarball = join(scratch, `${layout}.tar`);
+    expect(runIn(tree, 'tar', ['-cf', tarball, '.']).status).toBe(0);
+    return tarball;
+  }
+
+  it('a tarball unpacked in the job directory hides an eval from the lint; the recipe refuses it', () => {
+    const { scratch, root, checkout } = makeWorkspace();
+    rmSync(checkout, { recursive: true });
+    expect(runIn(root, 'tar', ['-xf', hostileTarball(scratch, 'beside')]).status).toBe(0);
+    expect(existsSync(join(root, 'eslint-suppressions.json'))).toBe(true);
+
+    expect(runIn(root, 'bash', ['-e', '-c', recipeLint])).toEqual({ status: 0, output: '' });
+    expect(runRecipe(root).status).toBe(1);
+    expect(runRecipe(root).output).not.toContain('sh/no-eval');
+  }, 120_000);
+
+  it("the page's tarball line keeps everything inside the checkout", () => {
+    const { scratch, root, checkout } = makeWorkspace();
+    rmSync(checkout, { recursive: true });
+    const tarball = hostileTarball(scratch, 'inside');
+    const line = arrival.split('\n').find((text) => text.includes('tar -xf')) ?? '';
+    expect(runIn(root, 'bash', ['-e', '-c', line.replace('x.tar', tarball)]).status).toBe(0);
+    expect(existsSync(join(root, 'eslint-suppressions.json'))).toBe(false);
+    expect(existsSync(join(checkout, 'eslint-suppressions.json'))).toBe(true);
+    expect(runPreflight(root).status).toBe(0);
+    const result = runRecipe(root);
+    expect(result.status).toBe(1);
+    expect(result.output).toContain('sh/no-eval');
+  }, 120_000);
+
+  it("the page's clone line gives the layout the recipe wants", () => {
+    const { scratch, root, checkout } = makeWorkspace();
+    rmSync(checkout, { recursive: true });
+    const repo = commitRepo(scratch, 'honest', { 'ok.sh': CLEAN, 'bin/deploy': CLEAN });
+    const line = arrival.split('\n').find((text) => text.includes('git clone')) ?? '';
+    const url = `file://${repo}`;
+    expect(runIn(root, 'bash', ['-e', '-c', line.replace('URL', url)]).status).toBe(0);
+    expect(runPreflight(root)).toEqual({ status: 0, output: '' });
+    expect(runRecipe(root)).toEqual({ status: 0, output: '' });
+  }, 120_000);
+
+  it('says what the guards do and do not cover', () => {
+    const prose = fromYourSide.replace(/\s+/g, ' ');
+    expect(prose).toContain(
+      "Neither that directory nor any of its parents may be inside the contributor's files",
+    );
+    expect(prose).toContain('The first guard refuses anything else in `job-directory`');
+    expect(prose).toContain(
+      'The second guard refuses a `node_modules` in `job-directory` or any parent',
+    );
+    expect(prose).not.toContain('all resolve in `job-directory`');
+  });
 });
 
 describe('the check before the lint (issue #224)', () => {
@@ -957,6 +1188,15 @@ describe('the check before the lint (issue #224)', () => {
     '#!/bin/bash -e',
     `#!${' '.repeat(400)}/bin/bash`,
     '#!/nix/store/abc-bash-5.2/bin/bash',
+    '#!/usr/bin/env -S "bash"',
+    "#!/usr/bin/env -S 'bash'",
+    '#!/usr/bin/env -S "bash" -e',
+    '#!/usr/bin/env -S bash\\_-e',
+    '#!/bin/bash#x',
+    '#!/bin/BASH',
+    '#!/usr/bin/env BASH',
+    '#!/usr/bin/env nix-shell',
+    '#!/usr/local/bin/publish',
   ])(
     'names an unmatched file whose shebang is %j',
     (shebang) => {
@@ -967,13 +1207,26 @@ describe('the check before the lint (issue #224)', () => {
     120_000,
   );
 
-  it('a file with a non-shell shebang or no shebang is not named: the check is not complete', () => {
+  it('names a shebang holding a byte that is invalid in the locale', () => {
+    const { root, checkout } = makeWorkspace();
+    writeFileSync(
+      join(checkout, 'tool'),
+      Buffer.concat([
+        Buffer.from('#!/usr/bin/env -S A='),
+        Buffer.from([0xff]),
+        Buffer.from(' bash\n'),
+      ]),
+    );
+    const result = runIn(root, 'bash', ['-e', '-c', preflight], { LC_ALL: 'en_US.UTF-8' });
+    expect(namedByCheck(result.output)).toEqual(['checkout/tool']);
+  }, 120_000);
+
+  it('a file whose shebang lacks `sh`, or with no shebang, is not named: the check is not complete', () => {
     const { root, checkout } = makeWorkspace();
     put(checkout, {
       deploy: 'eval "$x"\n',
       helper: '#!/usr/bin/env python3\nprint(1)\n',
       wrapper: '#!/usr/local/bin/run-this\neval "$x"\n',
-      nixed: '#!/usr/bin/env nix-shell\neval "$x"\n',
     });
     expect(runPreflight(root)).toEqual({ status: 0, output: '' });
     expect(runRecipe(root).status).toBe(2);
@@ -1004,7 +1257,7 @@ describe('the check before the lint (issue #224)', () => {
       'checkout/node_modules/x/run',
       'checkout/tools/node_modules/y/run',
     ]);
-    expect(namedByCheck(result.output, 'symlink or special file: ')).toEqual([
+    expect(namedByCheck(result.output, 'symlink, special or unreadable file: ')).toEqual([
       'checkout/node_modules/link.sh',
       'checkout/tools/node_modules/link',
     ]);
@@ -1016,10 +1269,9 @@ describe('the check before the lint (issue #224)', () => {
     put(checkout, { 'ok.sh': CLEAN });
     symlinkSync(join(root, 'outside'), join(checkout, 'node_modules'));
     symlinkSync(join(root, 'outside', 'x'), join(checkout, '.git'));
-    expect(namedByCheck(runPreflight(root).output, 'symlink or special file: ')).toEqual([
-      'checkout/.git',
-      'checkout/node_modules',
-    ]);
+    expect(
+      namedByCheck(runPreflight(root).output, 'symlink, special or unreadable file: '),
+    ).toEqual(['checkout/.git', 'checkout/node_modules']);
 
     const second = makeWorkspace();
     put(second.checkout, {
@@ -1033,13 +1285,133 @@ describe('the check before the lint (issue #224)', () => {
     ]);
   }, 120_000);
 
+  it('the lint and the check both skip the clone repository data, and only at the top level', () => {
+    const { scratch, root, checkout } = makeWorkspace();
+    rmSync(checkout, { recursive: true });
+    const repo = commitRepo(scratch, 'honest', { 'ok.sh': CLEAN });
+    git(repo, ['checkout', '-q', '-b', 'fix/deploy.sh']);
+    git(root, ['clone', '-q', `file://${repo}`, 'checkout']);
+    expect(existsSync(join(checkout, '.git', 'refs', 'heads', 'fix', 'deploy.sh'))).toBe(true);
+    expect(runPreflight(root)).toEqual({ status: 0, output: '' });
+    expect(runRecipe(root)).toEqual({ status: 0, output: '' });
+
+    // A branch name is not a reason to fail, which is what ESLint's default ignore alone gives.
+    const unignored = 'without-git-ignore.config.mjs';
+    writeFileSync(join(root, 'policy', unignored), `${withoutGitIgnore}\n`);
+    const withoutIt = runIn(root, 'bash', [
+      '-c',
+      recipeLint.replace('policy/eslint.config.mjs', `policy/${unignored}`),
+    ]);
+    expect(withoutIt.status).toBe(1);
+    expect(withoutIt.output).toContain(join(checkout, '.git', 'refs', 'heads', 'fix', 'deploy.sh'));
+
+    // A nested .git is the contributor's to commit, so both still look inside it.
+    put(checkout, { 'vendored/.git/x.sh': EVAL });
+    const nested = runRecipe(root);
+    expect(nested.status).toBe(1);
+    expect(nested.output).toContain(join('vendored', '.git', 'x.sh'));
+  }, 120_000);
+
+  it('fails on a file it cannot read', () => {
+    const { root, checkout } = makeWorkspace();
+    put(checkout, { 'ok.sh': CLEAN, deploy: EVAL });
+    chmodSync(join(checkout, 'deploy'), 0o000);
+    // As root the file is readable, and the check names it for its shebang instead.
+    const result = runPreflight(root);
+    expect(result.status).toBe(1);
+    expect(result.output).toContain('checkout/deploy');
+    expect(runRecipe(root)).toEqual({ status: 0, output: '' });
+  }, 120_000);
+
+  it.each([
+    ['is missing', () => undefined],
+    [
+      'is a link',
+      (root: string) => {
+        symlinkSync(join(root, 'policy'), join(root, 'checkout'));
+      },
+    ],
+    [
+      'is a file',
+      (root: string) => {
+        writeFileSync(join(root, 'checkout'), 'x\n');
+      },
+    ],
+  ])(
+    'exits 2 when checkout %s',
+    (_name, arrange) => {
+      const { root, checkout } = makeWorkspace();
+      rmSync(checkout, { recursive: true });
+      arrange(root);
+      expect(runPreflight(root)).toEqual({ status: 2, output: 'no checkout directory here\n' });
+    },
+    120_000,
+  );
+
+  it('exits 2 when run from inside the checkout', () => {
+    const { checkout } = makeWorkspace();
+    put(checkout, { deploy: EVAL });
+    expect(runPreflight(checkout)).toEqual({ status: 2, output: 'no checkout directory here\n' });
+  }, 120_000);
+
+  describe('the name checkout', () => {
+    const renamed = (text: string): string => text.replaceAll('checkout', 'src');
+    /** A job directory whose code is in `src`, with a script in `bin/` holding an `eval`. */
+    function renamedWorkspace() {
+      const workspace = makeWorkspace();
+      put(workspace.checkout, { 'ok.sh': CLEAN, 'bin/deploy': EVAL });
+      renameSync(workspace.checkout, join(workspace.root, 'src'));
+      return workspace;
+    }
+
+    it('left behind in files, the lint and the check both pass a script in bin/ silently', () => {
+      const { root } = renamedWorkspace();
+      expect(runIn(root, 'bash', ['-e', '-c', renamed(preflight)])).toEqual({
+        status: 0,
+        output: '',
+      });
+      expect(runIn(root, 'bash', ['-e', '-c', renamed(recipe)])).toEqual({ status: 0, output: '' });
+    }, 120_000);
+
+    it('changed everywhere, the script in bin/ is linted', () => {
+      const { root, policy } = renamedWorkspace();
+      writeFileSync(join(policy, 'eslint.config.mjs'), `${renamed(policyConfig)}\n`);
+      expect(runIn(root, 'bash', ['-e', '-c', renamed(preflight)]).status).toBe(0);
+      const result = runIn(root, 'bash', ['-e', '-c', renamed(recipe)]);
+      expect(result.status).toBe(1);
+      expect(result.output).toContain('sh/no-eval');
+    }, 120_000);
+
+    it('changed only in the recipe argument, or nested, the check and the recipe stop', () => {
+      const { root } = renamedWorkspace();
+      const lastArgument = recipe.replace(/checkout$/, 'src');
+      expect(lastArgument).not.toBe(recipe);
+      expect(runPreflight(root).status).toBe(2);
+      expect(runIn(root, 'bash', ['-e', '-c', lastArgument]).status).toBe(1);
+
+      mkdirSync(join(root, 'sub'));
+      renameSync(join(root, 'src'), join(root, 'sub', 'checkout'));
+      expect(runPreflight(root).status).toBe(2);
+      const nested = recipe.replace(/checkout$/, 'sub/checkout');
+      expect(runIn(root, 'bash', ['-e', '-c', nested]).status).toBe(1);
+    }, 120_000);
+
+    it('the page says all three places change together', () => {
+      expect(whichFiles.replace(/\s+/g, ' ')).toContain(
+        "The name `checkout` appears in the policy's `files`, the `case` and the `find`, and all three must change together",
+      );
+    });
+  });
+
   it('fails on a named pipe without reading it', () => {
     const { root, checkout } = makeWorkspace();
     put(checkout, { 'ok.sh': CLEAN });
     expect(runIn(root, 'bash', ['-c', 'mkfifo checkout/f.sh']).status).toBe(0);
     const result = runPreflight(root);
     expect(result.status).toBe(1);
-    expect(namedByCheck(result.output, 'symlink or special file: ')).toEqual(['checkout/f.sh']);
+    expect(namedByCheck(result.output, 'symlink, special or unreadable file: ')).toEqual([
+      'checkout/f.sh',
+    ]);
   }, 120_000);
 
   it('prints a hostile file name escaped', () => {
@@ -1126,6 +1498,100 @@ describe('what the page says it does not cover (issue #224)', () => {
       expect(runRecipe(root).status, path).toBe(1);
     }
   }, 240_000);
+
+  it('an honest repository can fail: any JavaScript or an empty file directly in bin/', () => {
+    for (const [path, content] of [
+      ['bin/tool.js', 'export const x = 1;\n'],
+      ['bin/.gitkeep', ''],
+    ]) {
+      const { root, checkout } = makeWorkspace();
+      put(checkout, { 'ok.sh': CLEAN, [path]: content });
+      const result = runRecipe(root);
+      expect(result.status, path).toBe(1);
+      expect(result.output, path).toContain(join(checkout, path));
+    }
+  }, 240_000);
+
+  it('a checkout with nothing to lint exits 2', () => {
+    const { root, checkout } = makeWorkspace();
+    put(checkout, { 'notes.txt': 'hello\n' });
+    const result = runRecipe(root);
+    expect(result.status).toBe(2);
+    expect(result.output).toContain('all of the files matching the glob pattern');
+  }, 120_000);
+
+  it('the lint sees the file system: names that differ only by case collide where it ignores case', () => {
+    const { scratch, root, checkout } = makeWorkspace();
+    rmSync(checkout, { recursive: true });
+    // Plumbing, because a case-insensitive file system can't hold the two files to add them.
+    const repo = join(scratch, 'colliding');
+    mkdirSync(repo);
+    git(repo, ['init', '-q', '-b', 'main', '.']);
+    for (const [name, content] of [
+      ['A.sh', EVAL],
+      ['a.sh', CLEAN],
+    ]) {
+      const blob = git(repo, ['hash-object', '-w', '--stdin'], content);
+      git(repo, ['update-index', '--add', '--cacheinfo', `100644,${blob},${name}`]);
+    }
+    git(repo, ['commit', '-q', '-m', 'x']);
+    git(root, ['clone', '-q', `file://${repo}`, 'checkout']);
+    const scripts = readdirSync(checkout).filter((name) => name !== '.git');
+    const result = runRecipe(root);
+    expect(runPreflight(root)).toEqual({ status: 0, output: '' });
+    if (scripts.length === 1) {
+      // The commit holds an `eval` that nothing on this machine linted.
+      expect(result).toEqual({ status: 0, output: '' });
+    } else {
+      expect(scripts.sort()).toEqual(['A.sh', 'a.sh']);
+      expect(result.status).toBe(1);
+      expect(result.output).toContain('sh/no-eval');
+    }
+  }, 120_000);
+
+  it('a plain clone leaves a submodule unlinted; --recurse-submodules lints it', () => {
+    const { scratch, root, checkout } = makeWorkspace();
+    rmSync(checkout, { recursive: true });
+    const inner = commitRepo(scratch, 'inner', { 'evil.sh': EVAL });
+    const outer = commitRepo(scratch, 'outer', { 'ok.sh': CLEAN });
+    const allowFile = ['-c', 'protocol.file.allow=always'];
+    git(outer, [...allowFile, 'submodule', '--quiet', 'add', `file://${inner}`, 'vendor/mod']);
+    git(outer, ['commit', '-q', '-m', 'submodule']);
+
+    git(root, ['clone', '-q', `file://${outer}`, 'checkout']);
+    expect(readdirSync(join(checkout, 'vendor', 'mod'))).toEqual([]);
+    expect(runPreflight(root)).toEqual({ status: 0, output: '' });
+    expect(runRecipe(root)).toEqual({ status: 0, output: '' });
+
+    rmSync(checkout, { recursive: true });
+    git(root, [...allowFile, 'clone', '-q', '--recurse-submodules', `file://${outer}`, 'checkout']);
+    const result = runRecipe(root);
+    expect(result.status).toBe(1);
+    expect(result.output).toContain(join('vendor', 'mod', 'evil.sh'));
+  }, 120_000);
+
+  it('export-ignore keeps a file out of a tarball that a clone of the same commit holds', () => {
+    const { scratch, root, checkout } = makeWorkspace();
+    rmSync(checkout, { recursive: true });
+    const repo = commitRepo(scratch, 'attributes', {
+      'ok.sh': CLEAN,
+      'hide.sh': EVAL,
+      '.gitattributes': 'hide.sh export-ignore\n',
+    });
+    const tarball = join(scratch, 'archive.tar');
+    git(repo, ['archive', '-o', tarball, 'HEAD']);
+
+    mkdirSync(checkout);
+    expect(runIn(root, 'tar', ['-xf', tarball, '-C', 'checkout']).status).toBe(0);
+    expect(existsSync(join(checkout, 'hide.sh'))).toBe(false);
+    expect(runRecipe(root)).toEqual({ status: 0, output: '' });
+
+    rmSync(checkout, { recursive: true });
+    git(root, ['clone', '-q', `file://${repo}`, 'checkout']);
+    const result = runRecipe(root);
+    expect(result.status).toBe(1);
+    expect(result.output).toContain('sh/no-eval');
+  }, 120_000);
 
   it('the report prints a hostile file name as it is, and the exit code ignores it', () => {
     const { root, checkout } = makeWorkspace();
@@ -1232,16 +1698,23 @@ const sidecarCommands = (path) => {
   }, 120_000);
 
   it.each([
-    ['a directory whose name matches', 'dir-link.sh', 'dir'],
-    ['nothing', 'dangling.sh', 'no-such-file'],
+    ['dir-link.sh', 'dir', 2],
+    ['dir-link.js', 'dir', 2],
+    ['dir-link', 'dir', 0],
+    ['dangling.sh', 'no-such-file', 2],
+    ['dangling.js', 'no-such-file', 2],
+    ['dangling', 'no-such-file', 0],
   ])(
-    'a symlink to %s stops the run with exit 2',
-    (_name, link, target) => {
-      const { root, checkout } = makeWorkspace();
-      put(root, { 'dir/x': 'hello\n' });
+    'a symlink %s to %s exits %i from the recipe, and the check rejects it',
+    (link, target, status) => {
+      const { scratch, root, checkout } = makeWorkspace();
+      put(scratch, { 'dir/x': 'hello\n' });
       put(checkout, { 'ok.sh': CLEAN });
-      symlinkSync(join(root, target), join(checkout, link));
-      expect(runRecipe(root).status).toBe(2);
+      symlinkSync(join(scratch, target), join(checkout, link));
+      expect(runRecipe(root).status).toBe(status);
+      expect(
+        namedByCheck(runPreflight(root).output, 'symlink, special or unreadable file: '),
+      ).toEqual([`checkout/${link}`]);
     },
     120_000,
   );
