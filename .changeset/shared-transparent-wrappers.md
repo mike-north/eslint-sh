@@ -19,3 +19,8 @@ or a justified ESLint disable comment if an actual allowance was intended.
 Configured project wrappers can expose new eval, unchecked-directory-change, dynamic-invocation,
 network-policy, and compatibility findings on unchanged scripts. They can also make an allowed
 secret sink recognizable and suppress unsafe unused-declaration fixes when usage is incomplete.
+
+Wrapper overrides also remove the lower-priority name's path semantics while retaining unrelated
+aliases. Omitted and empty flag lists are equivalent. Shared specs compare option shapes only for
+overlapping names; extra transparent aliases do not become approved network wrappers. Relative
+utility wrapper paths are followed consistently even without shared settings or in rule-pack tables.

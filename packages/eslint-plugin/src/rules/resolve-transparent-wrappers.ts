@@ -10,7 +10,7 @@ import type { WrapperSpec } from 'sh-ast/analyze';
 import type { ShellSourceCode } from '../language/shell-source-code.js';
 import {
   networkWrapperSpec,
-  sameWrapperSpec,
+  sameWrapperOptions,
   validateWrapperSetting,
 } from './resolve-network-wrapper.js';
 
@@ -40,12 +40,17 @@ function asSpec(value: string | WrapperSpec): WrapperSpec {
  * omitted). Entries accept command names or JSON-expressible `WrapperSpec`s
  * in `settings: { sh: { transparentWrappers: [...] } }`. The shared network
  * wrapper is also transparent; conflicting specs for the same project name
- * throw rather than allowing policies to disagree. Duplicate project names
- * are rejected so list order cannot silently choose their meaning.
+ * throw rather than allowing policies to disagree. Shared specs compare option
+ * shapes for overlapping names; an extra transparent alias does not acquire
+ * network approval. Duplicate project names are rejected so list order cannot
+ * silently choose their meaning.
  *
  * Utility wrappers match absolute and relative paths by basename. Path words
  * remain unchanged in analysis results. `shellBuiltin: true` entries match
  * exact names only: an executable path cannot acquire in-process semantics.
+ * Aliases are built even when only `builtIns` are supplied. Overridden names
+ * are removed from lower-priority entries, preserving their unrelated aliases
+ * and preventing a utility entry from undoing an exact-name builtin override.
  * The input tables are never mutated.
  *
  * @param context - The consuming rule's context.
@@ -82,17 +87,28 @@ export function resolveTransparentWrappers(
     if (
       network !== null &&
       spec.names.some((name) => network.names.includes(name)) &&
-      !sameWrapperSpec(spec, network)
+      !sameWrapperOptions(spec, network)
     ) {
       throw new Error(
         `Invalid ${SETTING}: a wrapper spec conflicts with the shared networkWrapper.`,
       );
     }
   }
-  if (configured.length === 0 && network === null) {
-    return builtIns;
+  // Precedence applies to names, including their path-matching semantics.
+  // Keeping a shadowed utility name could recreate an alias that a higher
+  // priority shellBuiltin entry explicitly excludes.
+  const table: WrapperSpec[] = [];
+  const claimed = new Set<string>();
+  for (const spec of [...configured, ...(network === null ? [] : [network]), ...builtIns]) {
+    const remaining = spec.names.filter((name) => !claimed.has(name));
+    if (remaining.length === 0) {
+      continue;
+    }
+    table.push(remaining.length === spec.names.length ? spec : { ...spec, names: remaining });
+    for (const name of remaining) {
+      claimed.add(name);
+    }
   }
-  const table = [...configured, ...(network === null ? [] : [network]), ...builtIns];
   // Relative utility paths need exact aliases in sh-ast. Derive them only from
   // static argv words in this file; no path is resolved or executed here.
   const paths = new Map<string, WrapperSpec>();

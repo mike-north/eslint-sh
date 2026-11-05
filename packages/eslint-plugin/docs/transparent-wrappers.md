@@ -22,16 +22,21 @@ takes no flags. A spec can declare `names`, `noArgFlags`, `argFlags`,
 An unknown flag stops analysis rather than guessing which operand is the command.
 
 Project specs precede each rule's built-in table, including when a project spec names a
-default wrapper. Duplicate project names and malformed entries are configuration errors.
+default wrapper. Replaced names are removed from lower-priority entries while their
+unrelated aliases remain available; a builtin override cannot regain utility path semantics.
+Duplicate project names and malformed entries are configuration errors.
 The shared network policy, for example
 `settings: { sh: { networkWrapper: 'with-retry' } }`, also supplies a transparent-wrapper
-fact. Conflicting specs for the same name in these two settings are errors. A network
-rule's `wrapper` option must agree with a configured shared network policy; it cannot
-override it silently. Equivalent names/specs are accepted regardless of object key order
-or flag-list order.
+fact. Overlapping names must have the same option shape; extra transparent aliases do
+not become approved network wrappers. Different option shapes for shared names are
+configuration errors. A network rule's `wrapper` option must agree with both the option
+shape and the full approved name set of a configured shared network policy. It cannot
+override that policy silently. Omitted flag lists and empty flag lists are equivalent;
+object key order and flag-list order do not matter.
 
 Utility wrappers invoked by absolute or relative path match by basename:
 `/opt/bin/with-retry curl x` and `./bin/with-retry curl x` both run `curl`.
+Path aliases are also built for a rule's built-in table when no shared setting is present.
 The written wrapper path remains a dependency in declaration harvesting. Specs with
 `shellBuiltin: true` require exact names: `/tmp/command` cannot acquire the shell
 builtin's semantics. These are syntactic declarations; no wrapper or corpus script is

@@ -137,9 +137,9 @@ A rule that receives `null` should register no listeners: with no convention bou
 
 </td><td>
 
-Returns the shared project wrappers followed by `builtIns` (defaults when omitted). Entries accept command names or JSON-expressible `WrapperSpec`<!-- -->s in `settings: { sh: { transparentWrappers: [...] } }`<!-- -->. The shared network wrapper is also transparent; conflicting specs for the same project name throw rather than allowing policies to disagree. Duplicate project names are rejected so list order cannot silently choose their meaning.
+Returns the shared project wrappers followed by `builtIns` (defaults when omitted). Entries accept command names or JSON-expressible `WrapperSpec`<!-- -->s in `settings: { sh: { transparentWrappers: [...] } }`<!-- -->. The shared network wrapper is also transparent; conflicting specs for the same project name throw rather than allowing policies to disagree. Shared specs compare option shapes for overlapping names; an extra transparent alias does not acquire network approval. Duplicate project names are rejected so list order cannot silently choose their meaning.
 
-Utility wrappers match absolute and relative paths by basename. Path words remain unchanged in analysis results. `shellBuiltin: true` entries match exact names only: an executable path cannot acquire in-process semantics. The input tables are never mutated.
+Utility wrappers match absolute and relative paths by basename. Path words remain unchanged in analysis results. `shellBuiltin: true` entries match exact names only: an executable path cannot acquire in-process semantics. Aliases are built even when only `builtIns` are supplied. Overridden names are removed from lower-priority entries, preserving their unrelated aliases and preventing a utility entry from undoing an exact-name builtin override. The input tables are never mutated.
 
 
 </td></tr>

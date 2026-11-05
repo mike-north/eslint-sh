@@ -113,18 +113,42 @@ export function networkWrapperSpec(
 }
 
 /**
- * Structural equality for JSON wrapper facts, independent of object key order.
- * Names and flag lists are sets; spelling a spec's fields in another order must
- * not create a policy conflict.
+ * Canonical JSON option shape, excluding the names that select it. Omitted
+ * flag lists and empty lists both recognize no flags. Other absent fields
+ * retain their existing meaning; this comparison does not invent defaults.
+ */
+function canonicalWrapperOptions(spec: WrapperSpec): string {
+  return JSON.stringify(
+    [...KNOWN_FIELDS]
+      .filter((key) => key !== 'names')
+      .sort()
+      .flatMap((key) => {
+        const value: unknown =
+          (spec as unknown as Record<string, unknown>)[key] ??
+          (STRING_LIST_FIELDS.includes(key) ? [] : undefined);
+        return value === undefined ? [] : [[key, isStringList(value) ? [...value].sort() : value]];
+      }),
+  );
+}
+
+/**
+ * Whether overlapping wrapper names receive the same JSON option shape.
+ * Extra aliases are independent facts, not a conflict for the shared names.
+ * @internal
+ */
+export function sameWrapperOptions(left: WrapperSpec, right: WrapperSpec): boolean {
+  return canonicalWrapperOptions(left) === canonicalWrapperOptions(right);
+}
+
+/**
+ * Whether both JSON specs approve the same names with the same option shape.
+ * Network policy compares the full name set: a transparent alias alone must
+ * not become an approved network wrapper. Name and flag order do not matter.
  * @internal
  */
 export function sameWrapperSpec(left: WrapperSpec, right: WrapperSpec): boolean {
-  const canonical = (spec: WrapperSpec): string =>
-    JSON.stringify(
-      [...KNOWN_FIELDS].sort().flatMap((key) => {
-        const value: unknown = (spec as unknown as Record<string, unknown>)[key];
-        return value === undefined ? [] : [[key, isStringList(value) ? [...value].sort() : value]];
-      }),
-    );
-  return canonical(left) === canonical(right);
+  return (
+    JSON.stringify([...left.names].sort()) === JSON.stringify([...right.names].sort()) &&
+    sameWrapperOptions(left, right)
+  );
 }
