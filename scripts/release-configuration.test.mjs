@@ -271,11 +271,11 @@ test('every examples/* package is ignored by Changesets', () => {
 });
 
 /**
- * The release plan is assembled from the pending changesets with Changesets' own libraries, loaded
- * through `@changesets/cli` (which depends on them) so no git base branch is needed. The pending
- * changesets bump the plugin, and the example pack depends on it through its peer range.
+ * Assembles the release plan for `changesets` with Changesets' own libraries, loaded through
+ * `@changesets/cli` (which depends on them) so no git base branch is needed. Reads the real
+ * workspace and `.changeset/config.json`; only the changesets are supplied by the caller.
  */
-test('no examples/* package appears in the release plan with a version bump', async () => {
+async function releasePlanFor(readChangesets) {
   const fromCli = createRequire(
     createRequire(import.meta.url).resolve('@changesets/cli/package.json'),
   );
@@ -289,19 +289,50 @@ test('no examples/* package appears in the release plan with a version bump', as
     await load('@changesets/config')
   ).readConfig(repoRoot, packages);
   assert.equal(errors, undefined, `invalid .changeset/config.json: ${errors}`);
-  const changesets = await (await load('@changesets/read')).readChangesets(repoRoot);
-  const plan = (await load('@changesets/assemble-release-plan')).assembleReleasePlan(
+  const changesets = await readChangesets(repoRoot, load);
+  return (await load('@changesets/assemble-release-plan')).assembleReleasePlan(
     changesets,
     packages,
     config,
     undefined,
   );
+}
 
-  const bumped = plan.releases.filter(({ type }) => type !== 'none').map(({ name }) => name);
+/** Names the plan bumps, ignoring entries Changesets lists with `type: none`. */
+const bumpedBy = (plan) =>
+  plan.releases.filter(({ type }) => type !== 'none').map(({ name }) => name);
+
+/** The pending changesets bump the plugin, and the example pack depends on it through its peer range. */
+test('no examples/* package appears in the release plan with a version bump', async () => {
+  const plan = await releasePlanFor(async (root, load) =>
+    (await load('@changesets/read')).readChangesets(root),
+  );
+
+  const bumped = bumpedBy(plan);
   assert.ok(bumped.includes('@eslint-sh/eslint-plugin'), 'expected the plugin in the plan');
   for (const name of examplePackageNames) {
     assert.ok(!bumped.includes(name), `${name} must not be released: planned bumps are ${bumped}`);
   }
+});
+
+/**
+ * `@eslint-sh/ast-services` is private and shares the release plan: its changesets bump its
+ * version and changelog but it is never tagged or published. Changesets v3 stopped versioning
+ * private packages unless `privatePackages` opts in, so without that setting a changeset naming
+ * it would be silently dropped from the plan.
+ */
+test('a changeset for the private ast-services package still versions it', async () => {
+  const manifest = JSON.parse(read('packages/ast-services/package.json'));
+  assert.equal(manifest.private, true, 'this test is about a private workspace package');
+  const plan = await releasePlanFor(async () => [
+    {
+      id: 'probe',
+      summary: 'probe',
+      releases: [{ name: manifest.name, type: 'patch' }],
+    },
+  ]);
+
+  assert.deepEqual(bumpedBy(plan), [manifest.name]);
 });
 
 /**
