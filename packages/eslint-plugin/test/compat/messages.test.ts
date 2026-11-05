@@ -126,7 +126,7 @@ describe('compatibility diagnostic wording', () => {
   it.each(Object.entries(REPORTS))(
     '%s preserves every support report and its advice',
     (name, expected) => {
-      const messages = sh.rules[`compat/${name}`]?.meta.messages;
+      const messages = sh.rules[`compat/${name}`].meta.messages;
       expect(messages).toBeDefined();
       const reports = Object.fromEntries(
         Object.entries(messages ?? {}).filter(([, message]) => message.includes('{{required}}')),
