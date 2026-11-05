@@ -16,7 +16,7 @@ import { describe } from 'vitest';
 import { noUnicodeEscape } from '../../src/rules/compat/no-unicode-escape.js';
 import { runShellRuleTests } from '../rule-tester.js';
 
-const BASH_3_2 = { dialect: 'bash', shellVersion: '3.2' } as const;
+const BASH_3_2 = { dialect: 'bash', minBashVersion: '3.2' } as const;
 
 /** One backslash, as the shell script contains it. */
 const BS = '\\';
@@ -54,14 +54,14 @@ describe('sh/compat/no-unicode-escape', () => {
       {
         name: '(b) bash 4.3 decodes every code point',
         code: `echo $'${E_ACUTE}${CHECK}'\n`,
-        languageOptions: { shellVersion: '4.3' },
+        languageOptions: { minBashVersion: '4.3' },
       },
       {
         name: '(b) bash 4.2 decodes outside U+0080..U+00FF',
         code: `echo $'${CHECK}${PARTY}'\n`,
-        languageOptions: { shellVersion: '4.2' },
+        languageOptions: { minBashVersion: '4.2' },
       },
-      { name: '(b) shellVersion unset', code: `echo $'${E_ACUTE}'\n` },
+      { name: '(b) minBashVersion unset', code: `echo $'${E_ACUTE}'\n` },
       {
         name: '(c) the suggested octal escapes',
         code: `echo $'${E_ACUTE_OCTAL}'\n`,
@@ -111,7 +111,7 @@ describe('sh/compat/no-unicode-escape', () => {
       {
         name: '(a) U+00E9 at bash 4.2 is decoded to Latin-1',
         code: `echo $'${E_ACUTE}'\n`,
-        languageOptions: { shellVersion: '4.2' },
+        languageOptions: { minBashVersion: '4.2' },
         errors: [
           reported(
             'unicodeEscapeLatin1',
@@ -127,7 +127,7 @@ describe('sh/compat/no-unicode-escape', () => {
       {
         name: '(a) U+2713 at bash 4.1 needs 4.2',
         code: `echo $'${CHECK}'\n`,
-        languageOptions: { shellVersion: '4.1' },
+        languageOptions: { minBashVersion: '4.1' },
         errors: [
           reported('unicodeEscape', CHECK, CHECK_OCTAL, 'bash 4.2 or newer', 'bash 4.1', 6, 15),
         ],
@@ -143,7 +143,7 @@ describe('sh/compat/no-unicode-escape', () => {
       {
         name: '(a) one report per string, naming the escape that needs the newest release',
         code: `echo $'x${CHECK}${E_ACUTE}'\n`,
-        languageOptions: { shellVersion: '4.2' },
+        languageOptions: { minBashVersion: '4.2' },
         errors: [
           reported(
             'unicodeEscapeLatin1',

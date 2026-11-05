@@ -9,7 +9,7 @@ import { describe } from 'vitest';
 import { noNegativeArrayIndex } from '../../src/rules/compat/no-negative-array-index.js';
 import { runShellRuleTests } from '../rule-tester.js';
 
-const BASH_3_2 = { dialect: 'bash', shellVersion: '3.2' } as const;
+const BASH_3_2 = { dialect: 'bash', minBashVersion: '3.2' } as const;
 
 /** One report on `line`, columns `column`..`endColumn`, with optional suggestions. */
 function reported(
@@ -40,10 +40,10 @@ describe('sh/compat/no-negative-array-index', () => {
       {
         name: '(b) bash 4.3',
         code: 'echo "${arr[-1]}"\n',
-        languageOptions: { shellVersion: '4.3' },
+        languageOptions: { minBashVersion: '4.3' },
       },
-      { name: '(b) bash 5.2', code: 'arr[-1]=x\n', languageOptions: { shellVersion: '5.2' } },
-      { name: '(b) shellVersion unset', code: 'echo "${arr[-1]}"\n' },
+      { name: '(b) bash 5.2', code: 'arr[-1]=x\n', languageOptions: { minBashVersion: '5.2' } },
+      { name: '(b) minBashVersion unset', code: 'echo "${arr[-1]}"\n' },
       {
         name: '(c) length-based index',
         code: 'echo "${arr[$((${#arr[@]}-1))]}"\n',
@@ -76,7 +76,7 @@ describe('sh/compat/no-negative-array-index', () => {
       {
         name: '(a) -2 at bash 4.2',
         code: 'x=${list[-2]}\n',
-        languageOptions: { shellVersion: '4.2' },
+        languageOptions: { minBashVersion: '4.2' },
         errors: [
           reported('bash 4.2', 1, 3, 14, [
             { name: 'list', n: '2', output: 'x=${list[$((${#list[@]}-2))]}\n' },

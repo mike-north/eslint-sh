@@ -4,7 +4,7 @@
  *
  * A gate is data: a feature name mapped to the oldest Bash release that has
  * it and whether POSIX sh has it. A new gate is a new row here, not new
- * decision logic in a rule. The semantics of `languageOptions.shellVersion`
+ * decision logic in a rule. The semantics of `languageOptions.minBashVersion`
  * and `languageOptions.dialect` for gating are defined once, by
  * {@link isFeatureAvailable}, and documented for users in `docs/compat.md`.
  *
@@ -211,7 +211,7 @@ const FEATURE_GATES: Readonly<Record<CompatFeature, FeatureGate>> = Object.freez
  *
  * @internal
  */
-export type GateLanguageOptions = Pick<ShellLanguageOptions, 'dialect' | 'shellVersion'>;
+export type GateLanguageOptions = Pick<ShellLanguageOptions, 'dialect' | 'minBashVersion'>;
 
 /** A `MAJOR[.MINOR]` version split into numbers; a missing minor is `0`. */
 type NumericVersion = readonly [major: number, minor: number];
@@ -238,7 +238,7 @@ function compareVersions(a: NumericVersion, b: NumericVersion): number {
 }
 
 /**
- * The dialects whose `shellVersion` is a Bash version. `bats` test files run
+ * The dialects whose `minBashVersion` is a Bash version. `bats` test files run
  * under Bash, so they are gated exactly like `bash` files.
  */
 const BASH_DIALECTS: ReadonlySet<ShellDialect> = new Set(['bash', 'bats']);
@@ -247,16 +247,16 @@ const BASH_DIALECTS: ReadonlySet<ShellDialect> = new Set(['bash', 'bats']);
  * Whether `feature` is available to a file linted with `languageOptions`.
  *
  * - `dialect: "posix"`: available only when the gate's `posix` is `true`,
- *   at any `shellVersion` (a Bash-only feature is never available).
- * - `dialect: "bash"` (the default) or `"bats"`: an unset `shellVersion`
- *   means the newest Bash, so every Bash feature is available. A set
- *   `shellVersion` makes the feature available when it is the gate's `bash`
+ *   regardless of Bash releases (a Bash-only feature is never available).
+ * - `dialect: "bash"` (the default) or `"bats"`: an unset `minBashVersion`
+ *   means no Bash version constraint, so every Bash feature is available. A set
+ *   `minBashVersion` makes the feature available when it is the gate's `bash`
  *   minimum or newer, comparing major then minor numerically (`"4"` is
  *   `4.0`; `"3.10"` is newer than `"3.2"`). A `null` minimum is available at
  *   every version.
  * - `dialect: "mksh"` or `"zsh"`: the table carries no data for these
- *   shells, and their `shellVersion` numbers their own releases, not Bash's,
- *   so no gate applies and every feature is available.
+ *   shells. Config validation rejects `minBashVersion` for them; no Bash
+ *   gate applies and every feature is available.
  *
  * @internal
  */
@@ -268,17 +268,17 @@ export function isFeatureAvailable(
   const dialect = languageOptions.dialect ?? 'bash';
   if (dialect === 'posix') return gate.posix;
   if (!BASH_DIALECTS.has(dialect)) return true;
-  const { shellVersion } = languageOptions;
-  if (shellVersion === undefined || gate.bash === null) return true;
-  const target = parseVersion(shellVersion);
+  const { minBashVersion } = languageOptions;
+  if (minBashVersion === undefined || gate.bash === null) return true;
+  const floor = parseVersion(minBashVersion);
   const minimum = parseVersion(gate.bash);
-  if (target === undefined || minimum === undefined) return true;
-  return compareVersions(target, minimum) >= 0;
+  if (floor === undefined || minimum === undefined) return true;
+  return compareVersions(floor, minimum) >= 0;
 }
 
 /**
  * Human-readable words for a gate's report: what the feature needs
- * (`required`, such as `bash 4.0 or newer`) and what the file targets
+ * (`required`, such as `bash 4.0 or newer`) and what the file must support
  * (`target`, such as `bash 3.2` or `POSIX sh`). Compat rule messages
  * interpolate both as `{{required}}` and `{{target}}`.
  *
@@ -305,6 +305,6 @@ export function describeGate(
   const target =
     (languageOptions.dialect ?? 'bash') === 'posix'
       ? 'POSIX sh'
-      : `bash ${languageOptions.shellVersion ?? ''}`.trim();
+      : `bash ${languageOptions.minBashVersion ?? ''}`.trim();
   return { required, target };
 }

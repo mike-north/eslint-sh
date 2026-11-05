@@ -44,15 +44,15 @@ An unquoted expansion, or one inside a longer word, reports with no suggestion. 
 This is a version-compat rule. Whether it reports depends only on `languageOptions`, as
 described in [version compatibility](../../compat.md):
 
-- `shellVersion` unset: never reports. An unset version means the newest Bash.
-- `dialect: "bash"` (the default) or `"bats"`: reports when `shellVersion` is older than `4.4`.
+- `minBashVersion` unset: no Bash version constraint, so no report under `bash` or `bats`.
+- `dialect: "bash"` (the default) or `"bats"`: reports when `minBashVersion` is older than `4.4`.
 - `dialect: "mksh"` or `"zsh"`: never reports.
 
 ### Suggestion
 
 A suggestion rewrites the quoted `[@]` form:
 
-<!-- transform: {"kind": "suggestion", "dialect": "bash", "shellVersion": "3.2"} -->
+<!-- transform: {"kind": "suggestion", "dialect": "bash", "minBashVersion": "3.2"} -->
 ```sh
 set -u
 run_tool "${extra[@]}"
@@ -84,16 +84,16 @@ export default defineConfig({
 });
 ```
 
-For another target, set `languageOptions.shellVersion` explicitly. The rule reports only below
+For another target, set `languageOptions.minBashVersion` explicitly. The rule reports only below
 Bash 4.4; enabling it does not change that boundary.
 
 ## Examples
 
 ### Incorrect
 
-With `shellVersion: "3.2"`:
+With `minBashVersion: "3.2"`:
 
-<!-- example: {"dialect": "bash", "shellVersion": "3.2", "findings": 2} -->
+<!-- example: {"dialect": "bash", "minBashVersion": "3.2", "findings": 2} -->
 ```sh
 set -euo pipefail
 extra=()
@@ -103,9 +103,9 @@ echo "args: ${extra[*]}"
 
 ### Correct
 
-With `shellVersion: "3.2"`:
+With `minBashVersion: "3.2"`:
 
-<!-- example: {"dialect": "bash", "shellVersion": "3.2"} -->
+<!-- example: {"dialect": "bash", "minBashVersion": "3.2"} -->
 ```sh
 set -euo pipefail
 extra=()
@@ -114,16 +114,16 @@ echo "args: ${extra[*]-}"
 echo "count: ${#extra[@]}"
 ```
 
-Local proofs also allow these forms with `shellVersion: "3.2"`:
+Local proofs also allow these forms with `minBashVersion: "3.2"`:
 
-<!-- example: {"dialect": "bash", "shellVersion": "3.2"} -->
+<!-- example: {"dialect": "bash", "minBashVersion": "3.2"} -->
 ```sh
 set -u
 extra=(--verbose)
 run_tool "${extra[@]}"
 ```
 
-<!-- example: {"dialect": "bash", "shellVersion": "3.2"} -->
+<!-- example: {"dialect": "bash", "minBashVersion": "3.2"} -->
 ```sh
 set -u
 set +u
@@ -131,7 +131,7 @@ extra=()
 run_tool "${extra[@]}"
 ```
 
-<!-- example: {"dialect": "bash", "shellVersion": "3.2"} -->
+<!-- example: {"dialect": "bash", "minBashVersion": "3.2"} -->
 ```sh
 run_optional() {
   set -u
@@ -142,12 +142,12 @@ run_optional() {
 run_optional
 ```
 
-With `shellVersion: "4.4"` or newer, with no `shellVersion`, or in a file that never turns on
+With `minBashVersion: "4.4"` or newer, with no `minBashVersion`, or in a file that never turns on
 `set -u`, whole-array expansions are fine.
 
 ## When not to use it
 
-Turn the rule off when your scripts never run on Bash older than 4.4, or leave `shellVersion`
+Turn the rule off when your scripts never run on Bash older than 4.4, or leave `minBashVersion`
 unset, which makes the rule report nothing.
 
 ## Relationship to shellcheck

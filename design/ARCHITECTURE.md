@@ -97,14 +97,14 @@ The parser enforces a fixed native node-nesting budget of 128 units. A `ShParseM
 
 `languageOptions.dialect` retains string labels (`"bash"`, `"posix"`, `"mksh"`, `"bats"`, `"zsh"`) and maps them to named constants exported by the pinned parser. The plugin never embeds numeric variant values. zsh is documented as experimental upstream and marked experimental in our schema.
 
-A verified nuance worth stating loudly: dialect selection changes grammar acceptance only where _syntax_ differs. `declare -A m` parses fine in **posix** mode — it's just a command named `declare` there. And bash mode happily parses `mapfile`, `declare -A`, and other bash-4+ features regardless of what bash version will run the script. **The parser enforces no version constraints whatsoever.** Version compatibility (the bash-3.2 pack) is entirely a rule-layer concern driven by `languageOptions.shellVersion`, exactly as the design brief predicted; the spike double-confirmed it.
+A verified nuance worth stating loudly: dialect selection changes grammar acceptance only where _syntax_ differs. `declare -A m` parses fine in **posix** mode — it's just a command named `declare` there. And bash mode happily parses `mapfile`, `declare -A`, and other bash-4+ features regardless of what bash version will run the script. **The parser enforces no version constraints whatsoever.** Version compatibility (the bash-3.2 pack) is entirely a rule-layer concern driven by `languageOptions.minBashVersion`, exactly as the design brief predicted; the spike double-confirmed it.
 
 `languageOptions` schema (validated in `validateLanguageOptions`, unknown keys silently ignored per ESLint contract):
 
 ```ts
 interface ShellLanguageOptions {
   dialect?: 'bash' | 'posix' | 'mksh' | 'bats' | 'zsh'; // default "bash"
-  shellVersion?: string; // e.g. "3.2", "4", "5.2" — consumed by rules, not the parser
+  minBashVersion?: string; // e.g. "3.2", "4", "5.2" — consumed by rules, not the parser
 }
 ```
 

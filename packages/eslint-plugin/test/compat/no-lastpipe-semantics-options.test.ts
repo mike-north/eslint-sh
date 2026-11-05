@@ -17,7 +17,7 @@ import { describe } from 'vitest';
 import { noLastpipeSemantics } from '../../src/rules/compat/no-lastpipe-semantics.js';
 import { runShellRuleTests } from '../rule-tester.js';
 
-const BASH_3_2 = { dialect: 'bash', shellVersion: '3.2' } as const;
+const BASH_3_2 = { dialect: 'bash', minBashVersion: '3.2' } as const;
 
 /** One report against Bash 3.2 on line 1, columns `column`..`endColumn`. */
 function reported(column: number, endColumn: number) {

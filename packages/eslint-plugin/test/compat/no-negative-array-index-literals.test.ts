@@ -18,7 +18,7 @@ import { describe } from 'vitest';
 import { noNegativeArrayIndex } from '../../src/rules/compat/no-negative-array-index.js';
 import { runShellRuleTests } from '../rule-tester.js';
 
-const BASH_3_2 = { dialect: 'bash', shellVersion: '3.2' } as const;
+const BASH_3_2 = { dialect: 'bash', minBashVersion: '3.2' } as const;
 
 describe('sh/compat/no-negative-array-index: what counts as a negative literal', () => {
   runShellRuleTests('compat/no-negative-array-index', noNegativeArrayIndex, {

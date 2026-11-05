@@ -17,7 +17,7 @@
  * Reserved words (`if`, `time`, `[[`, `function`, …) are not here: the
  * parser never produces them as command words.
  *
- * The list is the latest bash's, and is not narrowed by `shellVersion`:
+ * The list is the latest bash's, and is not narrowed by `minBashVersion`:
  * `mapfile`, `readarray` and `compopt` (added in bash 4.0) are builtins here
  * even for a file configured as bash 3.2. Whether a script may use them on
  * an old bash is a version-compatibility question, not a dependency one.

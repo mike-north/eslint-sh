@@ -5,14 +5,14 @@ are for scripts that must run on an older Bash, such as the Bash 3.2 that macOS 
 `/bin/bash`, or on a plain POSIX `sh`.
 
 `compat/*` is reserved for version gates: rules that read the gate table below and your
-`shellVersion`/`dialect`. A rule that checks the file against your config without reading the
+`minBashVersion`/`dialect`. A rule that checks the file against your config without reading the
 target, such as [`sh/shebang-matches-dialect`](./rules/shebang-matches-dialect.md), lives outside
 the namespace.
 
-The parser does not do this for you. It accepts everything its grammar knows, whatever target
-you configure: Bash mode parses `declare -A` and `mapfile` even with `shellVersion: "3.2"`, and
+The parser does not do this for you. It accepts everything its grammar knows, whatever support requirement
+you configure: Bash mode parses `declare -A` and `mapfile` even with `minBashVersion: "3.2"`, and
 POSIX mode parses `declare -A` as an ordinary command. Only the `compat/*` rules enforce the
-target.
+support requirement.
 
 A `compat/*` finding stays reported when the code is behind a runtime version guard
 (`if (( BASH_VERSINFO[0] >= 4 )); then …`): the rules do not follow control flow. Silence a guarded
@@ -70,7 +70,7 @@ the version gates. The `bash-3.2` preset enables twenty-one version gates, exclu
 enables all twenty-five; see
 [Presets](#presets).
 
-## Setting the target
+## Setting required shell support
 
 Every `compat/*` rule reads the same two `languageOptions`, and nothing else. They have no rule
 options of their own:
@@ -83,7 +83,7 @@ import sh from '@eslint-sh/eslint-plugin';
 export default defineConfig({
   files: ['**/*.sh'],
   extends: [sh.configs.recommended],
-  languageOptions: { dialect: 'bash', shellVersion: '3.2' },
+  languageOptions: { dialect: 'bash', minBashVersion: '3.2' },
   rules: {
     'sh/compat/no-associative-arrays': 'error',
     'sh/compat/no-mapfile': 'error',
@@ -94,26 +94,57 @@ export default defineConfig({
 
 A gated feature is available, and its rule reports nothing, according to these rules:
 
-- **`shellVersion` unset means the newest version.** With no `shellVersion`, every Bash feature
-  is available and no `compat/*` rule reports under `dialect: "bash"`. Set a version to opt in.
-- **Versions compare numerically, major first, then minor.** `shellVersion` has the shape
+- **`minBashVersion` is a floor.** `"3.2"` means the script must support Bash 3.2 and
+  every newer Bash. Nothing checks for a version being too new. Unset means no Bash
+  version constraint, so Bash version gates report nothing under `bash` or `bats`.
+- **Versions compare numerically, major first, then minor.** `minBashVersion` has the shape
   `MAJOR[.MINOR]`. A missing minor is `0`, so `"4"` is the same as `"4.0"`. Each part is a
   number, not text, so `"3.10"` is newer than `"3.2"` and still older than `"4.0"`. A feature
-  is available when `shellVersion` is its minimum version or newer.
-- **`dialect: "posix"` makes Bash-only features unavailable at any `shellVersion`.** A POSIX sh
-  script cannot rely on a feature that only Bash has, whatever version number is configured.
-- **`dialect: "bats"` is gated as Bash**, because Bats test files run under Bash.
-  `shellVersion` is the version of that Bash.
-- **`dialect: "mksh"` and `dialect: "zsh"` are not gated.** These shells number their own
-  releases, so a `shellVersion` there is not a Bash version, and the rules have no data on
-  which of their releases added which feature. The `compat/*` rules report nothing for them.
+  is available when the configured floor is its first Bash release or newer.
+- **Only `bash` and `bats` accept `minBashVersion`.** An omitted `dialect` defaults to
+  `bash`. Bats test files run under Bash and use the same floor. With `posix`, `mksh` or
+  `zsh`, remove `minBashVersion` or change the dialect to `bash` or `bats`; otherwise
+  ESLint rejects the config before linting.
+- **`dialect: "posix"` makes Bash-only features unavailable.** A POSIX sh script cannot
+  rely on a feature that only Bash has.
+- **`dialect: "mksh"` and `dialect: "zsh"` are not gated.** The table has no release data
+  for these shells, so the `compat/*` rules report nothing for them.
+
+### Migrating from `shellVersion`
+
+Replace `languageOptions.shellVersion` with `languageOptions.minBashVersion` and custom
+rule reads of `sourceCode.shellVersion` with `sourceCode.minBashVersion`. The old option
+is removed, with no alias: ESLint rejects it with migration guidance. The normalized and
+JSON option types use `minBashVersion` too. For `posix`, `mksh` and `zsh`, remove the old
+option rather than renaming it, because a Bash floor does not apply to these dialects.
+
+Check inherited options too. Extending `sh.configs['bash-3.2']` and then setting
+`languageOptions: { dialect: 'posix' }` retains the preset's Bash 3.2 floor and now
+throws a config error. Extending `[sh.configs['bash-3.2'], sh.configs['posix-portable']]`
+also throws: the later POSIX preset changes the dialect without removing the inherited
+floor. Setting `minBashVersion: undefined` does **not** clear that floor during ESLint's
+config merge, so it does not fix either composition.
+
+For scripts that must support POSIX sh, replace the Bash preset with the intended POSIX
+preset, without inheriting `bash-3.2` from any config that applies to those files:
+
+```js
+// eslint.config.js
+import { defineConfig } from 'eslint/config';
+import sh from '@eslint-sh/eslint-plugin';
+
+export default defineConfig({
+  files: ['**/*.sh'],
+  extends: [sh.configs.recommended, sh.configs['posix-portable']],
+});
+```
 
 ## Presets
 
 Two presets name a deployment target and enable its checks, with the empty-array nounset check
 an explicit opt-in for Bash:
 
-- **`sh.configs['bash-3.2']`** sets `languageOptions: { dialect: 'bash', shellVersion: '3.2' }`
+- **`sh.configs['bash-3.2']`** sets `languageOptions: { dialect: 'bash', minBashVersion: '3.2' }`
   and enables twenty-one version-gated `compat/*` rules at `error`. Use it for scripts that must run on the Bash
   3.2 that macOS ships as `/bin/bash`. It leaves `sh/compat/no-nounset-empty-array` off: enable
   that rule explicitly when a script uses `set -u` and arrays that can really be empty. The rule
@@ -294,11 +325,11 @@ the script. The `dash` column is the evidence for the POSIX sh column.
 | `nounset-empty-array-star-alt` | the suggestion's `"${a[*]-}"` under `set -u` gives one empty word for an empty array, and the joined words otherwise | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | no |
 | `nounset-empty-array-star` | `"${a[*]}"` and unquoted `${a[@]}` of an empty array under `set -u` | no | no | no | no | no | yes | yes | yes | yes | yes | no |
 | `nounset-empty-array` | `"${a[@]}"` of an empty array under `set -u` | no | no | no | no | no | yes | yes | yes | yes | yes | no |
-| `param-transform-alt-case-operators` | the case messages' Bash 4.0 spellings for a target from 4.0 to 5.0: `"${v^^}"`, `"${v^}"`, `"${V,,}"` | no | yes | yes | yes | yes | yes | yes | yes | yes | yes | no |
+| `param-transform-alt-case-operators` | the case messages' Bash 4.0 spellings when the minimum supported Bash is from 4.0 to 5.0: `"${v^^}"`, `"${v^}"`, `"${V,,}"` | no | yes | yes | yes | yes | yes | yes | yes | yes | yes | no |
 | `param-transform-alt-declare-p` | the `@A` message's `declare -p`, whose output re-creates the variable | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | no |
 | `param-transform-alt-printf-b` | the `@E` message's `printf '%b'` expanding backslash escapes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes |
 | `param-transform-alt-printf-q` | the `@Q` message's `printf '%q'`, whose output `eval` reads back as the same value | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | no |
-| `param-transform-alt-tr` | the `tr` examples the `@U`, `@u` and `@L` messages print for a target older than 4.0, written exactly as printed | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes |
+| `param-transform-alt-tr` | the `tr` examples the `@U`, `@u` and `@L` messages print when the minimum supported Bash is older than 4.0, written exactly as printed | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes |
 | `param-transform-eapa` | the other Bash 4.4 operators `${v@E}`, `${v@P}`, `${v@A}`, `${v@a}` | no | no | no | no | no | yes | yes | yes | yes | yes | no |
 | `param-transform-k-lower` | `${a[@]@k}` key-value pairs as separate words | no | no | no | no | no | no | no | no | yes | yes | no |
 | `param-transform-k-upper` | `${a[@]@K}` quoted key-value pairs | no | no | no | no | no | no | no | yes | yes | yes | no |
@@ -327,7 +358,7 @@ How to read it:
   matrix because it is the release just before the 4.2 boundary of `declare -g` and `lastpipe`.
   Bash 4.0 is the release just before the 4.1 boundary of `{fd}` redirections.
 - **POSIX-only gates.** The rows for `[[`, `let` and `source`, the rule table's `every`, are "yes" on
-  every Bash in the matrix and "no" under dash, so no `shellVersion` can change whether they report.
+  every Bash in the matrix and "no" under dash, so no `minBashVersion` can change whether they report.
   dash runs a script past each one without a syntax error, which is why a shell's own version check
   can guard them; see [A branch for one shell](#a-branch-for-one-shell).
 - **Parameter transformations.** `@Q`, `@E`, `@P`, `@A` and `@a` start working in 4.4; `@U`, `@u`,
@@ -352,7 +383,7 @@ How to read it:
   running `scripts/compat-matrix/run.sh`.
 - **Alternatives.** Every alternative a message recommends for a Bash target works on Bash 3.2,
   except `param-transform-alt-case-operators` (`"${v^^}"` and its twins), which the
-  `no-parameter-transformation` message offers only for a target from 4.0 to 5.0, where it works.
+  `no-parameter-transformation` message offers only when the minimum supported Bash is from 4.0 to 5.0, where it works.
   The ones that are "no" under dash (`< <(cmd)`, the `mapfile` suggestion's array loop, the
   `${arr[$((${#arr[@]}-1))]}` count, `printf -v`, `printf '%q'`, `declare -p`, the `${a[@]+…}` and
   `${a[*]-}` guards, `$'\303\251'`) use Bash syntax and appear only in Bash-target messages; the

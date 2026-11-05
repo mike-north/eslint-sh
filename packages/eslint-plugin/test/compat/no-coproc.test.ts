@@ -8,7 +8,7 @@ import { describe } from 'vitest';
 import { noCoproc } from '../../src/rules/compat/no-coproc.js';
 import { runShellRuleTests } from '../rule-tester.js';
 
-const BASH_3_2 = { dialect: 'bash', shellVersion: '3.2' } as const;
+const BASH_3_2 = { dialect: 'bash', minBashVersion: '3.2' } as const;
 
 /** One report spanning `line:column`..`endLine:endColumn`. */
 function reported(
@@ -33,13 +33,13 @@ const NAMED_PIPE = 'mkfifo /tmp/p\ncat < /tmp/p &\n';
 describe('sh/compat/no-coproc', () => {
   runShellRuleTests('compat/no-coproc', noCoproc, {
     valid: [
-      { name: '(b) bash 4.0', code: 'coproc cat\n', languageOptions: { shellVersion: '4.0' } },
+      { name: '(b) bash 4.0', code: 'coproc cat\n', languageOptions: { minBashVersion: '4.0' } },
       {
         name: '(b) bash 5.2',
         code: 'coproc foo { cat; }\n',
-        languageOptions: { shellVersion: '5.2' },
+        languageOptions: { minBashVersion: '5.2' },
       },
-      { name: '(b) shellVersion unset', code: 'coproc cat\n' },
+      { name: '(b) minBashVersion unset', code: 'coproc cat\n' },
       { name: '(c) named pipe at bash 3.2', code: NAMED_PIPE, languageOptions: BASH_3_2 },
       {
         name: '(c) named pipe under posix',
@@ -58,7 +58,7 @@ describe('sh/compat/no-coproc', () => {
       {
         name: '(a) named coproc with a brace group',
         code: 'coproc foo { cat; }\n',
-        languageOptions: { shellVersion: '3' },
+        languageOptions: { minBashVersion: '3' },
         errors: [reported('bash 3', 1, 1, 1, 20)],
       },
       {
@@ -70,7 +70,7 @@ describe('sh/compat/no-coproc', () => {
       {
         name: '(a) posix reads coproc as an ordinary command',
         code: 'coproc cat\n',
-        languageOptions: { dialect: 'posix', shellVersion: '5.2' },
+        languageOptions: { dialect: 'posix' },
         errors: [reported('POSIX sh', 1, 1, 1, 11)],
       },
       {

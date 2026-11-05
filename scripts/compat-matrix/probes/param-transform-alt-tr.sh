@@ -1,5 +1,5 @@
 # feature: compat/no-parameter-transformation advice
-# checks: the `tr` examples the `@U`, `@u` and `@L` messages print for a target older than 4.0, written exactly as printed
+# checks: the `tr` examples the `@U`, `@u` and `@L` messages print when the minimum supported Bash is older than 4.0, written exactly as printed
 # expect: HELLO Hello hello
 v=hello
 a=$(printf '%s' "$v" | tr '[:lower:]' '[:upper:]')

@@ -14,7 +14,7 @@ export default defineConfig([
     files: ['**/*.sh'],
     plugins: { sh },
     language: 'sh/sh',
-    languageOptions: { dialect: 'bash', shellVersion: '3.2' },
+    languageOptions: { dialect: 'bash', minBashVersion: '3.2' },
     extends: [sh.configs.recommended],
   },
 ]);

@@ -113,11 +113,12 @@ export class ShellLanguage implements Language {
 
   /**
    * Validates `languageOptions.dialect` (must be one of the five supported
-   * dialects, if present), `languageOptions.shellVersion` (must be a
-   * string matching the `MAJOR[.MINOR]` numeric shape, if present), and
+   * dialects, if present), `languageOptions.minBashVersion` (must be a
+   * string matching the `MAJOR[.MINOR]` numeric shape, if present, and
+   * applies only to `bash` and `bats`), and
    * `languageOptions.directivePrefix` (must be a valid directive-comment
-   * label, if present). Unknown keys are silently ignored, per the
-   * `Language` contract. See `shell-language-options.ts`'s
+   * label, if present). The removed `shellVersion` key throws with
+   * migration guidance; other unknown keys are silently ignored. See `shell-language-options.ts`'s
    * `validateShellLanguageOptions` for the full rationale.
    */
   validateLanguageOptions(languageOptions: ShellLanguageOptions): void {
@@ -196,8 +197,8 @@ export class ShellLanguage implements Language {
    * present, but `?? 'eslint'` stays as an explicit, honest fallback for
    * direct construction (e.g. tests that skip the `Language` normalization
    * step), mirroring `parse()`'s `dialect` default above. `dialect` and
-   * `shellVersion` are forwarded so rules read the same normalized values
-   * through `sourceCode.dialect` / `sourceCode.shellVersion`.
+   * `minBashVersion` are forwarded so rules read the same normalized values
+   * through `sourceCode.dialect` / `sourceCode.minBashVersion`.
    */
   createSourceCode(
     file: File,
@@ -209,9 +210,9 @@ export class ShellLanguage implements Language {
       ast: parseResult.ast,
       directivePrefix: context.languageOptions.directivePrefix ?? 'eslint',
       dialect: context.languageOptions.dialect ?? 'bash',
-      ...(context.languageOptions.shellVersion === undefined
+      ...(context.languageOptions.minBashVersion === undefined
         ? {}
-        : { shellVersion: context.languageOptions.shellVersion }),
+        : { minBashVersion: context.languageOptions.minBashVersion }),
     });
   }
 }

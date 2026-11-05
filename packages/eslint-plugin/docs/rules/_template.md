@@ -15,7 +15,7 @@
   `{"options": {"maxNesting": 2}, "dialect": "bash"}`, then the usual closing. See any
   existing page, e.g. `max-script-complexity.md`, for the exact spelling.
 
-  Keys: `options` (the rule's options value), `dialect`, `shellVersion`, `convention`
+  Keys: `options` (the rule's options value), `dialect`, `minBashVersion`, `convention`
   (`"commentPragma"`) and `filename`. Under `### Incorrect` you may also state what the prose
   claims exactly: `findings` (a count), `messageIds` (in report order), `output` (the source
   after autofix) and `suggestionOutputs`. A typo in the annotation fails the test.
@@ -38,7 +38,7 @@
 
 <Why this policy matters for shell scripts, and exactly what the rule reports. Say which
 node types or constructs it inspects and which it deliberately ignores. If the rule depends on
-`languageOptions` (`dialect`, `shellVersion`), say how.>
+`languageOptions` (`dialect`, `minBashVersion`), say how.>
 
 ## Options
 

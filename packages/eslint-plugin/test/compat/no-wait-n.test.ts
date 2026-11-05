@@ -10,7 +10,7 @@ import { describe } from 'vitest';
 import { noWaitN } from '../../src/rules/compat/no-wait-n.js';
 import { runShellRuleTests } from '../rule-tester.js';
 
-const BASH_3_2 = { dialect: 'bash', shellVersion: '3.2' } as const;
+const BASH_3_2 = { dialect: 'bash', minBashVersion: '3.2' } as const;
 
 /** One report on line 1, columns `column`..`endColumn`. */
 function reported(column: number, endColumn: number, target = 'bash 3.2') {
@@ -27,8 +27,8 @@ function reported(column: number, endColumn: number, target = 'bash 3.2') {
 describe('sh/compat/no-wait-n', () => {
   runShellRuleTests('compat/no-wait-n', noWaitN, {
     valid: [
-      { name: '(b) bash 4.3', code: 'wait -n\n', languageOptions: { shellVersion: '4.3' } },
-      { name: '(b) shellVersion unset', code: 'wait -n\n' },
+      { name: '(b) bash 4.3', code: 'wait -n\n', languageOptions: { minBashVersion: '4.3' } },
+      { name: '(b) minBashVersion unset', code: 'wait -n\n' },
       { name: '(c) the suggested wait on a PID', code: 'wait "$pid"\n', languageOptions: BASH_3_2 },
       { name: 'a bare wait', code: 'wait\n', languageOptions: BASH_3_2 },
       { name: 'another option', code: 'wait -f "$pid"\n', languageOptions: BASH_3_2 },
@@ -56,7 +56,7 @@ describe('sh/compat/no-wait-n', () => {
       {
         name: '(a) inside a cluster, at bash 4.2',
         code: 'wait -fn\n',
-        languageOptions: { shellVersion: '4.2' },
+        languageOptions: { minBashVersion: '4.2' },
         errors: [reported(6, 9, 'bash 4.2')],
       },
       {
@@ -74,7 +74,7 @@ describe('sh/compat/no-wait-n', () => {
       {
         name: '(a) posix, any version',
         code: 'wait -n\n',
-        languageOptions: { dialect: 'posix', shellVersion: '5.2' },
+        languageOptions: { dialect: 'posix' },
         errors: [reported(6, 8, 'POSIX sh')],
       },
       {

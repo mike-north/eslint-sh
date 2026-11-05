@@ -29,11 +29,11 @@ function reported(line: number, column: number) {
 describe('sh/compat/no-let', () => {
   runShellRuleTests('compat/no-let', noLet, {
     valid: [
-      { name: '(b) bash with no shellVersion', code: 'let n=1+2\n' },
+      { name: '(b) bash with no minBashVersion', code: 'let n=1+2\n' },
       {
         name: '(b) every bash has it, so bash 3.2 is clean',
         code: 'let n=1+2\n',
-        languageOptions: { dialect: 'bash', shellVersion: '3.2' },
+        languageOptions: { dialect: 'bash', minBashVersion: '3.2' },
       },
       { name: '(b) bats', code: 'let n=1+2\n', languageOptions: { dialect: 'bats' } },
       { name: '(b) mksh', code: 'let n=1+2\n', languageOptions: { dialect: 'mksh' } },
@@ -92,9 +92,9 @@ describe('sh/compat/no-let', () => {
         errors: [reported(1, 1)],
       },
       {
-        name: '(a) a shellVersion does not make it available',
+        name: '(a) a minBashVersion does not make it available',
         code: 'let n=1\n',
-        languageOptions: { dialect: 'posix', shellVersion: '5.2' },
+        languageOptions: { dialect: 'posix' },
         errors: [reported(1, 1)],
       },
       {

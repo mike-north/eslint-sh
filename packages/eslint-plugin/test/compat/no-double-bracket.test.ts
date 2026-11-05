@@ -29,11 +29,11 @@ function reported(line: number, column: number) {
 describe('sh/compat/no-double-bracket', () => {
   runShellRuleTests('compat/no-double-bracket', noDoubleBracket, {
     valid: [
-      { name: '(b) bash with no shellVersion', code: '[[ "$a" == b ]]\n' },
+      { name: '(b) bash with no minBashVersion', code: '[[ "$a" == b ]]\n' },
       {
         name: '(b) every bash has it, so bash 3.2 is clean',
         code: '[[ "$a" == b ]]\n',
-        languageOptions: { dialect: 'bash', shellVersion: '3.2' },
+        languageOptions: { dialect: 'bash', minBashVersion: '3.2' },
       },
       { name: '(b) bats', code: '[[ "$a" == b ]]\n', languageOptions: { dialect: 'bats' } },
       { name: '(b) mksh', code: '[[ "$a" == b ]]\n', languageOptions: { dialect: 'mksh' } },
@@ -96,9 +96,9 @@ describe('sh/compat/no-double-bracket', () => {
         errors: [reported(1, 4)],
       },
       {
-        name: '(a) a shellVersion does not make it available',
+        name: '(a) a minBashVersion does not make it available',
         code: '[[ a ]]\n',
-        languageOptions: { dialect: 'posix', shellVersion: '5.2' },
+        languageOptions: { dialect: 'posix' },
         errors: [reported(1, 1)],
       },
       {

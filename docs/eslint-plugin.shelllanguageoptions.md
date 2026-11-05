@@ -4,7 +4,7 @@
 
 ## ShellLanguageOptions interface
 
-`languageOptions` accepted by [ShellLanguage](./eslint-plugin.shelllanguage.md)<!-- -->: `dialect` selects mvdan/sh's `LangVariant` through a consumer-owned mapping (default `"bash"`<!-- -->); `shellVersion` is consumed by the rule layer (e.g. the bash-3.2 compatibility pack), never by the parser itself.
+`languageOptions` accepted by [ShellLanguage](./eslint-plugin.shelllanguage.md)<!-- -->: `dialect` selects mvdan/sh's `LangVariant` through a consumer-owned mapping (default `"bash"`<!-- -->); `minBashVersion` is consumed by the rule layer (e.g. the bash-3.2 compatibility pack), never by the parser itself.
 
 Extends `Record<string, unknown>` (rather than a bare interface) so this type satisfies the `@eslint/core` package's `LanguageOptions` bound (itself `Record<string, unknown>`<!-- -->) wherever it is used as a `Language`<!-- -->/`SourceCode` type parameter — ESLint's own contract for language options is that they are arbitrary user-supplied records, not a closed shape.
 
@@ -82,7 +82,7 @@ _(Optional)_ The prefix directive/inline-config comments must start with — e.g
 </td></tr>
 <tr><td>
 
-[shellVersion?](./eslint-plugin.shelllanguageoptions.shellversion.md)
+[minBashVersion?](./eslint-plugin.shelllanguageoptions.minbashversion.md)
 
 
 </td><td>
@@ -97,7 +97,7 @@ string
 
 </td><td>
 
-_(Optional)_ The Bash version (`MAJOR[.MINOR]`<!-- -->, such as `"3.2"`<!-- -->) the scripts must run on. The parser ignores it. The `compat/*` rules read it: unset means the newest version, versions compare numerically by major then minor, and under `dialect: "posix"` Bash-only features are unavailable at any version.
+_(Optional)_ The minimum Bash version (`MAJOR[.MINOR]`<!-- -->, such as `"3.2"`<!-- -->) the script must support, including every newer Bash. Only valid with the `bash` or `bats` dialect (the default is `bash`<!-- -->). The parser ignores it; `compat/*` rules report features unavailable at this floor. Unset means no Bash version constraint. Versions compare numerically by major then minor, with no upper version limit.
 
 
 </td></tr>

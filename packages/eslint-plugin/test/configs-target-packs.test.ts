@@ -4,7 +4,7 @@
  *
  * Every expected value is written by hand from the issue and the catalog:
  *
- * - criterion 1: `bash-3.2` is `languageOptions.shellVersion: '3.2'` plus
+ * - criterion 1: `bash-3.2` is `languageOptions.minBashVersion: '3.2'` plus
  *   twenty-one `compat/*` version gates; empty-array nounset checks require
  *   an explicit opt-in because non-local safety contracts can cause noise.
  *   `posix-portable` retains all twenty-two version gates, the POSIX-only
@@ -65,8 +65,8 @@ describe("sh.configs['bash-3.2'] membership and shape (criterion 1)", () => {
     expect(pack.rules).toEqual(Object.fromEntries(COMPAT_GATES.map((rule) => [rule, 'error'])));
   });
 
-  it('targets Bash 3.2 and nothing else through languageOptions', () => {
-    expect(pack.languageOptions).toEqual({ dialect: 'bash', shellVersion: '3.2' });
+  it('requires Bash 3.2 support through languageOptions', () => {
+    expect(pack.languageOptions).toEqual({ dialect: 'bash', minBashVersion: '3.2' });
   });
 
   it('is a files-less single object that registers this plugin and selects sh/sh', () => {
@@ -96,7 +96,7 @@ describe("sh.configs['posix-portable'] membership and shape (criterion 1)", () =
     });
   });
 
-  it('selects the posix dialect and sets no shellVersion', () => {
+  it('selects the posix dialect and sets no minBashVersion', () => {
     expect(pack.languageOptions).toEqual({ dialect: 'posix' });
   });
 
@@ -158,14 +158,14 @@ describe('bash-3.2 end to end', () => {
   });
 
   it.each([
-    { shellVersion: '3.2', count: 1 },
-    { shellVersion: '4.3', count: 1 },
-    { shellVersion: '4.4', count: 0 },
-  ])('honors the explicit opt-in on Bash $shellVersion', ({ shellVersion, count }) => {
+    { minBashVersion: '3.2', count: 1 },
+    { minBashVersion: '4.3', count: 1 },
+    { minBashVersion: '4.4', count: 0 },
+  ])('honors the explicit opt-in on Bash $minBashVersion', ({ minBashVersion, count }) => {
     const config = defineConfig({
       files: ['**/*.sh'],
       extends: [sh.configs['bash-3.2']],
-      languageOptions: { shellVersion },
+      languageOptions: { minBashVersion },
       rules: { 'sh/compat/no-nounset-empty-array': 'error' },
     });
     const messages = new Linter().verify(emptyArraySource, config, { filename: 'script.sh' });

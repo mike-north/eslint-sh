@@ -14,7 +14,7 @@ import sh from '../../src/index.js';
 import { noNounsetEmptyArray } from '../../src/rules/compat/no-nounset-empty-array.js';
 import { runShellRuleTests } from '../rule-tester.js';
 
-const BASH_3_2 = { dialect: 'bash', shellVersion: '3.2' } as const;
+const BASH_3_2 = { dialect: 'bash', minBashVersion: '3.2' } as const;
 
 /** The guarded spelling the message and suggestion show. */
 function guard(name: string, subscript: '@' | '*'): string {
@@ -52,9 +52,9 @@ describe('sh/compat/no-nounset-empty-array', () => {
       {
         name: '(b) bash 4.4',
         code: 'set -u\nf "${a[@]}"\n',
-        languageOptions: { shellVersion: '4.4' },
+        languageOptions: { minBashVersion: '4.4' },
       },
-      { name: '(b) shellVersion unset', code: 'set -u\nf "${a[@]}"\n' },
+      { name: '(b) minBashVersion unset', code: 'set -u\nf "${a[@]}"\n' },
       {
         name: '(b) no set -u in the file',
         code: 'set -e\nf "${a[@]}"\n',
@@ -108,7 +108,7 @@ describe('sh/compat/no-nounset-empty-array', () => {
       {
         name: '(a) "${a[*]}" keeps its one word with the - guard',
         code: 'set -euo pipefail\nfor x in "${a[*]}"; do :; done\n',
-        languageOptions: { shellVersion: '4.3' },
+        languageOptions: { minBashVersion: '4.3' },
         errors: [
           reported(
             'a',
@@ -135,7 +135,7 @@ describe('sh/compat/no-nounset-empty-array', () => {
         errors: [
           {
             message:
-              'This expansion is not proven safe. If this array is empty, `${a[@]}` under `set -u` needs bash 4.4 or newer, but this file targets bash 3.2, where it aborts with "unbound variable". Guard it, for example `${a[@]+"${a[@]}"}`.',
+              'This expansion is not proven safe. If this array is empty, `${a[@]}` under `set -u` needs bash 4.4 or newer, but this file must support bash 3.2, where it aborts with "unbound variable". Guard it, for example `${a[@]+"${a[@]}"}`.',
             line: 2,
             column: 4,
             endLine: 2,

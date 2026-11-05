@@ -9,7 +9,7 @@ import { describe } from 'vitest';
 import { noDeclareG } from '../../src/rules/compat/no-declare-g.js';
 import { runShellRuleTests } from '../rule-tester.js';
 
-const BASH_3_2 = { dialect: 'bash', shellVersion: '3.2' } as const;
+const BASH_3_2 = { dialect: 'bash', minBashVersion: '3.2' } as const;
 
 /** One report on `line`, columns `column`..`endColumn`. */
 function reported(
@@ -35,18 +35,18 @@ describe('sh/compat/no-declare-g', () => {
       {
         name: '(b) bash 4.2',
         code: 'f() { declare -g x=1; }\n',
-        languageOptions: { shellVersion: '4.2' },
+        languageOptions: { minBashVersion: '4.2' },
       },
       {
         name: '(b) bash 5.2',
         code: 'f() { typeset -g x=1; }\n',
-        languageOptions: { shellVersion: '5.2' },
+        languageOptions: { minBashVersion: '5.2' },
       },
-      { name: '(b) shellVersion unset', code: 'f() { declare -g x=1; }\n' },
+      { name: '(b) minBashVersion unset', code: 'f() { declare -g x=1; }\n' },
       {
         name: '(b) bash 4.1 is older, but 4.10 is not',
         code: 'declare -g x\n',
-        languageOptions: { shellVersion: '4.10' },
+        languageOptions: { minBashVersion: '4.10' },
       },
       { name: '(c) plain assignment', code: 'f() { x=1; }\n', languageOptions: BASH_3_2 },
       { name: '(c) export assignment', code: 'f() { export x=1; }\n', languageOptions: BASH_3_2 },
@@ -70,7 +70,7 @@ describe('sh/compat/no-declare-g', () => {
       {
         name: '(a) typeset -g at bash 4.1',
         code: 'typeset -g x\n',
-        languageOptions: { shellVersion: '4.1' },
+        languageOptions: { minBashVersion: '4.1' },
         errors: [reported('typeset', 'bash 4.1', 1, 9, 11)],
       },
       {
@@ -228,7 +228,7 @@ describe('sh/compat/no-declare-g', () => {
       {
         name: '(a) posix, any version',
         code: 'declare -g x\n',
-        languageOptions: { dialect: 'posix', shellVersion: '5.2' },
+        languageOptions: { dialect: 'posix' },
         errors: [reported('declare', 'POSIX sh', 1, 9, 11)],
       },
       {
