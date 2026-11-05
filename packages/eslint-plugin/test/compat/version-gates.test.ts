@@ -47,6 +47,8 @@ describe('isFeatureAvailable: gate table rows (criterion 1)', () => {
     ['waitNext', '4.3', true],
     ['epochVariables', '4.4', false],
     ['epochVariables', '5.0', true],
+    ['braceSequencePaddingStep', '3.2', false],
+    ['braceSequencePaddingStep', '4.0', true],
     ['globstar', '3.2', false],
     ['globstar', '4.0', true],
     ['appendAllRedirect', '3.2', false],
@@ -164,6 +166,7 @@ describe('describeGate', () => {
 describe('isFeatureAvailable: rows from issues #225-#239 under posix', () => {
   it.each([
     'appendAllRedirect',
+    'braceSequencePaddingStep',
     'caseAttributes',
     'caseFallthrough',
     'epochVariables',
