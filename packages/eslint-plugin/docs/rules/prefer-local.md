@@ -106,6 +106,10 @@ This rule takes one options object:
 }
 ```
 
+Regex syntax errors fail when this rule first runs on a file, naming the rule, option and
+pattern. `--print-config` will not catch any regex syntax errors. See the
+[shared compilation contract](./README.md#regular-expression-options).
+
 ### Matching examples
 
 These examples use only this rule; a finding means the assignment needs `local`.

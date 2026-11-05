@@ -13,6 +13,11 @@ Migration: custom sources invalid under `u` now raise configuration errors namin
 the rule, option and pattern. Examples include `\-` outside a character class,
 `\q` (including `[\q]`) and incomplete quantifiers such as `a{,5}`. Remove an
 unnecessary identity escape or escape literal braces. `[\-]` remains valid: an
-escaped hyphen inside a character class does not need migration. JSON-schema
-checks still validate option shapes; the shared compiler validates regex syntax
-with the flags actually used, on the first file linted with the rule.
+escaped hyphen inside a character class does not need migration.
+
+All regex syntax errors, including `(`, fail when the enabled rule first runs on
+a file, naming the rule, option and pattern; the ESLint CLI exits with status 2.
+`--print-config` will not catch any regex syntax errors. JSON-schema checks still
+validate option shapes, but regex syntax is checked only by the shared compiler
+with the actual flags. ESLint's flagless `regex` format is deliberately omitted:
+it would reject valid Unicode sources such as `^[\u{41}-\u{5A}]+$`.

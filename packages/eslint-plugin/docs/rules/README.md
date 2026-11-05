@@ -92,10 +92,16 @@ Thus `patterns: ['token']` catches `--TOKEN` in `no-secret-flags`, but does not 
 write `\\p{Lu}` in a JavaScript string to match an uppercase Unicode letter.
 
 The shared compiler validates syntax with these actual flags, then applies the
-[pattern-safety guard](./no-secret-flags.md#patterns-run-against-script-controlled-text). Invalid sources are configuration
-errors naming the rule, option (including the array index) and pattern. They surface when
-ESLint creates the rule for the first linted file, rather than through flagless JSON-schema
-`regex` validation. The schemas still check option types and array lengths.
+[pattern-safety guard](./no-secret-flags.md#patterns-run-against-script-controlled-text).
+All regex syntax errors, including `(`, fail when the enabled rule first runs on a file.
+The error names the rule, option (including the array index) and pattern; ESLint reports
+"Occurred while linting <file>" and exits with status 2.
+
+Config resolution does not compile regex sources: `--print-config` will not catch any regex syntax errors.
+The schemas still check option types and array lengths, but deliberately omit the `regex`
+format. ESLint validates that format without flags, which would reject Unicode-valid sources
+such as `^[\u{41}-\u{5A}]+$` (an uppercase-letter range under `u`). Keeping compilation in the
+rule allows these sources and gives every syntax error the same first-rule-run timing.
 
 Migration: sources accepted without `u` may now fail, including identity escapes such as
 `\-` outside a character class, `\q` (also invalid inside `[\q]`), and incomplete quantifiers

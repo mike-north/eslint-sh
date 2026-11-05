@@ -83,6 +83,10 @@ The rule matches parameter expansions only. These reads are not reported:
 }
 ```
 
+Regex syntax errors fail when this rule first runs on a file, naming the rule, option and
+pattern. `--print-config` will not catch any regex syntax errors. See the
+[shared compilation contract](./README.md#regular-expression-options).
+
 ### Matching examples
 
 These examples use only this rule; `patterns` replaces the defaults. Option values below are JSON.
