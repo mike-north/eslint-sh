@@ -135,6 +135,8 @@ Preserve release history.
   await writeFile(join(source, 'later.txt'), 'The changeset predates the checkout boundary.\n');
   await commit('Move beyond the changeset commit');
   const requests = [];
+  /** Registry state may advance while a workflow waits; later plan reads must observe the new version. */
+  let publishedVersion = '1.0.0';
   /** A private Git endpoint always challenges; a public one uses Git's actual smart HTTP backend. */
   const server = createServer(async (request, response) => {
     requests.push(`${request.method} ${request.url}`);
@@ -198,8 +200,8 @@ Preserve release history.
         response.end(
           JSON.stringify({
             name,
-            'dist-tags': { latest: '1.0.0' },
-            versions: { '1.0.0': { name, version: '1.0.0' } },
+            'dist-tags': { latest: publishedVersion },
+            versions: { [publishedVersion]: { name, version: publishedVersion } },
           }),
         );
       }
@@ -217,6 +219,27 @@ Preserve release history.
     source,
     changesetCommit,
     requests,
+    /** Models a prior serialized run finishing publication before the next run selects its mode. */
+    published(version) {
+      publishedVersion = version;
+    },
+    /** Executes the workflow's stale-event guard against a real local checkout and trigger SHA. */
+    async checkRevision(cwd, script, trigger = undefined) {
+      const output = join(cwd, 'revision-output');
+      await writeFile(output, '');
+      const result = await command(
+        'bash',
+        ['--noprofile', '--norc', '-e', '-o', 'pipefail', '-c', script],
+        cwd,
+        {
+          ...env,
+          GITHUB_OUTPUT: output,
+          TRIGGER_SHA: trigger ?? (await git(['rev-parse', 'HEAD'], cwd)),
+        },
+      );
+      assert.equal(result.status, 0, result.stdout + result.stderr);
+      return readFile(output, 'utf8');
+    },
     /** Models checkout's depth before its temporary authentication has been removed. */
     async clone(depth, visibility = 'private') {
       const cwd = join(root, `clone-${cloneId++}`);

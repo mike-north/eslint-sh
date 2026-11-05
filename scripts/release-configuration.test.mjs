@@ -93,6 +93,56 @@ function assertReleaseJobs(document) {
   assert.equal(document.jobs.publish.environment, 'npm-publish');
 }
 
+/** The selector and both writing jobs share one lock; publication must finish before another run starts. */
+function assertReleaseConcurrency(document) {
+  assert.deepEqual(document.concurrency, {
+    group: '${{ github.workflow }}-${{ github.ref }}',
+    'cancel-in-progress': false,
+    queue: 'max',
+  });
+}
+
+test('release concurrency serializes the entire workflow without cancelling publication', () => {
+  assertReleaseConcurrency(release);
+});
+
+test('release concurrency rejects a missing lock, cancellation, or a per-run lock', () => {
+  const fixture = {
+    concurrency: {
+      group: '${{ github.workflow }}-${{ github.ref }}',
+      'cancel-in-progress': false,
+      queue: 'max',
+    },
+  };
+  assert.doesNotThrow(() => assertReleaseConcurrency(fixture));
+  assert.throws(() => assertReleaseConcurrency({}));
+  for (const change of [
+    { 'cancel-in-progress': true },
+    { group: '${{ github.run_id }}' },
+    { queue: 'single' },
+  ]) {
+    assert.throws(() =>
+      assertReleaseConcurrency({ concurrency: { ...fixture.concurrency, ...change } }),
+    );
+  }
+});
+
+test('queued stale pushes cannot select a version or publication after a newer main revision', async (t) => {
+  const selection = release.jobs['select-mode'];
+  assert.equal(actionStep(selection, 'actions/checkout').with.ref, '${{ github.ref }}');
+  const guard = selection.steps.find((step) => step.id === 'revision');
+  assert.ok(guard, 'selection must check the authenticated branch tip before using the event SHA');
+  assert.deepEqual(guard.env, { TRIGGER_SHA: '${{ github.sha }}' });
+  assert.equal(
+    actionStep(selection, 'changesets/action/select-mode').if,
+    "steps.revision.outputs.current == 'true'",
+  );
+  const fixture = await releaseFixture(t);
+  const checkout = await fixture.clone(1);
+  assert.equal(await fixture.checkRevision(checkout, guard.run), 'current=true\n');
+  assert.equal(await fixture.checkRevision(checkout, guard.run, fixture.changesetCommit), '');
+});
+
 for (const mode of ['version', 'publish']) {
   test(`${mode} rejects token or command inputs supplied only by a later step`, () => {
     const job = {
@@ -253,6 +303,9 @@ test('a Version Packages merge leaves no changesets and selects unpublished publ
     const dryRun = await fixture.dryRun(checkout, directory);
     assert.equal(dryRun.status, 0, dryRun.stdout + dryRun.stderr);
   }
+  // A later serialized run queries the registry again rather than reusing the earlier publish plan.
+  fixture.published('1.0.1');
+  assert.deepEqual(await fixture.publishPlan(checkout), []);
   assert.ok(
     fixture.requests.every((request) => request.startsWith('GET ')),
     'no registry writes are allowed',
@@ -326,11 +379,12 @@ test('every examples/* package is ignored by Changesets', () => {
 });
 
 /**
- * Assembles the release plan for `changesets` with Changesets' own libraries, loaded through
+ * Assembles a deliberate fixture plan with Changesets' own libraries, loaded through
  * `@changesets/cli` (which depends on them) so no git base branch is needed. Reads the real
- * workspace and `.changeset/config.json`; only the changesets are supplied by the caller.
+ * workspace and `.changeset/config.json`, but never the repository's pending changesets: both
+ * unversioned and already-versioned trees are valid inputs to the check/test gate.
  */
-async function releasePlanFor(readChangesets) {
+async function releasePlanFor(changesets) {
   const fromCli = createRequire(
     createRequire(import.meta.url).resolve('@changesets/cli/package.json'),
   );
@@ -344,7 +398,6 @@ async function releasePlanFor(readChangesets) {
     await load('@changesets/config')
   ).readConfig(repoRoot, packages);
   assert.equal(errors, undefined, `invalid .changeset/config.json: ${errors}`);
-  const changesets = await readChangesets(repoRoot, load);
   return (await load('@changesets/assemble-release-plan')).assembleReleasePlan(
     changesets,
     packages,
@@ -357,17 +410,25 @@ async function releasePlanFor(readChangesets) {
 const bumpedBy = (plan) =>
   plan.releases.filter(({ type }) => type !== 'none').map(({ name }) => name);
 
-/** The pending changesets bump the plugin, and the example pack depends on it through its peer range. */
+/** A breaking plugin release exercises the examples' peer ranges even after real changesets are consumed. */
 test('no examples/* package appears in the release plan with a version bump', async () => {
-  const plan = await releasePlanFor(async (root, load) =>
-    (await load('@changesets/read')).readChangesets(root),
-  );
+  const plan = await releasePlanFor([
+    {
+      id: 'example-peer-update',
+      summary: 'Exercise the ignored examples when their plugin peer changes.',
+      releases: [{ name: '@eslint-sh/eslint-plugin', type: 'major' }],
+    },
+  ]);
 
   const bumped = bumpedBy(plan);
   assert.ok(bumped.includes('@eslint-sh/eslint-plugin'), 'expected the plugin in the plan');
   for (const name of examplePackageNames) {
     assert.ok(!bumped.includes(name), `${name} must not be released: planned bumps are ${bumped}`);
   }
+});
+
+test('an already-versioned tree can have an empty release plan', async () => {
+  assert.deepEqual(bumpedBy(await releasePlanFor([])), []);
 });
 
 /**
@@ -379,7 +440,7 @@ test('no examples/* package appears in the release plan with a version bump', as
 test('a changeset for the private ast-services package still versions it', async () => {
   const manifest = JSON.parse(read('packages/ast-services/package.json'));
   assert.equal(manifest.private, true, 'this test is about a private workspace package');
-  const plan = await releasePlanFor(async () => [
+  const plan = await releasePlanFor([
     {
       id: 'probe',
       summary: 'probe',
