@@ -13,8 +13,50 @@
 /** A here-document operator whose delimiter, quoted or not, starts with a non-ASCII character. */
 const NON_ASCII_HEREDOC_DELIMITER = /<<-?[ \t]*['"\\]?[^\x00-\x7f]/u;
 
-/** A line that opens a here-document and ends inside a `(` it opened after the operator. */
-const HEREDOC_BEFORE_OPEN_PAREN = /<<-?[^\n]*\([^)\n]*\r?$/mu;
+/**
+ * Whether some physical line of `text` (split at `\n` only, so U+2028 and
+ * U+2029 do not end a line) opens a here-document with a real `<<` or `<<-`
+ * operator (not `<<<`) and ends inside a `(` opened after that operator. The
+ * line is scanned the way the shell tokenizes it: parentheses inside single or
+ * double quotes, after a backslash, or in a comment do not count, and neither
+ * does a `<<` inside them.
+ */
+function opensHeredocBeforeOpenParen(text) {
+  for (const raw of text.split('\n')) {
+    const line = raw.endsWith('\r') ? raw.slice(0, -1) : raw;
+    let quote = null;
+    let heredoc = false;
+    let depth = 0;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (quote === "'") {
+        if (ch === "'") quote = null;
+        continue;
+      }
+      if (ch === '\\') {
+        i++;
+        continue;
+      }
+      if (quote === '"') {
+        if (ch === '"') quote = null;
+        continue;
+      }
+      if (ch === "'" || ch === '"') quote = ch;
+      else if (ch === '#' && (i === 0 || /[ \t;&|()]/u.test(line[i - 1]))) break;
+      else if (ch === '<' && line[i + 1] === '<') {
+        if (line[i + 2] === '<') i += 2;
+        else {
+          heredoc = true;
+          depth = 0;
+          i++;
+        }
+      } else if (heredoc && ch === '(') depth++;
+      else if (heredoc && ch === ')' && depth > 0) depth--;
+    }
+    if (heredoc && depth > 0) return true;
+  }
+  return false;
+}
 
 /** A comment (a `#` at a word start) whose line ends in a backslash. */
 const COMMENT_ENDING_IN_BACKSLASH = /(?:^|[ \t;])#[^\n]*\\\r?$/mu;
@@ -66,7 +108,7 @@ const KNOWN_ISSUES = [
     matches: (failure, program) =>
       failure.signature === 'parse|(language)|original' &&
       program !== undefined &&
-      HEREDOC_BEFORE_OPEN_PAREN.test(program.text),
+      opensHeredocBeforeOpenParen(program.text),
   },
   {
     id: 'sh-ast-heredoc-crlf-literal-position',

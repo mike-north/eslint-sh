@@ -221,4 +221,19 @@ describe('knownIssueOf, a here-document body inside an open parenthesis', () => 
     }
     assert.equal(knownIssueOf(parseFailure, { text: 'cat <<X; (echo a)\nbody\nX\n' }), undefined);
   });
+
+  it('ignores parentheses that are quoted, escaped, commented out or not after a here-document', () => {
+    for (const text of [
+      "cat <<X; printf '%s' '('\nbody\nX\n",
+      'cat <<X; echo "("\nbody\nX\n',
+      'cat <<X; echo \\(\nbody\nX\n',
+      'cat <<X; : # (\nbody\nX\n',
+      "cat <<< '('\n",
+      'echo ( <<\n',
+      'cat <<X; (echo a\u2028b)\nbody\nX\n',
+      'cat <<X; $((1 + 2))\nbody\nX\n',
+    ]) {
+      assert.equal(knownIssueOf(parseFailure, { text }), undefined, JSON.stringify(text));
+    }
+  });
 });
