@@ -8,6 +8,23 @@ This document defines the architecture of the eslint-sh language plugin: how she
 
 ## Faithful parser boundary
 
+The user's 2026-11-05 responsibility clarification governs new work and review;
+see [AGENTS.md](../AGENTS.md). The underlying Go syntax implementation owns
+parser/printer behavior and fixes. Any modifications to that library go into a
+maintained Go fork; `sh-ast` pins a revision containing our fixes and builds WASM
+from it without waiting for upstream merge. Fork upkeep includes observing and
+incorporating upstream changes, with a return to upstream when it contains the
+required behavior. `sh-ast` supplies the faithful synchronous TypeScript binding.
+Reusable word/command interpretation belongs in an independent analysis middle
+layer, while this plugin owns ESLint projections, diagnostics, policy, and fixes.
+The dependency descriptions below still describe current `sh-ast/analyze`
+imports; those are extraction work, not authority to expand the syntax binding.
+There are no users of the TypeScript library, so necessary changes may hard break
+without compatibility aliases or migration support. The selected analysis home
+is the independent private repository `mike-north/sh-analysis`, with npm package
+name `sh-analysis`. This identity
+decision does not claim extraction or publication is complete.
+
 The plugin consumes the standalone `sh-ast` 0.5 syntax API, including its public traversal and current-tree printing operations. The spike and historical bridge measurements below record earlier decisions; their typedjson and parser-owned normalization contract is superseded by this boundary.
 
 Parsing preserves upstream fields and positions. ESLint-specific lowercasing, UTF-16 ranges/locations, nil-slice normalization, child enumeration, and synthetic views for auxiliary structs belong to `src/language/syntax-view.ts` in this repository. Real view nodes retain their original syntax association without mutating the syntax tree. Bounds come from `parseWithPositionsSync`'s separate `PositionSnapshot`, observed in bulk during the original parse. Projection queries that snapshot once per real node and never invokes live `nodePos`/`nodeEnd` operations. The snapshot belongs to the original source and raw-node identities; missing observations are errors, not a reason to fall back to current-tree operations. Later raw edits do not update this source view. Public `nodePos` and `nodeEnd` continue to observe edited syntax independently. Empty source uses a whole-source fallback when upstream bounds are invalid. Auxiliary view spans cover their children, or inherit an enclosing span if they have none; they are not upstream Nodes. One adaptation is deliberate: the parser treats only `\n` as a line break, so on CRLF input a line-final unbraced `ParamExp` or word-final `Lit` includes the `\r` of the `\r\n` in its bounds and value (`ls $z\r\n` puts `$z` at `[3,6]`), which sh-ast passes through faithfully (mike-north/sh-ast#59). The view ends any real node whose observed end falls between that `\r` and its `\n` one character earlier, drops the `\r` from that node's text fields, and `resolveWord`, the command-site index and the `ShellSourceCode` word and command helpers drop it from a static resolution of such a word, so a CRLF file lints, reports and fixes exactly like its LF equivalent. The raw syntax records and their positions are untouched.
