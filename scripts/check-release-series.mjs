@@ -4,15 +4,21 @@
  * Neither gate has an override; Changesets remains the oracle for dependency-driven bumps.
  */
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
-import { parse } from 'yaml';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 /** Every failure carries the policy, including malformed input that cannot be proven safe. */
 const policy =
   'This project stays in the 0.x series until the owner declares the shape stable. There is no override flag.';
 const root = process.cwd();
+
+/** Use the installed CLI's parser and SemVer contracts, keeping their versions aligned. */
+const fromCli = createRequire(
+  createRequire(import.meta.url).resolve('@changesets/cli/package.json'),
+);
+const semver = fromCli('semver');
 
 /** Walk source directories, never installed dependencies, generated output, or Git internals. */
 function* files(directory) {
@@ -28,21 +34,26 @@ function* files(directory) {
 function assertZero(version, identity) {
   if (
     typeof version !== 'string' ||
-    !/^0\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(version)
+    !semver.valid(version) ||
+    semver.major(version) !== 0 ||
+    !version.startsWith('0.') ||
+    version.trim() !== version
   ) {
     throw new Error(`${identity}: forbidden or invalid version ${JSON.stringify(version)}`);
   }
 }
 
 /** Parse only frontmatter, so release prose cannot masquerade as a bump declaration. */
-function checkChangesets() {
+async function checkChangesets() {
+  const { parseChangesetFile } = await import(
+    pathToFileURL(fromCli.resolve('@changesets/parse')).href
+  );
   for (const path of files(join(root, '.changeset'))) {
     if (!path.endsWith('.md') || path.endsWith('/README.md')) continue;
     const text = readFileSync(path, 'utf8');
-    const header = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text);
-    if (!header) throw new Error(`${path}: missing changeset frontmatter`);
-    for (const [name, bump] of Object.entries(parse(header[1]) ?? {})) {
-      if (bump === 'major') throw new Error(`${path}: ${name} declares a major bump`);
+    const { releases } = parseChangesetFile(text);
+    for (const { name, type } of releases) {
+      if (type === 'major') throw new Error(`${path}: ${name} declares a major bump`);
     }
   }
 }
@@ -52,43 +63,44 @@ function checkChangesets() {
  * pnpm's workspace glob. Examples are development consumers, not release artifacts.
  */
 function checkVersions() {
-  const publicNames = new Set();
   const manifests = [join(root, 'package.json'), ...files(join(root, 'packages'))];
   for (const path of manifests.filter((path) => path.endsWith('/package.json'))) {
     const manifest = JSON.parse(readFileSync(path, 'utf8'));
     if (manifest.private === true) continue;
     assertZero(manifest.version, path);
-    publicNames.add(manifest.name);
   }
-  // The installed CLI computes exactly the plan used by versioning, including fixed/linked
-  // groups and dependency propagation. Its temporary output stays inside the checked tree.
-  const temporary = mkdtempSync(join(root, '.release-series-'));
-  try {
-    const output = join(temporary, 'plan.json');
-    const require = createRequire(import.meta.url);
-    const result = spawnSync(
-      process.execPath,
-      [require.resolve('@changesets/cli/bin.js'), 'status', '--output', output],
-      { cwd: root, encoding: 'utf8' },
-    );
-    if (result.error) throw result.error;
-    if (result.status !== 0)
-      throw new Error(`Changesets planning failed: ${result.stdout}${result.stderr}`);
-    const plan = JSON.parse(readFileSync(output, 'utf8'));
-    if (!Array.isArray(plan.releases)) throw new Error('Changesets returned no release plan');
-    for (const release of plan.releases) {
-      if (publicNames.has(release.name)) assertZero(release.newVersion, release.name);
+  // Planning is separate from status's Git-diff eligibility policy: shallow PR checkouts
+  // and consumed-changeset Version PRs still have valid plans. A child isolates planning
+  // failures and transports only the actual installed Changesets plan, never a fallback.
+  const result = spawnSync(
+    process.execPath,
+    [fileURLToPath(new URL('./release-series-plan.mjs', import.meta.url))],
+    { cwd: root, encoding: 'utf8' },
+  );
+  if (result.error) throw result.error;
+  if (result.status !== 0)
+    throw new Error(`Changesets planning failed: ${result.stdout}${result.stderr}`);
+  const plan = JSON.parse(result.stdout);
+  if (!Array.isArray(plan.releases)) throw new Error('Changesets returned no release plan');
+  // Private manifest metadata is exempt above, but every actual planned version is subject
+  // to the owner policy. Inspect the full plan so a forbidden provider cannot hide its
+  // forbidden dependents; preserve Changesets' order while identifying every failure by name.
+  const forbidden = [];
+  for (const release of plan.releases) {
+    try {
+      assertZero(release.newVersion, release.name);
+    } catch (error) {
+      forbidden.push(error.message);
     }
-  } finally {
-    rmSync(temporary, { recursive: true, force: true });
   }
+  if (forbidden.length) throw new Error(forbidden.join('\n'));
 }
 
 try {
   const [mode, ...extra] = process.argv.slice(2);
   if (extra.length || !['changesets', 'versions'].includes(mode))
     throw new Error('Expected changesets or versions');
-  if (mode === 'changesets') checkChangesets();
+  if (mode === 'changesets') await checkChangesets();
   else checkVersions();
 } catch (error) {
   console.error(`${error.message}\n${policy}`);
