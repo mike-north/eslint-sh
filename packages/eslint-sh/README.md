@@ -500,7 +500,7 @@ plugin's own `sh-ast` dependency, the same module instance its language parses w
 `sh-ast` directly.
 
 **Versioning.** `eslint-sh/syntax` and `eslint-sh/syntax/analyze` track the plugin's pinned
-`sh-ast` minor (currently `sh-ast@^0.9.0`). Under 0.x, a different `sh-ast` minor is a breaking
+`sh-ast` minor (currently `sh-ast@^0.10.0`). Under 0.x, a different `sh-ast` minor is a breaking
 change, so an `sh-ast` 0.x minor bump is a minor bump of this package, and the changelog entry
 names the new `sh-ast` version.
 
