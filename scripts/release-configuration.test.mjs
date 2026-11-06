@@ -5,8 +5,10 @@
  */
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, mkdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parse } from 'yaml';
@@ -798,3 +800,258 @@ test('G1 rejects major intent even for a private package', async (t) => {
   const run = await seriesFixture(t, { bump: 'major', privatePackage: true });
   assertSeriesFailure(run('changesets'));
 });
+
+/**
+ * Lifecycle snapshots own their Git history: an ancestor checkout cannot supply a missing
+ * main ref or changeset eligibility. Optional retained receipts preserve exact CLI inputs,
+ * process exits and fixture identities for investigating a failed gate.
+ */
+function lifecycleFixture(t, { version = '0.8.0', bump = 'minor' } = {}) {
+  const parent = process.env.RELEASE_GATE_TEST_EVIDENCE ?? tmpdir();
+  mkdirSync(parent, { recursive: true });
+  const root = mkdtempSync(join(parent, 'release-lifecycle-'));
+  if (!process.env.RELEASE_GATE_TEST_EVIDENCE) {
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+  }
+  const fromCli = createRequire(
+    createRequire(import.meta.url).resolve('@changesets/cli/package.json'),
+  );
+  const cli = fromCli.resolve('@changesets/cli/bin.js');
+  let receipt = 0;
+  const json = (path, value) => writeFileSync(join(root, path), JSON.stringify(value, null, 2));
+  /** Record the actual process result before an assertion can fail. */
+  const command = (executable, args, cwd = root, env = process.env) => {
+    const result = spawnSync(executable, args, { cwd, env, encoding: 'utf8' });
+    json(`receipt-${receipt++}.json`, {
+      executable,
+      args,
+      cwd,
+      status: result.status,
+      stdout: result.stdout,
+      stderr: result.stderr,
+    });
+    return result;
+  };
+  const git = (args, cwd = root) => {
+    const result = command('git', args, cwd);
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    return result.stdout.trim();
+  };
+  mkdirSync(join(root, 'packages/a'), { recursive: true });
+  mkdirSync(join(root, '.changeset'));
+  json('package.json', { name: 'lifecycle-root', private: true, workspaces: ['packages/*'] });
+  writeFileSync(join(root, 'pnpm-workspace.yaml'), 'packages:\n  - packages/*\n');
+  json('packages/a/package.json', { name: 'review-a', version });
+  json('.changeset/config.json', {
+    baseBranch: 'main',
+    changelog: false,
+    access: 'public',
+    commit: false,
+    privatePackages: { version: true, tag: false },
+  });
+  writeFileSync(join(root, '.gitignore'), 'receipt-*.json\noracle*.json\ncheckout/\n');
+  git(['init', '-b', 'main']);
+  git(['config', 'user.name', 'Mike North']);
+  git(['config', 'user.email', 'michael.l.north@gmail.com']);
+  const commit = (message) => {
+    git(['add', '.']);
+    git(['-c', 'core.hooksPath=/dev/null', 'commit', '-m', message]);
+  };
+  commit('Initial package snapshot');
+  git(['checkout', '-b', 'feature']);
+  if (bump !== null) {
+    writeFileSync(
+      join(root, '.changeset/change.md'),
+      `---\n"review-a": ${bump}\n---\n\nA major change in prose is not intent.\n`,
+    );
+    commit('Pending release');
+  }
+  /** Invoke the installed CLI; every version operation is confined to this disposable tree. */
+  const changeset = (args, cwd = root) => command(process.execPath, [cli, ...args], cwd);
+  const gate = (mode, cwd = root, env = process.env) =>
+    command(
+      process.execPath,
+      [fileURLToPath(new URL('./check-release-series.mjs', import.meta.url)), mode],
+      cwd,
+      env,
+    );
+  return { root, json, git, commit, changeset, gate, fromCli };
+}
+
+test('G2 accepts a real shallow detached 0.x PR snapshot without main', (t) => {
+  const f = lifecycleFixture(t);
+  const checkout = join(f.root, 'checkout');
+  f.git(['clone', '--depth=1', '--no-local', pathToFileURL(f.root).href, checkout]);
+  f.git(['checkout', '--detach'], checkout);
+  assert.equal(f.git(['rev-parse', '--is-shallow-repository'], checkout), 'true');
+  assert.equal(f.git(['branch', '--list', 'main'], checkout), '');
+  const cli = f.changeset(['status', '--output', 'oracle-plan.json'], checkout);
+  assert.notEqual(cli.status, 0, 'status eligibility requires main even for a safe snapshot');
+  const result = f.gate('versions', checkout);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+});
+
+test('G2 accepts a real 0.8.1 Version Packages snapshot after CLI consumes changesets', (t) => {
+  const f = lifecycleFixture(t, { bump: 'patch' });
+  const oracle = f.changeset(['status', '--output', 'oracle-before.json']);
+  assert.equal(oracle.status, 0, oracle.stdout + oracle.stderr);
+  assert.equal(
+    JSON.parse(readFileSync(join(f.root, 'oracle-before.json'))).releases[0].newVersion,
+    '0.8.1',
+  );
+  assert.equal(f.gate('versions').status, 0);
+  const version = f.changeset(['version']);
+  assert.equal(version.status, 0, version.stdout + version.stderr);
+  assert.equal(JSON.parse(readFileSync(join(f.root, 'packages/a/package.json'))).version, '0.8.1');
+  assert.deepEqual(
+    readdirSync(join(f.root, '.changeset')).filter((name) => name.endsWith('.md')),
+    [],
+  );
+  f.commit('Version Packages');
+  const eligibility = f.changeset(['status', '--output', 'oracle-after.json']);
+  assert.notEqual(eligibility.status, 0, 'consumed changesets no longer prove change eligibility');
+  const result = f.gate('versions');
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+});
+
+test('G1 accepts changeset add --empty output and exact empty frontmatter bytes', async (t) => {
+  const f = lifecycleFixture(t, { bump: null });
+  const add = f.changeset(['add', '--empty']);
+  assert.equal(add.status, 0, add.stdout + add.stderr);
+  const names = readdirSync(join(f.root, '.changeset')).filter((name) => name.endsWith('.md'));
+  assert.equal(names.length, 1);
+  const path = join(f.root, '.changeset', names[0]);
+  const generated = readFileSync(path, 'utf8');
+  const { parseChangesetFile } = await import(
+    pathToFileURL(f.fromCli.resolve('@changesets/parse')).href
+  );
+  // CLI auto-formatting depends on formatter discovery in the fixture's location. Both its
+  // actual output and the compact reviewer input must represent the same empty declaration.
+  assert.deepEqual(parseChangesetFile(generated).releases, []);
+  const oracle = f.changeset(['status', '--output', 'oracle-empty.json']);
+  assert.equal(oracle.status, 0, oracle.stdout + oracle.stderr);
+  assert.deepEqual(JSON.parse(readFileSync(join(f.root, 'oracle-empty.json'))).releases, []);
+  const result = f.gate('changesets');
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  writeFileSync(path, '---\n---\n');
+  const exact = f.gate('changesets');
+  assert.equal(exact.status, 0, exact.stdout + exact.stderr);
+});
+
+for (const version of ['0.8.0-rc..1', '0.8.0-01']) {
+  test(`G2 rejects malformed SemVer ${version} even with an empty real CLI plan`, (t) => {
+    const f = lifecycleFixture(t, { version, bump: null });
+    assert.equal(f.fromCli('semver').valid(version), null);
+    const oracle = f.changeset(['status', '--output', 'oracle-invalid.json']);
+    assert.equal(oracle.status, 0, oracle.stdout + oracle.stderr);
+    assert.deepEqual(JSON.parse(readFileSync(join(f.root, 'oracle-invalid.json'))).releases, []);
+    const result = f.gate('versions');
+    assertSeriesFailure(result);
+    assert.match(result.stderr, /invalid version/);
+  });
+}
+
+for (const [label, contents, valid, major] of [
+  ['empty mapping', '---\n{}\n---\n', true, false],
+  ['CRLF empty', '---\r\n---\r\n', true, false],
+  ['flow mapping', '---\n{ "review-a": minor }\n---\n\nmajor in prose', true, false],
+  ['quoted major', '---\n"review-a": "major"\n---\n', true, true],
+  ['missing frontmatter', 'major\n', false, false],
+  ['invalid YAML', '---\n"review-a": [\n---\n', false, false],
+  ['sequence frontmatter', '---\n- major\n---\n', false, false],
+  ['scalar frontmatter', '---\nmajor\n---\n', false, false],
+  ['invalid bump', '---\n"review-a": invalid\n---\n', false, false],
+]) {
+  test(`G1 follows supported Changesets syntax for ${label}`, async (t) => {
+    const f = lifecycleFixture(t, { bump: null });
+    const { parseChangesetFile } = await import(
+      pathToFileURL(f.fromCli.resolve('@changesets/parse')).href
+    );
+    if (valid) assert.doesNotThrow(() => parseChangesetFile(contents));
+    else assert.throws(() => parseChangesetFile(contents));
+    writeFileSync(join(f.root, '.changeset/change.md'), contents);
+    const result = f.gate('changesets');
+    if (!valid || major) assertSeriesFailure(result);
+    else assert.equal(result.status, 0, result.stdout + result.stderr);
+  });
+}
+
+for (const group of ['fixed', 'linked', 'dependency']) {
+  test(`G2 preserves real CLI ${group} planning`, (t) => {
+    const f = lifecycleFixture(t);
+    mkdirSync(join(f.root, 'packages/b'));
+    f.json('packages/b/package.json', {
+      name: 'review-b',
+      version: group === 'fixed' ? '0.8.0' : '0.4.2',
+      ...(group === 'dependency' ? { dependencies: { 'review-a': 'workspace:^0.8.0' } } : {}),
+    });
+    if (group !== 'dependency') {
+      const config = JSON.parse(readFileSync(join(f.root, '.changeset/config.json')));
+      f.json('.changeset/config.json', { ...config, [group]: [['review-a', 'review-b']] });
+      writeFileSync(
+        join(f.root, '.changeset/second.md'),
+        '---\n"review-b": patch\n---\n\nRelease the linked member.\n',
+      );
+    }
+    const oracle = f.changeset(['status', '--output', 'oracle-group.json']);
+    assert.equal(oracle.status, 0, oracle.stdout + oracle.stderr);
+    const planned = JSON.parse(readFileSync(join(f.root, 'oracle-group.json'))).releases;
+    assert.equal(planned.find((r) => r.name === 'review-a').newVersion, '0.9.0');
+    assert.equal(
+      planned.find((r) => r.name === 'review-b').newVersion,
+      group === 'dependency' ? '0.4.3' : '0.9.0',
+    );
+    const result = f.gate('versions');
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+  });
+}
+
+for (const [label, path, contents] of [
+  ['missing config', '.changeset/config.json', null],
+  ['missing root', 'package.json', null],
+  ['missing packages', 'packages', null],
+  ['missing changesets', '.changeset', null],
+  ['malformed manifest', 'packages/a/package.json', '{'],
+  ['malformed config', '.changeset/config.json', '{'],
+  ['invalid config', '.changeset/config.json', '{"access":"invalid"}'],
+  ['unknown package', '.changeset/change.md', '---\n"absent": minor\n---\n'],
+]) {
+  test(`G2 refuses ${label} with owner policy`, (t) => {
+    const f = lifecycleFixture(t);
+    if (contents === null) rmSync(join(f.root, path), { recursive: true, force: true });
+    else writeFileSync(join(f.root, path), contents);
+    if (label === 'invalid config') assert.notEqual(f.changeset(['status']).status, 0);
+    assertSeriesFailure(f.gate('versions'));
+  });
+}
+
+for (const [label, fault] of [
+  ['process exit', "console.error('planning fault 23'); process.exit(23);"],
+  ['malformed output', "console.log('not a plan'); process.exit(0);"],
+  ['missing releases', "console.log('{}'); process.exit(0);"],
+]) {
+  test(`G2 refuses planner ${label} with owner policy`, (t) => {
+    const f = lifecycleFixture(t, { bump: null });
+    const gate = fileURLToPath(new URL('./check-release-series.mjs', import.meta.url));
+    const preload = join(f.root, 'fault.cjs');
+    writeFileSync(preload, `if (process.argv[1] !== ${JSON.stringify(gate)}) { ${fault} }\n`);
+    assertSeriesFailure(
+      f.gate('versions', f.root, { ...process.env, NODE_OPTIONS: `--require ${preload}` }),
+    );
+  });
+}
+
+test('G2 accepts full valid 0.x prerelease/build SemVer and private metadata without versions', (t) => {
+  const f = lifecycleFixture(t, { version: '0.8.0-rc.1+build.01', bump: null });
+  mkdirSync(join(f.root, 'packages/a/syntax'), { recursive: true });
+  f.json('packages/a/syntax/package.json', { name: 'metadata', private: true });
+  const result = f.gate('versions');
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+});
+
+for (const version of ['v0.8.0', ' 0.8.0', '0.8.0 ', '0.08.0', '0.8.0-rc.01', '0.8.0+build..1']) {
+  test(`G2 refuses non-SemVer manifest spelling ${JSON.stringify(version)}`, (t) => {
+    const f = lifecycleFixture(t, { version, bump: null });
+    assertSeriesFailure(f.gate('versions'));
+  });
+}
