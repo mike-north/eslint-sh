@@ -73,7 +73,7 @@
     "test:soak-checks": "node --test scripts/corpus-soak/fix-checks.test.mjs",
     "test:soak-coverage": "node --test scripts/corpus-soak/shellcheck-coverage.test.mjs",
     "check:release-series": "node scripts/check-release-series.mjs changesets && node scripts/check-release-series.mjs versions",
-    "check:lint-ts": "eslint .",
+    "check:lint-ts": "eslint . && node scripts/check-no-implicit-any.mjs",
     "test:typescript-standards": "node --test scripts/typescript-standards.test.mjs"
   },
   "type": "module"
