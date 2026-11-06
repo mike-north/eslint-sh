@@ -87,10 +87,8 @@ describe("sh.configs['bash-3.2'] membership and shape (criterion 1)", () => {
 describe("sh.configs['posix-portable'] membership and shape (criterion 1)", () => {
   const pack = sh.configs['posix-portable'];
 
-  it('enables the compat gates and shebang check at error, and strict mode as set -eu', () => {
+  it('enables only effective compat gates and the target/shebang consistency check', () => {
     expect(pack.rules).toEqual({
-      'sh/compat/no-nounset-empty-array': 'error',
-      'sh/require-strict-mode': ['error', { mode: 'set -eu' }],
       'sh/shebang-matches-dialect': 'error',
       ...Object.fromEntries([...COMPAT_GATES, ...POSIX_ONLY_GATES].map((rule) => [rule, 'error'])),
     });
@@ -258,5 +256,24 @@ describe('the sentence introducing posix-portable says what it does and does not
     expect(sentence).toContain('on dash');
     expect(sentence).toContain('but not `local`, `echo -e`');
     expect(sentence).toContain('does not prove a script runs under every POSIX `sh`');
+  });
+});
+
+/** The hand-written target contract excludes policy and inert compatibility checks. */
+describe('target presets contain only target-dependent findings', () => {
+  const allowed = new Set([...COMPAT_GATES, ...POSIX_ONLY_GATES, 'sh/shebang-matches-dialect']);
+  it.each(['bash-3.2', 'posix-portable'] as const)(
+    '%s stays within the target-rule allowlist',
+    (target) => {
+      for (const rule of Object.keys(sh.configs[target].rules ?? {})) {
+        expect(allowed.has(rule), rule).toBe(true);
+      }
+    },
+  );
+  it('posix-portable alone imposes no missing strict-mode policy', () => {
+    const config = defineConfig({ files: ['**/*.sh'], extends: [sh.configs['posix-portable']] });
+    expect(new Linter().verify('#!/bin/sh\necho ok\n', config, { filename: 'script.sh' })).toEqual(
+      [],
+    );
   });
 });

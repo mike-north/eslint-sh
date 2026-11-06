@@ -199,7 +199,7 @@ export function formatSetCommand(options: readonly string[]): string {
 
 /**
  * The option changes the shebang line passes to the shell (read by
- * `require-strict-mode`'s `allowShebangOnly` and by
+ * the shared prologue definition and by
  * `compat/no-nounset-empty-array`). Only spellings the kernel hands to the shell as written
  * are read:
  *

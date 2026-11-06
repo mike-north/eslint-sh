@@ -136,7 +136,7 @@ does not depend on `languageOptions`.
 | Option            | Type       | Default                                                 | Effect                                                                                                                                                                                               |
 | ----------------- | ---------- | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `onlyWithErrexit`  | `boolean`  | `false`                                                 | Report only where `errexit` is known to be on (below). |
-| `allowShebangOnly` | `boolean`  | `false`                                                 | With `onlyWithErrexit`, count options on the shebang line (`#!/bin/bash -e`, `#!/bin/sh -e`, `#!/usr/bin/env -S bash -e`) as enabled. Same meaning and default as the option of that name in [`require-strict-mode`](./require-strict-mode.md), and read by the same code. |
+| `allowShebangOnly` | `boolean`  | `false`                                                 | With `onlyWithErrexit`, count options on the shebang line (`#!/bin/bash -e`, `#!/bin/sh -e`, `#!/usr/bin/env -S bash -e`) as enabled. Uses the shared shebang parser. This rule retains its own sequential-state policy; [`require-strict-mode`](./require-strict-mode.md) uses the shared prologue setting. |
 | `builtins`         | `string[]` | `["local", "declare", "typeset", "export", "readonly"]` | Which declaration builtins to check, for example `["local"]` for teams that accept `export X=$(…)` at the top level. |
 
 **Where `errexit` is on.** The rule reads the plain top-level `set` statements (`set -e`,
@@ -147,7 +147,7 @@ statements counts for the code after it. Unlike `require-strict-mode` there is n
 window, because the order is tracked. A function body is read at the point where it is defined, so
 `set -e` before `f() { … }` covers `f`.
 
-`allowShebangOnly` is off by default for the reason it is off in `require-strict-mode`: options on the
+`allowShebangOnly` is off by default for the reason it is off in the shared prologue definition: options on the
 shebang line apply only when the script is run directly, and `bash script.sh` ignores them. Turn it
 on if your scripts are always executed directly.
 

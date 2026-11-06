@@ -6,7 +6,7 @@ ships as `/bin/bash`.
 
 | Configs | Fixable | Languages |
 | ------- | ------- | --------- |
-| `posix-portable` | suggestions | `sh/sh`   |
+| None (opt-in) | suggestions | `sh/sh`   |
 
 ## Rule details
 

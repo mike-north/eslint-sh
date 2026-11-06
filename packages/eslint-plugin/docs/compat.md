@@ -67,7 +67,7 @@ instead of UTF-8. `sh/compat/no-nounset-empty-array` gates a behavior, not synta
 `dialect: "posix"` can lack it: those three are the POSIX-only gates, and the other twenty-two are
 the version gates. The `bash-3.2` preset enables twenty-one version gates, excluding the opt-in
 `sh/compat/no-nounset-empty-array`, and the `posix-portable` preset
-enables all twenty-five; see
+enables twenty-four, omitting the Bash-only empty-array check that cannot fire there; see
 [Presets](#presets).
 
 ## Setting required shell support
@@ -154,11 +154,10 @@ an explicit opt-in for Bash:
   fail or read as unset on dash, but not `local`, `echo -e` or the others listed under
   [What `posix-portable` does not report](#what-posix-portable-does-not-report), so a clean run does
   not prove a script runs under every POSIX `sh`. It sets `languageOptions: { dialect: 'posix' }` and
-  enables all twenty-five `compat/*` rules, `sh/shebang-matches-dialect`, and
-  `sh/require-strict-mode` configured as `set -eu`, all at `error`. Strict mode is `set -eu` and not
-  `set -euo pipefail` because `pipefail` joined POSIX only in POSIX.1-2024, and older `dash` and
-  BusyBox `ash` reject it, so a `pipefail` requirement would make the autofix break a working
-  `#!/bin/sh` script.
+  enables twenty-four effective `compat/*` rules and `sh/shebang-matches-dialect`, all at `error`.
+  The shebang check verifies that the declared interpreter agrees with the target dialect.
+  It excludes the Bash-only empty-array nounset rule and imposes no strict-mode policy.
+  Compose `recommended` to require its dialect-aware POSIX `set -eu` default.
 
 Both presets are single objects with no `files`; extend them from an entry that lists your
 scripts, after `recommended` if you want its rules too:
