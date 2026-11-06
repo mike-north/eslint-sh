@@ -228,9 +228,11 @@ const STRING_LIST_SCHEMA = {
 
 /**
  * The JSON-expressible form of a `WrapperSpec`, for the `wrapper` option.
- * `noArgFlagPattern` (a `RegExp`) and the legacy `skipAssignmentOperands` are
- * left out; a rule pack that needs them binds its wrapper with
- * `createWrapperRule` instead.
+ * Assignment-like operands are skipped only under an explicit
+ * `assignmentOperands` grammar (`shell-identifier`, `env`, or `sudo`);
+ * omission leaves them available as command candidates. `noArgFlagPattern`
+ * is a `RegExp`, so a rule pack needing a flag pattern binds its wrapper
+ * with `createWrapperRule` instead of JSON configuration.
  */
 const WRAPPER_SPEC_SCHEMA = {
   type: 'object',
