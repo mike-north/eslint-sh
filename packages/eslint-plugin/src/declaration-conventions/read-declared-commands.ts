@@ -12,7 +12,10 @@
  * accepted by a rule that only reads names. Failing with the declaration and
  * the setting in the message makes the convention's bug the thing the user
  * sees.
+ *
+ * ESLINT_SH_DECLARATION_OUTPUT identifies invalid extension results. Exceptions thrown by convention hooks belong to the extension and propagate unchanged.
  */
+import { configurationMessage, describeConfigurationValue } from '../configuration-message.js';
 import type { ShellSourceCode } from '../language/shell-source-code.js';
 import type {
   DeclarationConvention,
@@ -100,18 +103,7 @@ function invalidReason(value: unknown, textLength: number): string | null {
     case undefined:
       return "`kind` is missing: it must be 'script', 'file' or 'described'";
     default:
-      return `\`kind\` must be 'script', 'file' or 'described', not ${describe(declared.kind)}`;
-  }
-}
-
-/** A short rendering of a value for an error message. */
-function describe(value: unknown): string {
-  try {
-    // `JSON.stringify` returns `undefined` for a function or `undefined`.
-    const text = JSON.stringify(value) as string | undefined;
-    return text ?? String(value);
-  } catch {
-    return String(value);
+      return `\`kind\` must be 'script', 'file' or 'described', not ${describeConfigurationValue(declared.kind)}`;
   }
 }
 
@@ -146,6 +138,8 @@ function describe(value: unknown): string {
  * };
  * ```
  *
+ * @throws Error with `ESLINT_SH_DECLARATION_OUTPUT` for invalid hook results.
+ * Exceptions thrown by the convention itself pass through unchanged, including their causes.
  * @public
  */
 export function readDeclaredCommands(
@@ -156,15 +150,25 @@ export function readDeclaredCommands(
   const file = toLintedFile(context);
   const declarations: unknown = convention.declaredCommands(sourceCode, file);
   if (!Array.isArray(declarations)) {
-    throw new Error(
-      `Invalid ${BINDING}: \`declaredCommands\` must return an array, but returned ${describe(declarations)}.`,
+    throw Object.assign(
+      new Error(
+        configurationMessage(`${BINDING}.declaredCommands`, 'must return an array', declarations),
+      ),
+      { code: 'ESLINT_SH_DECLARATION_OUTPUT' },
     );
   }
-  for (const declared of declarations) {
+  for (const [index, declared] of declarations.entries()) {
     const reason = invalidReason(declared, sourceCode.text.length);
     if (reason !== null) {
-      throw new Error(
-        `Invalid ${BINDING}: \`declaredCommands\` returned the declaration ${describe(declared)}, but ${reason}.`,
+      throw Object.assign(
+        new Error(
+          configurationMessage(
+            `${BINDING}.declaredCommands[${String(index)}]`,
+            `returned an invalid declaration: ${reason}`,
+            declared,
+          ),
+        ),
+        { code: 'ESLINT_SH_DECLARATION_OUTPUT' },
       );
     }
   }

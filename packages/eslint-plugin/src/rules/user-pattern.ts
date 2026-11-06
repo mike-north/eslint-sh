@@ -25,6 +25,8 @@
  * @see https://github.com/mike-north/eslint-sh/issues/221
  */
 
+import { configurationMessage } from '../configuration-message.js';
+
 /**
  * Where in a source a rejected nested repetition was found, for the error message.
  *
@@ -198,18 +200,33 @@ export function compileUserPattern(
   let pattern: RegExp;
   try {
     pattern = new RegExp(source, flags.includes('u') ? flags : `${flags}u`);
-  } catch {
-    throw new TypeError(
-      `${rule}: \`${option}\` must be a valid regular expression; got ${JSON.stringify(source)}.`,
+  } catch (cause) {
+    // Syntax and policy refusal are separate identities: only syntax has a compiler cause.
+    throw Object.assign(
+      new TypeError(
+        configurationMessage(
+          `rules[${JSON.stringify(rule)}].${option}`,
+          'must be a valid regular expression',
+          source,
+        ),
+        { cause },
+      ),
+      { code: 'ESLINT_SH_PATTERN_SYNTAX' },
     );
   }
   const nested = findNestedRepetition(source);
   if (nested !== undefined) {
-    throw new TypeError(
-      `${rule}: \`${option}\` (${JSON.stringify(source)}) repeats ${nested.group} with \`${nested.outer}\`, ` +
-        'and that group already repeats. The pattern runs against names the linted script chooses, ' +
-        'and a nested repetition can take exponential time on a long name. Rewrite it with one level ' +
-        'of repetition, for example `[A-Z0-9_]*` instead of `([A-Z]+_?)*`.',
+    throw Object.assign(
+      new TypeError(
+        configurationMessage(
+          `rules[${JSON.stringify(rule)}].${option}`,
+          `repeats ${nested.group} with \`${nested.outer}\`, and that group already repeats. ` +
+            'The pattern runs against names the linted script chooses, and a nested repetition can take exponential time on a long name. ' +
+            'Rewrite it with one level of repetition, for example `[A-Z0-9_]*` instead of `([A-Z]+_?)*`',
+          source,
+        ),
+      ),
+      { code: 'ESLINT_SH_PATTERN_REPETITION' },
     );
   }
   return pattern;

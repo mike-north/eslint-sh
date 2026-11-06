@@ -14,6 +14,7 @@
  * `clone`, `pull`, `push`), found after git's own global options
  * (`git -C dir fetch`).
  */
+import { configurationMessage } from '../configuration-message.js';
 import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
 import type { WrapperSpec } from 'sh-ast/analyze';
 import { createRule } from './create-rule.js';
@@ -262,8 +263,15 @@ function wrapperRuleConfig(
         : configured;
     const network = networkWrapperSpec(settings);
     if (network !== null && !sameWrapperSpec(option, network)) {
-      throw new Error(
-        'sh/require-network-wrapper: `wrapper` conflicts with the shared networkWrapper; configure one shared network policy.',
+      throw Object.assign(
+        new Error(
+          configurationMessage(
+            'rules["sh/require-network-wrapper"].wrapper',
+            'conflicts with settings.sh.networkWrapper; configure one shared network policy',
+            configured,
+          ),
+        ),
+        { code: 'ESLINT_SH_WRAPPER_CONFLICT' },
       );
     }
   }

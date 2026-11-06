@@ -60,5 +60,5 @@ A deep copy of `node`<!-- -->'s original sh-ast record.
 
 ## Exceptions
 
-TypeError when `node` has no original record in this file: an auxiliary view (such as the `Slice` of `${x:1:2}`<!-- -->), a view node of another file, or an object that did not come from the parser.
+TypeError with `ESLINT_SH_FOREIGN_VIEW_NODE` when `node` has no original record in this file: an auxiliary view (such as the `Slice` of `${x:1:2}`<!-- -->), a view node of another file, or an object that did not come from the parser.
 

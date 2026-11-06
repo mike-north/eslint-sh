@@ -1,21 +1,9 @@
 /** Owns ESLint configuration labels and validates their consumer-facing meaning before parsing. */
-/** The dialect labels understood by ESLint configuration, mapped to upstream numeric variants when parsing. @public */
-export type ShellDialect = 'bash' | 'posix' | 'mksh' | 'bats' | 'zsh';
+import { configurationMessage } from '../configuration-message.js';
 
-/**
- * The full set of dialects {@link ShellLanguage.validateLanguageOptions}
- * accepts, in the order surfaced by its error message. Mirrors
- * the consumer's configuration labels; the syntax interface itself accepts
- * upstream numeric constants rather than these configuration strings.
- */
-const SUPPORTED_SHELL_DIALECTS: readonly ShellDialect[] = ['bash', 'posix', 'mksh', 'bats', 'zsh'];
-
-/** Narrows configuration labels without treating arbitrary strings as parser variants. */
-function isShellDialect(value: unknown): value is ShellDialect {
-  return (
-    typeof value === 'string' && (SUPPORTED_SHELL_DIALECTS as readonly string[]).includes(value)
-  );
-}
+import { isShellDialect, SUPPORTED_SHELL_DIALECTS } from '../shell-dialect.js';
+import type { ShellDialect } from '../shell-dialect.js';
+export type { ShellDialect } from '../shell-dialect.js';
 
 /**
  * Default for {@link ShellLanguageOptions.directivePrefix} — the
@@ -151,22 +139,37 @@ export interface NormalizedShellLanguageOptions extends Record<string, unknown> 
  * this function's entire job is validating an untrusted boundary: the
  * caller-supplied object may not actually match the declared shape.
  *
+ * @throws TypeError with `ESLINT_SH_LANGUAGE_OPTION` for an invalid project binding.
  * @public
  */
 export function validateShellLanguageOptions(languageOptions: Record<string, unknown>): void {
+  // ESLINT_SH_LANGUAGE_OPTION means a project language option cannot be honored,
+  // including combinations whose individual values would otherwise be valid.
   // A removed key must not disappear during normalization: that would
   // silently disable the consumer's compatibility requirement.
   if ('shellVersion' in languageOptions) {
-    throw new TypeError(
-      '@eslint-sh/eslint-plugin: languageOptions.shellVersion has been removed. Use languageOptions.minBashVersion with dialect "bash" or "bats" instead.',
+    throw Object.assign(
+      new TypeError(
+        configurationMessage(
+          'languageOptions.shellVersion',
+          'has been removed; use languageOptions.minBashVersion with dialect "bash" or "bats" instead',
+          languageOptions.shellVersion,
+        ),
+      ),
+      { code: 'ESLINT_SH_LANGUAGE_OPTION' },
     );
   }
   const { dialect, minBashVersion, directivePrefix } = languageOptions;
   if (dialect !== undefined && !isShellDialect(dialect)) {
-    throw new TypeError(
-      `@eslint-sh/eslint-plugin: languageOptions.dialect must be one of ${SUPPORTED_SHELL_DIALECTS.join(
-        ', ',
-      )}; received ${JSON.stringify(dialect)}.`,
+    throw Object.assign(
+      new TypeError(
+        configurationMessage(
+          'languageOptions.dialect',
+          `must be one of ${SUPPORTED_SHELL_DIALECTS.join(', ')}`,
+          dialect,
+        ),
+      ),
+      { code: 'ESLINT_SH_LANGUAGE_OPTION' },
     );
   }
   if (
@@ -175,29 +178,51 @@ export function validateShellLanguageOptions(languageOptions: Record<string, unk
     dialect !== 'bash' &&
     dialect !== 'bats'
   ) {
-    throw new TypeError(
-      `@eslint-sh/eslint-plugin: languageOptions.minBashVersion applies only to bash and bats; dialect is "${dialect}". Remove minBashVersion or set dialect to "bash" or "bats".`,
+    throw Object.assign(
+      new TypeError(
+        configurationMessage(
+          'languageOptions.minBashVersion',
+          `applies only to bash and bats; dialect is "${dialect}". Remove minBashVersion or set dialect to "bash" or "bats"`,
+          minBashVersion,
+        ),
+      ),
+      { code: 'ESLINT_SH_LANGUAGE_OPTION' },
     );
   }
   if (minBashVersion !== undefined && typeof minBashVersion !== 'string') {
-    throw new TypeError(
-      `@eslint-sh/eslint-plugin: languageOptions.minBashVersion must be a string (e.g. "3.2"); received ${JSON.stringify(
-        minBashVersion,
-      )}.`,
+    throw Object.assign(
+      new TypeError(
+        configurationMessage(
+          'languageOptions.minBashVersion',
+          'must be a string (e.g. "3.2")',
+          minBashVersion,
+        ),
+      ),
+      { code: 'ESLINT_SH_LANGUAGE_OPTION' },
     );
   }
   if (typeof minBashVersion === 'string' && !isValidMinBashVersionShape(minBashVersion)) {
-    throw new TypeError(
-      `@eslint-sh/eslint-plugin: languageOptions.minBashVersion must match the shape MAJOR[.MINOR] (e.g. "3.2", "5"); received ${JSON.stringify(
-        minBashVersion,
-      )}.`,
+    throw Object.assign(
+      new TypeError(
+        configurationMessage(
+          'languageOptions.minBashVersion',
+          'must match the shape MAJOR[.MINOR] (e.g. "3.2", "5")',
+          minBashVersion,
+        ),
+      ),
+      { code: 'ESLINT_SH_LANGUAGE_OPTION' },
     );
   }
   if (directivePrefix !== undefined && !isValidDirectivePrefix(directivePrefix)) {
-    throw new TypeError(
-      `@eslint-sh/eslint-plugin: languageOptions.directivePrefix must be one or more lowercase, hyphen-separated words (e.g. "eslint", "shellcheck-sh"); received ${JSON.stringify(
-        directivePrefix,
-      )}.`,
+    throw Object.assign(
+      new TypeError(
+        configurationMessage(
+          'languageOptions.directivePrefix',
+          'must be one or more lowercase, hyphen-separated words (e.g. "eslint", "shellcheck-sh")',
+          directivePrefix,
+        ),
+      ),
+      { code: 'ESLINT_SH_LANGUAGE_OPTION' },
     );
   }
 }

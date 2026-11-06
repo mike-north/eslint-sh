@@ -184,17 +184,17 @@ describe('resolveDeclarationConvention from the entry point', () => {
     [
       'a string',
       'jq',
-      'Invalid settings.sh.declarationConvention: expected a declaration convention: an object with a `declaredCommands(sourceCode)` method, but got string "jq".',
+      'settings.sh.declarationConvention: expected a declaration convention: an object with a `declaredCommands(sourceCode)` method; received "jq".',
     ],
     [
       'an object without declaredCommands',
       { removeDeclaration: () => null },
-      'Invalid settings.sh.declarationConvention: expected a declaration convention: an object with a `declaredCommands(sourceCode)` method, but got an object with no `declaredCommands` method.',
+      'settings.sh.declarationConvention: expected a declaration convention: an object with a `declaredCommands(sourceCode)` method; received {}.',
     ],
     [
       'a non-function removeDeclaration',
       { declaredCommands: () => [], removeDeclaration: 'no' },
-      'Invalid settings.sh.declarationConvention: its optional `removeDeclaration` hook must be a function when present, but got string.',
+      'settings.sh.declarationConvention.removeDeclaration: optional hook must be a function when present; received "no".',
     ],
   ])('rejects %s with the same error text as the built-in consumers', (_label, value, expected) => {
     const settings = { sh: { declarationConvention: value } };
@@ -221,7 +221,7 @@ describe('resolveDeclarationConvention from the entry point', () => {
         settings: {},
       }),
     ).toThrow(
-      'Invalid option `declarationConvention` of rule "pack/count-declared": expected a declaration convention: an object with a `declaredCommands(sourceCode)` method, but got number 42.',
+      'option `declarationConvention` of rule "pack/count-declared": expected a declaration convention: an object with a `declaredCommands(sourceCode)` method; received 42.',
     );
   });
 });

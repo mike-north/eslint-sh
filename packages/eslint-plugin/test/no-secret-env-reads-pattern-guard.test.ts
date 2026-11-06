@@ -18,12 +18,12 @@ describe('issue #221: sh/no-secret-env-reads guards its patterns option', () => 
     const outcome = attempt(() => lint([NESTED_PATTERN], `echo "$${LONG_NAME}"\n`));
     expect(outcome.ok).toBe(false);
     expect(outcome.ok ? undefined : String(outcome.error)).toContain(
-      'sh/no-secret-env-reads: `patterns[0]` ("^([A-Z]+_?)*_KEY$") repeats ([A-Z]+_?) with `*`',
+      'rules["sh/no-secret-env-reads"].patterns[0]: repeats ([A-Z]+_?) with `*`',
     );
   }, 30_000);
 
   it('names the offending entry when it is not the first', () => {
-    expect(() => lint(['_PAT$', NESTED_PATTERN], 'echo "$X"\n')).toThrow('`patterns[1]`');
+    expect(() => lint(['_PAT$', NESTED_PATTERN], 'echo "$X"\n')).toThrow('patterns[1]:');
   });
 
   it("the docs' safe rewrite lints the same input and reports only the matching name", () => {

@@ -50,3 +50,7 @@ languageOptions
 
 void
 
+## Exceptions
+
+TypeError with `ESLINT_SH_LANGUAGE_OPTION` for an invalid project binding.
+

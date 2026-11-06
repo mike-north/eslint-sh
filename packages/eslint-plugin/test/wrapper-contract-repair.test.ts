@@ -248,10 +248,10 @@ for (const [name, sh] of [
     it('settings still reject internal regex fields', () => {
       const spec = { names: ['nice'], noArgFlagPattern: /^-\d+$/ };
       expect(() => lint(sh, 'true\n', { transparentWrappers: [spec] }, 'no-eval')).toThrow(
-        /unknown wrapper spec field `noArgFlagPattern`/u,
+        /settings\.sh\.transparentWrappers\[0\]\.noArgFlagPattern: unknown wrapper spec field/u,
       );
       expect(() => lint(sh, 'true\n', { networkWrapper: spec }, 'no-eval')).toThrow(
-        /unknown wrapper spec field `noArgFlagPattern`/u,
+        /settings\.sh\.networkWrapper\.noArgFlagPattern: unknown wrapper spec field/u,
       );
     });
   });

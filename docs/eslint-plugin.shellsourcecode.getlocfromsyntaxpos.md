@@ -59,7 +59,7 @@ The one-based line and UTF-16 column of `pos`<!-- -->.
 
 ## Exceptions
 
-RangeError when `pos` is invalid, recovered, or overflowed, or when its offset is not a UTF-8 character boundary of this source.
+RangeError with `ESLINT_SH_SOURCE_RANGE` when `pos` is invalid, recovered, or overflowed, or when its offset is not a UTF-8 character boundary of this source.
 
-TypeError when `pos` is not a `SyntaxPos`<!-- -->, or when this source code's tree was not built by this language's parser.
+TypeError with `ESLINT_SH_SYNTAX_POSITION` when `pos` is not a `SyntaxPos`<!-- -->, or when this source code's tree was not built by this language's parser (`ESLINT_SH_FILE_NODE`<!-- -->).
 

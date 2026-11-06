@@ -99,7 +99,7 @@ it('rejects a non-boolean shellBuiltin field with a configuration error', () => 
       },
       { filename: 'invalid.sh' },
     ),
-  ).toThrow('`shellBuiltin` must be a boolean.');
+  ).toThrow('settings.sh.networkWrapper.shellBuiltin: must be a boolean; received "yes".');
   expect(() =>
     verifyShell('curl x', {
       rules: {

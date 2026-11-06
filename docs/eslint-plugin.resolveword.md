@@ -66,3 +66,7 @@ _(Optional)_
 
 WordResolution
 
+## Exceptions
+
+TypeError with `ESLINT_SH_WORD_NODE` for a word without original syntax.
+

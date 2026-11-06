@@ -162,40 +162,31 @@ describe('settings.sh.networkWrapper', () => {
   });
 
   describe('a malformed setting stops linting with a named error', () => {
-    for (const [label, value, detail] of [
-      [
-        'a number',
-        42,
-        'expected a command name or a wrapper spec ({ names: [...] }), but got number.',
-      ],
-      ['an empty string', '', 'expected a command name or a wrapper spec, but got "".'],
-      [
-        'an array',
-        ['with-retry'],
-        'expected a command name or a wrapper spec ({ names: [...] }), but got an array.',
-      ],
-      ['empty names', { names: [] }, '`names` must be a non-empty array of non-empty strings.'],
-      ['an unknown field', { names: ['r'], retries: 3 }, 'unknown wrapper spec field `retries`.'],
-      [
-        'a non-string flag',
-        { names: ['r'], argFlags: [1] },
-        '`argFlags` must be an array of non-empty strings.',
-      ],
+    for (const [label, value, path] of [
+      ['a number', 42, 'settings.sh.networkWrapper'],
+      ['an empty string', '', 'settings.sh.networkWrapper'],
+      ['an array', ['with-retry'], 'settings.sh.networkWrapper'],
+      ['empty names', { names: [] }, 'settings.sh.networkWrapper.names'],
+      ['an unknown field', { names: ['r'], retries: 3 }, 'settings.sh.networkWrapper.retries'],
+      ['a non-string flag', { names: ['r'], argFlags: [1] }, 'settings.sh.networkWrapper.argFlags'],
       [
         'a negative operand count',
         { names: ['r'], positionalOperandsBeforeCommand: -1 },
-        '`positionalOperandsBeforeCommand` must be a non-negative integer.',
+        'settings.sh.networkWrapper.positionalOperandsBeforeCommand',
       ],
       [
         'an unknown assignment mode',
         { names: ['r'], assignmentOperands: 'all' },
-        '`assignmentOperands` must be one of shell-identifier, env, sudo.',
+        'settings.sh.networkWrapper.assignmentOperands',
       ],
     ] as const) {
       it(label, () => {
         for (const rule of Object.keys(ALL_THREE)) {
           expect(() => lint('curl x\n', { networkWrapper: value }, { [rule]: 'error' })).toThrow(
-            `Invalid settings.sh.networkWrapper: ${detail}`,
+            expect.objectContaining({
+              code: 'ESLINT_SH_WRAPPER_SETTING',
+              message: expect.stringContaining(`${path}: `) as unknown,
+            }),
           );
         }
       });

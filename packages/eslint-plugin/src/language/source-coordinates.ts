@@ -3,6 +3,8 @@
  * count bytes; this adapter derives UTF-16 indices and columns without replacing or
  * mutating the raw syntax position. Display widths, graphemes, and tab expansion
  * are deliberately outside this contract.
+ *
+ * ESLINT_SH_SOURCE_RANGE rejects an inexact or out-of-source boundary instead of inventing a location or edit range.
  */
 
 /** A source boundary expressed in JavaScript indexing and ESLint's one-based location convention. @internal */
@@ -79,7 +81,10 @@ export class SourceCoordinates {
         ? this.#byteIndices[offset]
         : INTERIOR_BYTE;
     if (index === INTERIOR_BYTE) {
-      throw new RangeError(`byte offset ${String(offset)} is not a boundary in this source`);
+      throw Object.assign(
+        new RangeError(`byte offset ${String(offset)} is not a boundary in this source`),
+        { code: 'ESLINT_SH_SOURCE_RANGE' },
+      );
     }
     return this.atIndex(index);
   }
@@ -87,7 +92,9 @@ export class SourceCoordinates {
   /** Derive a one-based location from a known JavaScript source index. @internal */
   atIndex(index: number): ISourceCoordinate {
     if (!Number.isInteger(index) || index < 0 || index > this.#length) {
-      throw new RangeError(`UTF-16 index ${String(index)} is outside this source`);
+      throw Object.assign(new RangeError(`UTF-16 index ${String(index)} is outside this source`), {
+        code: 'ESLINT_SH_SOURCE_RANGE',
+      });
     }
     let low = 0;
     let high = this.#lineStarts.length;
@@ -111,15 +118,21 @@ export class SourceCoordinates {
    */
   indexAt(line: number, column: number): number {
     if (!Number.isInteger(line) || line < 1 || line > this.#lineStarts.length) {
-      throw new RangeError(
-        `line ${String(line)} is outside this source (lines 1-${String(this.#lineStarts.length)})`,
+      throw Object.assign(
+        new RangeError(
+          `line ${String(line)} is outside this source (lines 1-${String(this.#lineStarts.length)})`,
+        ),
+        { code: 'ESLINT_SH_SOURCE_RANGE' },
       );
     }
     const start = this.#lineStarts[line - 1];
     const last = line === this.#lineStarts.length ? this.#length : this.#lineStarts[line] - 1;
     if (!Number.isInteger(column) || column < 1 || start + column - 1 > last) {
-      throw new RangeError(
-        `column ${String(column)} is outside line ${String(line)} (columns 1-${String(last - start + 1)})`,
+      throw Object.assign(
+        new RangeError(
+          `column ${String(column)} is outside line ${String(line)} (columns 1-${String(last - start + 1)})`,
+        ),
+        { code: 'ESLINT_SH_SOURCE_RANGE' },
       );
     }
     return start + column - 1;

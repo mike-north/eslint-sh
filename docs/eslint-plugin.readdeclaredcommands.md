@@ -68,6 +68,10 @@ context
 
 [DeclaredCommand](./eslint-plugin.declaredcommand.md)<!-- -->\[\]
 
+## Exceptions
+
+Error with `ESLINT_SH_DECLARATION_OUTPUT` for invalid hook results. Exceptions thrown by the convention itself pass through unchanged, including their causes.
+
 ## Example
 
 

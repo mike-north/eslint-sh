@@ -74,7 +74,7 @@ string \| undefined
 
 </td><td>
 
-The `Filename` option, if the caller gave one.
+The project `filename` option, if the caller gave one.
 
 
 </td></tr>

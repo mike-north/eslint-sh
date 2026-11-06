@@ -1,3 +1,9 @@
+/**
+ * Source-bound rule services translate faithful syntax into ESLint locations,
+ * command facts and safe text fixes. Guard codes distinguish malformed argument
+ * shapes, foreign views, inexact ranges and printer content loss. Dependency
+ * analysis/printing errors retain their classes, codes and causes.
+ */
 import {
   ConfigCommentParser,
   Directive,
@@ -59,9 +65,12 @@ function refusePrinterControlCharacters(root: SyntaxNode): void {
       (typeof current === 'string' && /[\v\f]/u.test(current)) ||
       (current instanceof Uint8Array && current.some((byte) => byte === 0x0b || byte === 0x0c));
     if (unsafe) {
-      throw new TypeError(
-        'cannot print a text fix containing literal vertical tabs and form feeds: ' +
-          'the printer changes their value',
+      throw Object.assign(
+        new TypeError(
+          'cannot print a text fix containing literal vertical tabs and form feeds: ' +
+            'the printer changes their value',
+        ),
+        { code: 'ESLINT_SH_PRINT_UNSAFE_TEXT' },
       );
     }
     // A checked byte-valued string is a leaf; its individual numbers are not syntax children.
@@ -272,8 +281,8 @@ function computeUnusedDirectiveFixRange(comment: ShNode, text: string): [number,
  * converting them would place a report or fix somewhere the parser never
  * pointed. They are rejected rather than rounded to a nearby boundary.
  *
- * @throws TypeError when `pos` is not shaped like an sh-ast `SyntaxPos`.
- * @throws RangeError when `pos` is invalid, recovered, or overflowed.
+ * @throws TypeError with `ESLINT_SH_SYNTAX_POSITION` when `pos` is not shaped like an sh-ast `SyntaxPos`.
+ * @throws RangeError with `ESLINT_SH_SOURCE_RANGE` when `pos` is invalid, recovered, or overflowed.
  */
 function exactByteOffset(pos: SyntaxPos): number {
   const candidate: unknown = pos;
@@ -285,12 +294,17 @@ function exactByteOffset(pos: SyntaxPos): number {
     typeof pos.IsRecovered !== 'boolean' ||
     typeof pos.OffsetOverflow !== 'boolean'
   ) {
-    throw new TypeError('expected an sh-ast SyntaxPos');
+    throw Object.assign(new TypeError('expected an sh-ast SyntaxPos'), {
+      code: 'ESLINT_SH_SYNTAX_POSITION',
+    });
   }
   if (!pos.IsValid || pos.IsRecovered || pos.OffsetOverflow) {
-    throw new RangeError(
-      `syntax position has no exact source offset (IsValid: ${String(pos.IsValid)}, ` +
-        `IsRecovered: ${String(pos.IsRecovered)}, OffsetOverflow: ${String(pos.OffsetOverflow)})`,
+    throw Object.assign(
+      new RangeError(
+        `syntax position has no exact source offset (IsValid: ${String(pos.IsValid)}, ` +
+          `IsRecovered: ${String(pos.IsRecovered)}, OffsetOverflow: ${String(pos.OffsetOverflow)})`,
+      ),
+      { code: 'ESLINT_SH_SOURCE_RANGE' },
     );
   }
   return pos.Offset;
@@ -325,12 +339,17 @@ function printableRootType(edited: SyntaxNode): string {
     !('Type' in candidate) ||
     typeof candidate.Type !== 'string'
   ) {
-    throw new TypeError('expected an sh-ast syntax record to print');
+    throw Object.assign(new TypeError('expected an sh-ast syntax record to print'), {
+      code: 'ESLINT_SH_PRINT_ROOT',
+    });
   }
   if (!printableRootTypes.has(candidate.Type)) {
-    throw new TypeError(
-      `cannot print a ${candidate.Type} as a fix: printSync accepts File, Stmt, Word, Assign, ` +
-        'Command and WordPart roots',
+    throw Object.assign(
+      new TypeError(
+        `cannot print a ${candidate.Type} as a fix: printSync accepts File, Stmt, Word, Assign, ` +
+          'Command and WordPart roots',
+      ),
+      { code: 'ESLINT_SH_PRINT_ROOT' },
     );
   }
   return candidate.Type;
@@ -534,11 +553,15 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    * file's root starts at its first statement or comment, so the base answer
    * was shifted by any leading blank lines or indentation.
    *
-   * @throws TypeError when `index` is not a number.
-   * @throws RangeError when `index` is not an integer from 0 to `text.length`.
+   * @throws TypeError with `ESLINT_SH_SOURCE_INDEX` when `index` is not a number.
+   * @throws RangeError with `ESLINT_SH_SOURCE_RANGE` when `index` is not an integer from 0 to `text.length`.
    */
   override getLocFromIndex(index: number): { line: number; column: number } {
-    if (typeof index !== 'number') throw new TypeError('Expected `index` to be a number.');
+    if (typeof index !== 'number') {
+      throw Object.assign(new TypeError('Expected `index` to be a number.'), {
+        code: 'ESLINT_SH_SOURCE_INDEX',
+      });
+    }
     const { line, column } = this.#textCoordinates().atIndex(index);
     return { line, column };
   }
@@ -550,8 +573,8 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    *
    * Overrides the base class for the same reason as `getLocFromIndex`.
    *
-   * @throws TypeError when `loc` is not an object with numeric `line` and `column`.
-   * @throws RangeError when `loc` is not inside the text.
+   * @throws TypeError with `ESLINT_SH_SOURCE_LOCATION` when `loc` is not an object with numeric `line` and `column`.
+   * @throws RangeError with `ESLINT_SH_SOURCE_RANGE` when `loc` is not inside the text.
    */
   override getIndexFromLoc(loc: { line: number; column: number }): number {
     if (
@@ -561,8 +584,11 @@ export class ShellSourceCode extends TextSourceCodeBase<{
       typeof loc.line !== 'number' ||
       typeof loc.column !== 'number'
     ) {
-      throw new TypeError(
-        'Expected `loc` to be an object with numeric `line` and `column` properties.',
+      throw Object.assign(
+        new TypeError(
+          'Expected `loc` to be an object with numeric `line` and `column` properties.',
+        ),
+        { code: 'ESLINT_SH_SOURCE_LOCATION' },
       );
     }
     return this.#textCoordinates().indexAt(loc.line, loc.column);
@@ -599,7 +625,7 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    * @param word - A parsed `Word` node from this file's lint tree.
    * @param options - Forwarded to `resolveWord` unchanged when supplied.
    * @returns The resolved text, or `null` when the word is not static.
-   * @throws TypeError when `word` is not a parsed shell `Word`.
+   * @throws TypeError with `ESLINT_SH_WORD_NODE` when `word` is not a parsed shell `Word`.
    */
   resolveWordText(word: ShellNodeOf<'Word'>, options?: ResolveWordOptions): string | null {
     const resolution = resolveWord(word, options ?? this.#defaultWordOptions(word));
@@ -633,8 +659,8 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    *
    * @param callExpr - A parsed `CallExpr` node from this file's lint tree.
    * @returns The command word's static text, or `null`.
-   * @throws TypeError when `callExpr` is not a parsed shell `CallExpr`.
-   * @throws `ShAnalyzeMaxDepthError` (from `sh-ast/analyze`) when this file's
+   * @throws TypeError with `ESLINT_SH_CALL_NODE` when `callExpr` is not a parsed shell `CallExpr`.
+   * @throws `ShAnalyzeMaxDepthError` (`SH_AST_ANALYZE_MAX_DEPTH`, from `sh-ast/analyze`) when this file's
    * nesting exceeds analysis's recursion guard; see
    * {@link ShellSourceCode.resolveInvokedCommand}.
    */
@@ -681,10 +707,10 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    * `DEFAULT_TRANSPARENT_WRAPPERS`; spread the defaults into the array to
    * extend them instead.
    * @returns The resolution, or `null` when `callExpr` invokes no command.
-   * @throws TypeError when `callExpr` is not a parsed shell `CallExpr`.
-   * @throws `ShAnalyzeMaxDepthError` (from `sh-ast/analyze`) when this file's
+   * @throws TypeError with `ESLINT_SH_CALL_NODE` when `callExpr` is not a parsed shell `CallExpr`.
+   * @throws `ShAnalyzeMaxDepthError` (`SH_AST_ANALYZE_MAX_DEPTH`, from `sh-ast/analyze`) when this file's
    * nesting exceeds analysis's recursion guard.
-   * @throws `ShAnalyzeInvalidWrapperSpecError` (from `sh-ast/analyze`) when
+   * @throws `ShAnalyzeInvalidWrapperSpecError` (`SH_AST_ANALYZE_INVALID_WRAPPER_SPEC`, from `sh-ast/analyze`) when
    * `options.transparentWrappers` contains a malformed entry.
    */
   resolveInvokedCommand(
@@ -723,7 +749,7 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    * does for those helpers: a partial list would silently omit real commands.
    *
    * @returns This file's command sites, in source order.
-   * @throws `ShAnalyzeMaxDepthError` (from `sh-ast/analyze`) when this file's
+   * @throws `ShAnalyzeMaxDepthError` (`SH_AST_ANALYZE_MAX_DEPTH`, from `sh-ast/analyze`) when this file's
    * nesting exceeds analysis's recursion guard.
    */
   getCommandSites(): readonly ShellCommandSite[] {
@@ -806,7 +832,7 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    *
    * @param node - A view node from this file's lint tree.
    * @returns A deep copy of `node`'s original sh-ast record.
-   * @throws TypeError when `node` has no original record in this file: an
+   * @throws TypeError with `ESLINT_SH_FOREIGN_VIEW_NODE` when `node` has no original record in this file: an
    * auxiliary view (such as the `Slice` of `${x:1:2}`), a view node of another
    * file, or an object that did not come from the parser.
    */
@@ -847,13 +873,14 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    * `Command` or `WordPart`.
    * @param options - Forwarded to `printSync` unchanged.
    * @returns The range to replace and the printed text to put there.
-   * @throws TypeError when `node` has no original record in this file (see
+   * @throws TypeError with `ESLINT_SH_FOREIGN_VIEW_NODE` when `node` has no original record in this file (see
    * {@link ShellSourceCode.getEditableSyntax}), when `edited` is not a
-   * printable root (the message names its type), or when the printer's output
-   * is not valid UTF-8, or the edited syntax contains literal vertical tabs or
-   * form feeds that the printer cannot preserve. Non-UTF-8 output comes back
+   * printable root (`ESLINT_SH_PRINT_ROOT`; the message names its type), or when the printer's output
+   * is not valid UTF-8 (`ESLINT_SH_PRINT_ENCODING`), or the edited syntax contains literal vertical tabs or
+   * form feeds that the printer cannot preserve (`ESLINT_SH_PRINT_UNSAFE_TEXT`). Non-UTF-8 output comes back
    * from `printSync` as a `Uint8Array` and is never decoded lossily into a fix.
-   * @throws `PrintError` or `PrintPanicError` (from sh-ast) when upstream's
+   * @throws `PrintError` (`SH_AST_SYNTAX_PRINT`), `PrintPanicError` (`SH_AST_SYNTAX_PRINT_PANIC`),
+   * or `InputError` (`SH_AST_SYNTAX_INPUT`), passed through unchanged from sh-ast, when upstream's
    * printer fails for `edited` or `options`.
    */
   getPrintedReplacement(
@@ -867,9 +894,12 @@ export class ShellSourceCode extends TextSourceCodeBase<{
     refusePrinterControlCharacters(root);
     const printed = printSync(root, options);
     if (typeof printed !== 'string') {
-      throw new TypeError(
-        'printSync produced output that is not valid UTF-8; a text fix cannot hold it without ' +
-          'lossy decoding',
+      throw Object.assign(
+        new TypeError(
+          'printSync produced output that is not valid UTF-8; a text fix cannot hold it without ' +
+            'lossy decoding',
+        ),
+        { code: 'ESLINT_SH_PRINT_ENCODING' },
       );
     }
     if (rootType === 'File') {
@@ -894,9 +924,12 @@ export class ShellSourceCode extends TextSourceCodeBase<{
   #originalSyntaxFor(node: ShNode): SyntaxNode {
     const syntax = this.getSyntax(node);
     if (syntax === undefined) {
-      throw new TypeError(
-        'expected a view node parsed from this file; auxiliary views, view nodes of other ' +
-          'files and objects that did not come from the parser have no original syntax',
+      throw Object.assign(
+        new TypeError(
+          'expected a view node parsed from this file; auxiliary views, view nodes of other ' +
+            'files and objects that did not come from the parser have no original syntax',
+        ),
+        { code: 'ESLINT_SH_FOREIGN_VIEW_NODE' },
       );
     }
     return syntax;
@@ -916,12 +949,12 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    *
    * @param pos - A `SyntaxPos` from one of this file's original records.
    * @returns The UTF-16 index of `pos` in this file's text.
-   * @throws RangeError when `pos` is invalid (`IsValid === false`), recovered
+   * @throws RangeError with `ESLINT_SH_SOURCE_RANGE` when `pos` is invalid (`IsValid === false`), recovered
    * (`IsRecovered === true`), or overflowed (`OffsetOverflow === true`), or
    * when its offset is not a UTF-8 character boundary of this source. Such a
    * position is never rounded to a nearby boundary.
-   * @throws TypeError when `pos` is not a `SyntaxPos`, or when this source
-   * code's tree was not built by this language's parser.
+   * @throws TypeError with `ESLINT_SH_SYNTAX_POSITION` when `pos` is not a `SyntaxPos`, or when this source
+   * code's tree was not built by this language's parser (`ESLINT_SH_FILE_NODE`).
    */
   getIndexFromSyntaxPos(pos: SyntaxPos): number {
     return this.#coordinateAt(pos).index;
@@ -935,10 +968,10 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    *
    * @param pos - A `SyntaxPos` from one of this file's original records.
    * @returns The one-based line and UTF-16 column of `pos`.
-   * @throws RangeError when `pos` is invalid, recovered, or overflowed, or
+   * @throws RangeError with `ESLINT_SH_SOURCE_RANGE` when `pos` is invalid, recovered, or overflowed, or
    * when its offset is not a UTF-8 character boundary of this source.
-   * @throws TypeError when `pos` is not a `SyntaxPos`, or when this source
-   * code's tree was not built by this language's parser.
+   * @throws TypeError with `ESLINT_SH_SYNTAX_POSITION` when `pos` is not a `SyntaxPos`, or when this source
+   * code's tree was not built by this language's parser (`ESLINT_SH_FILE_NODE`).
    */
   getLocFromSyntaxPos(pos: SyntaxPos): { line: number; column: number } {
     const { line, column } = this.#coordinateAt(pos);
@@ -953,7 +986,10 @@ export class ShellSourceCode extends TextSourceCodeBase<{
   #coordinateAt(pos: SyntaxPos): { index: number; line: number; column: number } {
     const coordinates = projectedCoordinates(this.ast);
     if (coordinates === undefined) {
-      throw new TypeError('expected a parsed shell File from this language adapter');
+      throw Object.assign(
+        new TypeError('expected a parsed shell File from this language adapter'),
+        { code: 'ESLINT_SH_FILE_NODE' },
+      );
     }
     return coordinates.fromByteOffset(exactByteOffset(pos));
   }

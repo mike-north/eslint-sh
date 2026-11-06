@@ -1,3 +1,4 @@
+/** Plugin version metadata comes from its own package; ESLINT_SH_PACKAGE_METADATA identifies an invalid package shape. Filesystem/JSON exceptions retain their native identity. */
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -29,7 +30,10 @@ export function readPackageVersion(): string {
     return (parsed as Record<string, unknown>).version as string;
   }
 
-  throw new Error(
-    `@eslint-sh/eslint-plugin: package.json at ${packageJsonPath} is missing a string "version" field`,
+  throw Object.assign(
+    new Error(
+      `@eslint-sh/eslint-plugin: package.json at ${packageJsonPath} is missing a string "version" field`,
+    ),
+    { code: 'ESLINT_SH_PACKAGE_METADATA' },
   );
 }

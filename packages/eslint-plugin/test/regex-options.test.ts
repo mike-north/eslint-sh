@@ -43,7 +43,7 @@ describe('all regex options compile with Unicode semantics', () => {
             rules: { [`sh/${name}`]: ['error', options(source)] },
           }),
         ).toThrow(
-          `sh/${name}: \`${option}\` must be a valid regular expression; got ${JSON.stringify(source)}.`,
+          `rules["sh/${name}"].${option}: must be a valid regular expression; received ${JSON.stringify(source)}.`,
         );
       });
     }
@@ -80,7 +80,7 @@ describe('all regex options compile with Unicode semantics', () => {
         languageOptions: { dialect: 'posix' },
         rules: { 'sh/prefer-local': ['error', { allowPattern: String.raw`\q` }] },
       }),
-    ).toThrow('sh/prefer-local: `allowPattern` must be a valid regular expression');
+    ).toThrow('rules["sh/prefer-local"].allowPattern: must be a valid regular expression');
   });
 
   it('the documented migration rewrites match literal text under u', () => {

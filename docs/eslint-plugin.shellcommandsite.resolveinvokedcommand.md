@@ -56,5 +56,5 @@ A new result on every call. Its `chain` and `chainIndices` arrays belong to the 
 
 ## Exceptions
 
-`ShAnalyzeInvalidWrapperSpecError` (from `sh-ast/analyze`<!-- -->) when `options.transparentWrappers` contains a malformed entry.
+`ShAnalyzeInvalidWrapperSpecError` (`SH_AST_ANALYZE_INVALID_WRAPPER_SPEC`<!-- -->, from `sh-ast/analyze`<!-- -->) when `options.transparentWrappers` contains a malformed entry.
 

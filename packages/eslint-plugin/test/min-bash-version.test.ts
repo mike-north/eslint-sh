@@ -13,7 +13,7 @@ describe('languageOptions.minBashVersion', () => {
       expect(() =>
         verifyShell('echo ok\n', { languageOptions: { dialect, minBashVersion: '3.2' } }),
       ).toThrow(
-        `languageOptions.minBashVersion applies only to bash and bats; dialect is "${dialect}". Remove minBashVersion or set dialect to "bash" or "bats".`,
+        `languageOptions.minBashVersion: applies only to bash and bats; dialect is "${dialect}". Remove minBashVersion or set dialect to "bash" or "bats"`,
       );
     },
   );
@@ -26,7 +26,7 @@ describe('languageOptions.minBashVersion', () => {
     'rejects the removed shellVersion key even alongside its replacement: %j',
     (languageOptions) => {
       expect(() => verifyShell('echo ok\n', { languageOptions })).toThrow(
-        'languageOptions.shellVersion has been removed. Use languageOptions.minBashVersion with dialect "bash" or "bats" instead.',
+        'languageOptions.shellVersion: has been removed; use languageOptions.minBashVersion with dialect "bash" or "bats" instead',
       );
     },
   );

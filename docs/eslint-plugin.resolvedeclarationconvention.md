@@ -54,6 +54,10 @@ context
 
 [DeclarationConvention](./eslint-plugin.declarationconvention.md) \| null
 
+## Exceptions
+
+Error with `ESLINT_SH_DECLARATION_CONVENTION` for malformed bindings or optional hooks.
+
 ## Example
 
 

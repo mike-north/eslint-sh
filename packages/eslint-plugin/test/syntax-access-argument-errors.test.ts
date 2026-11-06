@@ -47,6 +47,7 @@ function expectThrown(
   run: () => unknown,
   errorClass: new (...args: never[]) => Error,
   message: string,
+  code: string,
 ): void {
   let thrown: unknown;
   try {
@@ -56,6 +57,7 @@ function expectThrown(
   }
   expect(thrown).toBeInstanceOf(errorClass);
   expect((thrown as Error).message).toBe(message);
+  expect(thrown).toHaveProperty('code', code);
 }
 
 /** A position that names byte 0 exactly: every field present and well-typed. */
@@ -90,11 +92,13 @@ describe('syntax positions that are not a SyntaxPos', () => {
       () => sourceCode.getIndexFromSyntaxPos(pos as SyntaxPos),
       TypeError,
       'expected an sh-ast SyntaxPos',
+      'ESLINT_SH_SYNTAX_POSITION',
     );
     expectThrown(
       () => sourceCode.getLocFromSyntaxPos(pos as SyntaxPos),
       TypeError,
       'expected an sh-ast SyntaxPos',
+      'ESLINT_SH_SYNTAX_POSITION',
     );
   });
 
@@ -119,6 +123,7 @@ describe('syntax positions without an exact offset', () => {
       () => sourceCode.getIndexFromSyntaxPos({ ...exactPos, ...override }),
       RangeError,
       `syntax position has no exact source offset (${flags})`,
+      'ESLINT_SH_SOURCE_RANGE',
     );
   });
 });
@@ -139,6 +144,7 @@ describe('a tree that was not built by this language', () => {
       () => sourceCode.getIndexFromSyntaxPos(exactPos),
       TypeError,
       'expected a parsed shell File from this language adapter',
+      'ESLINT_SH_FILE_NODE',
     );
   });
 });
@@ -158,6 +164,7 @@ describe('printed-fix arguments', () => {
       TypeError,
       'expected a view node parsed from this file; auxiliary views, view nodes of other ' +
         'files and objects that did not come from the parser have no original syntax',
+      'ESLINT_SH_FOREIGN_VIEW_NODE',
     );
   });
 
@@ -173,6 +180,7 @@ describe('printed-fix arguments', () => {
       () => sourceCode.getPrintedReplacement(callExprOf(sourceCode), edited as Node),
       TypeError,
       'expected an sh-ast syntax record to print',
+      'ESLINT_SH_PRINT_ROOT',
     );
   });
 
@@ -184,6 +192,7 @@ describe('printed-fix arguments', () => {
       TypeError,
       'cannot print a Redirect as a fix: printSync accepts File, Stmt, Word, Assign, ' +
         'Command and WordPart roots',
+      'ESLINT_SH_PRINT_ROOT',
     );
   });
 
@@ -203,6 +212,7 @@ describe('printed-fix arguments', () => {
       TypeError,
       'printSync produced output that is not valid UTF-8; a text fix cannot hold it without ' +
         'lossy decoding',
+      'ESLINT_SH_PRINT_ENCODING',
     );
   });
 });

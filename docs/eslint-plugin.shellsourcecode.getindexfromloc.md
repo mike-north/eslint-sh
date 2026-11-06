@@ -57,7 +57,7 @@ number
 
 ## Exceptions
 
-TypeError when `loc` is not an object with numeric `line` and `column`<!-- -->.
+TypeError with `ESLINT_SH_SOURCE_LOCATION` when `loc` is not an object with numeric `line` and `column`<!-- -->.
 
-RangeError when `loc` is not inside the text.
+RangeError with `ESLINT_SH_SOURCE_RANGE` when `loc` is not inside the text.
 

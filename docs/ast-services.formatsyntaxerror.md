@@ -175,7 +175,7 @@ string \| undefined
 
 </td><td>
 
-The `Filename` option decoded as UTF-8 when passed as bytes, if any.
+The project `filename` option, if any.
 
 
 </td></tr>

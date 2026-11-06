@@ -3,7 +3,10 @@
  * the rule's built-in table, so an explicit option shape replaces the default
  * for that name. Rules retain their distinct built-in scopes, but never their
  * own interpretation of a configured project wrapper.
+ *
+ * ESLINT_SH_WRAPPER_SETTING rejects malformed bindings; ESLINT_SH_WRAPPER_CONFLICT rejects contradictory shared facts instead of choosing a policy by list order.
  */
+import { configurationMessage } from '../configuration-message.js';
 import type { SettingsConfig } from '@eslint/core';
 import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
 import type { WrapperSpec } from 'sh-ast/analyze';
@@ -23,7 +26,7 @@ export interface TransparentWrappersBindingContext {
 }
 
 /** The complete nested binding, used in configuration errors. */
-const SETTING = 'settings: { sh: { transparentWrappers: [...] } }';
+const SETTING = 'settings.sh.transparentWrappers';
 
 /** A name-only entry preserves a known utility's default flag handling. */
 function asSpec(value: string | WrapperSpec): WrapperSpec {
@@ -58,7 +61,8 @@ function asSpec(value: string | WrapperSpec): WrapperSpec {
  *
  * @param context - The consuming rule's context.
  * @param builtIns - The rule's own built-in wrapper scope.
- * @throws Error when a configured wrapper is malformed or contradictory.
+ * @throws Error with `ESLINT_SH_WRAPPER_SETTING` for malformed bindings, or
+ * `ESLINT_SH_WRAPPER_CONFLICT` for duplicate names or contradictory shared policies.
  * @public
  */
 export function resolveTransparentWrappers(
@@ -71,29 +75,50 @@ export function resolveTransparentWrappers(
       ? (sh as Record<string, unknown>).transparentWrappers
       : undefined;
   if (value !== undefined && !Array.isArray(value)) {
-    throw new Error(`Invalid ${SETTING}: expected an array of command names or wrapper specs.`);
+    throw Object.assign(
+      new Error(
+        configurationMessage(SETTING, 'expected an array of command names or wrapper specs', value),
+      ),
+      { code: 'ESLINT_SH_WRAPPER_SETTING' },
+    );
   }
-  const configured: readonly WrapperSpec[] = (value ?? []).map((entry: unknown) =>
-    asSpec(validateWrapperSetting(entry, SETTING)),
+  const configured: readonly WrapperSpec[] = (value ?? []).map((entry: unknown, index: number) =>
+    asSpec(validateWrapperSetting(entry, `${SETTING}[${String(index)}]`)),
   );
   const names = new Set<string>();
-  for (const spec of configured) {
+  for (const [index, spec] of configured.entries()) {
     for (const name of spec.names) {
       if (names.has(name)) {
-        throw new Error(`Invalid ${SETTING}: duplicate wrapper name ${JSON.stringify(name)}.`);
+        throw Object.assign(
+          new Error(
+            configurationMessage(
+              `${SETTING}[${String(index)}]`,
+              `duplicate wrapper name ${JSON.stringify(name)}`,
+              value?.[index],
+            ),
+          ),
+          { code: 'ESLINT_SH_WRAPPER_CONFLICT' },
+        );
       }
       names.add(name);
     }
   }
   const network = networkWrapperSpec(context.settings);
-  for (const spec of configured) {
+  for (const [index, spec] of configured.entries()) {
     if (
       network !== null &&
       spec.names.some((name) => network.names.includes(name)) &&
       !sameWrapperOptions(spec, network)
     ) {
-      throw new Error(
-        `Invalid ${SETTING}: a wrapper spec conflicts with the shared networkWrapper.`,
+      throw Object.assign(
+        new Error(
+          configurationMessage(
+            `${SETTING}[${String(index)}]`,
+            'wrapper spec conflicts with settings.sh.networkWrapper',
+            value?.[index],
+          ),
+        ),
+        { code: 'ESLINT_SH_WRAPPER_CONFLICT' },
       );
     }
   }

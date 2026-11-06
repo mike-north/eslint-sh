@@ -68,7 +68,7 @@ describe('regex syntax is checked on first lint, never at config resolution', ()
         expect(JSON.stringify(config)).toContain(JSON.stringify(source));
         const firstLint = eslint.lintText('echo ok\n', { filePath: 'regex-probe.sh' });
         await expect(firstLint).rejects.toThrow(
-          `sh/${name}: \`${option}\` must be a valid regular expression; got ${JSON.stringify(source)}.`,
+          `rules["sh/${name}"].${option}: must be a valid regular expression; received ${JSON.stringify(source)}.`,
         );
         await expect(firstLint).rejects.toThrow('Occurred while linting');
       });
@@ -137,7 +137,7 @@ describe('the actual CLI preserves first-lint regex validation', () => {
         if (source === '(') {
           expect(linted.status).toBe(2);
           expect(linted.stderr).toContain(
-            `sh/${name}: \`${option}\` must be a valid regular expression; got "(".`,
+            `rules["sh/${name}"].${option}: must be a valid regular expression; received "(".`,
           );
           expect(linted.stderr).toContain('Occurred while linting');
         } else {

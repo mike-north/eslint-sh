@@ -2,14 +2,83 @@
 
 [Home](./index.md) &gt; [@eslint-sh/ast-services](./ast-services.md) &gt; [FormatOptions](./ast-services.formatoptions.md)
 
-## FormatOptions type
+## FormatOptions interface
 
-Options for `format`<!-- -->: the printer's options and the parse dialect, taken from `sh-ast` so they cannot drift from the pinned mvdan/sh.
+Options for `format`<!-- -->: project dialect/filename vocabulary and the pinned parser's printer knobs. Numeric parser variants are private to the adapter.
 
 Only the parse options that cannot change what is printed are exposed. `RecoverErrors` would let malformed input through as a repaired tree, and `StopAt` would silently drop the rest of the file; both break the guarantee that formatting never loses or invents code. `KeepComments` is not exposed either: comments are always kept (except under `Minify`<!-- -->, which omits them by definition).
 
 **Signature:**
 
 ```typescript
-export type FormatOptions = PrintOptions & Pick<ParseOptions, 'Variant' | 'Filename'>;
+export interface FormatOptions extends PrintOptions 
 ```
+**Extends:** PrintOptions
+
+## Properties
+
+<table><thead><tr><th>
+
+Property
+
+
+</th><th>
+
+Modifiers
+
+
+</th><th>
+
+Type
+
+
+</th><th>
+
+Description
+
+
+</th></tr></thead>
+<tbody><tr><td>
+
+[dialect?](./ast-services.formatoptions.dialect.md)
+
+
+</td><td>
+
+`readonly`
+
+
+</td><td>
+
+[ShellDialect](./ast-services.shelldialect.md)
+
+
+</td><td>
+
+_(Optional)_ Project grammar label; Bash when omitted.
+
+
+</td></tr>
+<tr><td>
+
+[filename?](./ast-services.formatoptions.filename.md)
+
+
+</td><td>
+
+`readonly`
+
+
+</td><td>
+
+string
+
+
+</td><td>
+
+_(Optional)_ Source name used in diagnostics; no filesystem lookup is performed.
+
+
+</td></tr>
+</tbody></table>
+
