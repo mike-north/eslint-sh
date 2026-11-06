@@ -21,7 +21,7 @@
     "eslint": "^10.7.0"
   },
   "peerDependencies": {
-    "@eslint-sh/eslint-plugin": "^0.7.0",
+    "@eslint-sh/eslint-plugin": "^0.8.0",
     "eslint": "^10.2.0"
   },
   "scripts": {
