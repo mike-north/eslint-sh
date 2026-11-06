@@ -18,7 +18,7 @@ function equivalent(left: WrapperSpec, right: WrapperSpec): void {
   expect(sameWrapperSpec(left, right)).toBe(true);
 }
 
-describe('published sh-ast 0.9.0 effective wrapper grammar', () => {
+describe('published sh-ast effective wrapper grammar', () => {
   it('omitted lists, utility matching, zero positional operands, and no assignments have explicit defaults', () => {
     equivalent(
       { names: ['runner'] },

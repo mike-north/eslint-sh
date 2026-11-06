@@ -202,7 +202,7 @@ import {
   defaults. `resolveWord` in `…/syntax/analyze` accepts a faithful syntax record and retains
   upstream defaults. The root exports no free word-resolution function.
 - **Versioning.** `…/syntax` and `…/syntax/analyze` track this plugin's pinned `sh-ast` minor
-  (currently `sh-ast@^0.9.0`). Under 0.x, a different `sh-ast` minor is a breaking change, so
+  (currently `sh-ast@^0.10.0`). Under 0.x, a different `sh-ast` minor is a breaking change, so
   an `sh-ast` 0.x minor bump is a minor bump of this plugin, and the changelog entry names the
   new `sh-ast` version.
 
@@ -218,22 +218,16 @@ the file again, or in a fresh process, usually gets past a runtime failure.
 
 ### Known parser gaps
 
-The parser is the upstream `sh-ast`, and it rejects three valid Bash forms. Each is reported as a
+The parser is the upstream `sh-ast`, and it rejects two valid Bash forms. Each is reported as a
 syntax error. Until the parser accepts them, write the workaround in the right-hand column.
 
 | Valid Bash form          | Workaround                 |
 | ------------------------ | -------------------------- |
 | `x=$((a \|\| b) \| c)`   | `x=$( (a \|\| b) \| c )`   |
-| `x=(${y}[0])`            | `word=${y}[0]; x=($word)`  |
 | `declare -A m=([a.b]=1)` | `declare -A m=(["a.b"]=1)` |
 
 - `x=$((a || b) | c)`: the parser reads `$((` as the start of arithmetic. A space after `$(` makes
   it a command substitution containing a subshell.
-- `x=(${y}[0])`: inside an array literal, any element word that ends in an unquoted `[…]` is read
-  as an indexed element (`[0]=value`) and must be followed by `=`. It is not limited to a word
-  that starts with an expansion: `x=(a[0])`, `x=(a${y}[0])` and `x=("${y}"[0])` are rejected too
-  (a `[0]` that is meant as a glob character class). Building the word in its own statement keeps
-  the same splitting and globbing.
 - An associative-array subscript containing a `.` that is not quoted: the parser reads the
   subscript as arithmetic and rejects the dot ("floating point arithmetic is a zsh feature"). The
   gap is wider than the `declare` form above. It also rejects `m[a.b]=1` and `${m[a.b]}`, which
