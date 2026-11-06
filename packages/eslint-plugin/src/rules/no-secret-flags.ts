@@ -76,6 +76,8 @@ export interface NoSecretFlagsOptions {
    * Replaces {@link DEFAULT_PATTERNS} entirely.
    */
   readonly patterns?: readonly string[];
+  /** Regex sources added to `patterns`, or to the built-in defaults when it is omitted. */
+  readonly additionalPatterns?: readonly string[];
 }
 
 /**
@@ -130,12 +132,17 @@ export const noSecretFlags = createRule<[NoSecretFlagsOptions?], 'secretFlag'>({
       {
         type: 'object',
         properties: {
+          additionalPatterns: {
+            type: 'array',
+            // Validate with the rule's actual Unicode/case flags in create(),
+            // so syntax and safety errors identify the original option and source.
+            items: { type: 'string' },
+          },
           patterns: {
             type: 'array',
             // Syntax is checked with the actual flags by compileUserPattern,
             // which also names the option index and source in errors.
             items: { type: 'string' },
-            minItems: 1,
           },
         },
         additionalProperties: false,
@@ -147,10 +154,27 @@ export const noSecretFlags = createRule<[NoSecretFlagsOptions?], 'secretFlag'>({
     },
   },
   create(context) {
-    const sources = context.options[0]?.patterns ?? DEFAULT_PATTERNS;
-    const patterns = sources.map((source, index) =>
-      compileUserPattern('sh/no-secret-flags', `patterns[${String(index)}]`, source, PATTERN_FLAGS),
-    );
+    const options = context.options[0];
+    // An explicit replacement, including [], owns the base policy. Additions
+    // extend that base per file; compile separately to retain each option's identity.
+    const patterns = [
+      ...(options?.patterns ?? DEFAULT_PATTERNS).map((source, index) =>
+        compileUserPattern(
+          'sh/no-secret-flags',
+          `patterns[${String(index)}]`,
+          source,
+          PATTERN_FLAGS,
+        ),
+      ),
+      ...(options?.additionalPatterns ?? []).map((source, index) =>
+        compileUserPattern(
+          'sh/no-secret-flags',
+          `additionalPatterns[${String(index)}]`,
+          source,
+          PATTERN_FLAGS,
+        ),
+      ),
+    ];
     const isSecretFlag = (name: string): boolean => patterns.some((pattern) => pattern.test(name));
     const { sourceCode } = context;
 

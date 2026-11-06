@@ -821,9 +821,9 @@ describe('sh/require-network-wrapper', () => {
         ],
       },
       {
-        name: 'criterion 2: alsoTreatAsNetwork adds to the default commands',
+        name: 'criterion 2: additionalCommands adds to the default commands',
         code: 'aws s3 ls\ncurl x\n',
-        options: [{ wrapper: 'retry', alsoTreatAsNetwork: ['aws'] }],
+        options: [{ wrapper: 'retry', additionalCommands: ['aws'] }],
         errors: [
           { message: '`aws` must be run through `retry`.', line: 1 },
           { message: '`curl` must be run through `retry`.', line: 2 },
