@@ -60,7 +60,7 @@ options
 
 </td><td>
 
-_(Optional)_ Printer options, and the `Variant` dialect (Bash when omitted).
+_(Optional)_ Printer options, and the project `dialect` (Bash when omitted).
 
 
 </td></tr>
@@ -74,5 +74,7 @@ The formatted source, ending in a newline.
 
 ## Exceptions
 
-[FormatSyntaxError](./ast-services.formatsyntaxerror.md) when `text` is not valid in the selected dialect, or  source contains a literal vertical tab or form feed that the printer cannot preserve.  Unicode source characters are preserved by the parser and printer.  Native nesting refusals (`ShParseMaxDepthError`<!-- -->) propagate unchanged.  Other `sh-ast` failures (`PrintError` for incompatible printer options such as  `Minify` with `SingleLine`<!-- -->, `InputError` for text that is not well-formed Unicode)  are thrown as they are.
+TypeError with `ESLINT_SH_SERVICE_OPTION` for invalid project options or removed names.
+
+[FormatSyntaxError](./ast-services.formatsyntaxerror.md) when `text` is not valid in the selected dialect, or  source contains a literal vertical tab or form feed that the printer cannot preserve.  Unicode source characters are preserved by the parser and printer.  Native nesting refusals (`ShParseMaxDepthError`<!-- -->, `SH_AST_PARSE_MAX_DEPTH`<!-- -->) propagate unchanged.  Other `sh-ast` failures (`PrintError` for incompatible printer options such as  `Minify` with `SingleLine`<!-- -->, code `SH_AST_SYNTAX_PRINT`<!-- -->; `PrintPanicError`<!-- -->,  code `SH_AST_SYNTAX_PRINT_PANIC`<!-- -->; `InputError`<!-- -->, code `SH_AST_SYNTAX_INPUT`<!-- -->, for  malformed Unicode source/filename or rejected upstream printer knobs; and  bridge failures with `SH_AST_INTERNAL`<!-- -->)  are thrown as they are.
 

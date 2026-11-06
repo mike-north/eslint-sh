@@ -932,3 +932,5 @@ TypeError: ESLint configuration in rule-tester is invalid: Key "language": Could
 
 Both appear when the test file runs, before any case is checked. A rule built with `defineShellRule`
 declares `meta.languages: ['sh/sh']`, so ESLint refuses to run it under any other language.
+
+See [error codes](error-codes.md) for stable failure identities, source-helper argument boundaries, and dependency pass-through behavior.

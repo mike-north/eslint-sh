@@ -91,7 +91,10 @@ describe('offsets and indices outside this source', () => {
 
   it.each([-1, 1.5, Number.NaN, 3])('rejects UTF-16 index %s with a RangeError', (index) => {
     expect(() => new SourceCoordinates('ab').atIndex(index)).toThrow(
-      new RangeError(`UTF-16 index ${String(index)} is outside this source`),
+      expect.objectContaining({
+        code: 'ESLINT_SH_SOURCE_RANGE',
+        message: `UTF-16 index ${String(index)} is outside this source`,
+      }),
     );
   });
 });

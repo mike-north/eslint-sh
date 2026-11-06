@@ -275,3 +275,5 @@ fixes (and when a printed fix reflows code, so a position-based text edit is the
 and a TypeScript rule. `docs/` ships with this package (see `package.json#files`), so the
 tutorial and its example files (`docs/examples/`) are available in every installed copy — not just
 on GitHub.
+
+See the [error-code reference](docs/error-codes.md) for stable failure identities and dependency boundaries.

@@ -213,3 +213,5 @@ A `WrapperSpec` may set `shellBuiltin: true` for a wrapper that runs inside the 
 Such entries match exact names: an executable such as `/tmp/command` is not the `command`
 builtin and its argument words remain opaque. Omitted or false retains utility-wrapper path
 matching. The same boolean field is accepted in the network-wrapper option and setting.
+
+See [error codes](error-codes.md) for stable configuration and helper failure identities.

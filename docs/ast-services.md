@@ -142,6 +142,30 @@ The editing session over one parse of one text, returned by `createEditor`<!-- -
 </td></tr>
 <tr><td>
 
+[EditorOptions](./ast-services.editoroptions.md)
+
+
+</td><td>
+
+Grammar and diagnostic source name for one editing session.
+
+
+</td></tr>
+<tr><td>
+
+[FormatOptions](./ast-services.formatoptions.md)
+
+
+</td><td>
+
+Options for `format`<!-- -->: project dialect/filename vocabulary and the pinned parser's printer knobs. Numeric parser variants are private to the adapter.
+
+Only the parse options that cannot change what is printed are exposed. `RecoverErrors` would let malformed input through as a repaired tree, and `StopAt` would silently drop the rest of the file; both break the guarantee that formatting never loses or invents code. `KeepComments` is not exposed either: comments are always kept (except under `Minify`<!-- -->, which omits them by definition).
+
+
+</td></tr>
+<tr><td>
+
 [TextEdit](./ast-services.textedit.md)
 
 
@@ -168,14 +192,12 @@ Description
 </th></tr></thead>
 <tbody><tr><td>
 
-[FormatOptions](./ast-services.formatoptions.md)
+[ShellDialect](./ast-services.shelldialect.md)
 
 
 </td><td>
 
-Options for `format`<!-- -->: the printer's options and the parse dialect, taken from `sh-ast` so they cannot drift from the pinned mvdan/sh.
-
-Only the parse options that cannot change what is printed are exposed. `RecoverErrors` would let malformed input through as a repaired tree, and `StopAt` would silently drop the rest of the file; both break the guarantee that formatting never loses or invents code. `KeepComments` is not exposed either: comments are always kept (except under `Minify`<!-- -->, which omits them by definition).
+Project names for the five supported shell grammars.
 
 
 </td></tr>

@@ -233,43 +233,55 @@ describe('createWrapperRule: config validation', () => {
 describe('createWrapperRule: localInvocations validation (issue #195)', () => {
   const base = { commands: ['curl'], wrapper: 'retry' };
   it.each<[string, unknown, RegExp]>([
-    ['a null entry', { curl: null }, /`localInvocations\.curl` must be an object/u],
-    ['an array entry', { curl: [] }, /`localInvocations\.curl` must be an object/u],
-    ['a string entry', { curl: '--version' }, /`localInvocations\.curl` must be an object/u],
+    [
+      'a null entry',
+      { curl: null },
+      /createWrapperRule config.localInvocations\.curl: must be an object/u,
+    ],
+    [
+      'an array entry',
+      { curl: [] },
+      /createWrapperRule config.localInvocations\.curl: must be an object/u,
+    ],
+    [
+      'a string entry',
+      { curl: '--version' },
+      /createWrapperRule config.localInvocations\.curl: must be an object/u,
+    ],
     [
       'argLists that is null',
       { curl: { argLists: null } },
-      /`localInvocations\.curl\.argLists` must be an array of arrays/u,
+      /createWrapperRule config.localInvocations\.curl\.argLists: must be an array of arrays/u,
     ],
     [
       'argLists holding a plain string',
       { curl: { argLists: ['--version'] } },
-      /`localInvocations\.curl\.argLists` must be an array of arrays/u,
+      /createWrapperRule config.localInvocations\.curl\.argLists: must be an array of arrays/u,
     ],
     [
       'a null localOperand',
       { 'git clone': { localOperand: null } },
-      /`localInvocations\.git clone\.localOperand` must be an object/u,
+      /createWrapperRule config.localInvocations\.git clone\.localOperand: must be an object/u,
     ],
     [
       'a missing localPrefixes',
       { 'git clone': { localOperand: {} } },
-      /`localInvocations\.git clone\.localOperand\.localPrefixes` must be an array of non-empty strings/u,
+      /createWrapperRule config.localInvocations\.git clone\.localOperand\.localPrefixes: must be an array of non-empty strings/u,
     ],
     [
       'a string noArgFlags',
       { 'git clone': { localOperand: { localPrefixes: ['./'], noArgFlags: '-q' } } },
-      /`localInvocations\.git clone\.localOperand\.noArgFlags` must be an array of non-empty strings/u,
+      /createWrapperRule config.localInvocations\.git clone\.localOperand\.noArgFlags: must be an array of non-empty strings/u,
     ],
     [
       'a null argFlags',
       { 'git clone': { localOperand: { localPrefixes: ['./'], argFlags: null } } },
-      /`localInvocations\.git clone\.localOperand\.argFlags` must be an array of non-empty strings/u,
+      /createWrapperRule config.localInvocations\.git clone\.localOperand\.argFlags: must be an array of non-empty strings/u,
     ],
     [
       'an argFlags list with an empty name',
       { 'git clone': { localOperand: { localPrefixes: ['./'], argFlags: [''] } } },
-      /`localInvocations\.git clone\.localOperand\.argFlags` must be an array of non-empty strings/u,
+      /createWrapperRule config.localInvocations\.git clone\.localOperand\.argFlags: must be an array of non-empty strings/u,
     ],
   ])('throws a targeted TypeError for %s', (_label, localInvocations, message) => {
     const config = { ...base, localInvocations } as unknown as WrapperRuleConfig;

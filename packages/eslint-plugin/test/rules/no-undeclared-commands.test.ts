@@ -311,7 +311,7 @@ describe('sh/no-undeclared-commands', () => {
       for (const bad of ['', 'two\nlines', 42]) {
         const broken = { declaredCommands: () => [], declarationHint: () => bad };
         expect(() => lint('curl x\n', broken)).toThrow(
-          /Invalid settings\.sh\.declarationConvention: `declarationHint` must return null or a non-empty single-line string/u,
+          /settings\.sh\.declarationConvention\.declarationHint: must return null or a non-empty single-line string/u,
         );
       }
     });
@@ -319,7 +319,7 @@ describe('sh/no-undeclared-commands', () => {
     it('a declarationHint that is not a function is rejected where the convention is bound', () => {
       const broken = { declaredCommands: () => [], declarationHint: 'add it' };
       expect(() => lint('curl x\n', broken)).toThrow(
-        /Invalid settings\.sh\.declarationConvention: its optional `declarationHint` hook must be a function when present, but got string\./u,
+        /settings\.sh\.declarationConvention\.declarationHint: optional hook must be a function when present; received/u,
       );
     });
 

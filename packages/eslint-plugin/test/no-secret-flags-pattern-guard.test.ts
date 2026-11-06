@@ -21,7 +21,7 @@ describe('issue #221: sh/no-secret-flags guards its patterns option', () => {
     const outcome = attempt(() => lint([asFlag(NESTED_PATTERN)], `cmd --${LONG_NAME}=v\n`));
     expect(outcome.ok).toBe(false);
     expect(outcome.ok ? undefined : String(outcome.error)).toContain(
-      'sh/no-secret-flags: `patterns[0]` ("^--([A-Z]+_?)*_KEY$") repeats ([A-Z]+_?) with `*`',
+      'rules["sh/no-secret-flags"].patterns[0]: repeats ([A-Z]+_?) with `*`',
     );
   }, 30_000);
 

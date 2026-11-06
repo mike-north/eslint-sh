@@ -72,5 +72,5 @@ readonly WrapperSpec\[\]
 
 ## Exceptions
 
-Error when a configured wrapper is malformed or contradictory.
+Error with `ESLINT_SH_WRAPPER_SETTING` for malformed bindings, or `ESLINT_SH_WRAPPER_CONFLICT` for duplicate names or contradictory shared policies.
 

@@ -66,5 +66,5 @@ A [ShellRule](./eslint-plugin.shellrule.md)<!-- -->: an ESLint rule for the `sh/
 
 ## Exceptions
 
-TypeError when `config` is malformed (no `commands` array, an empty wrapper name, a subcommand restriction without `names`<!-- -->, or an empty or non-string `docs.url` / `docs.description`<!-- -->).
+TypeError with `ESLINT_SH_WRAPPER_CONFIG` when `config` is malformed (no `commands` array, an empty wrapper name, a subcommand restriction without `names`<!-- -->, or an empty or non-string `docs.url` / `docs.description`<!-- -->).
 

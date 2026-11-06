@@ -21,13 +21,13 @@ describe('issue #221: sh/prefer-local guards its allowPattern option', () => {
     const outcome = attempt(() => lint(NESTED_PATTERN, `f(){ ${LONG_NAME}=1; }\n`));
     expect(outcome.ok).toBe(false);
     expect(outcome.ok ? undefined : String(outcome.error)).toContain(
-      'sh/prefer-local: `allowPattern` ("^([A-Z]+_?)*_KEY$") repeats ([A-Z]+_?) with `*`',
+      'rules["sh/prefer-local"].allowPattern: repeats ([A-Z]+_?) with `*`',
     );
   }, 30_000);
 
   it('rejects an invalid allowPattern with the same message as before the guard', () => {
     expect(() => lint('(unclosed', 'f(){ x=1; }\n')).toThrow(
-      'sh/prefer-local: `allowPattern` must be a valid regular expression; got "(unclosed".',
+      'rules["sh/prefer-local"].allowPattern: must be a valid regular expression; received "(unclosed".',
     );
   });
 

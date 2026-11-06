@@ -2,6 +2,7 @@
  * Reads the shared network policy and validates JSON-expressible wrapper specs.
  * A network wrapper also supplies a transparent-wrapper fact to every consumer.
  */
+import { configurationMessage } from '../configuration-message.js';
 import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
 import type { WrapperSpec } from 'sh-ast/analyze';
 
@@ -37,47 +38,50 @@ function isStringList(value: unknown): value is readonly string[] {
  */
 export function validateWrapperSetting(value: unknown, setting: string): string | WrapperSpec {
   /** Names the configuration binding instead of exposing an analysis failure. */
-  function invalid(detail: string): never {
-    throw new Error(`Invalid ${setting}: ${detail}`);
+  function invalid(detail: string, field?: string): never {
+    // The setting owns malformed JSON specs; analysis errors keep their own identity.
+    const where = field === undefined ? setting : `${setting}.${field}`;
+    const received = field === undefined ? value : (value as Record<string, unknown>)[field];
+    throw Object.assign(new Error(configurationMessage(where, detail, received)), {
+      code: 'ESLINT_SH_WRAPPER_SETTING',
+    });
   }
   if (typeof value === 'string') {
-    if (value.length === 0) invalid('expected a command name or a wrapper spec, but got "".');
+    if (value.length === 0) invalid('expected a command name or a wrapper spec');
     return value;
   }
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    const got = value === null ? 'null' : Array.isArray(value) ? 'an array' : typeof value;
-    invalid(`expected a command name or a wrapper spec ({ names: [...] }), but got ${got}.`);
+    invalid('expected a command name or a wrapper spec ({ names: [...] })');
   }
   const spec = value as Record<string, unknown>;
   for (const key of Object.keys(spec)) {
-    if (!KNOWN_FIELDS.has(key)) invalid(`unknown wrapper spec field \`${key}\`.`);
+    if (!KNOWN_FIELDS.has(key)) invalid('unknown wrapper spec field', key);
   }
   if (!isStringList(spec.names) || spec.names.length === 0) {
-    invalid('`names` must be a non-empty array of non-empty strings.');
+    invalid('must be a non-empty array of non-empty strings', 'names');
   }
   for (const field of STRING_LIST_FIELDS) {
     if (spec[field] !== undefined && !isStringList(spec[field])) {
-      invalid(`\`${field}\` must be an array of non-empty strings.`);
+      invalid('must be an array of non-empty strings', field);
     }
   }
   if (spec.shellBuiltin !== undefined && typeof spec.shellBuiltin !== 'boolean') {
-    invalid('`shellBuiltin` must be a boolean.');
+    invalid('must be a boolean', 'shellBuiltin');
   }
   const positional = spec.positionalOperandsBeforeCommand;
   if (positional !== undefined && !(Number.isInteger(positional) && (positional as number) >= 0)) {
-    invalid('`positionalOperandsBeforeCommand` must be a non-negative integer.');
+    invalid('must be a non-negative integer', 'positionalOperandsBeforeCommand');
   }
   const assignment = spec.assignmentOperands;
   if (assignment !== undefined && !ASSIGNMENT_OPERANDS.includes(assignment as string)) {
-    invalid(`\`assignmentOperands\` must be one of ${ASSIGNMENT_OPERANDS.join(', ')}.`);
+    invalid(`must be one of ${ASSIGNMENT_OPERANDS.join(', ')}`, 'assignmentOperands');
   }
   return spec as unknown as WrapperSpec;
 }
 
 /**
  * Reads `settings.sh.networkWrapper`: the configured name or `WrapperSpec`,
- * or `undefined` when it is not set. Throws an error that starts
- * `Invalid settings.sh.networkWrapper:` when the value is malformed. Call it
+ * or `undefined` when it is not set. Throws `Error` with `ESLINT_SH_WRAPPER_SETTING` and the offending path when the value is malformed. Call it
  * from `create()`, so the error surfaces as ESLint's configuration message.
  *
  * @internal

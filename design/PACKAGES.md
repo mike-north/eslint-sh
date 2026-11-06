@@ -296,13 +296,17 @@ The returned rule is built with `defineShellRule` (through the internal `createR
 
 Same `sh-ast` parser, non-lint jobs. ESLint's fix model is text-range patches; whole-file reprinting and harvest jobs fight that grain, so they live here.
 
+The project grammar vocabulary (`ShellDialect`, default `bash`) and its mapping to upstream numeric variants have one canonical source under `shared/`. Builds materialize that source into each consumer and compile package-local modules. The plugin and ast-services therefore share one maintained mapping without a runtime dependency on each other or on an unpublished workspace package. Ast-services depends only on `sh-ast`, with no ESLint dependency; the same module is available to the command harvest when that feature lands. `format` and `createEditor` accept `dialect` and `filename`, reject removed `Variant`/`Filename` names, and keep raw upstream vocabulary unchanged on `./syntax`.
+
+Deliberate runtime errors carry stable `ESLINT_SH_` codes. Plain failures retain native error prototypes; named classes carry structured data. Configuration messages identify the actual option/setting path and received value. Dependency errors are explicitly wrapped or passed through per entry point; syntax and resource diagnostics never become configuration errors. The canonical list lives in `packages/eslint-plugin/docs/error-codes.md`.
+
 ```ts
 // Formatting — thin wrapper over mvdan's printer, exposed through our shim (M3).
 // Decision: re-expose the printer ourselves rather than delegate to prettier-plugin-sh;
 // we already ship the WASM, delegation would add a prettier dependency for no capability,
 // and print options then version-lock to our pinned mvdan/sh. Document parity/differences
 // with prettier-plugin-sh in the README instead.
-// FormatOptions = sh-ast's PrintOptions plus the parse `Variant` and `Filename`. A syntax error
+// FormatOptions = sh-ast's PrintOptions plus project `dialect?: ShellDialect` and `filename?: string`. A syntax error
 // throws FormatSyntaxError (UTF-16 offset/line/column); formatting never returns partial output.
 export function format(text: string, options?: FormatOptions): string;
 
@@ -330,7 +334,7 @@ export interface TextEdit {
 }
 export function createEditor(
   text: string,
-  options?: ParseOptions, // KeepComments defaults to true
+  options?: EditorOptions, // { dialect?: ShellDialect; filename?: string }, comments always kept
 ): {
   ast: ShFile;
   replaceNode(node: ShNode, newText: string): void;

@@ -45,33 +45,37 @@ describe('createWrapperRule: a malformed config names the offending field', () =
     [
       'a commands list with one empty name',
       { commands: ['curl', ''], wrapper: 'retry' },
-      /`commands`/u,
+      /createWrapperRule config.commands:/u,
     ],
     [
       'a commands list holding a non-string',
       { commands: [['curl']], wrapper: 'retry' },
-      /`commands`/u,
+      /createWrapperRule config.commands:/u,
     ],
     [
       'a docs.url that is not a string',
       { commands: ['curl'], wrapper: 'retry', docs: { url: ['https://example.com'] } },
-      /`docs\.url`/u,
+      /createWrapperRule config.docs\.url:/u,
     ],
     [
       'a wrapper that is an array of names',
       { commands: ['curl'], wrapper: ['retry'] },
-      /`wrapper`/u,
+      /createWrapperRule config.wrapper:/u,
     ],
-    ['a wrapper that is a number', { commands: ['curl'], wrapper: 42 }, /`wrapper`/u],
+    [
+      'a wrapper that is a number',
+      { commands: ['curl'], wrapper: 42 },
+      /createWrapperRule config.wrapper:/u,
+    ],
     [
       'a wrapper spec with an empty name',
       { commands: ['curl'], wrapper: { names: [''] } },
-      /`wrapper`/u,
+      /createWrapperRule config.wrapper:/u,
     ],
     [
       'a subcommand restriction with no names',
       { commands: ['git'], wrapper: 'retry', subcommands: { git: { names: [] } } },
-      /`subcommands\.git\.names`/u,
+      /createWrapperRule config.subcommands\.git\.names:/u,
     ],
   ])('throws a TypeError for %s', (_label, config, field) => {
     expect(() => createWrapperRule(config as WrapperRuleConfig)).toThrow(TypeError);

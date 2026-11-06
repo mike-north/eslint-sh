@@ -1,4 +1,8 @@
-/** Bridges custom-rule analysis from ESLint view identity back to faithful syntax. */
+/**
+ * Bridges lint-word identity to faithful syntax for source-code methods.
+ * ESLINT_SH_WORD_NODE rejects a missing source association; dynamic words
+ * remain ordinary analysis results rather than errors.
+ */
 import { resolveWord as resolveSyntaxWord } from 'sh-ast/analyze';
 import type { ResolveWordOptions, WordResolution } from 'sh-ast/analyze';
 import { syntaxForNode, withoutCrlfCarriageReturn } from './syntax-view.js';
@@ -11,6 +15,7 @@ import type { ShellNodeOf } from './syntax-view.js';
  * are rejected instead of being treated as known or unknown shell values.
  * A static word that ends a line of a CRLF file resolves without the line
  * terminator's carriage return, as it would on LF input.
+ * @throws TypeError with `ESLINT_SH_WORD_NODE` for a word without original syntax.
  * @internal
  */
 export function resolveWord(
@@ -19,7 +24,10 @@ export function resolveWord(
 ): WordResolution {
   const syntax = syntaxForNode(word);
   if (syntax?.Type !== 'Word') {
-    throw new TypeError('resolveWord expects a parsed shell Word from this language adapter');
+    throw Object.assign(
+      new TypeError('resolveWord expects a parsed shell Word from this language adapter'),
+      { code: 'ESLINT_SH_WORD_NODE' },
+    );
   }
   return withoutCrlfCarriageReturn(syntax, resolveSyntaxWord(syntax, options));
 }

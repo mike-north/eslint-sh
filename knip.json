@@ -1,6 +1,9 @@
 {
   "$schema": "https://unpkg.com/knip@5/schema.json",
   "workspaces": {
+    ".": {
+      "entry": ["shared/configuration-message.ts", "shared/shell-dialect.ts"]
+    },
     "packages/*": {
       "entry": ["docs/examples/*-rule-tester.mjs"]
     },

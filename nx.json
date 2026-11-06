@@ -9,9 +9,19 @@
         "^default",
         "{workspaceRoot}/tsconfig.base.json",
         "{workspaceRoot}/scripts/rollup-declarations.mjs",
-        { "dependentTasksOutputFiles": "**/*.d.{ts,cts}", "transitive": true }
+        {
+          "dependentTasksOutputFiles": "**/*.d.{ts,cts}",
+          "transitive": true
+        },
+        "{workspaceRoot}/shared/**",
+        "{workspaceRoot}/scripts/materialize-shared-source.mjs"
       ],
-      "outputs": ["{projectRoot}/dist", "{projectRoot}/tsconfig.tsbuildinfo"]
+      "outputs": [
+        "{projectRoot}/dist",
+        "{projectRoot}/tsconfig.tsbuildinfo",
+        "{projectRoot}/src/shell-dialect.ts",
+        "{projectRoot}/src/configuration-message.ts"
+      ]
     },
     "check": {
       "dependsOn": ["build"],

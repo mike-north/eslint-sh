@@ -57,7 +57,7 @@ number
 
 ## Exceptions
 
-TypeError when `index` is not a number.
+TypeError with `ESLINT_SH_SOURCE_INDEX` when `index` is not a number.
 
-RangeError when `index` is not an integer from 0 to `text.length`<!-- -->.
+RangeError with `ESLINT_SH_SOURCE_RANGE` when `index` is not an integer from 0 to `text.length`<!-- -->.
 

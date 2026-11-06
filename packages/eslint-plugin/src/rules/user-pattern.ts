@@ -25,6 +25,8 @@
  * @see https://github.com/mike-north/eslint-sh/issues/221
  */
 
+import { configurationMessage } from '../configuration-message.js';
+
 /**
  * Where in a source a rejected nested repetition was found, for the error message.
  *
@@ -181,7 +183,7 @@ export function findNestedRepetition(source: string): NestedRepetition | undefin
  * the error from the rule's `create()`, so it surfaces on the first file linted
  * with the rule ("Occurred while linting <file>"), not when the config loads.
  *
- * @param rule - The rule's full name, such as `sh/prefer-local`.
+ * @param rule - The configured rule ID (context.id), including the caller's plugin namespace.
  * @param option - The option as the user wrote it, such as `patterns[0]`.
  * @param source - The regular-expression source.
  * @param flags - Rule-specific flags. Unicode semantics are always added;
@@ -198,18 +200,33 @@ export function compileUserPattern(
   let pattern: RegExp;
   try {
     pattern = new RegExp(source, flags.includes('u') ? flags : `${flags}u`);
-  } catch {
-    throw new TypeError(
-      `${rule}: \`${option}\` must be a valid regular expression; got ${JSON.stringify(source)}.`,
+  } catch (cause) {
+    // Syntax and policy refusal are separate identities: only syntax has a compiler cause.
+    throw Object.assign(
+      new TypeError(
+        configurationMessage(
+          `rules[${JSON.stringify(rule)}].${option}`,
+          'must be a valid regular expression',
+          source,
+        ),
+        { cause },
+      ),
+      { code: 'ESLINT_SH_PATTERN_SYNTAX' },
     );
   }
   const nested = findNestedRepetition(source);
   if (nested !== undefined) {
-    throw new TypeError(
-      `${rule}: \`${option}\` (${JSON.stringify(source)}) repeats ${nested.group} with \`${nested.outer}\`, ` +
-        'and that group already repeats. The pattern runs against names the linted script chooses, ' +
-        'and a nested repetition can take exponential time on a long name. Rewrite it with one level ' +
-        'of repetition, for example `[A-Z0-9_]*` instead of `([A-Z]+_?)*`.',
+    throw Object.assign(
+      new TypeError(
+        configurationMessage(
+          `rules[${JSON.stringify(rule)}].${option}`,
+          `repeats ${nested.group} with \`${nested.outer}\`, and that group already repeats. ` +
+            'The pattern runs against names the linted script chooses, and a nested repetition can take exponential time on a long name. ' +
+            'Rewrite it with one level of repetition, for example `[A-Z0-9_]*` instead of `([A-Z]+_?)*`',
+          source,
+        ),
+      ),
+      { code: 'ESLINT_SH_PATTERN_REPETITION' },
     );
   }
   return pattern;

@@ -3,7 +3,11 @@
  * Every consuming rule must use the same convention: rule options are cloned by
  * ESLint and cannot carry the convention's methods. No implicit convention is
  * supplied, because declaration policy belongs to the project.
+ *
+ * ESLINT_SH_DECLARATION_CONVENTION identifies a malformed binding, distinct
+ * from a bound hook returning invalid declarations or throwing its own error.
  */
+import { configurationMessage } from '../configuration-message.js';
 import type { SettingsConfig } from '@eslint/core';
 import type { DeclarationConvention } from '../declaration-conventions/declaration-convention.js';
 
@@ -13,28 +17,6 @@ const DECLARATION_CONVENTION_KEY = 'declarationConvention';
 /** `value` is an object (not `null`) whose properties can be read. */
 function isObjectLike(value: unknown): value is Record<string, unknown> {
   return (typeof value === 'object' || typeof value === 'function') && value !== null;
-}
-
-/** A short description of a value that is not a convention, for an error message. */
-function describeValue(value: unknown): string {
-  if (value === null) return 'null';
-  if (Array.isArray(value)) return 'an array';
-  if (isObjectLike(value)) {
-    return typeof value.declaredCommands === 'undefined'
-      ? 'an object with no `declaredCommands` method'
-      : `an object whose \`declaredCommands\` is ${typeof value.declaredCommands}, not a function`;
-  }
-  switch (typeof value) {
-    case 'string':
-      return `string ${JSON.stringify(value)}`;
-    case 'number':
-    case 'boolean':
-    case 'bigint':
-    case 'symbol':
-      return `${typeof value} ${String(value)}`;
-    default:
-      return typeof value;
-  }
 }
 
 /**
@@ -51,12 +33,21 @@ function assertDeclarationConvention(
   const expected =
     'expected a declaration convention: an object with a `declaredCommands(sourceCode)` method';
   if (!isObjectLike(value) || typeof value.declaredCommands !== 'function') {
-    throw new Error(`Invalid ${setting}: ${expected}, but got ${describeValue(value)}.`);
+    throw Object.assign(new Error(configurationMessage(setting, expected, value)), {
+      code: 'ESLINT_SH_DECLARATION_CONVENTION',
+    });
   }
   for (const hook of ['removeDeclaration', 'declarationHint'] as const) {
     if (value[hook] !== undefined && typeof value[hook] !== 'function') {
-      throw new Error(
-        `Invalid ${setting}: its optional \`${hook}\` hook must be a function when present, but got ${typeof value[hook]}.`,
+      throw Object.assign(
+        new Error(
+          configurationMessage(
+            `${setting}.${hook}`,
+            'optional hook must be a function when present',
+            value[hook],
+          ),
+        ),
+        { code: 'ESLINT_SH_DECLARATION_CONVENTION' },
       );
     }
   }
@@ -70,6 +61,7 @@ function assertDeclarationConvention(
  * resolver exists for consumers that also need a convention hook, such as
  * `removeDeclaration`; it never exposes rule-specific binding policy.
  *
+ * @throws Error with `ESLINT_SH_DECLARATION_CONVENTION` for malformed bindings or optional hooks.
  * @public
  */
 export function resolveDeclarationConvention(context: {

@@ -28,6 +28,7 @@
  * convention's own words when it has a `declarationHint` hook, since only the
  * convention knows its syntax.
  */
+import { configurationMessage } from '../configuration-message.js';
 import { harvestCommands } from '../command-harvest/harvest-commands.js';
 import { harvestWrapperTable } from '../command-harvest/wrapper-table.js';
 import { createRule } from './create-rule.js';
@@ -65,8 +66,15 @@ function howToDeclare(
   const hint: unknown = convention.declarationHint(command, sourceCode, file);
   if (hint === null) return GENERIC_HINT;
   if (typeof hint !== 'string' || hint.trim() === '' || /[\r\n\u2028\u2029]/u.test(hint)) {
-    throw new Error(
-      `Invalid settings.sh.declarationConvention: \`declarationHint\` must return null or a non-empty single-line string, but returned ${typeof hint === 'string' ? JSON.stringify(hint) : typeof hint} for ${JSON.stringify(command)}.`,
+    throw Object.assign(
+      new Error(
+        configurationMessage(
+          'settings.sh.declarationConvention.declarationHint',
+          `must return null or a non-empty single-line string for ${JSON.stringify(command)}`,
+          hint,
+        ),
+      ),
+      { code: 'ESLINT_SH_DECLARATION_OUTPUT' },
     );
   }
   return hint;

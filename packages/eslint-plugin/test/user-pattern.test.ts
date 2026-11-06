@@ -78,9 +78,11 @@ describe('compileUserPattern', () => {
 
   it('names the rule, option and source when the source is not a valid expression', () => {
     expect(() => compileUserPattern('sh/prefer-local', 'allowPattern', '(unclosed', 'u')).toThrow(
-      new TypeError(
-        'sh/prefer-local: `allowPattern` must be a valid regular expression; got "(unclosed".',
-      ),
+      expect.objectContaining({
+        code: 'ESLINT_SH_PATTERN_SYNTAX',
+        message:
+          'rules["sh/prefer-local"].allowPattern: must be a valid regular expression; received "(unclosed".',
+      }),
     );
   });
 
@@ -88,12 +90,12 @@ describe('compileUserPattern', () => {
     expect(() =>
       compileUserPattern('sh/no-secret-env-reads', 'patterns[1]', '^([A-Z]+_?)*_KEY$', ''),
     ).toThrow(
-      new TypeError(
-        'sh/no-secret-env-reads: `patterns[1]` ("^([A-Z]+_?)*_KEY$") repeats ([A-Z]+_?) with `*`, ' +
-          'and that group already repeats. The pattern runs against names the linted script chooses, ' +
-          'and a nested repetition can take exponential time on a long name. Rewrite it with one level ' +
-          'of repetition, for example `[A-Z0-9_]*` instead of `([A-Z]+_?)*`.',
-      ),
+      expect.objectContaining({
+        code: 'ESLINT_SH_PATTERN_REPETITION',
+        message: expect.stringContaining(
+          'rules["sh/no-secret-env-reads"].patterns[1]: repeats ([A-Z]+_?) with `*`',
+        ) as unknown,
+      }),
     );
   });
 

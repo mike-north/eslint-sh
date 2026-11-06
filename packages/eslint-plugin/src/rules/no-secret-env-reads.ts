@@ -130,17 +130,13 @@ export const noSecretEnvReads = createRule<[NoSecretEnvReadsOptions?], 'secretEn
     const options = context.options[0];
     // An explicit replacement, including [], owns the base policy. Additions
     // extend that base per file; compile separately to retain each option's identity.
+    // Diagnostic rule paths follow the configured ID, including plugin registration aliases.
     const patterns = [
       ...(options?.patterns ?? DEFAULT_PATTERNS).map((source, index) =>
-        compileUserPattern('sh/no-secret-env-reads', `patterns[${String(index)}]`, source, 'u'),
+        compileUserPattern(context.id, `patterns[${String(index)}]`, source, 'u'),
       ),
       ...(options?.additionalPatterns ?? []).map((source, index) =>
-        compileUserPattern(
-          'sh/no-secret-env-reads',
-          `additionalPatterns[${String(index)}]`,
-          source,
-          'u',
-        ),
+        compileUserPattern(context.id, `additionalPatterns[${String(index)}]`, source, 'u'),
       ),
     ];
     const allowedSinks = new Set(options?.allowedSinks ?? []);

@@ -1,17 +1,13 @@
 /** Adapts upstream parsing and diagnostics to ESLint's synchronous Language contract. */
 import {
-  LangBash,
-  LangBats,
   LangError,
-  LangMirBSDKorn,
-  LangPOSIX,
-  LangZsh,
   ParseError,
   ShParseMaxDepthError,
   parseWithPositionsSync,
   type ParseOptions,
 } from 'sh-ast';
 import type { File, FileError, Language, OkParseResult, ParseResult } from '@eslint/core';
+import { SHELL_VARIANTS } from '../shell-dialect.js';
 import { nonShellFileError } from './non-shell-file-guard.js';
 import { matchesSelectorClass as matchesShellSelectorClass } from './selector-classes.js';
 import { ShellSourceCode } from './shell-source-code.js';
@@ -25,15 +21,6 @@ import {
   type ShellDialect,
   type ShellLanguageOptions,
 } from './shell-language-options.js';
-
-/** Configuration labels map to exact upstream constants; no shell-version policy is added to parsing. */
-const DIALECT_VARIANTS: Readonly<Record<ShellDialect, number>> = {
-  bash: LangBash,
-  posix: LangPOSIX,
-  mksh: LangMirBSDKorn,
-  bats: LangBats,
-  zsh: LangZsh,
-};
 
 /** ESLint declares mutable visitor arrays; give it its own copy of the shared consumer relationships. */
 const mutableShellVisitorKeys: Record<string, string[]> = Object.fromEntries(
@@ -121,6 +108,7 @@ export class ShellLanguage implements Language {
    * label, if present). The removed `shellVersion` key throws with
    * migration guidance; other unknown keys are silently ignored. See `shell-language-options.ts`'s
    * `validateShellLanguageOptions` for the full rationale.
+   * @throws TypeError with `ESLINT_SH_LANGUAGE_OPTION` for an invalid project binding.
    */
   validateLanguageOptions(languageOptions: ShellLanguageOptions): void {
     validateShellLanguageOptions(languageOptions);
@@ -175,7 +163,7 @@ export class ShellLanguage implements Language {
     const text = file.body as string;
     const dialect: ShellDialect = context.languageOptions.dialect ?? 'bash';
     const parseOptions: ParseOptions = {
-      Variant: DIALECT_VARIANTS[dialect],
+      Variant: SHELL_VARIANTS[dialect],
       Filename: file.path,
       KeepComments: true,
     };

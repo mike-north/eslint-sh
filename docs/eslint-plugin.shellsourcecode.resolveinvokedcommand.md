@@ -76,9 +76,9 @@ The resolution, or `null` when `callExpr` invokes no command.
 
 ## Exceptions
 
-TypeError when `callExpr` is not a parsed shell `CallExpr`<!-- -->.
+TypeError with `ESLINT_SH_CALL_NODE` when `callExpr` is not a parsed shell `CallExpr`<!-- -->.
 
-`ShAnalyzeMaxDepthError` (from `sh-ast/analyze`<!-- -->) when this file's nesting exceeds analysis's recursion guard.
+`ShAnalyzeMaxDepthError` (`SH_AST_ANALYZE_MAX_DEPTH`<!-- -->, from `sh-ast/analyze`<!-- -->) when this file's nesting exceeds analysis's recursion guard.
 
-`ShAnalyzeInvalidWrapperSpecError` (from `sh-ast/analyze`<!-- -->) when `options.transparentWrappers` contains a malformed entry.
+`ShAnalyzeInvalidWrapperSpecError` (`SH_AST_ANALYZE_INVALID_WRAPPER_SPEC`<!-- -->, from `sh-ast/analyze`<!-- -->) when `options.transparentWrappers` contains a malformed entry.
 

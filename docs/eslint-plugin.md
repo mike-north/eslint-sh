@@ -468,7 +468,7 @@ Directive processing uses the comment text without its leading shell hash.
 
 </td><td>
 
-The dialect labels understood by ESLint configuration, mapped to upstream numeric variants when parsing.
+Project names for the five supported shell grammars.
 
 
 </td></tr>

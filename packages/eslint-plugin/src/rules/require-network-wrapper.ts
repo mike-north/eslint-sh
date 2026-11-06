@@ -14,6 +14,7 @@
  * `clone`, `pull`, `push`), found after git's own global options
  * (`git -C dir fetch`).
  */
+import { configurationMessage } from '../configuration-message.js';
 import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
 import type { WrapperSpec } from 'sh-ast/analyze';
 import { createRule } from './create-rule.js';
@@ -245,11 +246,13 @@ const WRAPPER_SPEC_SCHEMA = {
 
 /**
  * Resolves the factory config this rule enforces for one set of options, or
- * `null` when no wrapper is configured.
+ * `null` when no wrapper is configured. The configured rule ID names local
+ * options; shared project facts always retain the canonical settings.sh path.
  */
 function wrapperRuleConfig(
   options: RequireNetworkWrapperOptions | undefined,
   settings: Readonly<Record<string, unknown>>,
+  ruleId: string,
 ): WrapperRuleConfig | null {
   const shared = readNetworkWrapperSetting(settings);
   if (options?.wrapper !== undefined && shared !== undefined) {
@@ -262,8 +265,15 @@ function wrapperRuleConfig(
         : configured;
     const network = networkWrapperSpec(settings);
     if (network !== null && !sameWrapperSpec(option, network)) {
-      throw new Error(
-        'sh/require-network-wrapper: `wrapper` conflicts with the shared networkWrapper; configure one shared network policy.',
+      throw Object.assign(
+        new Error(
+          configurationMessage(
+            `rules[${JSON.stringify(ruleId)}].wrapper`,
+            'conflicts with settings.sh.networkWrapper; configure one shared network policy',
+            configured,
+          ),
+        ),
+        { code: 'ESLINT_SH_WRAPPER_CONFLICT' },
       );
     }
   }
@@ -311,7 +321,7 @@ export const requireNetworkWrapper = createRule<
     messages: WRAPPER_RULE_MESSAGES,
   },
   create(context): ShellRuleVisitor {
-    const config = wrapperRuleConfig(context.options[0], context.settings);
+    const config = wrapperRuleConfig(context.options[0], context.settings, context.id);
     if (config === null) return {};
     // The check itself is the rule `createWrapperRule` makes for this config
     // (`buildWrapperRule` is that factory, typed for built-in rules); this

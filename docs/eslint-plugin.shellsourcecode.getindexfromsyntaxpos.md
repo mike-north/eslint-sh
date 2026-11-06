@@ -58,7 +58,7 @@ The UTF-16 index of `pos` in this file's text.
 
 ## Exceptions
 
-RangeError when `pos` is invalid (`IsValid === false`<!-- -->), recovered (`IsRecovered === true`<!-- -->), or overflowed (`OffsetOverflow === true`<!-- -->), or when its offset is not a UTF-8 character boundary of this source. Such a position is never rounded to a nearby boundary.
+RangeError with `ESLINT_SH_SOURCE_RANGE` when `pos` is invalid (`IsValid === false`<!-- -->), recovered (`IsRecovered === true`<!-- -->), or overflowed (`OffsetOverflow === true`<!-- -->), or when its offset is not a UTF-8 character boundary of this source. Such a position is never rounded to a nearby boundary.
 
-TypeError when `pos` is not a `SyntaxPos`<!-- -->, or when this source code's tree was not built by this language's parser.
+TypeError with `ESLINT_SH_SYNTAX_POSITION` when `pos` is not a `SyntaxPos`<!-- -->, or when this source code's tree was not built by this language's parser (`ESLINT_SH_FILE_NODE`<!-- -->).
 

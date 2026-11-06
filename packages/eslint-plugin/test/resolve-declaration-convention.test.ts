@@ -55,24 +55,16 @@ describe('non-conventions fail clearly (criterion 4)', () => {
     'expected a declaration convention: an object with a `declaredCommands(sourceCode)` method';
 
   it.each([
-    ['a string', 'comment-pragma', 'string "comment-pragma"'],
-    ['a number', 42, 'number 42'],
+    ['a string', 'comment-pragma', '"comment-pragma"'],
+    ['a number', 42, '42'],
     ['null', null, 'null'],
-    ['an array', [], 'an array'],
-    [
-      'an object without declaredCommands',
-      { removeDeclaration: () => null },
-      'an object with no `declaredCommands` method',
-    ],
-    [
-      'a misspelled method',
-      { declaredcommands: () => [] },
-      'an object with no `declaredCommands` method',
-    ],
+    ['[]', [], '[]'],
+    ['an object without declaredCommands', { removeDeclaration: () => null }, '{}'],
+    ['a misspelled method', { declaredcommands: () => [] }, '{}'],
     [
       'a non-function declaredCommands',
       { declaredCommands: ['jq'] },
-      'an object whose `declaredCommands` is object, not a function',
+      '{"declaredCommands":["jq"]}',
     ],
   ])('names settings.sh.declarationConvention for %s', (_label, value, description) => {
     const error = thrownBy(() =>
@@ -80,7 +72,7 @@ describe('non-conventions fail clearly (criterion 4)', () => {
     );
     expect(error).not.toBeInstanceOf(TypeError);
     expect(error.message).toBe(
-      `Invalid settings.sh.declarationConvention: ${expectedShape}, but got ${description}.`,
+      `settings.sh.declarationConvention: ${expectedShape}; received ${description}.`,
     );
   });
 
@@ -93,7 +85,7 @@ describe('non-conventions fail clearly (criterion 4)', () => {
       ),
     );
     expect(error.message).toBe(
-      'Invalid settings.sh.declarationConvention: its optional `removeDeclaration` hook must be a function when present, but got boolean.',
+      'settings.sh.declarationConvention.removeDeclaration: optional hook must be a function when present; received true.',
     );
   });
 });
@@ -116,7 +108,7 @@ describe('through a real Linter', () => {
     const error = thrownBy(() => lintDeclarations(script, { convention: { uses: ['jq'] } }));
     expect(error).not.toBeInstanceOf(TypeError);
     expect(error.message).toContain(
-      'Invalid settings.sh.declarationConvention: expected a declaration convention',
+      'settings.sh.declarationConvention: expected a declaration convention',
     );
   });
 

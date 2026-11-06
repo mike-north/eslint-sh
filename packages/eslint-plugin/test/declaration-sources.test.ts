@@ -429,58 +429,58 @@ describe('a declaration that is not one of the kinds stops linting with a named 
     [
       'a declaration without a kind (the old { name, range } shape)',
       { name: 'git', range: [0, 4] },
-      `Invalid settings.sh.declarationConvention: \`declaredCommands\` returned the declaration {"name":"git","range":[0,4]}, but \`kind\` is missing: it must be 'script', 'file' or 'described'.`,
+      `settings.sh.declarationConvention.declaredCommands[0]: returned an invalid declaration: \`kind\` is missing: it must be 'script', 'file' or 'described'; received {"name":"git","range":[0,4]}.`,
     ],
     [
       'an unknown kind',
       { kind: 'configuration', name: 'git', description: 'd' },
-      `Invalid settings.sh.declarationConvention: \`declaredCommands\` returned the declaration {"kind":"configuration","name":"git","description":"d"}, but \`kind\` must be 'script', 'file' or 'described', not "configuration".`,
+      `settings.sh.declarationConvention.declaredCommands[0]: returned an invalid declaration: \`kind\` must be 'script', 'file' or 'described', not "configuration"; received {"kind":"configuration","name":"git","description":"d"}.`,
     ],
     [
       'a script declaration without a range',
       { kind: 'script', name: 'git' },
-      'Invalid settings.sh.declarationConvention: `declaredCommands` returned the declaration {"kind":"script","name":"git"}, but a script declaration needs `range`: two offsets [start, end) with 0 <= start <= end <= 8, the length of the linted text.',
+      'settings.sh.declarationConvention.declaredCommands[0]: returned an invalid declaration: a script declaration needs `range`: two offsets [start, end) with 0 <= start <= end <= 8, the length of the linted text; received {"kind":"script","name":"git"}.',
     ],
     [
       // `echo hi\n` is 8 UTF-16 units long, so offset 9 is past its end.
       'a script range past the end of the text',
       { kind: 'script', name: 'git', range: [8, 9] },
-      'Invalid settings.sh.declarationConvention: `declaredCommands` returned the declaration {"kind":"script","name":"git","range":[8,9]}, but a script declaration needs `range`: two offsets [start, end) with 0 <= start <= end <= 8, the length of the linted text.',
+      'settings.sh.declarationConvention.declaredCommands[0]: returned an invalid declaration: a script declaration needs `range`: two offsets [start, end) with 0 <= start <= end <= 8, the length of the linted text; received {"kind":"script","name":"git","range":[8,9]}.',
     ],
     [
       'a script range that ends before it starts',
       { kind: 'script', name: 'git', range: [3, 2] },
-      'Invalid settings.sh.declarationConvention: `declaredCommands` returned the declaration {"kind":"script","name":"git","range":[3,2]}, but a script declaration needs `range`: two offsets [start, end) with 0 <= start <= end <= 8, the length of the linted text.',
+      'settings.sh.declarationConvention.declaredCommands[0]: returned an invalid declaration: a script declaration needs `range`: two offsets [start, end) with 0 <= start <= end <= 8, the length of the linted text; received {"kind":"script","name":"git","range":[3,2]}.',
     ],
     [
       'a file declaration without a path',
       { kind: 'file', name: 'git', line: 2 },
-      'Invalid settings.sh.declarationConvention: `declaredCommands` returned the declaration {"kind":"file","name":"git","line":2}, but a file declaration needs `path`: a non-empty single-line path, relative to `cwd` or absolute.',
+      'settings.sh.declarationConvention.declaredCommands[0]: returned an invalid declaration: a file declaration needs `path`: a non-empty single-line path, relative to `cwd` or absolute; received {"kind":"file","name":"git","line":2}.',
     ],
     [
       'a file path that spans lines',
       { kind: 'file', name: 'git', path: 'a\nb.commands' },
-      'Invalid settings.sh.declarationConvention: `declaredCommands` returned the declaration {"kind":"file","name":"git","path":"a\\nb.commands"}, but a file declaration needs `path`: a non-empty single-line path, relative to `cwd` or absolute.',
+      'settings.sh.declarationConvention.declaredCommands[0]: returned an invalid declaration: a file declaration needs `path`: a non-empty single-line path, relative to `cwd` or absolute; received {"kind":"file","name":"git","path":"a\\nb.commands"}.',
     ],
     [
       'a file declaration with a line that is not a positive integer',
       { kind: 'file', name: 'git', path: 'p', line: 0 },
-      'Invalid settings.sh.declarationConvention: `declaredCommands` returned the declaration {"kind":"file","name":"git","path":"p","line":0}, but the optional `line` of a file declaration must be a positive integer.',
+      'settings.sh.declarationConvention.declaredCommands[0]: returned an invalid declaration: the optional `line` of a file declaration must be a positive integer; received {"kind":"file","name":"git","path":"p","line":0}.',
     ],
     [
       'a described declaration without a description',
       { kind: 'described', name: 'git' },
-      'Invalid settings.sh.declarationConvention: `declaredCommands` returned the declaration {"kind":"described","name":"git"}, but a described declaration needs `description`: a non-empty single line.',
+      'settings.sh.declarationConvention.declaredCommands[0]: returned an invalid declaration: a described declaration needs `description`: a non-empty single line; received {"kind":"described","name":"git"}.',
     ],
     [
       'a described declaration whose description spans lines',
       { kind: 'described', name: 'git', description: 'the list\r\nin config' },
-      'Invalid settings.sh.declarationConvention: `declaredCommands` returned the declaration {"kind":"described","name":"git","description":"the list\\r\\nin config"}, but a described declaration needs `description`: a non-empty single line.',
+      'settings.sh.declarationConvention.declaredCommands[0]: returned an invalid declaration: a described declaration needs `description`: a non-empty single line; received {"kind":"described","name":"git","description":"the list\\r\\nin config"}.',
     ],
     [
       'a declaration without a name',
       { kind: 'file', path: 'p' },
-      'Invalid settings.sh.declarationConvention: `declaredCommands` returned the declaration {"kind":"file","path":"p"}, but `name` must be a non-empty string.',
+      'settings.sh.declarationConvention.declaredCommands[0]: returned an invalid declaration: `name` must be a non-empty string; received {"kind":"file","path":"p"}.',
     ],
   ];
 
@@ -501,7 +501,7 @@ describe('a declaration that is not one of the kinds stops linting with a named 
   it('a declaredCommands that does not return an array', () => {
     const convention = { declaredCommands: () => 'git' };
     expect(() => lint('echo hi\n', convention)).toThrow(
-      'Invalid settings.sh.declarationConvention: `declaredCommands` must return an array, but returned "git".',
+      'settings.sh.declarationConvention.declaredCommands: must return an array; received "git".',
     );
   });
 });
@@ -554,7 +554,7 @@ describe('getDeclaredCommands: one checked path for built-in and pack rules', ()
 
   it('throws exactly the error the built-in rules throw for a bad declaration', () => {
     const convention = { declaredCommands: () => [{ name: 'git', range: [0, 1] }] };
-    const message = `Invalid settings.sh.declarationConvention: \`declaredCommands\` returned the declaration {"name":"git","range":[0,1]}, but \`kind\` is missing: it must be 'script', 'file' or 'described'.`;
+    const message = `settings.sh.declarationConvention.declaredCommands[0]: returned an invalid declaration: \`kind\` is missing: it must be 'script', 'file' or 'described'; received {"name":"git","range":[0,1]}.`;
     expect(() => lintWithPack('echo\n', convention)).toThrow(message);
     expect(() => lint('echo\n', convention)).toThrow(message);
   });

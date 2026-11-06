@@ -49,7 +49,7 @@ describe('inherited Bash floor migration', () => {
       }),
     });
     await expect(eslint.calculateConfigForFile('probe.sh')).rejects.toThrow(
-      'languageOptions.minBashVersion applies only to bash and bats; dialect is "posix". Remove minBashVersion or set dialect to "bash" or "bats".',
+      'languageOptions.minBashVersion: applies only to bash and bats; dialect is "posix". Remove minBashVersion or set dialect to "bash" or "bats"',
     );
   });
 

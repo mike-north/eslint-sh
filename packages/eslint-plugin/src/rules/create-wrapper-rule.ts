@@ -36,6 +36,7 @@
  * static. Commands inside command strings (`bash -c '…'`) are not commands to
  * this analysis and are out of scope.
  */
+import { configurationMessage } from '../configuration-message.js';
 import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
 import type { Argv0ChainWord, Argv0Resolution, WrapperSpec } from 'sh-ast/analyze';
 
@@ -246,6 +247,7 @@ function isStringArray(value: unknown): value is readonly string[] {
  * offending field, so a malformed binding fails when a rule pack is loaded
  * rather than in the middle of linting a file.
  */
+// ESLINT_SH_WRAPPER_CONFIG rejects factory bindings before any rule state is created.
 function compileWrapperRule(config: WrapperRuleConfig): CompiledWrapperRule {
   const {
     commands,
@@ -255,11 +257,29 @@ function compileWrapperRule(config: WrapperRuleConfig): CompiledWrapperRule {
     docs = {},
   } = config as Partial<WrapperRuleConfig>;
   if (!isStringArray(commands)) {
-    throw new TypeError('createWrapperRule: `commands` must be an array of non-empty strings');
+    throw Object.assign(
+      new TypeError(
+        configurationMessage(
+          'createWrapperRule config.commands',
+          'must be an array of non-empty strings',
+          commands,
+        ),
+      ),
+      { code: 'ESLINT_SH_WRAPPER_CONFIG' },
+    );
   }
   for (const field of ['url', 'description'] as const) {
     if (docs[field] !== undefined && !isNonEmptyString(docs[field])) {
-      throw new TypeError(`createWrapperRule: \`docs.${field}\` must be a non-empty string`);
+      throw Object.assign(
+        new TypeError(
+          configurationMessage(
+            `createWrapperRule config.docs.${field}`,
+            'must be a non-empty string',
+            docs[field],
+          ),
+        ),
+        { code: 'ESLINT_SH_WRAPPER_CONFIG' },
+      );
     }
   }
 
@@ -275,8 +295,15 @@ function compileWrapperRule(config: WrapperRuleConfig): CompiledWrapperRule {
   ) {
     wrapperSpec = wrapper;
   } else {
-    throw new TypeError(
-      'createWrapperRule: `wrapper` must be a non-empty string or a WrapperSpec with non-empty `names`',
+    throw Object.assign(
+      new TypeError(
+        configurationMessage(
+          'createWrapperRule config.wrapper',
+          'must be a non-empty string or a WrapperSpec with non-empty `names`',
+          wrapper,
+        ),
+      ),
+      { code: 'ESLINT_SH_WRAPPER_CONFIG' },
     );
   }
 
@@ -284,8 +311,15 @@ function compileWrapperRule(config: WrapperRuleConfig): CompiledWrapperRule {
   const subcommandNames = new Map<string, ReadonlySet<string>>();
   for (const [command, restriction] of Object.entries(subcommands)) {
     if (!isStringArray(restriction.names) || restriction.names.length === 0) {
-      throw new TypeError(
-        `createWrapperRule: \`subcommands.${command}.names\` must be a non-empty array of non-empty strings`,
+      throw Object.assign(
+        new TypeError(
+          configurationMessage(
+            `createWrapperRule config.subcommands.${command}.names`,
+            'must be a non-empty array of non-empty strings',
+            restriction.names,
+          ),
+        ),
+        { code: 'ESLINT_SH_WRAPPER_CONFIG' },
       );
     }
     subcommandNames.set(command, new Set(restriction.names));
@@ -303,7 +337,12 @@ function compileWrapperRule(config: WrapperRuleConfig): CompiledWrapperRule {
   for (const [label, local] of Object.entries<unknown>(localInvocations)) {
     const where = `localInvocations.${label}`;
     if (!isRecord(local)) {
-      throw new TypeError(`createWrapperRule: \`${where}\` must be an object`);
+      throw Object.assign(
+        new TypeError(
+          configurationMessage(`createWrapperRule config.${where}`, 'must be an object', local),
+        ),
+        { code: 'ESLINT_SH_WRAPPER_CONFIG' },
+      );
     }
     const { argLists, localOperand } = local;
     if (
@@ -313,13 +352,29 @@ function compileWrapperRule(config: WrapperRuleConfig): CompiledWrapperRule {
         argLists.every((list: unknown) => Array.isArray(list) && isStringArray(list))
       )
     ) {
-      throw new TypeError(
-        `createWrapperRule: \`${where}.argLists\` must be an array of arrays of non-empty strings`,
+      throw Object.assign(
+        new TypeError(
+          configurationMessage(
+            `createWrapperRule config.${where}.argLists`,
+            'must be an array of arrays of non-empty strings',
+            argLists,
+          ),
+        ),
+        { code: 'ESLINT_SH_WRAPPER_CONFIG' },
       );
     }
     if (localOperand === undefined) continue;
     if (!isRecord(localOperand)) {
-      throw new TypeError(`createWrapperRule: \`${where}.localOperand\` must be an object`);
+      throw Object.assign(
+        new TypeError(
+          configurationMessage(
+            `createWrapperRule config.${where}.localOperand`,
+            'must be an object',
+            localOperand,
+          ),
+        ),
+        { code: 'ESLINT_SH_WRAPPER_CONFIG' },
+      );
     }
     for (const field of ['localPrefixes', 'noArgFlags', 'argFlags']) {
       const value = localOperand[field];
@@ -328,8 +383,15 @@ function compileWrapperRule(config: WrapperRuleConfig): CompiledWrapperRule {
           ? isStringArray(value)
           : value === undefined || isStringArray(value);
       if (!valid) {
-        throw new TypeError(
-          `createWrapperRule: \`${where}.localOperand.${field}\` must be an array of non-empty strings`,
+        throw Object.assign(
+          new TypeError(
+            configurationMessage(
+              `createWrapperRule config.${where}.localOperand.${field}`,
+              'must be an array of non-empty strings',
+              value,
+            ),
+          ),
+          { code: 'ESLINT_SH_WRAPPER_CONFIG' },
         );
       }
     }
@@ -621,7 +683,7 @@ export function buildWrapperRule<RuleOptions extends unknown[] = []>(
  * subcommand restrictions, and optional `meta.docs` overrides.
  * @returns A {@link ShellRule}: an ESLint rule for the `sh/sh` language,
  * typed so a pack's own declarations need no `@eslint/core` import to name it.
- * @throws TypeError when `config` is malformed (no `commands` array, an empty
+ * @throws TypeError with `ESLINT_SH_WRAPPER_CONFIG` when `config` is malformed (no `commands` array, an empty
  * wrapper name, a subcommand restriction without `names`, or an empty or
  * non-string `docs.url` / `docs.description`).
  *

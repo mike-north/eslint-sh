@@ -108,10 +108,10 @@ function wordNodeAt(site: ShellCommandSite, index: number): ShellNode {
  * - builtins of the file's dialect (`sourceCode.dialect`);
  * - functions the file defines anywhere.
  *
- * @throws `ShAnalyzeMaxDepthError` (from `sh-ast/analyze`) when the file's
+ * @throws `ShAnalyzeMaxDepthError` (`SH_AST_ANALYZE_MAX_DEPTH`, from `sh-ast/analyze`) when the file's
  * nesting exceeds analysis's recursion guard: a partial harvest would miss
  * real commands.
- * @throws `ShAnalyzeInvalidWrapperSpecError` (from `sh-ast/analyze`) when
+ * @throws `ShAnalyzeInvalidWrapperSpecError` (`SH_AST_ANALYZE_INVALID_WRAPPER_SPEC`, from `sh-ast/analyze`) when
  * `options.transparentWrappers` contains a malformed entry.
  * @internal
  */

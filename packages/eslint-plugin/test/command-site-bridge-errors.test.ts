@@ -33,7 +33,12 @@ function viewOf(source: string): ShellFile {
  * Asserts that `run` throws an instance of exactly `type` (not a subclass
  * standing in for it) whose message is `message`.
  */
-function expectThrown(run: () => unknown, type: ErrorConstructor, message: string): void {
+function expectThrown(
+  run: () => unknown,
+  type: ErrorConstructor,
+  message: string,
+  code: string,
+): void {
   let thrown: unknown;
   try {
     run();
@@ -43,6 +48,7 @@ function expectThrown(run: () => unknown, type: ErrorConstructor, message: strin
   expect(thrown).toBeInstanceOf(type);
   expect((thrown as Error).constructor).toBe(type);
   expect((thrown as Error).message).toBe(message);
+  expect(thrown).toHaveProperty('code', code);
 }
 
 describe('buildCommandSiteIndex', () => {
@@ -59,6 +65,7 @@ describe('buildCommandSiteIndex', () => {
       () => buildCommandSiteIndex(file),
       TypeError,
       'expected a parsed shell File from this language adapter',
+      'ESLINT_SH_FILE_NODE',
     );
   });
 });
@@ -70,6 +77,7 @@ describe('viewCommandSites', () => {
       () => viewCommandSites(viewOf('echo hi\n'), index),
       Error,
       'command site has no CallExpr in the lint view of this file',
+      'ESLINT_SH_COMMAND_SITE_VIEW',
     );
   });
 });
@@ -81,6 +89,7 @@ describe('rawCallExprFor', () => {
       () => rawCallExprFor({ ...stmt.cmd }),
       TypeError,
       'expected a parsed shell CallExpr from this language adapter',
+      'ESLINT_SH_CALL_NODE',
     );
   });
 });
