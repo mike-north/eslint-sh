@@ -72,5 +72,5 @@ The resolved text, or `null` when the word is not static.
 
 ## Exceptions
 
-TypeError when the word has no associated parsed shell syntax.
+TypeError with `ESLINT_SH_WORD_NODE` when `word` is not a parsed shell `Word`<!-- -->.
 

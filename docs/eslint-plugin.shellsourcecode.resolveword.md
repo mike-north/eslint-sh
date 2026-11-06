@@ -74,5 +74,5 @@ Static text or the analyzer's reason the word is dynamic.
 
 ## Exceptions
 
-TypeError when the word has no associated parsed shell syntax.
+TypeError with `ESLINT_SH_WORD_NODE` when the word has no associated parsed shell syntax.
 

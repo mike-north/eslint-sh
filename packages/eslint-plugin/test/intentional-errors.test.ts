@@ -2,7 +2,7 @@
 import { Linter } from 'eslint';
 import { describe, expect, it } from 'vitest';
 import plugin, { createWrapperRule } from '../src/index.js';
-import type { WrapperRuleConfig } from '../src/index.js';
+import type { ShellLanguageOptions, WrapperRuleConfig } from '../src/index.js';
 import { validateShellLanguageOptions } from '../src/language/shell-language-options.js';
 import { SourceCoordinates } from '../src/language/source-coordinates.js';
 import { compileUserPattern } from '../src/rules/user-pattern.js';
@@ -375,3 +375,33 @@ it.each(['no-secret-flags', 'no-secret-env-reads'])(
     expect(error.cause).toBeInstanceOf(SyntaxError);
   },
 );
+
+it('exposes the language-option code on the public handle and preserves it as ESLint cause', () => {
+  // Invalid JavaScript configuration intentionally crosses the public typed language boundary.
+  const direct = failure(() => {
+    plugin.languages.sh.validateLanguageOptions({
+      dialect: '🐟',
+    } as unknown as ShellLanguageOptions);
+  });
+  expect(direct.constructor).toBe(TypeError);
+  expect(direct).toHaveProperty('code', 'ESLINT_SH_LANGUAGE_OPTION');
+  const wrapped = failure(() =>
+    new Linter().verify(
+      'echo hi\n',
+      [
+        {
+          files: ['**/*.sh'],
+          plugins: { sh: plugin },
+          language: 'sh/sh',
+          languageOptions: { dialect: '🐟' },
+        },
+      ],
+      { filename: 'probe.sh' },
+    ),
+  );
+  expect(wrapped.constructor).toBe(TypeError);
+  expect(wrapped.cause).toBeInstanceOf(TypeError);
+  expect(wrapped.cause).toHaveProperty('code', 'ESLINT_SH_LANGUAGE_OPTION');
+  expect(wrapped.message).toContain('languageOptions.dialect: ');
+  expect(wrapped.message).toContain('; received "🐟".');
+});

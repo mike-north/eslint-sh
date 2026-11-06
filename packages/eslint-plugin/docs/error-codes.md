@@ -78,6 +78,12 @@ command inventory on a depth refusal would silently omit real commands.
 | `SH_AST_ANALYZE_INVALID_WRAPPER_SPEC` | A raw analysis wrapper spec is invalid. Shared JSON settings are validated at their own project boundary. |
 | `SH_AST_INTERNAL` | Upstream bridge/internal failure. |
 
+ESLint wraps errors from language-option validation in its own `TypeError`.
+Direct calls to `plugin.languages.sh.validateLanguageOptions` expose the project
+code on the thrown error; an ESLint configuration failure preserves that error
+and its code on `cause`. Shared-setting and rule-factory errors propagate through
+ESLint rule loading with their project codes intact.
+
 The language's `parse` entry point returns ESLint fatal diagnostics rather than
 throwing. Syntax diagnostics retain their source positions, resource refusals
 remain resource diagnostics, and runtime failures remain distinguished from

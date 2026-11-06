@@ -1,4 +1,4 @@
-/** Owns ESLint configuration labels and validates their consumer-facing meaning before parsing. */
+/** Validates ESLint-specific language options before parsing; shared vocabulary owns the grammar labels. */
 import { configurationMessage } from '../configuration-message.js';
 
 import { isShellDialect, SUPPORTED_SHELL_DIALECTS } from '../shell-dialect.js';
