@@ -27,13 +27,15 @@ const DECLARATIONS = [
     dir: 'packages/ast-services',
     file: 'dist/ast-services.d.ts',
     rollup: true,
-    contains: 'export declare function createEditor(text: string, options?: ParseOptions): Editor;',
+    contains:
+      'export declare function createEditor(text: string, options?: EditorOptions): Editor;',
   },
   {
     dir: 'packages/ast-services',
     file: 'dist/cjs/ast-services.d.cts',
     rollup: true,
-    contains: 'export declare function createEditor(text: string, options?: ParseOptions): Editor;',
+    contains:
+      'export declare function createEditor(text: string, options?: EditorOptions): Editor;',
   },
   {
     dir: 'packages/eslint-plugin',
@@ -176,6 +178,23 @@ for (const dir of new Set(DECLARATIONS.map((entry) => entry.dir))) {
   });
 }
 
+/** A regenerated rollup must describe the accepted API, not merely differ from a stale sentinel. */
+function assertCurrentDeclaration(text, { file, contains }) {
+  assert.ok(text.includes(contains), `${file} does not contain ${contains}`);
+}
+
+test('accepted service declarations reject missing and legacy parser-option rollups', () => {
+  const staleRollups = [
+    '// stale declaration rollup left by an earlier checkout\nexport {};\n',
+    'export declare function createEditor(text: string, options?: ParseOptions): Editor;',
+  ];
+  for (const declaration of DECLARATIONS.filter((entry) => entry.dir === 'packages/ast-services')) {
+    for (const stale of staleRollups) {
+      assert.throws(() => assertCurrentDeclaration(stale, declaration), { code: 'ERR_ASSERTION' });
+    }
+  }
+});
+
 for (const dir of new Set(DECLARATIONS.filter((entry) => entry.rollup).map((entry) => entry.dir))) {
   const rollups = DECLARATIONS.filter((entry) => entry.rollup && entry.dir === dir);
 
@@ -189,7 +208,7 @@ for (const dir of new Set(DECLARATIONS.filter((entry) => entry.rollup).map((entr
     for (const { file, contains } of rollups) {
       const rebuilt = readFileSync(`${workspaceRoot}/${dir}/${file}`, 'utf8');
       assert.notEqual(rebuilt, stale, `${file} was not rewritten`);
-      assert.ok(rebuilt.includes(contains), `${file} does not contain ${contains}`);
+      assertCurrentDeclaration(rebuilt, { file, contains });
     }
   });
 }
