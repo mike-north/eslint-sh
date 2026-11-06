@@ -7,6 +7,9 @@
 import { execFileSync } from 'node:child_process';
 import { dirname, relative, resolve } from 'node:path';
 import ts from 'typescript';
+import { assertSupportedCompilerVersion, isImplicitAnyDiagnostic } from './implicit-any-policy.mjs';
+
+assertSupportedCompilerVersion(ts.version);
 
 const root = resolve(import.meta.dirname, '..');
 // Include new work as well as committed inputs, while respecting generated/dependency ignores.
@@ -31,14 +34,13 @@ const formatHost = {
   getNewLine: () => '\n',
 };
 
-/** Identity includes the message so a changed diagnostic at the same span remains visible. */
-function diagnosticKey(diagnostic) {
-  return JSON.stringify([
-    diagnostic.code,
-    diagnostic.start,
-    diagnostic.length,
-    ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n'),
-  ]);
+/** Config/options/global errors invalidate the analysis environment, regardless of their code. */
+function recordConfigurationErrors(candidates) {
+  const errors = candidates.filter(
+    (diagnostic) => diagnostic.category === ts.DiagnosticCategory.Error,
+  );
+  diagnostics.push(...errors);
+  return errors.length > 0;
 }
 
 for (const file of files) {
@@ -53,25 +55,56 @@ for (const file of files) {
 }
 
 for (const [config, members] of projects) {
+  const readDiagnostics = [];
   const parsed = ts.getParsedCommandLineOfConfigFile(
     config,
     {},
     {
       ...ts.sys,
-      onUnRecoverableConfigFileDiagnostic: (diagnostic) => diagnostics.push(diagnostic),
+      onUnRecoverableConfigFileDiagnostic: (diagnostic) => readDiagnostics.push(diagnostic),
     },
   );
-  if (!parsed || parsed.errors.length) {
-    diagnostics.push(...(parsed?.errors ?? []));
+  // parsed.errors alone omits recoverable config syntax errors, including a missing brace.
+  const configDiagnostics = [
+    ...readDiagnostics,
+    ...(parsed ? ts.getConfigFileParsingDiagnostics(parsed) : []),
+  ];
+  if (recordConfigurationErrors(configDiagnostics)) {
     continue;
+  }
+  if (!parsed) {
+    throw new Error(`Compiler could not parse ${relative(root, config)}`);
   }
   if (parsed.options.strict !== true || parsed.options.noImplicitAny !== true) {
     throw new Error(`${relative(root, config)} must enable strict and noImplicitAny`);
+  }
+  if (parsed.options.noCheck === true) {
+    throw new Error(
+      `${relative(root, config)} cannot certify implicit-any coverage with noCheck enabled`,
+    );
   }
   for (const file of members) {
     if (!parsed.fileNames.includes(file)) {
       throw new Error(`${relative(root, file)} is excluded from ${relative(root, config)}`);
     }
+  }
+
+  // Validate the original project before overrides can hide invalid combinations.
+  // Constructing a Program and querying diagnostics never emits, even when its
+  // original options describe an emitting package build.
+  const original = ts.createProgram({
+    rootNames: parsed.fileNames,
+    options: parsed.options,
+    projectReferences: parsed.projectReferences,
+    configFileParsingDiagnostics: configDiagnostics,
+  });
+  if (
+    recordConfigurationErrors([
+      ...original.getOptionsDiagnostics(),
+      ...original.getGlobalDiagnostics(),
+    ])
+  ) {
+    continue;
   }
 
   // Read the actual JavaScript tutorial modules so their imports have inferred types,
@@ -82,30 +115,31 @@ for (const [config, members] of projects) {
     rootNames: parsed.fileNames,
     options,
     projectReferences: parsed.projectReferences,
+    configFileParsingDiagnostics: configDiagnostics,
   });
-  // An otherwise identical compiler run attributes diagnostics to noImplicitAny itself.
-  // This avoids a brittle list of compiler codes or blanket exemptions for test files.
-  // The comparison program does not emit or replace any package's strict typecheck.
-  const comparison = ts.createProgram({
-    rootNames: parsed.fileNames,
-    options: { ...options, noImplicitAny: false },
-    projectReferences: parsed.projectReferences,
-  });
+  if (
+    recordConfigurationErrors([
+      ...program.getOptionsDiagnostics(),
+      ...program.getGlobalDiagnostics(),
+    ])
+  ) {
+    continue;
+  }
   for (const file of members) {
     const source = program.getSourceFile(file);
-    const comparisonSource = comparison.getSourceFile(file);
-    if (!source || !comparisonSource) {
+    if (!source) {
       throw new Error(`Compiler did not load ${relative(root, file)}`);
     }
     diagnostics.push(...program.getSyntacticDiagnostics(source));
-    const unrelated = new Set(
-      comparison.getSemanticDiagnostics(comparisonSource).map(diagnosticKey),
-    );
+    // Other per-file semantics, including test rootDir emit-containment errors,
+    // remain observable but outside this policy. Package checks and explicit type
+    // contracts retain their full semantic responsibilities. Inference changes
+    // from toggling noImplicitAny cannot classify these diagnostics reliably.
     for (const diagnostic of program.getSemanticDiagnostics(source)) {
-      if (unrelated.has(diagnosticKey(diagnostic))) {
-        otherCodes.set(diagnostic.code, (otherCodes.get(diagnostic.code) ?? 0) + 1);
-      } else {
+      if (isImplicitAnyDiagnostic(diagnostic)) {
         diagnostics.push(diagnostic);
+      } else {
+        otherCodes.set(diagnostic.code, (otherCodes.get(diagnostic.code) ?? 0) + 1);
       }
     }
   }
