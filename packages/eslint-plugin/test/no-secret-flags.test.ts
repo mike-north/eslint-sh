@@ -202,8 +202,8 @@ describe('criterion 4: configurable pattern', () => {
     );
   });
 
-  it('rejects an empty patterns list, which would silently disable the rule', () => {
-    expect(lintWithOptions({ patterns: [] })).toThrow(/local\/no-secret-flags/u);
+  it('an empty replacement list checks no flag names', () => {
+    expect(lintWithOptions({ patterns: [] })()).toEqual([]);
   });
 
   it('rejects an unknown option key', () => {

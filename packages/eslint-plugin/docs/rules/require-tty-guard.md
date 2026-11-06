@@ -11,7 +11,7 @@ have their input supplied explicitly.
 
 A prompt that waits on the terminal hangs forever when a script runs without one: in CI, from
 cron, or from an agent's tool call. In automation it also reads whatever happens to be on stdin.
-This rule reports `read` and `select` (and any command you add with `commands`) that are not
+This rule reports `read` and `select` (and any command you add with `additionalCommands`) that are not
 guarded.
 
 The check is **purely syntactic**. The rule never follows data or control flow, so what it treats
@@ -55,17 +55,26 @@ The rule is honest about what it cannot see:
 
 - `commands` (`string[]`, default `['read', 'select']`): the interactive commands to check. A
   configured list **replaces** the default, as with `sh/require-network-wrapper`; include `read`
-  and `select` to keep them. `select` is parsed as a loop, not a command, and is checked whenever
+  and `select` to keep them. An empty list removes all defaults. `select` is parsed as a loop, not a command, and is checked whenever
   the list contains `select`.
+
+- `additionalCommands` (`string[]`, default `[]`): commands added to `commands`, or to
+  `read` and `select` when `commands` is omitted. An empty addition changes nothing;
+  overlapping names report only once.
 
 ```js
 // eslint.config.js
 {
   rules: {
-    'sh/require-tty-guard': ['error', { commands: ['read', 'select', 'confirm'] }],
+    'sh/require-tty-guard': ['error', { additionalCommands: ['confirm'] }],
   },
 }
 ```
+
+This configuration checks `read`, `select` and `confirm`.
+`{ commands: ['ask'], additionalCommands: ['confirm'] }` checks `ask` and `confirm`,
+leaving `read` and `select` alone. `{ commands: [], additionalCommands: ['confirm'] }`
+checks only `confirm`.
 
 ## Suggestion
 

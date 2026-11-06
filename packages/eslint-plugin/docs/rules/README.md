@@ -80,6 +80,14 @@ To run these rules beside shellcheck, see [shellcheck](../shellcheck.md).
 [wrapper rules](../wrapper-rules.md)). Each linked rule page documents its options, limitations,
 and relationship to shellcheck.
 
+## Replacement and additive lists
+
+For the secret rules, `patterns` replaces the defaults and `additionalPatterns` adds to the
+replacement (or defaults when omitted). For the TTY and network wrapper rules, `commands` and
+`additionalCommands` have the same relationship. An empty replacement removes defaults; an empty
+addition changes nothing. Overlapping entries do not duplicate findings. Lists without defaults,
+such as `allowedSinks`, retain their plain names. Shared wrapper settings follow their own contract.
+
 ## Regular-expression options
 
 Every regular-expression source in a rule option is compiled with JavaScript's `u` flag
