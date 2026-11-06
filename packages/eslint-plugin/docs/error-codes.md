@@ -29,6 +29,7 @@ try {
 | --- | --- | --- |
 | `ESLINT_SH_LANGUAGE_OPTION` | `TypeError` | A `languageOptions` value or combination cannot be honored. |
 | `ESLINT_SH_SERVICE_OPTION` | `TypeError` | A `format options` or `createEditor options` value cannot be honored, including removed option names. |
+| `ESLINT_SH_STRICT_MODE_SETTING` | `Error` | The shared `settings.sh.strictModePrologue` fact or one of its fields is malformed. |
 | `ESLINT_SH_WRAPPER_CONFIG` | `TypeError` | A `createWrapperRule config` binding is malformed. |
 | `ESLINT_SH_WRAPPER_SETTING` | `Error` | A shared wrapper binding or spec field is malformed. |
 | `ESLINT_SH_WRAPPER_CONFLICT` | `Error` | Wrapper policies contradict each other or repeat a project name. |

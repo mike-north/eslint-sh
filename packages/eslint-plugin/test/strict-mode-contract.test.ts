@@ -170,7 +170,7 @@ describe('one shared strictModePrologue fact for both rules', () => {
     ])(`${rule} rejects malformed shared value %j naming the shared setting`, (value) => {
       const cfg = { ...config({}, value), rules: { [rule]: 'error' } };
       expect(() => new Linter().verify('cd /tmp\n', cfg, { filename: 'script.sh' })).toThrow(
-        /Invalid settings: \{ sh: \{ strictModePrologue:/u,
+        /settings\.sh\.strictModePrologue/u,
       );
     });
     it(`${rule} accepts an empty shared object as the defaults`, () => {

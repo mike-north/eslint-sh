@@ -2,7 +2,10 @@
  * The shared definition of where a script establishes shell options. Policy
  * rules consume the same normalized project fact, without owning one another's
  * requirements or retaining state across configs or files.
+ * ESLINT_SH_STRICT_MODE_SETTING identifies a malformed project prologue fact;
+ * rule-option schema failures remain ESLint responsibilities.
  */
+import { configurationMessage } from '../configuration-message.js';
 import type { SettingsConfig } from '@eslint/core';
 import type { ShellFile, ShellNodeOf } from '../language/syntax-view.js';
 import type { ShellSourceCode } from '../language/shell-source-code.js';
@@ -18,12 +21,13 @@ export interface StrictModePrologue {
 }
 
 /** Full nested binding used in readable shared-setting configuration errors. */
-const SETTING = 'settings: { sh: { strictModePrologue: { ... } } }';
+const SETTING = 'settings.sh.strictModePrologue';
 
 /**
  * Normalizes the shared project fact at rule creation, following the other
  * shared-settings resolvers: absence uses defaults, malformed explicit values
  * throw a named configuration error. No cache can leak a file's configuration.
+ * @throws Error with `ESLINT_SH_STRICT_MODE_SETTING` for malformed shared project facts.
  * @internal
  */
 export function resolveStrictModePrologue(settings: SettingsConfig): StrictModePrologue {
@@ -36,17 +40,17 @@ export function resolveStrictModePrologue(settings: SettingsConfig): StrictModeP
     return { allowShebangOnly: false, withinStatements: 5 };
   }
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    throw new Error(`Invalid ${SETTING}: expected a prologue definition object.`);
+    throw Object.assign(new Error(configurationMessage(SETTING, 'expected a prologue definition object', value)), { code: 'ESLINT_SH_STRICT_MODE_SETTING' });
   }
   for (const key of Object.keys(value)) {
     if (key !== 'allowShebangOnly' && key !== 'withinStatements') {
-      throw new Error(`Invalid ${SETTING}: unknown field ${JSON.stringify(key)}.`);
+      throw Object.assign(new Error(configurationMessage(`${SETTING}.${key}`, 'unknown prologue definition field', (value as Record<string, unknown>)[key])), { code: 'ESLINT_SH_STRICT_MODE_SETTING' });
     }
   }
   const allowShebangOnly = 'allowShebangOnly' in value ? value.allowShebangOnly : undefined;
   const withinStatements = 'withinStatements' in value ? value.withinStatements : undefined;
   if (allowShebangOnly !== undefined && typeof allowShebangOnly !== 'boolean') {
-    throw new Error(`Invalid ${SETTING}: allowShebangOnly must be a boolean.`);
+    throw Object.assign(new Error(configurationMessage(`${SETTING}.allowShebangOnly`, 'must be a boolean', allowShebangOnly)), { code: 'ESLINT_SH_STRICT_MODE_SETTING' });
   }
   if (
     withinStatements !== undefined &&
@@ -54,7 +58,7 @@ export function resolveStrictModePrologue(settings: SettingsConfig): StrictModeP
       !Number.isInteger(withinStatements) ||
       withinStatements < 1)
   ) {
-    throw new Error(`Invalid ${SETTING}: withinStatements must be a positive integer.`);
+    throw Object.assign(new Error(configurationMessage(`${SETTING}.withinStatements`, 'must be a positive integer', withinStatements)), { code: 'ESLINT_SH_STRICT_MODE_SETTING' });
   }
   return { allowShebangOnly: allowShebangOnly ?? false, withinStatements: withinStatements ?? 5 };
 }

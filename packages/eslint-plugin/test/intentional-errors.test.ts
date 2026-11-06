@@ -316,3 +316,31 @@ describe('extension and shared policy failures through ESLint', () => {
     expect(error.cause).toBe('consumer cause');
   });
 });
+
+/** Shared prologue settings are project facts; ESLint still owns rule-option schema errors. */
+describe('accepted strict-mode shared-setting errors', () => {
+  it.each([
+    [null, 'settings.sh.strictModePrologue', 'null'],
+    [{ unknown: undefined }, 'settings.sh.strictModePrologue.unknown', 'undefined'],
+    [{ allowShebangOnly: 'yes' }, 'settings.sh.strictModePrologue.allowShebangOnly', '"yes"'],
+    [{ withinStatements: 0 }, 'settings.sh.strictModePrologue.withinStatements', '0'],
+    [{ withinStatements: 1n }, 'settings.sh.strictModePrologue.withinStatements', '1n'],
+  ] as const)('identifies the shared prologue field %s in both consumers', (strictModePrologue, path, received) => {
+    for (const rule of ['sh/require-strict-mode', 'sh/no-unchecked-cd']) {
+      const error = failure(() => new Linter().verify('echo 漢字\ncd next\n', [{ files: ['**/*.sh'], plugins: { sh: plugin }, language: 'sh/sh', settings: { sh: { strictModePrologue } }, rules: { [rule]: 'error' } }], { filename: 'probe.sh' }));
+      expect(error.constructor).toBe(Error);
+      expect(error).toHaveProperty('code', 'ESLINT_SH_STRICT_MODE_SETTING');
+      expect(error.message).toContain(`${path}: `);
+      expect(error.message).toContain(`; received ${received}.`);
+    }
+  });
+});
+
+it.each(['no-secret-flags', 'no-secret-env-reads'])('identifies accepted additionalPatterns paths on %s before linting text', (name) => {
+  const error = failure(() => new Linter().verify('echo 漢字\n', [{ files: ['**/*.sh'], plugins: { sh: plugin }, language: 'sh/sh', rules: { [`sh/${name}`]: ['error', { additionalPatterns: ['('] }] } }], { filename: 'probe.sh' }));
+  expect(error.constructor).toBe(TypeError);
+  expect(error).toHaveProperty('code', 'ESLINT_SH_PATTERN_SYNTAX');
+  expect(error.message).toContain(`rules["sh/${name}"].additionalPatterns[0]: `);
+  expect(error.message).toContain('; received "(".');
+  expect(error.cause).toBeInstanceOf(SyntaxError);
+});
