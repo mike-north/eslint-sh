@@ -11,7 +11,7 @@
  * would be, and no line casts: reading a node's fields needs only narrowing on
  * `type`. This file is never executed.
  */
-import { defineShellRule, resolveWord } from '../../src/index.js';
+import { defineShellRule } from '../../src/index.js';
 import type {
   ShellRuleVisitor,
   ShellComment,
@@ -287,16 +287,16 @@ export const helperArgumentTypes = defineShellRule({
         sourceCode.resolveInvokedCommand(call);
         for (const arg of call.args) {
           sourceCode.resolveWordText(arg);
-          resolveWord(arg);
+          sourceCode.resolveWord(arg);
         }
         // @ts-expect-error a CallExpr is not a Word
         sourceCode.resolveWordText(call);
         // @ts-expect-error a CallExpr is not a Word
-        resolveWord(call);
+        sourceCode.resolveWord(call);
       },
       Word(word) {
         sourceCode.resolveWordText(word);
-        resolveWord(word);
+        sourceCode.resolveWord(word);
         // @ts-expect-error a Word is not a CallExpr
         sourceCode.getCommandName(word);
         // @ts-expect-error a Word is not a CallExpr

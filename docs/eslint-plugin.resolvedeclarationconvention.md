@@ -4,16 +4,16 @@
 
 ## resolveDeclarationConvention() function
 
-Resolves the declaration convention bound for the rule running in `context`<!-- -->: the rule's `declarationConvention` option, else `settings: { sh: { declarationConvention: convention } }`<!-- -->, else `null` (the rule is inert).
+Returns the convention bound in `settings.sh.declarationConvention`<!-- -->, or `null` when absent. Present invalid values throw an error naming the shared setting.
 
-Throws an `Error` naming the offending setting when the configured value is present but does not implement `declaredCommands` (or has a non-function `removeDeclaration`<!-- -->). The message names where the value came from and what it was, including the expected convention shape and the received value. Call it from `create()`<!-- -->, so the error surfaces as ESLint's configuration message for the file being linted.
-
-A rule that receives `null` should register no listeners: with no convention bound, a convention consumer has nothing to check.
+Use [getDeclaredCommands()](./eslint-plugin.getdeclaredcommands.md) to read validated declarations. This narrow resolver exists for consumers that also need a convention hook, such as `removeDeclaration`<!-- -->; it never exposes rule-specific binding policy.
 
 **Signature:**
 
 ```typescript
-export declare function resolveDeclarationConvention(context: DeclarationConventionBindingContext): DeclarationConvention | null;
+export declare function resolveDeclarationConvention(context: {
+    readonly settings: SettingsConfig;
+}): DeclarationConvention | null;
 ```
 
 ## Parameters
@@ -41,7 +41,7 @@ context
 
 </td><td>
 
-[DeclarationConventionBindingContext](./eslint-plugin.declarationconventionbindingcontext.md)
+{ readonly settings: SettingsConfig; }
 
 
 </td><td>
@@ -53,31 +53,4 @@ context
 **Returns:**
 
 [DeclarationConvention](./eslint-plugin.declarationconvention.md) \| null
-
-## Example
-
-
-```ts
-import {
-  defineShellRule,
-  readDeclaredCommands,
-  resolveDeclarationConvention,
-} from '@eslint-sh/eslint-plugin';
-
-export const maxDeclaredCommands = defineShellRule({
-  meta: { schema: [], messages: { tooMany: 'Declare at most 5 commands.' } },
-  create(context) {
-    const convention = resolveDeclarationConvention(context);
-    if (convention === null) return {};
-    return {
-      File(node) {
-        // Validated declarations for the file `context` is linting.
-        if (readDeclaredCommands(convention, context).length > 5) {
-          context.report({ node, messageId: 'tooMany' });
-        }
-      },
-    };
-  },
-});
-```
 

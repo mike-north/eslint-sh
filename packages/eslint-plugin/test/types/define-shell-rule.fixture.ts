@@ -185,8 +185,8 @@ export const conventionConsumer = defineShellRule({
 
 /** The resolver reads a rule context, not arbitrary values. @internal */
 export function resolveFromWrongValue(): DeclarationConvention | null {
-  // @ts-expect-error -- resolveDeclarationConvention needs a context with id, options and settings.
-  return resolveDeclarationConvention({ settings: {} });
+  // @ts-expect-error -- resolveDeclarationConvention requires shared settings.
+  return resolveDeclarationConvention({});
 }
 
 /*

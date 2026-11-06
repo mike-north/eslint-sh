@@ -484,9 +484,8 @@ from what the plugin actually does.
 `eslint-sh` needs no other package, even under pnpm's strict `node_modules` layout:
 
 ```js
-// The plugin's named exports: the rule helper defineShellRule, view-aware helpers such as
-// resolveWord, and the view and rule types.
-import { defineShellRule, resolveWord } from 'eslint-sh';
+// The plugin's rule helper; ESLint supplies context.sourceCode.resolveWord(word).
+import { defineShellRule } from 'eslint-sh';
 // sh-ast's root entry point: parse, walk, and print faithful records.
 import { parseSync, printSync, walk } from 'eslint-sh/syntax';
 // sh-ast/analyze: command enumeration and wrapper resolution over faithful records.
@@ -498,6 +497,14 @@ import { DEFAULT_TRANSPARENT_WRAPPERS, enumerateCommands } from 'eslint-sh/synta
 `@eslint-sh/eslint-plugin/syntax/analyze`. Those re-export `sh-ast` and `sh-ast/analyze` from the
 plugin's own `sh-ast` dependency, the same module instance its language parses with. Don't import
 `sh-ast` directly.
+
+`ShellLanguage` and `ShellSourceCode` are type-only exports. The runtime language handle is
+`sh.languages.sh`, selected with `language: 'sh/sh'`; rules receive `context.sourceCode` from
+ESLint. Its `resolveWord(word, options?)` uses grammar-position defaults and returns a
+`WordResolution`; `resolveWordText` returns exactly its static text, or `null`. Raw syntax
+records use `resolveWord` from `eslint-sh/syntax/analyze` with upstream defaults.
+`getDeclaredCommands(context)` reads validated declarations from the shared
+`settings.sh.declarationConvention`, returning `null` if unbound and `[]` if bound but empty.
 
 **Versioning.** `eslint-sh/syntax` and `eslint-sh/syntax/analyze` track the plugin's pinned
 `sh-ast` minor (currently `sh-ast@^0.9.0`). Under 0.x, a different `sh-ast` minor is a breaking

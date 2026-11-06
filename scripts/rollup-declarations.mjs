@@ -16,9 +16,72 @@
  *
  * @see https://api-extractor.com/pages/setup/invoking/#invoking-from-a-build-script
  */
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
+import ts from 'typescript';
 import { Extractor, ExtractorConfig, ExtractorLogLevel } from '@microsoft/api-extractor';
+
+/**
+ * Preserves explicit type-only class exports across API Extractor's flattening.
+ * Extractor emits an exported class even for `export type { Class }`, inventing
+ * a runtime constructor in the shipped declaration file. Keep the class local
+ * and export its type, so annotations still name the same instance type while
+ * construction and instanceof cannot type-check against a nonexistent value.
+ * Interfaces and type aliases need no repair because they have no value side.
+ */
+function preserveTypeOnlyClasses(entryPath, rollupPath) {
+  const parse = (path) =>
+    ts.createSourceFile(path, readFileSync(path, 'utf8'), ts.ScriptTarget.Latest);
+  const entry = parse(entryPath);
+  const typeOnly = new Set();
+  for (const statement of entry.statements) {
+    if (
+      !ts.isExportDeclaration(statement) ||
+      !statement.exportClause ||
+      !ts.isNamedExports(statement.exportClause)
+    ) {
+      continue;
+    }
+    for (const specifier of statement.exportClause.elements) {
+      if (statement.isTypeOnly || specifier.isTypeOnly) {
+        typeOnly.add(specifier.name.text);
+      }
+    }
+  }
+  if (typeOnly.size === 0) {
+    return;
+  }
+
+  const rollup = parse(rollupPath);
+  const edits = [];
+  const names = [];
+  for (const statement of rollup.statements) {
+    if (
+      !ts.isClassDeclaration(statement) ||
+      !statement.name ||
+      !typeOnly.has(statement.name.text)
+    ) {
+      continue;
+    }
+    const exported = statement.modifiers?.find(
+      (modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword,
+    );
+    if (!exported) {
+      continue;
+    }
+    edits.push({ start: exported.getStart(rollup), end: exported.end });
+    names.push(statement.name.text);
+  }
+  if (edits.length === 0) {
+    return;
+  }
+  let text = rollup.text;
+  // Apply edits backwards so each offset still names the original rollup.
+  for (const { start, end } of edits.reverse()) {
+    text = text.slice(0, start) + text.slice(end);
+  }
+  writeFileSync(rollupPath, `${text}\nexport type { ${names.join(', ')} };\n`);
+}
 
 /**
  * Finds the package.json api-extractor would associate with a config file: the nearest one at
@@ -66,5 +129,10 @@ for (const configPath of configPaths) {
   if (!result.succeeded) {
     console.error(`rollup-declarations: ${configPath} failed with ${result.errorCount} error(s)`);
     process.exitCode = 1;
+  } else {
+    preserveTypeOnlyClasses(
+      extractorConfig.mainEntryPointFilePath,
+      extractorConfig.untrimmedFilePath,
+    );
   }
 }

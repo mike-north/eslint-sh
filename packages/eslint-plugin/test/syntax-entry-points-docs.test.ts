@@ -82,7 +82,7 @@ describe('criterion 6: docs import faithful syntax through the subpaths, never s
     const text = read(umbrellaReadme);
     expect(text).toContain("from 'eslint-sh/syntax'");
     expect(text).toContain("from 'eslint-sh/syntax/analyze'");
-    expect(text).toContain("import { defineShellRule, resolveWord } from 'eslint-sh'");
+    expect(text).toContain("import { defineShellRule } from 'eslint-sh'");
   });
 
   it.each([pluginReadme, umbrellaReadme])(

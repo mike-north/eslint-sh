@@ -113,7 +113,7 @@ function missingOrDifferent(upstream: object, mirror: object): string[] {
 describe('eslint-sh umbrella parity (https://github.com/mike-north/eslint-sh/issues/111, criterion 5)', () => {
   it('re-exports every named export of the plugin root, as the identical value', () => {
     expect(missingOrDifferent(pluginRoot, umbrellaRoot)).toEqual([]);
-    expect(umbrellaRoot.resolveWord).toBe(pluginRoot.resolveWord);
+    expect(umbrellaRoot.getDeclaredCommands).toBe(pluginRoot.getDeclaredCommands);
   });
 
   it('adds no named exports of its own to the root', () => {
@@ -136,7 +136,12 @@ describe('eslint-sh umbrella parity (https://github.com/mike-north/eslint-sh/iss
     );
   });
 
-  it('keeps the view-aware resolveWord on the root and the raw one on syntax/analyze', () => {
-    expect(umbrellaRoot.resolveWord).not.toBe(umbrellaSyntaxAnalyze.resolveWord);
+  it('keeps raw resolveWord on syntax/analyze and constructors out of the public roots', () => {
+    for (const surface of [pluginRoot, umbrellaRoot]) {
+      for (const name of ['resolveWord', 'ShellLanguage', 'ShellSourceCode']) {
+        expect(surface).not.toHaveProperty(name);
+      }
+    }
+    expect(umbrellaSyntaxAnalyze.resolveWord).toBe(pluginSyntaxAnalyze.resolveWord);
   });
 });

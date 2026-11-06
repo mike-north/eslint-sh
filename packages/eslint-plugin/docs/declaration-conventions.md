@@ -395,20 +395,20 @@ cache and the snapshot that invalidates it, are tested in this package's test su
 ## Reading the convention in your own rule
 
 `sh/no-undeclared-commands` and `sh/no-unused-declarations` are the built-in rules that read the
-bound convention. A rule of your own reads it through the same two functions from
-`@eslint-sh/eslint-plugin`, so it gets the same behavior without re-implementing it:
+bound convention. A rule of your own calls **`getDeclaredCommands(context)`** from a listener.
+It resolves `settings.sh.declarationConvention` and returns validated declarations, or `null`
+when no convention is bound. A bound convention that declares nothing returns `[]`.
 
-- **`resolveDeclarationConvention(context)`**, from `create()`, returns the convention from the
-  rule's own `declarationConvention` option, else from `settings.sh.declarationConvention`, else
-  `null`. With `null`, return no listeners: there is nothing to check. A bound value that isn't a
-  convention throws the configuration error the built-in rules throw, naming the setting:
-  `Invalid settings.sh.declarationConvention: expected a declaration convention`, and so on.
-- **`readDeclaredCommands(convention, context)`**, from a listener, returns the declarations for
-  the file `context` is linting. It hands the convention the `LintedFile`, so a sidecar
-  convention works in your rule too, and it checks every declaration exactly as the built-in
-  rules do. A missing or unknown `kind`, a missing field, or a `range` outside the text throws
-  `Invalid settings.sh.declarationConvention: …`. Don't call `convention.declaredCommands` directly: you would get unchecked
-  values.
+The convention receives a frozen `LintedFile` with only `filename`, `physicalFilename` and
+`cwd`, so sidecar conventions work in custom rules too. Invalid bindings or declarations
+(missing or unknown `kind`, missing fields, invalid provenance or a `range` outside the text)
+throw `Invalid settings.sh.declarationConvention: …`. Calling `declaredCommands` directly
+would bypass those checks.
+
+A rule that also needs a hook such as `removeDeclaration` can call
+`resolveDeclarationConvention({ settings: context.settings })` to get the validated convention
+object. Shared settings are the only binding route; rule options do not bind conventions.
+
 - Only in-script declarations have a `range`. Check `kind` before reading it: a declaration with
   `kind` `'file'` or `'described'` lives somewhere your rule can't point at.
 
@@ -426,8 +426,7 @@ this package's test suite runs it in CI with both `commentPragma` and the
  */
 import {
   defineShellRule,
-  readDeclaredCommands,
-  resolveDeclarationConvention,
+  getDeclaredCommands,
 } from '@eslint-sh/eslint-plugin';
 
 const sortedDeclarations = defineShellRule({
@@ -437,18 +436,16 @@ const sortedDeclarations = defineShellRule({
     messages: { unsorted: 'Declare `{{name}}` before `{{previous}}`.' },
   },
   create(context) {
-    // The bound convention, checked exactly as the built-in rules check it;
-    // `null` when none is bound, and then the rule has nothing to check.
-    const convention = resolveDeclarationConvention(context);
-    if (convention === null) {
-      return {};
-    }
     return {
       File() {
         const { sourceCode } = context;
         // The file's declarations, checked as the built-in rules check them.
         // Only those written in the script have a range to report at.
-        const declared = readDeclaredCommands(convention, context).filter(
+        const declarations = getDeclaredCommands(context);
+        if (declarations === null) {
+          return;
+        }
+        const declared = declarations.filter(
           (each) => each.kind === 'script',
         );
         for (let i = 1; i < declared.length; i++) {

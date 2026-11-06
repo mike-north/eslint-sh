@@ -4,11 +4,7 @@
 
 ## ShellSourceCode.resolveWordText() method
 
-Returns the literal text of `word` when `sh-ast/analyze`<!-- -->'s `resolveWord` reports it static, or `null` otherwise.
-
-Delegates to `resolveWord` (through this package's `resolveWord` export), which alone defines what "static" means: a word is static iff `resolveWord` reports `static: true`<!-- -->. Its non-static reasons are `expansion`<!-- -->, `tilde`<!-- -->, `glob`<!-- -->, `brace`<!-- -->, `locale`<!-- -->, and `unsupported`<!-- -->. Call the root `resolveWord` export instead when the reason matters.
-
-`options` is forwarded to `resolveWord` unchanged. When it is omitted, the word's grammar position picks the tilde context: a word in a `CallExpr`<!-- -->'s `args` uses `{ context: 'command-argument' }`<!-- -->, the context `enumerateCommands` uses for argv, so `resolveWordText(callExpr.args[0])` equals `getCommandName(callExpr)`<!-- -->. Any other word uses `resolveWord`<!-- -->'s conservative default, which also treats a `~` after an unquoted `:` as a tilde expansion, as assignment values do.
+The text-only form of [ShellSourceCode.resolveWord()](./eslint-plugin.shellsourcecode.resolveword.md)<!-- -->: returns its text exactly when static, otherwise `null`<!-- -->. Both methods share one policy path.
 
 **Signature:**
 
@@ -46,7 +42,7 @@ word
 
 </td><td>
 
-A parsed `Word` node from this file's lint tree.
+A parsed Word from the lint view.
 
 
 </td></tr>
@@ -62,7 +58,7 @@ ResolveWordOptions
 
 </td><td>
 
-_(Optional)_ Forwarded to `resolveWord` unchanged when supplied.
+_(Optional)_ Explicit analysis policy overriding grammar defaults.
 
 
 </td></tr>
@@ -76,5 +72,5 @@ The resolved text, or `null` when the word is not static.
 
 ## Exceptions
 
-TypeError when `word` is not a parsed shell `Word`<!-- -->.
+TypeError when the word has no associated parsed shell syntax.
 

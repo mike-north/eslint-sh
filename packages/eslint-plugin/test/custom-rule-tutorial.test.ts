@@ -640,7 +640,7 @@ describe('every example is a defineShellRule rule (step 2)', () => {
 
   it.each(examples)('%s imports defineShellRule from the package entry point', (file) => {
     expect(readFileSync(join(examplesDir, file), 'utf8')).toMatch(
-      /^import \{ defineShellRule(, resolveWord)? \} from '@eslint-sh\/eslint-plugin';$/mu,
+      /^import \{ defineShellRule \} from '@eslint-sh\/eslint-plugin';$/mu,
     );
   });
 

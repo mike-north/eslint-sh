@@ -5,8 +5,7 @@
  */
 import {
   defineShellRule,
-  readDeclaredCommands,
-  resolveDeclarationConvention,
+  getDeclaredCommands,
 } from '@eslint-sh/eslint-plugin';
 
 const sortedDeclarations = defineShellRule({
@@ -16,18 +15,16 @@ const sortedDeclarations = defineShellRule({
     messages: { unsorted: 'Declare `{{name}}` before `{{previous}}`.' },
   },
   create(context) {
-    // The bound convention, checked exactly as the built-in rules check it;
-    // `null` when none is bound, and then the rule has nothing to check.
-    const convention = resolveDeclarationConvention(context);
-    if (convention === null) {
-      return {};
-    }
     return {
       File() {
         const { sourceCode } = context;
         // The file's declarations, checked as the built-in rules check them.
         // Only those written in the script have a range to report at.
-        const declared = readDeclaredCommands(convention, context).filter(
+        const declarations = getDeclaredCommands(context);
+        if (declarations === null) {
+          return;
+        }
+        const declared = declarations.filter(
           (each) => each.kind === 'script',
         );
         for (let i = 1; i < declared.length; i++) {

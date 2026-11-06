@@ -53,18 +53,6 @@ export interface DeclarationConvention {
 }
 
 // @public
-export interface DeclarationConventionBindingContext {
-    readonly id: string;
-    readonly options: readonly unknown[];
-    readonly settings: SettingsConfig;
-}
-
-// @public
-export interface DeclarationReadContext extends LintedFile {
-    readonly sourceCode: ShellSourceCode;
-}
-
-// @public
 export type DeclaredCommand = ScriptDeclaredCommand | FileDeclaredCommand | DescribedDeclaredCommand;
 
 // @public
@@ -84,6 +72,12 @@ export interface FileDeclaredCommand {
     readonly name: string;
     readonly path: string;
 }
+
+// @public
+export function getDeclaredCommands(context: LintedFile & {
+    readonly sourceCode: ShellSourceCode;
+    readonly settings: SettingsConfig;
+}): DeclaredCommand[] | null;
 
 // @public
 export interface LintedFile {
@@ -124,19 +118,15 @@ const plugin: {
 };
 export default plugin;
 
-// @public
-export function readDeclaredCommands(convention: DeclarationConvention, context: DeclarationReadContext): DeclaredCommand[];
-
 export { ResolveArgv0Options }
 
 // @public
-export function resolveDeclarationConvention(context: DeclarationConventionBindingContext): DeclarationConvention | null;
+export function resolveDeclarationConvention(context: {
+    readonly settings: SettingsConfig;
+}): DeclarationConvention | null;
 
 // @public
 export function resolveTransparentWrappers(context: TransparentWrappersBindingContext, builtIns?: readonly WrapperSpec[]): readonly WrapperSpec[];
-
-// @public
-export function resolveWord(word: ShellNodeOf<'Word'>, options?: ResolveWordOptions): WordResolution;
 
 // @public
 export interface ScriptDeclaredCommand {
@@ -355,6 +345,7 @@ export class ShellSourceCode extends TextSourceCodeBase<{
     getViewNode(syntax: Node): ShellNode | undefined;
     get minBashVersion(): string | undefined;
     resolveInvokedCommand(callExpr: ShellNodeOf<'CallExpr'>, options?: ResolveArgv0Options): Argv0Resolution | null;
+    resolveWord(word: ShellNodeOf<'Word'>, options?: ResolveWordOptions): WordResolution;
     resolveWordText(word: ShellNodeOf<'Word'>, options?: ResolveWordOptions): string | null;
     traverse(): Iterable<TraversalStep>;
 }
