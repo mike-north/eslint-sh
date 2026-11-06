@@ -1,7 +1,9 @@
 /**
  * Criterion 1 of https://github.com/mike-north/eslint-sh/issues/23: each of
- * the six launch esquery selector classes matches its documented node types
- * and nothing else. Driven from the generated schema's own type list
+ * the six launch esquery selector classes matches its documented constructs
+ * and nothing else. Command membership also requires a command word;
+ * assignment-only calls are syntax nodes, not invocations. Driven from the
+ * generated schema's own type list
  * (the consumer view's child relationships, derived from upstream syntax fields)
  * rather than a hand-picked sample, so
  * that a new node type added to the schema that *should* join a class — or
@@ -35,8 +37,8 @@ import type { SelectorClassName } from '../src/language/selector-classes.js';
 const ALL_NODE_TYPES: readonly string[] = Object.keys(shellVisitorKeys);
 
 /**
- * Hand-written from design/ARCHITECTURE.md's class definitions and the
- * issue's class list — the spec this test asserts against, independent of
+ * Candidate node types, hand-written from design/ARCHITECTURE.md's class
+ * definitions and the issue's class list — the spec this test asserts against, independent of
  * `selector-classes.ts`'s `SELECTOR_CLASS_NODE_TYPES` table.
  */
 const EXPECTED_CLASS_MEMBERS: Record<SelectorClassName, readonly string[]> = {
@@ -50,10 +52,11 @@ const EXPECTED_CLASS_MEMBERS: Record<SelectorClassName, readonly string[]> = {
 
 /** Builds a minimal, structurally valid `ShNode` of the given `type`. */
 function fakeNode(type: string): ShNode {
-  // Only the discriminator, range and loc matter to selector matching, so the type's other
-  // fields are left out; the cast is the point of a *minimal* node.
+  // A CallExpr candidate has a command word. Other fields are omitted because
+  // membership depends only on the discriminator and the presence of that word.
   return {
     type,
+    ...(type === 'CallExpr' ? { args: [fakeNode('Word')] } : {}),
     range: [0, 0],
     loc: { start: { line: 1, column: 1 }, end: { line: 1, column: 1 } },
   } as ShNode;
@@ -73,7 +76,7 @@ describe('matchesSelectorClass (criterion 1)', () => {
   });
 
   it.each(Object.keys(EXPECTED_CLASS_MEMBERS) as SelectorClassName[])(
-    ':%s matches exactly its documented node types and rejects every other generated node type',
+    ':%s matches its documented candidates and rejects every other generated node type',
     (className) => {
       const expectedMembers = new Set(EXPECTED_CLASS_MEMBERS[className]);
 
@@ -84,6 +87,11 @@ describe('matchesSelectorClass (criterion 1)', () => {
       }
     },
   );
+
+  it('rejects a CallExpr with no command word', () => {
+    const assignmentOnly = { ...fakeNode('CallExpr'), args: [] };
+    expect(matchesSelectorClass('command', assignmentOnly)).toBe(false);
+  });
 
   it('negative: CStyleLoop (a nested arithmetic-loop header, not a loop statement) does not match :loop', () => {
     // Called out explicitly (beyond the loop over ALL_NODE_TYPES above)

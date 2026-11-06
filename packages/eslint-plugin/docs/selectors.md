@@ -16,12 +16,17 @@ Looking for a complete, runnable `create()` that uses one of these selectors —
 
 | Class          | Matches                                             |
 | -------------- | ---------------------------------------------------- |
-| `:command`     | `CallExpr`                                          |
+| `:command`     | `CallExpr` with a command word (nonempty `args`)     |
 | `:loop`        | `ForClause`, `WhileClause`                          |
 | `:conditional` | `IfClause`, `CaseClause`                            |
 | `:expansion`   | `ParamExp`, `CmdSubst`, `ArithmExp`, `ProcSubst`     |
 | `:quoted`      | `SglQuoted`, `DblQuoted`                            |
 | `:function`    | `FuncDecl`                                          |
+
+`:command` matches exactly the calls with an entry in `sourceCode.getCommandSites()`.
+An assignment-only statement such as `FOO=1` has no command site and does not match.
+`FOO=1 jq .`, `true`, `:`, and dynamic invocations such as `"$tool" file` do match.
+Select `CallExpr` directly when you want every call node, including assignment-only calls.
 
 `:loop` deliberately does **not** include `CStyleLoop` — that node is `ForClause.loop`'s nested
 C-style arithmetic header (`init`/`cond`/`post`), not a loop statement in its own right. A
@@ -54,7 +59,7 @@ behind rules like "forbid calling `curl` directly, use the wrapped helper instea
 :function :command
 ```
 
-A descendant combinator: any `CallExpr` that has a `FuncDecl` ancestor. Useful for rules that only
+A descendant combinator: any command site that has a `FuncDecl` ancestor. Useful for rules that only
 apply to commands run from within a shell function (e.g. "functions must not shell out to `sudo`").
 
 ### Match every command nested inside a conditional

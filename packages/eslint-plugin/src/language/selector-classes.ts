@@ -1,10 +1,17 @@
-/** Classifies lint-view nodes into documented shell constructs for esquery selectors. */
+/**
+ * Classifies lint-view nodes structurally for esquery selectors. Membership
+ * describes shell constructs without resolving command names or running analysis.
+ */
 import type { Node } from 'sh-ast';
 import type { ShellNode as ShNode } from './syntax-view.js';
 
 /**
- * The six launch esquery selector classes `ShellLanguage.matchesSelectorClass`
- * implements. Keys are the *bare* class name —
+ * Candidate node types for the six launch esquery selector classes
+ * `ShellLanguage.matchesSelectorClass` implements. `:command` additionally
+ * requires a command word: a `CallExpr` with nonempty `args` has a command
+ * site, including when that word is dynamic. Assignment-only calls such as
+ * `FOO=1` have no site; consumers wanting every call select `CallExpr` directly.
+ * Keys are the *bare* class name —
  * esquery strips the leading `:` before invoking a language's
  * `matchesSelectorClass` (confirmed against `esquery`'s own `case 'class'`
  * matcher, which calls `options.matchClass(selector.name, node, ancestry)`
@@ -43,7 +50,7 @@ export const SELECTOR_CLASS_NODE_TYPES = {
  */
 export type SelectorClassName = keyof typeof SELECTOR_CLASS_NODE_TYPES;
 
-/** Membership is independent of syntax field values or source positions. */
+/** Candidate types are shared across matches; command-word presence is checked per node. */
 const nodeTypesByClassName: ReadonlyMap<string, ReadonlySet<string>> = new Map(
   Object.entries(SELECTOR_CLASS_NODE_TYPES).map(([className, nodeTypes]) => [
     className,
@@ -54,7 +61,7 @@ const nodeTypesByClassName: ReadonlyMap<string, ReadonlySet<string>> = new Map(
 /**
  * Implements the matching behavior behind `ShellLanguage.matchesSelectorClass`
  * (`@eslint/core`'s `Language.matchesSelectorClass`): `true` when `node`'s
- * `type` belongs to the named launch class, `false` for every other node
+ * construct belongs to the named launch class, `false` for every other node
  * type (including the five other launch classes' node types) and for any
  * unrecognized `className` (a class name this language does not define —
  * per the `Language` contract, an unknown class simply never matches,
@@ -63,5 +70,10 @@ const nodeTypesByClassName: ReadonlyMap<string, ReadonlySet<string>> = new Map(
  * @public
  */
 export function matchesSelectorClass(className: string, node: ShNode): boolean {
+  // A command site exists exactly when a call has a command word. Its name
+  // need not be statically known, and assignments before it do not remove it.
+  if (className === 'command') {
+    return node.type === 'CallExpr' && node.args.length > 0;
+  }
   return nodeTypesByClassName.get(className)?.has(node.type) ?? false;
 }

@@ -23,9 +23,12 @@ project's `"type"` field.
 
 ## 1. Pick a selector from the cookbook
 
-The cookbook's `:command` [launch class](./selectors.md#the-six-launch-classes) matches every
-`CallExpr` node — every shell command invocation. That's the selector this tutorial's rule listens
-on; `create()` then narrows further (is the command `rm`? does it pass recursive and force short
+The cookbook's `:command` [launch class](./selectors.md#the-six-launch-classes) matches
+`CallExpr` nodes with a command word, exactly the calls in `sourceCode.getCommandSites()`.
+An assignment-only statement such as `FOO=1` does not match; `FOO=1 jq .`, `true`, `:`, and
+dynamic invocations such as `"$tool" file` do. Select `CallExpr` directly to include
+assignment-only calls. This tutorial's rule listens on `:command`; `create()` then narrows further
+(is the command `rm`? does it pass recursive and force short
 flags, such as `-rf`, `-fr`, or `-r -f`?) the same way a hand-written rule narrows any other
 selector-first ESLint rule.
 
@@ -46,7 +49,7 @@ selector-first ESLint rule.
  * for it, so ESLint refuses to run the rule on a file of any other language.
  *
  * Built on the `:command` launch class from the selector cookbook
- * (`../selectors.md`) — `:command` matches every `CallExpr`, so `create()`
+ * (`../selectors.md`) — `:command` matches calls with a command word, so `create()`
  * narrows further by inspecting the command word and its flag arguments,
  * exactly the pattern the cookbook's intro describes ("writing a rule as a
  * selector string rather than a `create()` full of manual type checks" —
