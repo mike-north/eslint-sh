@@ -4,7 +4,7 @@
 
 ## ShellSourceCode.resolveWord() method
 
-Resolves a lint-view word using its original syntax and grammar position. `sh-ast/analyze` owns static-word interpretation and dynamic reasons; this method supplies the lint tree's position-based policy, without executing shell.
+Resolves a lint-view word using its original syntax and grammar position. `sh-analysis` owns static-word interpretation and dynamic reasons; this method supplies the lint tree's position-based policy, without executing shell.
 
 Without explicit options, `CallExpr.args` use command-argument context, so `PATH=a:~/bin` is literal there. Other positions retain the analyzer's conservative default, including tilde expansion after an unquoted colon. Explicit options are forwarded unchanged, even when empty.
 

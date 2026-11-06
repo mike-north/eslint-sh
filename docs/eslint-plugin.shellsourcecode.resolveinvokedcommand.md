@@ -4,9 +4,9 @@
 
 ## ShellSourceCode.resolveInvokedCommand() method
 
-Follows `callExpr`<!-- -->'s argv0 through transparent wrappers (`env`<!-- -->, `sudo`<!-- -->, `nohup`<!-- -->, `exec`<!-- -->, …) and returns `sh-ast/analyze`<!-- -->'s full `resolveArgv0` result, or `null` for a `CallExpr` that has no `CommandSite` (an assignment-only statement such as `FOO=1`<!-- -->).
+Follows `callExpr`<!-- -->'s argv0 through transparent wrappers (`env`<!-- -->, `sudo`<!-- -->, `nohup`<!-- -->, `exec`<!-- -->, …) and returns `sh-analysis`<!-- -->'s full `resolveArgv0` result, or `null` for a `CallExpr` that has no `CommandSite` (an assignment-only statement such as `FOO=1`<!-- -->).
 
-Delegates to `resolveArgv0` with the `CommandSite` that `enumerateCommands` reports for this `CallExpr` in this file, so it inherits that function's guarantee that an unknowable word is never guessed through. Read the effective command's name as `res.effective.static ? res.effective.text : null`<!-- -->. `sudo -u x "$prog"` and `exec "$@"` have a non-static `effective` with reason `expansion`<!-- -->; `env -S '…'` and `bash -c '…'` have reason `embedded-command`<!-- -->; `chain` lists every word resolved along the way, outermost wrapper first, and `chainIndices` gives each entry's position in the command's `argv` (as [ShellSourceCode.getCommandSites()](./eslint-plugin.shellsourcecode.getcommandsites.md) reports it). When `effective` is static, the effective command's arguments are `argv.slice(chainIndices.at(-1)! + 1)`<!-- -->: every entry after the effective command's own index. For an interpreter command string the final chain index instead locates the selector flag; the interpreter is in `chain.at(-2)`<!-- -->. `embeddedCommandInterpreters: []` retains the interpreter as the static effective command when a policy needs program identity. Utility wrappers can match absolute-path basenames; `shellBuiltin: true` entries require exact names, so external paths do not acquire in-process semantics.
+Delegates to `resolveArgv0` with the `CommandSite` that `enumerateCommands` reports for this `CallExpr` in this file, so it inherits that function's guarantee that an unknowable word is never guessed through. Read the effective command's name as `res.effective.static ? res.effective.text : null`<!-- -->. `sudo -u x "$prog"` and `exec "$@"` have a non-static `effective` with reason `expansion`<!-- -->; `env -S '…'` and `bash -c '…'` have reason `embedded-command`<!-- -->; `chain` lists every word resolved along the way, outermost wrapper first, and `chainIndices` gives each entry's position in the command's `argv` (as [ShellSourceCode.getCommandInventory()](./eslint-plugin.shellsourcecode.getcommandinventory.md) reports it). When `effective` is static, the effective command's arguments are `argv.slice(chainIndices.at(-1)! + 1)`<!-- -->: every entry after the effective command's own index. For an interpreter command string the final chain index instead locates the selector flag; the interpreter is in `chain.at(-2)`<!-- -->. `embeddedCommandInterpreters: []` retains the interpreter as the static effective command when a policy needs program identity. Utility wrappers can match absolute-path basenames; `shellBuiltin: true` entries require exact names, so external paths do not acquire in-process semantics.
 
 Enumeration runs once per file, the first time any command helper is called. If the file's nesting exceeds `enumerateCommands`<!-- -->'s recursion guard, its `ShAnalyzeMaxDepthError` propagates unchanged and ESLint reports the rule as crashed for that file. That fails closed: a partial index would silently omit real commands.
 
@@ -62,7 +62,7 @@ ResolveArgv0Options
 
 </td><td>
 
-_(Optional)_ Forwarded to `resolveArgv0` unchanged. `transparentWrappers` replaces `sh-ast/analyze`<!-- -->'s `DEFAULT_TRANSPARENT_WRAPPERS`<!-- -->; spread the defaults into the array to extend them instead.
+_(Optional)_ Forwarded to `resolveArgv0` unchanged. `transparentWrappers` replaces `sh-analysis`<!-- -->'s `DEFAULT_TRANSPARENT_WRAPPERS`<!-- -->; spread the defaults into the array to extend them instead.
 
 
 </td></tr>
@@ -78,7 +78,7 @@ The resolution, or `null` when `callExpr` invokes no command.
 
 TypeError with `ESLINT_SH_CALL_NODE` when `callExpr` is not a parsed shell `CallExpr`<!-- -->.
 
-`ShAnalyzeMaxDepthError` (`SH_AST_ANALYZE_MAX_DEPTH`<!-- -->, from `sh-ast/analyze`<!-- -->) when this file's nesting exceeds analysis's recursion guard.
+`ShAnalyzeMaxDepthError` (`SH_ANALYSIS_MAX_DEPTH`<!-- -->, from `sh-analysis`<!-- -->) when this file's nesting exceeds analysis's recursion guard.
 
-`ShAnalyzeInvalidWrapperSpecError` (`SH_AST_ANALYZE_INVALID_WRAPPER_SPEC`<!-- -->, from `sh-ast/analyze`<!-- -->) when `options.transparentWrappers` contains a malformed entry.
+`ShAnalyzeInvalidWrapperSpecError` (`SH_ANALYSIS_INVALID_WRAPPER_SPEC`<!-- -->, from `sh-analysis`<!-- -->) when `options.transparentWrappers` contains a malformed entry.
 
