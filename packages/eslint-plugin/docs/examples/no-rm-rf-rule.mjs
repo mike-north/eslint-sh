@@ -10,7 +10,7 @@
  * for it, so ESLint refuses to run the rule on a file of any other language.
  *
  * Built on the `:command` launch class from the selector cookbook
- * (`../selectors.md`) — `:command` matches every `CallExpr`, so `create()`
+ * (`../selectors.md`) — `:command` matches calls with a command word, so `create()`
  * narrows further by inspecting the command word and its flag arguments,
  * exactly the pattern the cookbook's intro describes ("writing a rule as a
  * selector string rather than a `create()` full of manual type checks" —
