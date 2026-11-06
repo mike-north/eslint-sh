@@ -50,6 +50,8 @@ const DEFAULT_COMMANDS: readonly string[] = ['read', 'select'];
 export interface RequireTtyGuardOptions {
   /** Replaces the default interactive commands (`read`, `select`). */
   readonly commands?: readonly string[];
+  /** Commands added to the replacement list, or to `read` and `select` when it is omitted. */
+  readonly additionalCommands?: readonly string[];
 }
 
 /** Message ids of this rule. @internal */
@@ -234,6 +236,7 @@ export const requireTtyGuard = createRule<[RequireTtyGuardOptions?], RequireTtyG
         type: 'object',
         properties: {
           commands: { type: 'array', items: { type: 'string', minLength: 1 } },
+          additionalCommands: { type: 'array', items: { type: 'string', minLength: 1 } },
         },
         additionalProperties: false,
       },
@@ -246,7 +249,13 @@ export const requireTtyGuard = createRule<[RequireTtyGuardOptions?], RequireTtyG
   },
   create(context) {
     const { sourceCode } = context;
-    const commands = new Set(context.options[0]?.commands ?? DEFAULT_COMMANDS);
+    const options = context.options[0];
+    // Empty replacements intentionally remove defaults; a set makes overlapping
+    // base/additional names one policy without mutating either configured list.
+    const commands = new Set([
+      ...(options?.commands ?? DEFAULT_COMMANDS),
+      ...(options?.additionalCommands ?? []),
+    ]);
     // Interactive commands found in the file, checked once every guard is known.
     const candidates: { node: ShellNode; name: string }[] = [];
     const guards: ShellNode[] = [];

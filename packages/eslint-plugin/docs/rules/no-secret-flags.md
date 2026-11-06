@@ -51,21 +51,25 @@ digit (`--password2`, `--token1`) or by another `-segment` (`--secret-key`,
 
 Other qualifiers aren't matched, so `--my-token` is not reported. A general prefix would also
 match negations such as `--no-password`, which take no value. Add a project's own flag names
-with the `patterns` option.
+with the `additionalPatterns` option.
 
 Expect some false positives: a name such as `--token-type` still matches. Suppress a single false
 positive with a disable comment that says why, or narrow the `patterns` option for your project.
 
 ## Options
 
-- `patterns` (`string[]`, at least one entry). Regular-expression sources tested against each flag's
+- `patterns` (`string[]`). Regular-expression sources tested against each flag's
   name, without `=` or the value. They **replace** the default list. Each source is compiled
-  with `iu` (Unicode, case-insensitive), like the default. For example, `patterns: ['token']`
+  with `iu` (Unicode, case-insensitive), like the default. An empty list removes all defaults. For example, `patterns: ['token']`
   catches `cli --TOKEN=abc`; capitals in a custom pattern also match lowercase flag names.
   See [regular-expression options](./README.md#regular-expression-options) for compilation and
   configuration errors, which name the rule, option index and source.
 
   Default: `["^(?!.*-(?:stdin|file)$)--?(?:access-|auth-?)?(?:password|passwd|token|secret|api-?key|auth(?:key|orization)?)(?![a-z])"]`.
+
+- `additionalPatterns` (`string[]`, default `[]`). Sources added to `patterns`, or to the
+  defaults when `patterns` is omitted. These also compile with `iu`. An empty addition changes
+  nothing; overlapping patterns report each flag only once.
 
 ```js
 // eslint.config.js
@@ -73,12 +77,17 @@ positive with a disable comment that says why, or narrow the `patterns` option f
   rules: {
     'sh/no-secret-flags': [
       'error',
-      // Only these exact names, plus a project-specific flag.
-      { patterns: ['^--?(password|token|api-?key)$', '^--vault-pin$'] },
+      // Keep the defaults and also catch --vault-pin (in any case).
+      { additionalPatterns: ['^--vault-pin$'] },
     ],
   },
 }
 ```
+
+With this configuration, both `cli --token=abc` and `cli --VAULT-PIN=1234` report.
+For a narrower base, `{ patterns: ['^--pin$'], additionalPatterns: ['^--vault-pin$'] }`
+reports `--pin` and `--vault-pin`, and leaves `--token` alone. `{ patterns: [] }` checks no names;
+adding `additionalPatterns` to it checks only those added patterns.
 
 Regex syntax errors fail when this rule first runs on a file, naming the rule, option and
 pattern. `--print-config` will not catch any regex syntax errors. See the
