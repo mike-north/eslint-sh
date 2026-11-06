@@ -95,13 +95,19 @@ export type { WrapperSpec } from 'sh-ast/analyze';
  * packs: the first sets `languageOptions.minBashVersion: "3.2"` and enables
  * the version-gated `compat/*` rules except the opt-in
  * `compat/no-nounset-empty-array`; the second sets
- * `languageOptions.dialect: "posix"`, enables the `compat/*` rules and the
- * shebang/dialect check, and requires `set -eu`; it reports named constructs
+ * `languageOptions.dialect: "posix"`, enables the effective `compat/*` rules and the
+ * shebang/dialect check; it reports named constructs
  * that fail on dash, not every non-POSIX construct, and leaves `local`,
  * `echo -e` and the rest of shellcheck's SC3xxx catalog to shellcheck. Every
  * shipped config is a
  * single object with no `files`; the two packs also carry `languageOptions`,
- * because the target they name is their meaning.
+ * because the target they name is their meaning. Beyond plugin registration
+ * and naming, target packs contain only language, languageOptions, and rules
+ * whose findings depend on that target. The shebang check belongs because it
+ * compares the declared interpreter with the target dialect. Error-handling
+ * policy comes from composing recommended, whose POSIX default is `set -eu`.
+ * The Bash-only empty-array nounset check cannot report under POSIX and is
+ * omitted from posix-portable.
  *
  * Re-exported, unchanged, as the default export of the `eslint-sh` umbrella
  * package: importing this package or the umbrella package both yield the

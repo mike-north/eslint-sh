@@ -54,7 +54,11 @@ import { resolveTransparentWrappers } from './resolve-transparent-wrappers.js';
 import type { ShellNode, ShellNodeOf } from '../language/syntax-view.js';
 import type { ShellSourceCode } from '../language/shell-source-code.js';
 import { createRule } from './create-rule.js';
-import { prologueEnabledOptions, setStatementChanges } from './require-strict-mode.js';
+import {
+  prologueEnabledOptions,
+  resolveStrictModePrologue,
+  setStatementChanges,
+} from './strict-mode-prologue.js';
 import { BUILTIN_WRAPPER } from './transparent-wrappers.js';
 
 /** The rule's single options object. @internal */
@@ -226,6 +230,7 @@ export const noUncheckedCd = createRule<[NoUncheckedCdOptions], NoUncheckedCdMes
   create(context) {
     const [options] = context.options;
     const { sourceCode } = context;
+    const prologue = resolveStrictModePrologue(context.settings);
     const transparentWrappers = resolveTransparentWrappers(context, TRANSPARENT_WRAPPERS);
     let errexitInForce = false;
 
@@ -233,7 +238,7 @@ export const noUncheckedCd = createRule<[NoUncheckedCdOptions], NoUncheckedCdMes
       File(node) {
         errexitInForce =
           options.ignoreWhenErrexit !== false &&
-          prologueEnabledOptions(node, sourceCode).has('errexit');
+          prologueEnabledOptions(node, sourceCode, prologue).has('errexit');
       },
       CallExpr(node) {
         if (errexitInForce) return;

@@ -62,7 +62,7 @@ declare const plugin: {
     recommended: Config; // safe defaults, no project conventions assumed
     'agent-authored': Config; // strict pack for machine-written / human-reviewed scripts
     'bash-3.2': Config; // macOS stock bash compatibility
-    'posix-portable': Config; // strict POSIX subset
+    'posix-portable': Config; // target-dependent POSIX compatibility checks
   };
 };
 export default plugin;
@@ -70,7 +70,7 @@ export default plugin;
 
 ### Shared config shape (decided 2026-10-30)
 
-Every entry in `configs` is a **single config object with no `files` key** (also no `ignores`). `recommended` and `agent-authored` carry no `languageOptions`; the deployment-target packs `bash-3.2` (`dialect: 'bash'`, `minBashVersion: '3.2'`) and `posix-portable` (`dialect: 'posix'`) do, because the target they name is their meaning. `recommended` ships as:
+Every entry in `configs` is a **single config object with no `files` key** (also no `ignores`). `recommended` and `agent-authored` carry no `languageOptions`; the deployment-target packs `bash-3.2` (`dialect: 'bash'`, `minBashVersion: '3.2'`) and `posix-portable` (`dialect: 'posix'`) do, because the target they name is their meaning. Apart from registration and naming, target presets contain only `language`, `languageOptions`, and rules whose findings depend on the target: effective `compat/*` gates and shebang/dialect consistency. The shebang check belongs because the file's declared interpreter must agree with the target. They impose no error-handling policy. `posix-portable` excludes `require-strict-mode` and the Bash-only `compat/no-nounset-empty-array`, which cannot report there. Compose `extends: [sh.configs.recommended, sh.configs['posix-portable']]` to require the dialect-aware POSIX `set -eu` policy. `recommended` ships as:
 
 ```js
 { name: 'sh/recommended', plugins: { sh }, language: 'sh/sh', rules: { /* rule membership */ } }

@@ -13,9 +13,10 @@ describe('kernel shebang forms', () => {
       expect(shebangOptionChanges(text)).toEqual([]);
       expect(
         verifyShell(text, {
+          settings: { sh: { strictModePrologue: { allowShebangOnly: true } } },
           rules: {
             'sh/require-shebang': 'error',
-            'sh/require-strict-mode': ['error', { allowShebangOnly: true, mode: 'set -eu' }],
+            'sh/require-strict-mode': ['error', { requiredOptions: ['errexit', 'nounset'] }],
           },
         }).map((message) => message.messageId),
       ).toEqual(['unrecognizedInterpreter', 'missingStrictMode']);
@@ -25,9 +26,10 @@ describe('kernel shebang forms', () => {
   it('credits GNU equals-form split-string shell flags', () => {
     expect(
       verifyShell('#!/usr/bin/env --split-string=bash -eu\necho hi\n', {
+        settings: { sh: { strictModePrologue: { allowShebangOnly: true } } },
         rules: {
           'sh/require-shebang': 'error',
-          'sh/require-strict-mode': ['error', { allowShebangOnly: true, mode: 'set -eu' }],
+          'sh/require-strict-mode': ['error', { requiredOptions: ['errexit', 'nounset'] }],
         },
       }),
     ).toEqual([]);
@@ -36,9 +38,10 @@ describe('kernel shebang forms', () => {
   it('credits the portable short split-string option', () => {
     expect(
       verifyShell('#!/usr/bin/env -S bash -eu\necho hi\n', {
+        settings: { sh: { strictModePrologue: { allowShebangOnly: true } } },
         rules: {
           'sh/require-shebang': 'error',
-          'sh/require-strict-mode': ['error', { allowShebangOnly: true, mode: 'set -eu' }],
+          'sh/require-strict-mode': ['error', { requiredOptions: ['errexit', 'nounset'] }],
         },
       }),
     ).toEqual([]);

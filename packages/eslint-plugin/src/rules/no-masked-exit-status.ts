@@ -94,7 +94,7 @@ import type { ShellSourceCode } from '../language/shell-source-code.js';
 import { lineBreakOf } from '../language/line-breaks.js';
 import { createRule } from './create-rule.js';
 import { batsErrexitIsOn, isStatusChecked } from './no-unchecked-cd.js';
-import { setStatementChanges } from './require-strict-mode.js';
+import { setStatementChanges } from './strict-mode-prologue.js';
 import { applySetOptionChanges, shebangOptionChanges } from './set-options.js';
 import { BUILTIN_WRAPPER } from './transparent-wrappers.js';
 

@@ -139,7 +139,7 @@ function expectMembershipMatches({ rule, configs }: CatalogRow): void {
 describe('the catalog parser', () => {
   it('reads the catalog rows, including both inert and multi-config rules', () => {
     // Hand-picked rows from the table, so a parser that misreads it fails here first.
-    expect(catalog).toContainEqual({ rule: 'require-strict-mode', configs: ['R', 'A', 'P'] });
+    expect(catalog).toContainEqual({ rule: 'require-strict-mode', configs: ['R', 'A'] });
     expect(catalog).toContainEqual({ rule: 'no-dynamic-invocation', configs: ['A'] });
     expect(catalog).toContainEqual({ rule: 'require-network-wrapper', configs: ['A'] });
     expect(catalog).toContainEqual({ rule: 'compat/*', configs: ['3.2', 'P'] });
