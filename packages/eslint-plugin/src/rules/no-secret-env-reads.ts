@@ -28,7 +28,7 @@
  *   command index separates wrapper operands from the sink's arguments.
  * - Matching is a name pattern, not secret detection.
  */
-import { AlternateUnset, AlternateUnsetOrNull } from 'sh-ast/analyze';
+import { AlternateUnset, AlternateUnsetOrNull } from 'sh-ast';
 
 import { resolveTransparentWrappers } from './resolve-transparent-wrappers.js';
 import { createRule } from './create-rule.js';

@@ -1,17 +1,16 @@
 # example-shell-rule-pack
 
 A private, unpublished rule pack written the way an outside author would write one: it imports
-only the documented entry points of `@eslint-sh/eslint-plugin` (`.`, `./syntax`,
-`./syntax/analyze`). It exists to prove the plugin's extension points are enough on their own.
+only the documented entry points of `@eslint-sh/eslint-plugin` and the direct `sh-ast` / `sh-analysis` packages. It exists to prove the plugin's extension points are enough on their own.
 
-| Piece                               | Extension point proved                    |
-| ----------------------------------- | ----------------------------------------- |
-| `pack/require-retry`                | `createWrapperRule`                       |
-| `depLinesConvention`                | `DeclarationConvention` (with edit hook)  |
-| `pack/no-world-writable-chmod`      | `ShellSourceCode.getCommandSites()`       |
-| `pack/prefer-posix-function-syntax` | An autofix over typed lint-view nodes     |
-| Both rules above                    | `defineShellRule` and its types           |
-| `configs.recommended`               | A shared config that binds the convention |
+| Piece                               | Extension point proved                           |
+| ----------------------------------- | ------------------------------------------------ |
+| `pack/require-retry`                | `createWrapperRule`                              |
+| `depLinesConvention`                | `DeclarationConvention` (with edit hook)         |
+| `pack/no-world-writable-chmod`      | `ShellSourceCode.getCommandInventory().commands` |
+| `pack/prefer-posix-function-syntax` | An autofix over typed lint-view nodes            |
+| Both rules above                    | `defineShellRule` and its types                  |
+| `configs.recommended`               | A shared config that binds the convention        |
 
 The rules are written with the plugin's `defineShellRule`, which sets `meta.languages: ['sh/sh']`
 and types `context.sourceCode` as `ShellSourceCode`, so the pack has no `@eslint/core` dependency

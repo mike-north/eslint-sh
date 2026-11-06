@@ -16,12 +16,8 @@ import { defineConfig } from 'eslint/config';
 import { describe, expect, it } from 'vitest';
 import shFromUmbrella from '../src/index.js';
 import * as umbrellaRoot from '../src/index.js';
-import * as umbrellaSyntaxAnalyze from '../src/syntax/analyze.js';
-import * as umbrellaSyntax from '../src/syntax/index.js';
 import shFromPlugin from '@eslint-sh/eslint-plugin';
 import * as pluginRoot from '@eslint-sh/eslint-plugin';
-import * as pluginSyntax from '@eslint-sh/eslint-plugin/syntax';
-import * as pluginSyntaxAnalyze from '@eslint-sh/eslint-plugin/syntax/analyze';
 
 const fixture = 'echo hello\n';
 
@@ -120,28 +116,17 @@ describe('eslint-sh umbrella parity (https://github.com/mike-north/eslint-sh/iss
     expect(Object.keys(umbrellaRoot).sort()).toEqual(Object.keys(pluginRoot).sort());
   });
 
-  it('provides eslint-sh/syntax as exactly @eslint-sh/eslint-plugin/syntax', () => {
-    expect(missingOrDifferent(pluginSyntax, umbrellaSyntax)).toEqual([]);
-    expect(Object.keys(umbrellaSyntax).sort()).toEqual(Object.keys(pluginSyntax).sort());
-    expect(umbrellaSyntax.printSync).toBe(pluginSyntax.printSync);
-  });
-
-  it('provides eslint-sh/syntax/analyze as exactly @eslint-sh/eslint-plugin/syntax/analyze', () => {
-    expect(missingOrDifferent(pluginSyntaxAnalyze, umbrellaSyntaxAnalyze)).toEqual([]);
-    expect(Object.keys(umbrellaSyntaxAnalyze).sort()).toEqual(
-      Object.keys(pluginSyntaxAnalyze).sort(),
-    );
-    expect(umbrellaSyntaxAnalyze.DEFAULT_TRANSPARENT_WRAPPERS).toBe(
-      pluginSyntaxAnalyze.DEFAULT_TRANSPARENT_WRAPPERS,
-    );
-  });
-
-  it('keeps raw resolveWord on syntax/analyze and constructors out of the public roots', () => {
+  it('keeps raw operations and constructors out of the public roots', () => {
     for (const surface of [pluginRoot, umbrellaRoot]) {
-      for (const name of ['resolveWord', 'ShellLanguage', 'ShellSourceCode']) {
+      for (const name of [
+        'resolveWord',
+        'parseSync',
+        'enumerateCommands',
+        'ShellLanguage',
+        'ShellSourceCode',
+      ]) {
         expect(surface).not.toHaveProperty(name);
       }
     }
-    expect(umbrellaSyntaxAnalyze.resolveWord).toBe(pluginSyntaxAnalyze.resolveWord);
   });
 });

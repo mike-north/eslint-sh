@@ -211,3 +211,7 @@ shellcheck has no equivalent. It checks how a script uses commands, not which co
 script says it depends on, and it has no notion of a project's declaration convention to compare
 against. Keeping a dependency manifest honest is project policy, which is the kind of rule
 shellcheck cannot be configured to express.
+
+Opaque executable syntax is exposed separately in the source command inventory.
+Any uncertainty suppresses unused-declaration reports and fixes for the file,
+because the opaque code could use a declared command.

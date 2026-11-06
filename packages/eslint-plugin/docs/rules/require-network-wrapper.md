@@ -69,7 +69,7 @@ It does not depend on `languageOptions`.
   `{ names: ['retry'], argFlags: ['-n'] }` makes `retry -n 3 curl x` wrapped. Its fields are
   `names` (required; any of them counts as the wrapper), `noArgFlags`, `argFlags`,
   `stopsChainFlags`, `unresolvableFlags`, `positionalOperandsBeforeCommand`, and
-  `assignmentOperands`, as in `sh-ast/analyze`'s `WrapperSpec`.
+  `assignmentOperands`, as in `sh-analysis`'s `WrapperSpec`.
 - `commands` (`string[]`, default `["curl", "wget", "nc", "ssh", "scp", "rsync", "git"]`): the
   network commands. Setting it replaces the default list. `git` keeps its subcommand restriction
   wherever it is listed. An empty list removes all built-in commands.

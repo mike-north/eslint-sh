@@ -8,7 +8,7 @@
  * leaves the adaptation to the consumer, so the language layer makes it once:
  * view ranges end before the `\r`, a view `Lit`/`Comment` value drops it, and
  * every static word resolution (`resolveWord`, `resolveWordText`,
- * `getCommandName`, `resolveInvokedCommand`, `getCommandSites`) drops it.
+ * `getCommandName`, `resolveInvokedCommand`, `getCommandInventory`) drops it.
  *
  * Each case pairs a CRLF fixture with the result its LF equivalent has.
  * Offsets and columns are counted by hand from the fixture text (1-based
@@ -119,7 +119,7 @@ describe('static word resolution drops a CRLF carriage return', () => {
     expect(
       probeCalls('sudo ls\r\n', (sourceCode, node) => {
         const resolution = sourceCode.resolveInvokedCommand(node);
-        const site = sourceCode.getCommandSites()[0];
+        const site = sourceCode.getCommandInventory().commands[0];
         return [resolution?.effective, site.argv];
       }),
     ).toEqual([

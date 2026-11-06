@@ -44,11 +44,15 @@ import type {
   ResolveArgv0Options,
   ResolveWordOptions,
   WordResolution,
-} from 'sh-ast/analyze';
-import { resolveArgv0 } from 'sh-ast/analyze';
+} from 'sh-analysis';
+import { resolveArgv0 } from 'sh-analysis';
 import type { ShellDialect, ShellLanguageOptions } from './shell-language-options.js';
-import { buildCommandSiteIndex, rawCallExprFor, viewCommandSites } from './command-resolution.js';
-import type { CommandSiteIndex, ShellCommandSite } from './command-resolution.js';
+import {
+  buildCommandSiteIndex,
+  rawCallExprFor,
+  viewCommandInventory,
+} from './command-resolution.js';
+import type { CommandSiteIndex, ShellCommandInventory } from './command-resolution.js';
 import { resolveWord } from './word-resolution.js';
 
 /**
@@ -414,10 +418,10 @@ function withUnusedDirectiveFixRange(comment: ShNode, text: string): ShNode {
  * from `context.sourceCode`; its constructor is internal language plumbing.
  *
  * Rule-author helpers (`resolveWord`, `resolveWordText`, `getCommandName`,
- * `resolveInvokedCommand`, `getCommandSites`) answer "is this word statically
+ * `resolveInvokedCommand`, `getCommandInventory`) answer "is this word statically
  * the string `jq`?", "which command does this invocation run?", and "which
  * commands does this file run, and where?" by delegating to
- * `sh-ast/analyze`. They never reinterpret words themselves, so every rule
+ * `sh-analysis`. They never reinterpret words themselves, so every rule
  * gets the same answer for the same syntax. `dialect` and `minBashVersion`
  * expose the file's normalized language options.
  *
@@ -506,11 +510,11 @@ export class ShellSourceCode extends TextSourceCodeBase<{
   #commandSites: CommandSiteIndex | undefined;
 
   /**
-   * {@link ShellSourceCode.getCommandSites}'s answer: the index's sites in
+   * {@link ShellSourceCode.getCommandInventory}'s answer: the index's sites in
    * view terms, built once from `#commandSites` so every caller shares one
    * frozen array.
    */
-  #commandSiteViews: readonly ShellCommandSite[] | undefined;
+  #commandSiteViews: ShellCommandInventory | undefined;
 
   constructor(options: {
     text: string;
@@ -612,7 +616,7 @@ export class ShellSourceCode extends TextSourceCodeBase<{
 
   /**
    * Resolves a lint-view word using its original syntax and grammar position.
-   * `sh-ast/analyze` owns static-word interpretation and dynamic reasons; this
+   * `sh-analysis` owns static-word interpretation and dynamic reasons; this
    * method supplies the lint tree's position-based policy, without executing shell.
    *
    * Without explicit options, `CallExpr.args` use command-argument context, so
@@ -633,7 +637,7 @@ export class ShellSourceCode extends TextSourceCodeBase<{
   /**
    * The text-only form of {@link ShellSourceCode.resolveWord}: returns its text
    * exactly when static, otherwise `null`. Both methods share one policy path
-   * through `sh-ast/analyze`.
+   * through `sh-analysis`.
    *
    * @param word - A parsed Word from the lint view.
    * @param options - Explicit analysis policy overriding grammar defaults.
@@ -665,7 +669,7 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    * {@link ShellSourceCode.resolveInvokedCommand} for the command a wrapper
    * chain actually runs.
    *
-   * Delegates to `sh-ast/analyze`: the answer is the `argv0` resolution of the
+   * Delegates to `sh-analysis`: the answer is the `argv0` resolution of the
    * `CommandSite` that `enumerateCommands` reports for this `CallExpr` in this
    * file. Leading `VAR=val` assignments are not part of argv, so
    * `FOO=1 jq .` yields `"jq"`. An assignment-only statement (`FOO=1`) has no
@@ -674,7 +678,7 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    * @param callExpr - A parsed `CallExpr` node from this file's lint tree.
    * @returns The command word's static text, or `null`.
    * @throws TypeError with `ESLINT_SH_CALL_NODE` when `callExpr` is not a parsed shell `CallExpr`.
-   * @throws `ShAnalyzeMaxDepthError` (`SH_AST_ANALYZE_MAX_DEPTH`, from `sh-ast/analyze`) when this file's
+   * @throws `ShAnalyzeMaxDepthError` (`SH_ANALYSIS_MAX_DEPTH`, from `sh-analysis`) when this file's
    * nesting exceeds analysis's recursion guard; see
    * {@link ShellSourceCode.resolveInvokedCommand}.
    */
@@ -685,7 +689,7 @@ export class ShellSourceCode extends TextSourceCodeBase<{
 
   /**
    * Follows `callExpr`'s argv0 through transparent wrappers (`env`, `sudo`,
-   * `nohup`, `exec`, …) and returns `sh-ast/analyze`'s full `resolveArgv0`
+   * `nohup`, `exec`, …) and returns `sh-analysis`'s full `resolveArgv0`
    * result, or `null` for a `CallExpr` that has no `CommandSite` (an
    * assignment-only statement such as `FOO=1`).
    *
@@ -699,7 +703,7 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    * `embedded-command`; `chain`
    * lists every word resolved along the way, outermost wrapper first, and
    * `chainIndices` gives each entry's position in the command's `argv` (as
-   * {@link ShellSourceCode.getCommandSites} reports it). When `effective` is
+   * {@link ShellSourceCode.getCommandInventory} reports it). When `effective` is
    * static, the effective command's arguments are
    * `argv.slice(chainIndices.at(-1)! + 1)`: every entry after the effective
    * command's own index. For an interpreter command string the final chain
@@ -717,14 +721,14 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    *
    * @param callExpr - A parsed `CallExpr` node from this file's lint tree.
    * @param options - Forwarded to `resolveArgv0` unchanged.
-   * `transparentWrappers` replaces `sh-ast/analyze`'s
+   * `transparentWrappers` replaces `sh-analysis`'s
    * `DEFAULT_TRANSPARENT_WRAPPERS`; spread the defaults into the array to
    * extend them instead.
    * @returns The resolution, or `null` when `callExpr` invokes no command.
    * @throws TypeError with `ESLINT_SH_CALL_NODE` when `callExpr` is not a parsed shell `CallExpr`.
-   * @throws `ShAnalyzeMaxDepthError` (`SH_AST_ANALYZE_MAX_DEPTH`, from `sh-ast/analyze`) when this file's
+   * @throws `ShAnalyzeMaxDepthError` (`SH_ANALYSIS_MAX_DEPTH`, from `sh-analysis`) when this file's
    * nesting exceeds analysis's recursion guard.
-   * @throws `ShAnalyzeInvalidWrapperSpecError` (`SH_AST_ANALYZE_INVALID_WRAPPER_SPEC`, from `sh-ast/analyze`) when
+   * @throws `ShAnalyzeInvalidWrapperSpecError` (`SH_ANALYSIS_INVALID_WRAPPER_SPEC`, from `sh-analysis`) when
    * `options.transparentWrappers` contains a malformed entry.
    */
   resolveInvokedCommand(
@@ -736,38 +740,21 @@ export class ShellSourceCode extends TextSourceCodeBase<{
   }
 
   /**
-   * Returns every command invocation in this file, one entry per
-   * `sh-ast/analyze` `CommandSite`, in source order. Use it when a rule needs
-   * the whole file's commands with their structural context, such as every
-   * command inside a function or inside `$(…)`, instead of visiting
-   * `CallExpr` nodes one by one.
+   * Returns represented command sites and explicit opaque execution boundaries.
+   * Both retain original node identity in this file's UTF-16 ESLint view. This
+   * adapter maps sh-analysis observations without parsing text or choosing policy.
    *
-   * The data comes from `sh-ast/analyze`'s `enumerateCommands`: facts about
-   * how each command is reached and what its words resolve to, never a
-   * verdict. Each entry's `context`, `argv0`, and `argv` are analysis's own
-   * values, unchanged; `context` lists frames outermost first, as in sh-ast.
-   * Each entry's `node` is the `CallExpr` view node (`===` the node ESLint
-   * passes to a `CallExpr` visitor), so it can be passed to
-   * `context.report()`.
+   * The inventory and observation data are frozen and shared across rules; view
+   * nodes retain ESLint's ordinary mutable-node contract. Enumeration runs once,
+   * lazily, shared with getCommandName and resolveInvokedCommand. Analysis errors
+   * propagate unchanged rather than returning a partial inventory.
    *
-   * An assignment-only statement (`FOO=1`) runs no command and has no entry,
-   * although a command substitution in its value (`FOO=$(date)`) does.
-   *
-   * Enumeration runs at most once per file, shared with
-   * {@link ShellSourceCode.getCommandName} and
-   * {@link ShellSourceCode.resolveInvokedCommand}, and every call returns the
-   * same array. Because every rule shares it, the array and everything in each
-   * entry except `node` are deeply frozen (see `ShellCommandSite`): no rule can
-   * change what another rule reads. If the file's nesting exceeds `enumerateCommands`'s
-   * recursion guard, its `ShAnalyzeMaxDepthError` propagates unchanged, as it
-   * does for those helpers: a partial list would silently omit real commands.
-   *
-   * @returns This file's command sites, in source order.
-   * @throws `ShAnalyzeMaxDepthError` (`SH_AST_ANALYZE_MAX_DEPTH`, from `sh-ast/analyze`) when this file's
-   * nesting exceeds analysis's recursion guard.
+   * A known-command policy may inspect `commands`; any assertion of execution
+   * completeness must also account for `uncertainties` and its own dynamic-code
+   * assumptions. Empty commands with nonempty uncertainties never proves no execution.
    */
-  getCommandSites(): readonly ShellCommandSite[] {
-    this.#commandSiteViews ??= viewCommandSites(this.ast, this.#getCommandSiteIndex());
+  getCommandInventory(): ShellCommandInventory {
+    this.#commandSiteViews ??= viewCommandInventory(this.ast, this.#getCommandSiteIndex());
     return this.#commandSiteViews;
   }
 
@@ -778,7 +765,7 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    * `Redirect.OpPos`. Pass those positions to
    * {@link ShellSourceCode.getIndexFromSyntaxPos} or
    * {@link ShellSourceCode.getLocFromSyntaxPos} to report on them, or pass the
-   * record to an `sh-ast/analyze` function.
+   * record to an `sh-analysis` function.
    *
    * The returned record is read-only by contract. It is the language's
    * original parse, shared by every rule and helper linting this file, and

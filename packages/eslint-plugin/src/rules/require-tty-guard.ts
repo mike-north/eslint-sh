@@ -30,7 +30,7 @@
  * that here-document's terminator and would carry the other command into the
  * guard.
  */
-import { DashHdoc, Hdoc } from 'sh-ast/analyze';
+import { DashHdoc, Hdoc } from 'sh-ast';
 import type { ShellNode, ShellNodeOf } from '../language/syntax-view.js';
 import type { ShellSourceCode } from '../language/shell-source-code.js';
 import { createRule } from './create-rule.js';

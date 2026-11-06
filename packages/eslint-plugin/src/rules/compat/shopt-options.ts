@@ -9,8 +9,8 @@
  * `-s`), `shopt -o` names `set -o` options, and an operand that is not a
  * static word cannot be read, so none of those count.
  */
-import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
-import type { WrapperSpec } from 'sh-ast/analyze';
+import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-analysis';
+import type { WrapperSpec } from 'sh-analysis';
 
 import { resolveTransparentWrappers } from '../resolve-transparent-wrappers.js';
 import type { ShellNode } from '../../language/syntax-view.js';
@@ -18,7 +18,7 @@ import { BUILTIN_WRAPPER } from '../transparent-wrappers.js';
 import type { ShellRuleContext, ShellRuleVisitor } from '../define-shell-rule.js';
 
 /**
- * The wrappers followed to find the `shopt` command: `sh-ast/analyze`'s
+ * The wrappers followed to find the `shopt` command: `sh-analysis`'s
  * defaults (which include `command`) plus Bash's `builtin`.
  */
 const TRANSPARENT_WRAPPERS: readonly WrapperSpec[] = [

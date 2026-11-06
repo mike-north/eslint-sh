@@ -13,12 +13,13 @@
  *
  * @see ../src/language/command-resolution.ts — TSDoc `@throws` of each function
  */
-import { parseWithPositionsSync } from 'sh-ast';
+import { LangZsh, parseWithPositionsSync } from 'sh-ast';
 import { describe, expect, it } from 'vitest';
 import {
   buildCommandSiteIndex,
   rawCallExprFor,
   viewCommandSites,
+  viewCommandInventory,
 } from '../src/language/command-resolution.js';
 import { adaptSyntaxFile } from '../src/language/syntax-view.js';
 import type { ShellFile, ShellNode } from '../src/language/syntax-view.js';
@@ -92,4 +93,18 @@ describe('rawCallExprFor', () => {
       'ESLINT_SH_CALL_NODE',
     );
   });
+});
+
+it('refuses a foreign opaque construct instead of dropping its uncertainty', () => {
+  const code = 'echo "${a[(r)raw]}"\n';
+  const parsed = parseWithPositionsSync(code, { Variant: LangZsh });
+  const file = adaptSyntaxFile(parsed.File, code, parsed.Positions);
+  const index = buildCommandSiteIndex(file);
+  // Isolate the uncertainty association failure from the independently tested site association.
+  expectThrown(
+    () => viewCommandInventory(viewOf('echo hi\n'), { ...index, sites: [] }),
+    Error,
+    'command uncertainty has no FlagsArithm in the lint view of this file',
+    'ESLINT_SH_COMMAND_UNCERTAINTY_VIEW',
+  );
 });

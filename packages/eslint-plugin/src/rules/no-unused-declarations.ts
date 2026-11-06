@@ -69,7 +69,7 @@
  *   bulk suppressions) or by fixing the declaration.
  */
 import type { RuleTextEditor } from '@eslint/core';
-import type { Argv0Resolution, WordResolution, WrapperSpec } from 'sh-ast/analyze';
+import type { Argv0Resolution, WordResolution, WrapperSpec } from 'sh-analysis';
 
 import { resolveTransparentWrappers } from './resolve-transparent-wrappers.js';
 import { harvestCommands } from '../command-harvest/harvest-commands.js';
@@ -288,11 +288,16 @@ export const noUnusedDeclarations = createRule<
 
     return {
       File() {
-        const sites = sourceCode.getCommandSites();
+        const inventory = sourceCode.getCommandInventory();
+        // Opaque syntax may use any declaration, so absence cannot justify deletion.
+        if (inventory.uncertainties.length > 0) {
+          return;
+        }
+        const sites = inventory.commands;
         if (sites.some((site) => runsUnknownCode(site, completenessWrappers))) return;
 
         const used = new Set<string>();
-        for (const name of harvestCommands(sourceCode, { transparentWrappers }).keys()) {
+        for (const name of harvestCommands(sourceCode, { transparentWrappers }).commands.keys()) {
           for (const each of namesFor(name)) used.add(each);
         }
         for (const site of sites) {

@@ -1,12 +1,16 @@
 /**
  * A rule built on `ShellSourceCode` helpers: it reports `chmod` granting write access to everyone
  * (`777`, `666`, `a+w`, `o+w`), including when `chmod` is run through a transparent wrapper such as
- * `sudo`. It reads every command once from `getCommandSites()` and asks each site which command
+ * `sudo`. It reads every command once from `getCommandInventory().commands` and asks each site which command
  * really runs (`resolveInvokedCommand`), instead of tracking wrappers and nesting by hand.
  *
  * Only static mode words are judged; a mode built from an expansion is unknowable and not reported.
  * Numeric modes of any length and symbolic `+`/`=` clauses for others or all are judged; a clause
  * with no "who" (`+w`) depends on the umask and is not.
+ *
+ * This policy checks represented, statically identified commands. Opaque executable
+ * syntax is outside that named-command scope; no-dynamic-invocation reports those
+ * inventory limits when a project requires execution completeness.
  */
 import { defineShellRule } from '@eslint-sh/eslint-plugin';
 
@@ -42,7 +46,7 @@ export const noWorldWritableChmod = defineShellRule({
   create(context) {
     return {
       File() {
-        for (const site of context.sourceCode.getCommandSites()) {
+        for (const site of context.sourceCode.getCommandInventory().commands) {
           const resolution = site.resolveInvokedCommand();
           const { effective, chainIndices } = resolution;
           if (!effective.static || effective.text !== 'chmod') continue;

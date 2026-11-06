@@ -69,7 +69,7 @@ it('wrapper policies still recognize a listed interpreter in the chain', () => {
 
 it('harvest retains interpreter word locations after following an absolute wrapper', () => {
   const source = sourceCodeFor('/usr/bin/sudo bash -c "curl x"');
-  const used = harvestCommands(source);
+  const used = harvestCommands(source).commands;
   expect([...used.keys()]).toEqual(['/usr/bin/sudo', 'bash']);
   expect(used.get('bash')?.node.range).toEqual([14, 18]);
 });

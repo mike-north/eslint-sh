@@ -24,8 +24,8 @@ import type { Linter as LinterNS } from 'eslint';
 import { describe, expect, it } from 'vitest';
 import shPlugin from '../src/index.js';
 import type { ShellNode, ShellSourceCode } from '../src/index.js';
-import * as syntax from '../src/syntax/index.js';
-import type { Node, PrintOptions } from '../src/syntax/index.js';
+import * as syntax from 'sh-ast';
+import type { Node, PrintOptions } from 'sh-ast';
 
 /** The context members an in-test rule uses. */
 interface ITestContext {

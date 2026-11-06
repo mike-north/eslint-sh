@@ -5,14 +5,22 @@
  * payloads or replace the behavior whose work is being counted.
  */
 
-/** Returns the live operation log for this fresh process. @internal */
-export function observeSyntaxOperations() {
+/**
+ * Returns the live operation log for this fresh process. An optional instance
+ * observer lets the cold probe distinguish module imports from runtime initialization.
+ * @internal
+ */
+export function observeSyntaxOperations(onInstance) {
   const NativeInstance = WebAssembly.Instance;
   const operations = [];
   /** Go initialization and later calls must share the same facade for an instance. */
   const exportFacades = new WeakMap();
   const decoder = new TextDecoder();
   WebAssembly.Instance = class extends NativeInstance {
+    constructor(module, imports) {
+      super(module, imports);
+      onInstance?.();
+    }
     get exports() {
       let facade = exportFacades.get(this);
       if (!facade) {

@@ -16,10 +16,14 @@
  *
  * `createWrapperRule` was tried first and does not fit: it can only require that a wrapper
  * precedes a listed command, and cannot flag the command itself.
+ *
+ * This policy checks represented, statically identified commands. Opaque executable
+ * syntax is outside that named-command scope; no-dynamic-invocation reports those
+ * inventory limits when a project requires execution completeness.
  */
 import { defineShellRule } from '@eslint-sh/eslint-plugin';
 import type { ShellCommandSite, WrapperSpec } from '@eslint-sh/eslint-plugin';
-import { DEFAULT_TRANSPARENT_WRAPPERS } from '@eslint-sh/eslint-plugin/syntax/analyze';
+import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-analysis';
 
 /** The options of the rule's one options object; every field has a default. */
 export interface NoRootCommandsOptions {
@@ -230,7 +234,7 @@ const noRootCommands = defineShellRule<Options, 'needsRoot' | 'viaPrivilegeWrapp
 
     return {
       File() {
-        for (const site of context.sourceCode.getCommandSites()) check(site);
+        for (const site of context.sourceCode.getCommandInventory().commands) check(site);
       },
     };
   },

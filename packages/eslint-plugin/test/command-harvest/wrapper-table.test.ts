@@ -8,7 +8,7 @@
  *
  * @see https://bats-core.readthedocs.io/en/stable/writing-tests.html#run-test-other-commands
  */
-import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
+import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-analysis';
 import { describe, expect, it } from 'vitest';
 import { BATS_RUN_WRAPPER } from '../../src/command-harvest/builtins/bats.js';
 import { harvestCommands } from '../../src/command-harvest/harvest-commands.js';
@@ -19,7 +19,7 @@ import { sourceCodeFor } from '../declaration-convention-harness.js';
 function batsNamesIn(code: string): string[] {
   const sourceCode = sourceCodeFor(code, { dialect: 'bats' });
   const transparentWrappers = harvestWrapperTable('bats');
-  return [...harvestCommands(sourceCode, { transparentWrappers }).keys()];
+  return [...harvestCommands(sourceCode, { transparentWrappers }).commands.keys()];
 }
 
 describe('harvestWrapperTable', () => {
@@ -60,7 +60,9 @@ describe('harvestWrapperTable', () => {
     it('is not a wrapper outside bats', () => {
       const sourceCode = sourceCodeFor('run curl x\n');
       const transparentWrappers = harvestWrapperTable('bash');
-      expect([...harvestCommands(sourceCode, { transparentWrappers }).keys()]).toEqual(['run']);
+      expect([...harvestCommands(sourceCode, { transparentWrappers }).commands.keys()]).toEqual([
+        'run',
+      ]);
     });
   });
 });

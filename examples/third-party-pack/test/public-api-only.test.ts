@@ -21,15 +21,15 @@ import { describe, expect, it } from 'vitest';
 const srcDir = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
 
 /**
- * The package specifiers a pack module may import: the plugin's three documented entry points,
+ * The package specifiers a pack module may import: ESLint adapters and the actual syntax/analysis owners,
  * plus `eslint` itself, the pack's peer dependency, for its plugin and config types.
  * `@eslint/core` is deliberately absent: the plugin's `defineShellRule` and rule types are all a
  * rule needs, so a pack never depends on ESLint's internal type package directly.
  */
 const PUBLIC_SPECIFIERS: ReadonlySet<string> = new Set([
   '@eslint-sh/eslint-plugin',
-  '@eslint-sh/eslint-plugin/syntax',
-  '@eslint-sh/eslint-plugin/syntax/analyze',
+  'sh-ast',
+  'sh-analysis',
   'eslint',
 ]);
 
@@ -146,11 +146,11 @@ describe('violationsUnder', () => {
 describe('forbiddenSpecifiers', () => {
   it.each([
     ['a deep path into the package', '@eslint-sh/eslint-plugin/dist/rules/create-rule.js'],
-    ['an undeclared subpath', '@eslint-sh/eslint-plugin/syntax/internal'],
+    ['an undeclared subpath', 'sh-ast/internal'],
     ['a relative path into workspace sources', '../../../packages/eslint-plugin/src/index.js'],
     ['a path climbing out of the pack', '../dep-lines-convention.js'],
     ["ESLint's internal type package", '@eslint/core'],
-    ['sh-ast imported directly', 'sh-ast'],
+    ['a removed syntax forwarding subpath', '@eslint-sh/eslint-plugin/syntax'],
     ['the umbrella package internals', 'eslint-sh/dist/index.js'],
   ])('rejects %s', (_label, specifier) => {
     expect(forbiddenSpecifiers([specifier])).toEqual([specifier]);
@@ -178,8 +178,8 @@ describe('forbiddenSpecifiers', () => {
     expect(
       forbiddenSpecifiers([
         '@eslint-sh/eslint-plugin',
-        '@eslint-sh/eslint-plugin/syntax',
-        '@eslint-sh/eslint-plugin/syntax/analyze',
+        'sh-ast',
+        'sh-analysis',
         'eslint',
         './dep-lines-convention.js',
       ]),

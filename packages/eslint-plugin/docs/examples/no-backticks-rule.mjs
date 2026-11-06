@@ -11,7 +11,7 @@
  * new text with `getPrintedReplacement`. The original syntax every other rule
  * reads stays unchanged.
  *
- * @import { PrintOptions } from '@eslint-sh/eslint-plugin/syntax'
+ * @import { PrintOptions } from 'sh-ast'
  * @see ../custom-rule-tutorial.md — the tutorial this rule backs
  */
 import { defineShellRule } from '@eslint-sh/eslint-plugin';

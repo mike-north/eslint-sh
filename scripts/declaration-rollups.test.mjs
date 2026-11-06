@@ -44,34 +44,10 @@ const DECLARATIONS = [
     contains: "export declare type ShellFile = ShellNodeOf<'File'>;",
   },
   {
-    dir: 'packages/eslint-plugin',
-    file: 'dist/eslint-plugin-syntax.d.ts',
-    rollup: true,
-    contains: 'export * from "sh-ast";',
-  },
-  {
-    dir: 'packages/eslint-plugin',
-    file: 'dist/eslint-plugin-syntax-analyze.d.ts',
-    rollup: true,
-    contains: 'export * from "sh-ast/analyze";',
-  },
-  {
     dir: 'packages/eslint-sh',
     file: 'dist/eslint-sh.d.ts',
     rollup: true,
     contains: 'export * from "@eslint-sh/eslint-plugin";',
-  },
-  {
-    dir: 'packages/eslint-sh',
-    file: 'dist/eslint-sh-syntax.d.ts',
-    rollup: true,
-    contains: 'export * from "@eslint-sh/eslint-plugin/syntax";',
-  },
-  {
-    dir: 'packages/eslint-sh',
-    file: 'dist/eslint-sh-syntax-analyze.d.ts',
-    rollup: true,
-    contains: 'export * from "@eslint-sh/eslint-plugin/syntax/analyze";',
   },
   {
     dir: 'examples/container-entrypoint-pack',

@@ -22,8 +22,16 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+import { candidateDependencyOverrides } from '../../eslint-plugin/test/candidate/dependencies.js';
+import {
+  readCandidateReceipt,
+  resolveCandidatePackage,
+  assertCandidatePackage,
+} from '../../eslint-plugin/test/candidate/receipt.js';
 
 const umbrellaDir = join(dirname(fileURLToPath(import.meta.url)), '..');
 const pluginDir = join(umbrellaDir, '..', 'eslint-plugin');
@@ -40,8 +48,8 @@ interface PnpmPackResult {
  * are not riding on hoisting.
  */
 const CONSUMER = `import sh, * as root from 'eslint-sh';
-import { parseSync, printSync } from 'eslint-sh/syntax';
-import { DEFAULT_TRANSPARENT_WRAPPERS } from 'eslint-sh/syntax/analyze';
+import { parseSync, printSync } from 'sh-ast';
+import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-analysis';
 
 async function importFailure(specifier) {
   try {
@@ -59,7 +67,8 @@ console.log(
     publicConstructors: ['ShellLanguage', 'ShellSourceCode'].filter(name => name in root),
     printed: printSync(parseSync('echo   hi')),
     wrapperNames: DEFAULT_TRANSPARENT_WRAPPERS.flatMap((wrapper) => wrapper.names),
-    directShAst: await importFailure('sh-ast'),
+    removedSyntax: await importFailure('eslint-sh/syntax'),
+    removedAnalysis: await importFailure('eslint-sh/syntax/analyze'),
     directPlugin: await importFailure('@eslint-sh/eslint-plugin'),
   }),
 );
@@ -165,6 +174,8 @@ let scratchDir: string;
 let projectDir: string;
 /** What the consumer module reported from inside the installed project. */
 let observed: Record<string, unknown>;
+/** Cold subprocess evidence from the umbrella entry point, when producer receipts are supplied. */
+let coldEvidence: Record<string, unknown> | undefined;
 
 describe('packaged install: only eslint-sh, under pnpm strict layout (issue #111, criterion 5)', () => {
   beforeAll(() => {
@@ -184,7 +195,11 @@ describe('packaged install: only eslint-sh, under pnpm strict layout (issue #111
         version: '1.0.0',
         private: true,
         type: 'module',
-        dependencies: { 'eslint-sh': `file:${umbrellaTarball}` },
+        dependencies: {
+          'eslint-sh': `file:${umbrellaTarball}`,
+          'sh-ast': '^0.11.0',
+          'sh-analysis': '^0.1.0',
+        },
       }),
     );
     writeFileSync(
@@ -194,6 +209,9 @@ describe('packaged install: only eslint-sh, under pnpm strict layout (issue #111
         'publicHoistPattern: []',
         'overrides:',
         `  '@eslint-sh/eslint-plugin': ${JSON.stringify(`file:${pluginTarball}`)}`,
+        ...Object.entries(candidateDependencyOverrides()).map(
+          ([name, path]) => `  ${name}: ${JSON.stringify(path)}`,
+        ),
         workspaceReleaseAgeExclusions(),
       ].join('\n'),
     );
@@ -203,6 +221,35 @@ describe('packaged install: only eslint-sh, under pnpm strict layout (issue #111
       cwd: projectDir,
       encoding: 'utf8',
     });
+    if (process.env.SH_AST_CANDIDATE_RECEIPT) {
+      const fromProject = createRequire(join(projectDir, 'package.json'));
+      const publicImporter = fromProject.resolve('eslint-sh');
+      const pluginImporter = createRequire(publicImporter).resolve('@eslint-sh/eslint-plugin');
+      const syntaxReceipt = readCandidateReceipt(process.env.SH_AST_CANDIDATE_RECEIPT);
+      const analysisReceipt = readCandidateReceipt(
+        process.env.SH_ANALYSIS_CANDIDATE_RECEIPT,
+        'sh-analysis',
+      );
+      assertCandidatePackage(syntaxReceipt, resolveCandidatePackage(pluginImporter), false);
+      assertCandidatePackage(
+        analysisReceipt,
+        resolveCandidatePackage(pluginImporter, 'sh-analysis'),
+        false,
+      );
+      coldEvidence = JSON.parse(
+        execFileSync(
+          process.execPath,
+          [
+            '--experimental-strip-types',
+            join(pluginDir, 'test', 'candidate', 'cold-lint.mjs'),
+            pluginImporter,
+            'installed',
+            publicImporter,
+          ],
+          { cwd: projectDir, env: process.env, encoding: 'utf8', timeout: 30_000 },
+        ),
+      ) as Record<string, unknown>;
+    }
     observed = JSON.parse(
       execFileSync(process.execPath, ['consumer.mjs'], { cwd: projectDir, encoding: 'utf8' }),
     ) as Record<string, unknown>;
@@ -214,15 +261,36 @@ describe('packaged install: only eslint-sh, under pnpm strict layout (issue #111
     }
   });
 
-  it('installs eslint-sh as the only package reachable from the project root', () => {
+  it.skipIf(!process.env.SH_AST_CANDIDATE_RECEIPT)(
+    'runs the first real umbrella lint/helper synchronously and prints a stable fix using verified dependency bytes',
+    () => {
+      expect(coldEvidence).toMatchObject({
+        firstLintSynchronous: true,
+        firstHelperSynchronous: true,
+        analysisSourceCommit: readCandidateReceipt(
+          process.env.SH_ANALYSIS_CANDIDATE_RECEIPT,
+          'sh-analysis',
+        ).sourceCommit,
+        printedFix: {
+          firstFixSynchronous: true,
+          outputReparsed: true,
+          stableSecondPass: true,
+          originalViewsUnchanged: true,
+        },
+      });
+      console.info(`umbrella candidate receipt: ${JSON.stringify(coldEvidence)}`);
+    },
+  );
+
+  it('installs the umbrella and explicitly declared syntax/analysis owners under strict layout', () => {
     // pnpm keeps everything else in its virtual store (`.pnpm`), which Node never searches.
     const topLevel = readdirSync(join(projectDir, 'node_modules')).filter(
       (entry) => !entry.startsWith('.'),
     );
-    expect(topLevel).toEqual(['eslint-sh']);
+    expect(topLevel.sort()).toEqual(['eslint-sh', 'sh-analysis', 'sh-ast']);
   });
 
-  it('keeps constructors and view resolution off the root while importing syntax subpaths', () => {
+  it('keeps constructors and raw resolution off the root while importing actual dependency owners', () => {
     expect(observed).toMatchObject({
       pluginName: '@eslint-sh/eslint-plugin',
       rootResolveWord: false,
@@ -235,9 +303,10 @@ describe('packaged install: only eslint-sh, under pnpm strict layout (issue #111
     expect(observed.wrapperNames).toEqual(expect.arrayContaining(['env', 'sudo']));
   });
 
-  it('cannot import sh-ast or the plugin directly, so the imports above do not rely on hoisting', () => {
+  it('rejects removed forwarding exports and keeps the undeclared plugin unreachable', () => {
     expect(observed).toMatchObject({
-      directShAst: 'ERR_MODULE_NOT_FOUND',
+      removedSyntax: 'ERR_PACKAGE_PATH_NOT_EXPORTED',
+      removedAnalysis: 'ERR_PACKAGE_PATH_NOT_EXPORTED',
       directPlugin: 'ERR_MODULE_NOT_FOUND',
     });
   });
@@ -289,6 +358,9 @@ describe('packaged install: CommonJS flat config (issue #209)', () => {
       [
         'overrides:',
         `  '@eslint-sh/eslint-plugin': ${JSON.stringify(`file:${pluginTarball}`)}`,
+        ...Object.entries(candidateDependencyOverrides()).map(
+          ([name, path]) => `  ${name}: ${JSON.stringify(path)}`,
+        ),
         workspaceReleaseAgeExclusions(),
       ].join('\n'),
     );

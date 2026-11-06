@@ -1,0 +1,31 @@
+{
+  "purpose": "Local composition evidence only; neither prospective package version is claimed published",
+  "eslintBase": "c1cb0ebc673029085715d15aa6c151c147fe32ee",
+  "syntax": {
+    "sourceCommit": "76b2dac71080fe53db8c312cdafa84af50451b77",
+    "sourcePackageVersion": "0.10.0",
+    "prospectiveVersion": "0.11.0",
+    "tarballSha256": "0fb24b570aa5fc6fa8d1d6c9957640485c0f04db3731c7359c05860b9b41637d",
+    "selectedGoForkRevision": "bbc7c4ace575d5de375726fdaa2a5c001c46564c",
+    "canonicalWasmSha256": "57c46bac7d59913a585a6bd3b7d7e489fa310bd044f13cc2ca1ee012e270ba94",
+    "metadataRewrite": "Only isolated package.json.version; all non-manifest assets compared identical by the binding producer"
+  },
+  "analysis": {
+    "sourceCommit": "716f980a99a04d7e81903416a9b33a4c95530021",
+    "sourcePackageVersion": "0.0.0-stage",
+    "prospectiveVersion": "0.1.0",
+    "tarballSha256": "5b6d0a394e2d0f299ec35dc21889a428faee1fb13584e55410a67549e9692ffe",
+    "build": "Independent TypeScript compilation of git-archived exact source in an isolated directory",
+    "metadataRewrite": "Only isolated package.json.version; no source repository mutation or publication"
+  },
+  "verification": {
+    "receipts": "Tarball hashes checked before installs; complete installed code/declaration inventories checked against producer receipts",
+    "sharedSyntaxIdentity": "Analysis and plugin resolve the same real syntax package from their actual module locations",
+    "esmResolution": "Node ESM resolver with actual parent URL; nested import-only package test prevents cwd/hoisting assumptions",
+    "coldPath": "Zero WASM instances through imports, one during first real Linter parse/helper, completion before a queued microtask",
+    "fixes": "Syntax-copy print, independent output reparse, stable second lint, original views unchanged",
+    "location": "Original opaque FlagsArithm identity and context retained; hand-counted multibyte/CRLF UTF-16 spans"
+  },
+  "registryGate": "Actual sh-ast 0.11.0 and sh-analysis 0.1.0 releases plus ordinary lockfile refresh and exact-head CI are still required",
+  "repositoryDependencyPolicy": "Real registry ranges retained; no local dependency paths or fabricated registry integrity committed"
+}

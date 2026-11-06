@@ -1,31 +1,4 @@
-/**
- * Packed-artifact type-check test for https://github.com/mike-north/eslint-sh/issues/163: the
- * published declaration rollups (`.`, `./syntax`, `./syntax/analyze`) must compile for a real
- * TypeScript consumer, so a dropped re-export or a broken subpath `types` target cannot ship
- * unnoticed while the runtime imports still work.
- *
- * Criterion → test mapping:
- *   - criterion 1 (`tsc --noEmit` on a consumer importing the root, `/syntax` and
- *     `/syntax/analyze` and using a type from each) → the `it` below, driven by `CONSUMER_SOURCE`.
- *   - criterion 2 (runs against the packed tarball) → `beforeAll` installs the tarball produced by
- *     a real `npm pack` into a fresh project; the consumer resolves only through that install.
- *   - criterion 3 (fails when the rollup is broken) → the consumer names every type through the
- *     rollups, so deleting a re-export from `src/` and rebuilding the api-extractor output makes
- *     `tsc` report TS2305/TS2694; and a broken `exports[...].types` target fails the resolution
- *     assertions below, which `tsc --noEmit` alone cannot catch (see next paragraph).
- *
- * Compiling is not enough to prove the rollups are what resolves: `files` packs all of `dist`, so
- * when a `types` target is missing, `nodenext` falls through to the `default` condition and finds
- * a sibling tsc-emitted declaration (e.g. `dist/syntax/analyze.d.ts`) that compiles fine. The
- * resolution tests therefore read `tsc --explainFiles` and require each entry point to land on its
- * `eslint-plugin*.d.ts` rollup.
- *
- * `--ignore-scripts` skips `prepack`; the rollups are produced beforehand by `build`, which the
- * Nx `test` target depends on.
- *
- * @see https://www.typescriptlang.org/tsconfig/#moduleResolution — `nodenext` honours `exports`
- * @see https://nodejs.org/api/packages.html#subpath-exports — how the subpaths resolve
- */
+/** Strict installed consumers use ESLint adapters and their actual syntax/analysis owners. */
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -33,6 +6,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+import { candidateDependencyOverrides } from './candidate/dependencies.js';
 
 const packageDir = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -46,8 +21,8 @@ const packageDir = join(dirname(fileURLToPath(import.meta.url)), '..');
 const CONSUMER_SOURCE = `import sh, { defineShellRule, getDeclaredCommands } from '@eslint-sh/eslint-plugin';
 import type { ShellLanguage, ShellSourceCode, ShellLanguageOptions, ShellNode, ShellNodeOf, WordResolution } from '@eslint-sh/eslint-plugin';
 import * as root from '@eslint-sh/eslint-plugin';
-import { printSync, type PrintOptions } from '@eslint-sh/eslint-plugin/syntax';
-import { enumerateCommands, type CommandSite } from '@eslint-sh/eslint-plugin/syntax/analyze';
+import { printSync, type PrintOptions } from 'sh-ast';
+import { enumerateCommands, type CommandSite } from 'sh-analysis';
 
 // The public roots expose instance annotations, never constructor values.
 export const language: ShellLanguage = sh.languages.sh;
@@ -117,8 +92,6 @@ const CONSUMER_TSCONFIG = {
 /** Each public entry point and the rollup declaration its `exports` `types` condition must reach. */
 const ENTRY_POINT_ROLLUPS = [
   { entry: '@eslint-sh/eslint-plugin', rollup: 'eslint-plugin.d.ts' },
-  { entry: '@eslint-sh/eslint-plugin/syntax', rollup: 'eslint-plugin-syntax.d.ts' },
-  { entry: '@eslint-sh/eslint-plugin/syntax/analyze', rollup: 'eslint-plugin-syntax-analyze.d.ts' },
 ] as const;
 
 let projectDir: string;
@@ -175,6 +148,7 @@ describe('the packed tarball type-checks for a TypeScript consumer (issue #163)'
     const [packed] = JSON.parse(stdout.slice(jsonStart)) as [{ filename: string }];
     const tarballAbsPath = join(packDir, packed.filename);
 
+    const dependencyOverrides = candidateDependencyOverrides();
     projectDir = mkdtempSync(join(tmpdir(), 'eslint-sh-packed-types-'));
     writeFileSync(
       join(projectDir, 'package.json'),
@@ -183,6 +157,11 @@ describe('the packed tarball type-checks for a TypeScript consumer (issue #163)'
         version: '1.0.0',
         private: true,
         type: 'module',
+        dependencies: {
+          'sh-ast': dependencyOverrides['sh-ast'] ?? '^0.11.0',
+          'sh-analysis': dependencyOverrides['sh-analysis'] ?? '^0.1.0',
+        },
+        overrides: dependencyOverrides,
       }),
     );
     execFileSync('npm', ['install', '--no-audit', '--no-fund', 'eslint@^10', tarballAbsPath], {
@@ -202,7 +181,7 @@ describe('the packed tarball type-checks for a TypeScript consumer (issue #163)'
     }
   });
 
-  it('compiles a consumer of the root, /syntax and /syntax/analyze declarations with tsc --noEmit', () => {
+  it('compiles a consumer of ESLint, raw syntax and independent analysis declarations with tsc --noEmit', () => {
     const result = runTsc([]);
 
     expect(result.output).toBe('');

@@ -87,8 +87,10 @@ for (const [name, sh, resolve] of [
       );
       expect(
         sourceCode
-          .getCommandSites()
-          .map((site) => site.resolveInvokedCommand({ transparentWrappers: table }).effective),
+          .getCommandInventory()
+          .commands.map(
+            (site) => site.resolveInvokedCommand({ transparentWrappers: table }).effective,
+          ),
       ).toEqual([
         { static: true, text: './pack-run' },
         { static: true, text: '/tmp/pack-run' },
@@ -177,8 +179,9 @@ for (const [name, sh, resolve] of [
       for (const facts of [{}, { transparentWrappers: ['unrelated'] }]) {
         const table = resolve({ sourceCode, settings: { sh: facts } }, builtIns);
         expect(
-          sourceCode.getCommandSites()[0].resolveInvokedCommand({ transparentWrappers: table })
-            .effective,
+          sourceCode
+            .getCommandInventory()
+            .commands[0].resolveInvokedCommand({ transparentWrappers: table }).effective,
         ).toEqual({ static: true, text: 'eval' });
       }
     });

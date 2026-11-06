@@ -28,8 +28,8 @@
  * ordinary word; option words (`-v`) never match an element name.
  */
 import { Minus } from 'sh-ast';
-import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
-import type { WrapperSpec } from 'sh-ast/analyze';
+import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-analysis';
+import type { WrapperSpec } from 'sh-analysis';
 
 import { resolveTransparentWrappers } from '../resolve-transparent-wrappers.js';
 import { BUILTIN_WRAPPER } from '../transparent-wrappers.js';
@@ -48,7 +48,7 @@ export type NoNegativeArrayIndexMessageId = 'negativeIndex' | 'useArrayLength';
 const BARE_READ = /^\$\{([A-Za-z_][A-Za-z0-9_]*)\[\s*-\s*(\d+)\s*\]\}$/u;
 
 /**
- * The wrappers followed to find an `unset` command: `sh-ast/analyze`'s
+ * The wrappers followed to find an `unset` command: `sh-analysis`'s
  * defaults (which include `command`) plus Bash's `builtin`.
  */
 const TRANSPARENT_WRAPPERS: readonly WrapperSpec[] = [

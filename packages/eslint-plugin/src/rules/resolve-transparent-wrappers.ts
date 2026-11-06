@@ -8,8 +8,8 @@
  */
 import { configurationMessage } from '../configuration-message.js';
 import type { SettingsConfig } from '@eslint/core';
-import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
-import type { WrapperSpec } from 'sh-ast/analyze';
+import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-analysis';
+import type { WrapperSpec } from 'sh-analysis';
 import type { ShellSourceCode } from '../language/shell-source-code.js';
 import {
   networkWrapperSpec,
@@ -140,7 +140,7 @@ export function resolveTransparentWrappers(
   // Relative utility paths need exact aliases in sh-ast. Derive them only from
   // static argv words in this file; no path is resolved or executed here.
   const paths = new Map<string, WrapperSpec>();
-  for (const site of context.sourceCode.getCommandSites()) {
+  for (const site of context.sourceCode.getCommandInventory().commands) {
     for (const word of site.argv) {
       if (!word.static || !word.text.includes('/') || paths.has(word.text)) {
         continue;

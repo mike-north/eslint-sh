@@ -6,7 +6,8 @@ import { spawnSync } from 'node:child_process';
 import { readCandidateReceipt } from './receipt.ts';
 
 readCandidateReceipt(process.env.SH_AST_CANDIDATE_RECEIPT);
-const result = spawnSync('pnpm', ['exec', 'vitest', 'run', '--silent=false'], {
+readCandidateReceipt(process.env.SH_ANALYSIS_CANDIDATE_RECEIPT, 'sh-analysis');
+const result = spawnSync('pnpm', ['exec', 'vitest', 'run', '--silent=false', '--maxWorkers=2'], {
   stdio: 'inherit',
   env: process.env,
 });

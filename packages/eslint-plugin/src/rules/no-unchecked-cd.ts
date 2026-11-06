@@ -47,8 +47,8 @@
  * negated, in the background, or carrying a here-document (the text after the
  * statement is the document body, not shell code).
  */
-import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
-import type { WrapperSpec } from 'sh-ast/analyze';
+import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-analysis';
+import type { WrapperSpec } from 'sh-analysis';
 
 import { resolveTransparentWrappers } from './resolve-transparent-wrappers.js';
 import type { ShellNode, ShellNodeOf } from '../language/syntax-view.js';

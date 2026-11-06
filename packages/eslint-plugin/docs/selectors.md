@@ -23,7 +23,7 @@ Looking for a complete, runnable `create()` that uses one of these selectors —
 | `:quoted`      | `SglQuoted`, `DblQuoted`                            |
 | `:function`    | `FuncDecl`                                          |
 
-`:command` matches exactly the calls with an entry in `sourceCode.getCommandSites()`.
+`:command` matches exactly the calls with an entry in `sourceCode.getCommandInventory().commands`.
 An assignment-only statement such as `FOO=1` has no command site and does not match.
 `FOO=1 jq .`, `true`, `:`, and dynamic invocations such as `"$tool" file` do match.
 Select `CallExpr` directly when you want every call node, including assignment-only calls.

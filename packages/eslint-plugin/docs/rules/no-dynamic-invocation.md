@@ -142,3 +142,8 @@ shellcheck has no equivalent. It treats a dynamic command word as legitimate she
 warns about how it is written, such as unquoted expansions (SC2086) or a string used where an
 array belongs (SC2089/SC2090). It can't express the policy that every command must be
 statically enumerable, which is what makes a script reviewable as a whole.
+
+Opaque executable syntax is exposed separately in the source command inventory.
+This rule reports `opaqueExecutable` at the original opaque construct, including
+inside `allowInFunctions` dispatcher scopes. That exemption permits computed
+command words; embedded executable text still requires review.

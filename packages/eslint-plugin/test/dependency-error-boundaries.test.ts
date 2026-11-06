@@ -1,12 +1,12 @@
 /** Public rule helpers keep upstream resource/printing errors, including object identity and cause. */
 import { parseWithPositionsSync, PrintError, printSync } from 'sh-ast';
-import { enumerateCommands, ShAnalyzeMaxDepthError } from 'sh-ast/analyze';
+import { enumerateCommands, ShAnalyzeMaxDepthError } from 'sh-analysis';
 import { expect, it, vi } from 'vitest';
 import { ShellSourceCode } from '../src/language/shell-source-code.js';
 import { adaptSyntaxFile } from '../src/language/syntax-view.js';
 
-vi.mock('sh-ast/analyze', async (original) => {
-  const module = await original<typeof import('sh-ast/analyze')>();
+vi.mock('sh-analysis', async (original) => {
+  const module = await original<typeof import('sh-analysis')>();
   return { ...module, enumerateCommands: vi.fn(module.enumerateCommands) };
 });
 vi.mock('sh-ast', async (original) => {
@@ -28,11 +28,11 @@ it('propagates the same analysis-depth error through the command-site entry poin
     throw original;
   });
   try {
-    source.getCommandSites();
+    source.getCommandInventory();
     throw new Error('Expected resource refusal');
   } catch (error) {
     expect(error).toBe(original);
-    expect(error).toHaveProperty('code', 'SH_AST_ANALYZE_MAX_DEPTH');
+    expect(error).toHaveProperty('code', 'SH_ANALYSIS_MAX_DEPTH');
   }
 });
 

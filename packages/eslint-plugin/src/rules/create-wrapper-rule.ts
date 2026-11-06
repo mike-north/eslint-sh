@@ -9,7 +9,7 @@
  * `sh/require-network-wrapper` is the built-in instance whose wrapper comes
  * from the user's rule options.
  *
- * "Run through" is decided from `sh-ast/analyze`'s transparent-wrapper
+ * "Run through" is decided from `sh-analysis`'s transparent-wrapper
  * resolution, never by reading words locally: each command site's argv0 is
  * followed through the default wrapper table (`sudo`, `env`, `nohup`, …), the
  * bound wrapper, and any command with modeled subcommands, and the resulting
@@ -35,10 +35,14 @@
  * listed command does not report, and neither does a subcommand that is not
  * static. Commands inside command strings (`bash -c '…'`) are not commands to
  * this analysis and are out of scope.
+ *
+ * This policy checks represented, statically identified commands. Opaque executable
+ * syntax is outside that named-command scope; no-dynamic-invocation reports those
+ * inventory limits when a project requires execution completeness.
  */
 import { configurationMessage } from '../configuration-message.js';
-import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
-import type { Argv0ChainWord, Argv0Resolution, WrapperSpec } from 'sh-ast/analyze';
+import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-analysis';
+import type { Argv0ChainWord, Argv0Resolution, WrapperSpec } from 'sh-analysis';
 
 import { resolveTransparentWrappers } from './resolve-transparent-wrappers.js';
 import { definedFunctionNames } from '../command-harvest/harvest-commands.js';
@@ -125,7 +129,7 @@ export interface WrapperRuleConfig {
   /**
    * The wrapper the commands must be run through. A string names a wrapper
    * that takes no options of its own (`retry curl x`), unless it names one of
-   * `sh-ast/analyze`'s default transparent wrappers (`timeout`, `nice`, …),
+   * `sh-analysis`'s default transparent wrappers (`timeout`, `nice`, …),
    * whose known option shape is used. A `WrapperSpec` declares the wrapper's
    * option shape, so that `retry -n 3 curl x` is recognized as `curl` run
    * through `retry`; any of its `names` counts as the wrapper. Like
@@ -468,7 +472,7 @@ function wrapperRuleListeners<RuleOptions extends unknown[]>(
   return {
     File() {
       let functions: ReadonlySet<string> | undefined;
-      for (const site of sourceCode.getCommandSites()) {
+      for (const site of sourceCode.getCommandInventory().commands) {
         const resolution = resolveChain(compiled, site);
         const finding = findListedCommand(compiled, resolution.chain);
         if (finding === null || finding.wrapped) continue;
@@ -673,7 +677,7 @@ export function buildWrapperRule<RuleOptions extends unknown[] = []>(
  * naming the command and the wrapper. Its `meta.docs.url` and
  * `meta.docs.description` default to this package's wrapper-rules page and a
  * sentence naming the policy; `config.docs` overrides either. A listed
- * command is wrapped when the wrapper encloses it in `sh-ast/analyze`'s
+ * command is wrapped when the wrapper encloses it in `sh-analysis`'s
  * transparent-wrapper chain, so `audit-run sudo kubectl apply` is wrapped.
  * Command and wrapper words written as paths match by basename
  * (`/usr/bin/kubectl`). Commands inside `$(…)`, functions, and pipelines are

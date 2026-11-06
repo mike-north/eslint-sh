@@ -12,7 +12,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Linter } from 'eslint';
-import * as syntax from '../src/syntax/index.js';
+import * as syntax from 'sh-ast';
 import { describe, expect, it } from 'vitest';
 import shPlugin from '../src/index.js';
 import { ShellSourceCode } from '../src/language/shell-source-code.js';

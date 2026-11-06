@@ -13,10 +13,14 @@
  * `git` counts only for the subcommands that talk to a remote (`fetch`,
  * `clone`, `pull`, `push`), found after git's own global options
  * (`git -C dir fetch`).
+ *
+ * This policy checks represented, statically identified commands. Opaque executable
+ * syntax is outside that named-command scope; no-dynamic-invocation reports those
+ * inventory limits when a project requires execution completeness.
  */
 import { configurationMessage } from '../configuration-message.js';
-import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
-import type { WrapperSpec } from 'sh-ast/analyze';
+import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-analysis';
+import type { WrapperSpec } from 'sh-analysis';
 import { createRule } from './create-rule.js';
 import { WRAPPER_RULE_MESSAGES, buildWrapperRule } from './create-wrapper-rule.js';
 import type {

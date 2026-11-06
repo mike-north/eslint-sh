@@ -52,7 +52,7 @@ const noListedCommands = defineShellRule<Options, 'listed'>({
     const listed = new Set(context.options[0]?.commands ?? []);
     return {
       File() {
-        for (const site of context.sourceCode.getCommandSites()) {
+        for (const site of context.sourceCode.getCommandInventory().commands) {
           reportIfListed(context, site, listed);
         }
       },

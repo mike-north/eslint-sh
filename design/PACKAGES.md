@@ -29,7 +29,7 @@ The 0.4 line supplies faithful upstream-shaped records: `Type` discriminators, o
 
 The plugin owns the separate `ShellNode` / `ShellFile` / `ShellComment` / `ShellPosition` view types. They retain the existing `type`, lowercase fields, UTF-16 `range`, and one-based UTF-16 `loc` conventions. A WeakMap associates real view nodes with their unmodified parser records. Auxiliary records have explicit synthetic view nodes for selector reachability, but do not become upstream Nodes. The plugin derives its visitor relationships from the parser's complete `SYNTAX_SCHEMA`; this consumer traversal does not claim upstream Walk behavior. `ShellNode` is the union of per-record node types, `ShellNodeOf<'Stmt'>` and friends, computed at the type level from `sh-ast`'s generated record interfaces by the same rules the runtime projection applies to `SYNTAX_SCHEMA` (lowercase keys, positions dropped, a nilable single child optional, a slice always an array, a Go string a `string`); no field list is restated, and `lint-view-types-drift.test.ts` fails when types and schema disagree. `range` is typed as the mutable tuple ESLint's fixer methods take, so `node.range` needs no cast.
 
-The plugin uses `parseWithPositionsSync`, explicitly requests `KeepComments: true`, maps its string dialect configuration to exported upstream constants, and converts byte offsets against the original source. It consumes the returned `PositionSnapshot` once per real node, so deriving ESLint locations does not retransmit every descendant subtree. These immutable bounds are observations of the original parse; the source view is built before any raw edits, and missing node observations are rejected. `ShellSourceCode.resolveWord` accepts parsed lint Word views and delegates to `sh-ast/analyze` using the associated raw Word. Fabricated views are rejected because they lack an authoritative syntax association.
+The plugin uses `parseWithPositionsSync`, explicitly requests `KeepComments: true`, maps its string dialect configuration to exported upstream constants, and converts byte offsets against the original source. It consumes the returned `PositionSnapshot` once per real node, so deriving ESLint locations does not retransmit every descendant subtree. These immutable bounds are observations of the original parse; the source view is built before any raw edits, and missing node observations are rejected. `ShellSourceCode.resolveWord` accepts parsed lint Word views and delegates to `sh-analysis` using the associated raw Word. Fabricated views are rejected because they lack an authoritative syntax association.
 
 Versioning note: the parser's minor bumps identify changes to the pinned mvdan/sh version or syntax contract. The plugin's lint-view contract is independently public, so changes to it require a consumer changeset. Candidate acceptance verifies both local linking and an installed tarball against exact byte receipts; see `CANDIDATE-VALIDATION.md`.
 
@@ -90,7 +90,7 @@ Used bare (`export default [sh.configs.recommended]`), a files-less preset appli
 
 `ShellLanguage` and `ShellSourceCode` are type-only root exports. `plugin.languages.sh` is the single runtime language handle, selected through `language: "sh/sh"`; ESLint constructs the source instance and supplies it to rules as `context.sourceCode`. No public constructor or factory is provided.
 
-`ShellSourceCode` public surface for rule authors (beyond the SourceCode contract). `sh-ast/analyze` is the source of truth for every answer below: each helper maps the lint view node back to its original syntax and delegates, and none reinterprets words itself. "Is this word statically the string `jq`" is the question every command-level rule asks, and delegating is what makes it answered identically everywhere. A word is static **iff** `sh-ast/analyze` `resolveWord` reports `static: true`. Non-static reasons are `expansion`, `tilde`, `glob`, `brace`, `locale`, and `unsupported`; this package does not restate or narrow that definition.
+`ShellSourceCode` public surface for rule authors (beyond the SourceCode contract). `sh-analysis` is the source of truth for every answer below: each helper maps the lint view node back to its original syntax and delegates, and none reinterprets words itself. "Is this word statically the string `jq`" is the question every command-level rule asks, and delegating is what makes it answered identically everywhere. A word is static **iff** `sh-analysis` `resolveWord` reports `static: true`. Non-static reasons are `expansion`, `tilde`, `glob`, `brace`, `locale`, and `unsupported`; this package does not restate or narrow that definition.
 
 ```ts
 interface ShellSourceCode {
@@ -116,7 +116,7 @@ interface ShellSourceCode {
 - Non-view inputs (fabricated nodes, or a node of the wrong type) throw `TypeError`.
 - `getComments(node)` is planned and not yet implemented.
 
-`ShellSourceCode.resolveWord` adapts a parsed lint Word to its original syntax before calling `sh-ast/analyze`. It returns the full `WordResolution`, including the reason for a dynamic word; `resolveWordText` is its `string | null` projection with the same default policy. The root exports no free `resolveWord`. The `./syntax/analyze` function remains unchanged for raw syntax records and retains upstream defaults.
+`ShellSourceCode.resolveWord` adapts a parsed lint Word to its original syntax before calling `sh-analysis`. It returns the full `WordResolution`, including the reason for a dynamic word; `resolveWordText` is its `string | null` projection with the same default policy. The root exports no free `resolveWord`. Raw `resolveWord` comes directly from `sh-analysis` and retains its defaults.
 
 ### Rule-authoring helper
 
@@ -281,7 +281,7 @@ interface WrapperRuleSubcommands
 }
 interface WrapperRuleConfig {
   readonly commands: readonly string[];
-  readonly wrapper: string | WrapperSpec; // WrapperSpec re-exported from sh-ast/analyze
+  readonly wrapper: string | WrapperSpec; // WrapperSpec re-exported from sh-analysis
   readonly subcommands?: Readonly<Record<string, WrapperRuleSubcommands>>;
   readonly docs?: { readonly url?: string; readonly description?: string }; // meta.docs overrides
 }
@@ -296,7 +296,7 @@ The returned rule is built with `defineShellRule` (through the internal `createR
 
 Same `sh-ast` parser, non-lint jobs. ESLint's fix model is text-range patches; whole-file reprinting and harvest jobs fight that grain, so they live here.
 
-The project grammar vocabulary (`ShellDialect`, default `bash`) and its mapping to upstream numeric variants have one canonical source under `shared/`. Builds materialize that source into each consumer and compile package-local modules. The plugin and ast-services therefore share one maintained mapping without a runtime dependency on each other or on an unpublished workspace package. Ast-services depends only on `sh-ast`, with no ESLint dependency; the same module is available to the command harvest when that feature lands. `format` and `createEditor` accept `dialect` and `filename`, reject removed `Variant`/`Filename` names, and keep raw upstream vocabulary unchanged on `./syntax`.
+The project grammar vocabulary (`ShellDialect`, default `bash`) and its mapping to upstream numeric variants have one canonical source under `shared/`. Builds materialize that source into each consumer and compile package-local modules. The plugin and ast-services therefore share one maintained mapping without a runtime dependency on each other or on an unpublished workspace package. Ast-services depends only on `sh-ast`, with no ESLint dependency; the same module is available to the command harvest when that feature lands. `format` and `createEditor` accept `dialect` and `filename`, reject removed `Variant`/`Filename` names, and preserve raw upstream vocabulary in the separately installed `sh-ast` package.
 
 Deliberate runtime errors carry stable `ESLINT_SH_` codes. Plain failures retain native error prototypes; named classes carry structured data. Configuration messages identify the actual option/setting path and received value. Dependency errors are explicitly wrapped or passed through per entry point; syntax and resource diagnostics never become configuration errors. The canonical list lives in `packages/eslint-plugin/docs/error-codes.md`.
 
@@ -350,3 +350,16 @@ Testing runs on ESLint's `RuleTester` for every rule (it works with custom langu
 Semver discipline: any change to a rule's findings on unchanged input is at least a **minor**; bumping the pinned mvdan/sh version is at least a minor of `sh-ast` and the plugin; the consumer lint-view contract is public API. CI publishes via changesets so every release has a human-readable delta — this is a documented commitment in the README because downstream attestation schemes hash linter+ruleset versions.
 
 TypeScript throughout, ESM-first with CJS compatibility via conditional exports (the sync-instantiation path works identically in both; only browsers need the deferred top-level-await variant).
+
+## Command inventory completeness
+
+`ShellSourceCode.getCommandInventory()` maps the analysis inventory to original
+ESLint nodes and UTF-16 spans, retaining both represented `commands` and
+`uncertainties`. Opaque Zsh subscript patterns are observations about missing
+interpretation, not invented parser errors or synthetic hidden commands.
+`no-dynamic-invocation` reports opaque executable text even inside an allowed
+dispatcher function. `no-unused-declarations` reports and deletes nothing when
+uncertainties exist. Known-command rules and dependency harvesting retain known
+observations; the internal harvest carries uncertainties alongside its map.
+Plugin and umbrella syntax forwarding subpaths are removed; raw syntax and
+analysis are imported from their owning packages directly.

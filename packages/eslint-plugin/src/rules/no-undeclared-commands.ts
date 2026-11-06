@@ -117,9 +117,10 @@ export const noUndeclaredCommands = createRule<[], 'undeclaredCommand'>({
           return;
         }
         const declared = new Set(declarations.map(({ name }) => name));
+        // Report known dependencies even when opaque syntax prevents an exhaustive harvest.
         for (const { name, node } of harvestCommands(sourceCode, {
           transparentWrappers,
-        }).values()) {
+        }).commands.values()) {
           if (declared.has(name)) continue;
           context.report({
             node,

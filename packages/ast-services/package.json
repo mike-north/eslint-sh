@@ -2,10 +2,9 @@
   "name": "@eslint-sh/ast-services",
   "description": "Non-lint services over the sh-ast shell parser: whole-file formatting with mvdan/sh's printer",
   "version": "0.1.1",
-  "private": true,
   "author": "Mike North <michael.l.north@gmail.com>",
   "dependencies": {
-    "sh-ast": "^0.10.0"
+    "sh-ast": "^0.11.0"
   },
   "engines": {
     "node": ">=22.12.0"
@@ -59,8 +58,14 @@
       }
     }
   },
+  "private": true,
   "publishConfig": {
     "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mike-north/eslint-sh.git",
+    "directory": "packages/ast-services"
   },
   "scripts": {
     "build": "node ../../scripts/materialize-shared-source.mjs && tsc -p tsconfig.json && node scripts/build-cjs.mjs && node ../../scripts/rollup-declarations.mjs api-extractor.json && node scripts/copy-cjs-types.mjs",
@@ -76,10 +81,5 @@
     "uplevel-api-reports": "mkdir -p ../../api-report-combined ../../api-docs-temp && cp api-report/ast-services.api.md ../../api-report-combined/ && cp temp/ast-services.api.json ../../api-docs-temp/"
   },
   "type": "module",
-  "types": "./dist/ast-services.d.ts",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/mike-north/eslint-sh.git",
-    "directory": "packages/ast-services"
-  }
+  "types": "./dist/ast-services.d.ts"
 }

@@ -27,8 +27,8 @@
  * `-t`, which keeps each newline) and POSIX files, which have no arrays at
  * all, get the report without a suggestion.
  */
-import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
-import type { WrapperSpec } from 'sh-ast/analyze';
+import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-analysis';
+import type { WrapperSpec } from 'sh-analysis';
 
 import { resolveTransparentWrappers } from '../resolve-transparent-wrappers.js';
 import type { ShellSourceCode } from '../../language/shell-source-code.js';
@@ -55,7 +55,7 @@ const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/u;
 
 /**
  * The wrappers followed to find the command an invocation runs:
- * `sh-ast/analyze`'s defaults (which include `command`) plus Bash's
+ * `sh-analysis`'s defaults (which include `command`) plus Bash's
  * `builtin`.
  */
 const TRANSPARENT_WRAPPERS: readonly WrapperSpec[] = [

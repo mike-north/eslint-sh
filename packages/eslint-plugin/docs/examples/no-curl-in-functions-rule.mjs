@@ -7,7 +7,7 @@
  * It reports `curl` run anywhere inside a shell function, including through a
  * wrapper (`sudo curl …`) or inside a command substitution in that function.
  * Instead of tracking "am I inside a function?" while visiting nodes, it reads
- * every command once from `context.sourceCode.getCommandSites()`, whose
+ * every command once from `context.sourceCode.getCommandInventory().commands`, whose
  * `context` frames (outermost first) already say how each command is reached.
  *
  * @see ../custom-rule-tutorial.md — the tutorial this rule backs
@@ -28,7 +28,7 @@ const noCurlInFunctions = defineShellRule({
   create(context) {
     return {
       File() {
-        for (const site of context.sourceCode.getCommandSites()) {
+        for (const site of context.sourceCode.getCommandInventory().commands) {
           const { effective } = site.resolveInvokedCommand();
           if (!effective.static || effective.text !== 'curl') {
             continue;

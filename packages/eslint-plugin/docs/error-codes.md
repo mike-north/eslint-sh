@@ -44,6 +44,7 @@ try {
 | `ESLINT_SH_CALL_NODE` | `TypeError` | A command helper requires a parsed `CallExpr` view. |
 | `ESLINT_SH_WORD_NODE` | `TypeError` | A word helper requires a parsed `Word` view. A dynamic word is a normal resolution result. |
 | `ESLINT_SH_COMMAND_SITE_VIEW` | `Error` | An analyzed command site has no corresponding view in the supplied file. |
+| `ESLINT_SH_COMMAND_UNCERTAINTY_VIEW` | `Error` | An analysis uncertainty has no original lint view in this file; inventory mapping fails rather than dropping it. |
 | `ESLINT_SH_FOREIGN_VIEW_NODE` | `TypeError` | A printed-fix helper received a view with no original syntax in this file. |
 | `ESLINT_SH_SYNTAX_POSITION` | `TypeError` | A position argument does not have the required `SyntaxPos` shape. |
 | `ESLINT_SH_SOURCE_INDEX` | `TypeError` | A source index is not numeric. |
@@ -62,8 +63,7 @@ try {
 
 ## Dependency boundaries
 
-`./syntax` and `./syntax/analyze` faithfully re-export `sh-ast` and
-`sh-ast/analyze`. They retain upstream errors and codes without aliases. The
+Direct `sh-ast` and `sh-analysis` imports retain their own errors and codes without aliases. The
 plugin's source helpers also preserve analysis resource/invalid-wrapper failures,
 and printed replacements preserve upstream printer errors. Returning a partial
 command inventory on a depth refusal would silently omit real commands.
@@ -77,8 +77,8 @@ command inventory on a depth refusal would silently omit real commands.
 | `SH_AST_SYNTAX_PRINT_PANIC` | Upstream printer failure. |
 | `SH_AST_WALK_PANIC` | Upstream syntax traversal failure. |
 | `SH_AST_PARSE_MAX_DEPTH` | Parser resource limit; no partial tree or formatted output is returned. |
-| `SH_AST_ANALYZE_MAX_DEPTH` | Analysis resource limit; no partial inventory is returned. |
-| `SH_AST_ANALYZE_INVALID_WRAPPER_SPEC` | A raw analysis wrapper spec is invalid. Shared JSON settings are validated at their own project boundary. |
+| `SH_ANALYSIS_MAX_DEPTH` | Analysis resource limit; no partial inventory is returned. |
+| `SH_ANALYSIS_INVALID_WRAPPER_SPEC` | A raw analysis wrapper spec is invalid. Shared JSON settings are validated at their own project boundary. |
 | `SH_AST_INTERNAL` | Upstream bridge/internal failure. |
 
 ESLint wraps errors from language-option validation in its own `TypeError`.

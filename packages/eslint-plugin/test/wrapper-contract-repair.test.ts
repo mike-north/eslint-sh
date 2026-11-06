@@ -5,12 +5,16 @@
  * independent of the grammar comparison.
  */
 import { Linter } from 'eslint';
-import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
-import type { WrapperSpec } from 'sh-ast/analyze';
+import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-analysis';
+import type { WrapperSpec } from 'sh-analysis';
 import { describe, expect, it } from 'vitest';
 import umbrella from '../../eslint-sh/dist/index.js';
 import plugin, { commentPragma } from '../src/index.js';
-import { sameWrapperOptions, sameWrapperSpec } from '../src/rules/resolve-network-wrapper.js';
+import {
+  sameWrapperOptions,
+  sameWrapperSpec,
+  validateWrapperSetting,
+} from '../src/rules/resolve-network-wrapper.js';
 
 /** Both comparisons must normalize the same grammar when the approved names agree. */
 function equivalent(left: WrapperSpec, right: WrapperSpec): void {
@@ -30,24 +34,14 @@ describe('published sh-ast effective wrapper grammar', () => {
         stopsChainFlags: [],
         shellBuiltin: false,
         positionalOperandsBeforeCommand: 0,
-        skipAssignmentOperands: false,
       },
     );
   });
 
-  it('the legacy assignment alias means shell-identifier and an explicit grammar wins', () => {
-    equivalent(
-      { names: ['runner'], skipAssignmentOperands: true },
-      { names: ['runner'], assignmentOperands: 'shell-identifier' },
-    );
-    equivalent(
-      { names: ['runner'], assignmentOperands: 'env', skipAssignmentOperands: true },
-      { names: ['runner'], assignmentOperands: 'env' },
-    );
-    equivalent(
-      { names: ['runner'], assignmentOperands: 'sudo', skipAssignmentOperands: false },
-      { names: ['runner'], assignmentOperands: 'sudo' },
-    );
+  it('rejects removed assignment aliases instead of interpreting them', () => {
+    expect(() =>
+      validateWrapperSetting({ names: ['runner'], skipAssignmentOperands: true }, 'wrapper'),
+    ).toThrow('skipAssignmentOperands');
   });
 
   it('the three assignment grammars and no grammar remain distinct', () => {

@@ -25,8 +25,8 @@
  */
 import { readFileSync } from 'node:fs';
 import type { Rule } from 'eslint';
-import { DEFAULT_TRANSPARENT_WRAPPERS, enumerateCommands, resolveArgv0 } from 'sh-ast/analyze';
-import type { WrapperSpec } from 'sh-ast/analyze';
+import { DEFAULT_TRANSPARENT_WRAPPERS, enumerateCommands, resolveArgv0 } from 'sh-analysis';
+import type { WrapperSpec } from 'sh-analysis';
 import { LangBash, parseSync } from 'sh-ast';
 import { describe, expect, it } from 'vitest';
 import type { Argv0Resolution, ShellNode, ShellSourceCode } from '../src/index.js';
@@ -219,8 +219,8 @@ describe('criterion 2: getCommandName returns argv0 without following wrappers',
     const viaHelper = observe(code, 'CallExpr', (sourceCode, call) =>
       sourceCode.getCommandName(call),
     );
-    const viaAnalysis = enumerateCommands(parseSync(code, { Variant: LangBash })).map((site) =>
-      site.argv0.static ? site.argv0.text : null,
+    const viaAnalysis = enumerateCommands(parseSync(code, { Variant: LangBash })).commands.map(
+      (site) => (site.argv0.static ? site.argv0.text : null),
     );
     // `FOO=1` has no site, so it is the one CallExpr missing from the analysis list.
     expect(viaHelper).toEqual(['jq', null, null, 'echo', 'sudo', 'jq']);
@@ -376,33 +376,32 @@ describe('criterion 4: dialect and minBashVersion mirror the normalized language
   });
 });
 
-describe('criterion 5: every helper delegates to sh-ast/analyze', () => {
+describe('criterion 5: every helper delegates to sh-analysis', () => {
   const source = readFileSync(
     new URL('../src/language/shell-source-code.ts', import.meta.url),
     'utf8',
   );
 
   it.each(['resolveWord', 'resolveWordText', 'getCommandName', 'resolveInvokedCommand'])(
-    '%s documents its sh-ast/analyze delegation',
+    '%s documents its sh-analysis delegation',
     (member) => {
       const doc = new RegExp(String.raw`/\*\*((?:(?!\*/)[\s\S])*)\*/\s*${member}\(`, 'u').exec(
         source,
       );
-      expect(doc?.[1]).toContain('sh-ast/analyze');
+      expect(doc?.[1]).toContain('sh-analysis');
     },
   );
 
-  it('answers exactly as sh-ast/analyze does for the same syntax', () => {
+  it('answers exactly as sh-analysis does for the same syntax', () => {
     const code =
       'jq . ; sudo -u x "$p" ; nohup rm x ; "$c" ; exec "$@" ; time ls ; env -S \'rm -rf /\'\n';
     const viaHelpers = observe(code, 'CallExpr', (sourceCode, call) => [
       sourceCode.getCommandName(call),
       sourceCode.resolveInvokedCommand(call),
     ]);
-    const viaAnalysis = enumerateCommands(parseSync(code, { Variant: LangBash })).map((site) => [
-      site.argv0.static ? site.argv0.text : null,
-      resolveArgv0(site),
-    ]);
+    const viaAnalysis = enumerateCommands(parseSync(code, { Variant: LangBash })).commands.map(
+      (site) => [site.argv0.static ? site.argv0.text : null, resolveArgv0(site)],
+    );
     expect(viaHelpers).toEqual(viaAnalysis);
     // Spot-check the shared names so a regression in both cannot pass silently.
     const names = viaHelpers.map(([name, res]) => [

@@ -89,7 +89,7 @@ ShellLanguage }, rules, configs: { recommended, 'agent-authored', 'bash-3.2', 'p
   `context.sourceCode`; construction belongs to the language pipeline. It extends `@eslint/plugin-kit`'s `TextSourceCodeBase`; implements `traverse()`
   (driven by the consumer's `visitorKeys`, yielding two-phase `VisitNodeStep`s), `getParent()`, and
   the disable-directive surface (`getDisableDirectives()`, `getInlineConfigNodes()`,
-  `applyInlineConfig()`). Rule authors get helpers that delegate to `sh-ast/analyze`, so every rule
+  `applyInlineConfig()`). Rule authors get helpers that delegate to `sh-analysis`, so every rule
   gets the same answer: `resolveWord(word, options?)` (the full `WordResolution`) and
   `resolveWordText(word, options?)` (exactly its static text, or `null`). Both use grammar-position
   defaults: command-argument context for `CallExpr.args`, conservative tilde handling elsewhere;
@@ -114,7 +114,10 @@ ShellLanguage }, rules, configs: { recommended, 'agent-authored', 'bash-3.2', 'p
   `ShellNodeMap` maps one to the other. They are computed from `sh-ast`'s generated typings, so
   they follow the pinned mvdan/sh version. `ShellNodeField<T>` is the type of one node field
   (`ShellNodeField<ShellNodeOf<'Stmt'>['cmd']>`), for a helper that takes or returns field values.
-- `ShellCommandSite` / `CommandContext` / `ResolveArgv0Options` — one command in a file as `getCommandSites()` reports it:
+- `ShellCommandInventory` / `ShellCommandUncertainty` — represented commands and explicit
+  opaque execution boundaries from `getCommandInventory()`. Each uncertainty carries its reason,
+  original view node, and structural context. The inventory is frozen and cached per file.
+- `ShellCommandSite` / `CommandContext` / `ResolveArgv0Options` — one command in a file as `getCommandInventory().commands` reports it:
   its `CallExpr` node (`node`), the `context` path of enclosing constructs from the file root
   (each frame a `CommandContext`, discriminated by `kind`: `and`, `or`, `pipeline`, `subshell`,
   `cmdSubst`, …), its `argv0` and `argv` as `WordResolution`s, and `resolveInvokedCommand()`,
@@ -129,7 +132,7 @@ ShellLanguage }, rules, configs: { recommended, 'agent-authored', 'bash-3.2', 'p
 - `ShellDialect` — the `dialect` language option's values: `'bash'`, `'posix'`, `'mksh'`,
   `'bats'` and `'zsh'`.
 - `Argv0Resolution` — the type `ShellSourceCode.resolveInvokedCommand` returns, re-exported from
-  `sh-ast/analyze`.
+  `sh-analysis`.
 - `DeclarationConvention` / `DeclaredCommand` / `commentPragma` — the extension point for how a
   project declares the external commands its scripts use, bound with
   `settings: { sh: { declarationConvention } }`. `commentPragma` is the reference convention,
@@ -174,37 +177,28 @@ ShellLanguage }, rules, configs: { recommended, 'agent-authored', 'bash-3.2', 'p
   reported, such as `curl --version` or `git clone ./x`. See
   [wrapper rules](./docs/wrapper-rules.md#local-only-invocations).
 
-## Faithful syntax: `@eslint-sh/eslint-plugin/syntax`
+## Faithful syntax: `sh-ast`
 
-The root exports work on the plugin's lint view (`ShellNode`). A rule that edits or analyzes the
-parser's own records needs `sh-ast` itself: `walk`, `parseSync`, `printSync` and `PrintOptions`,
-the record types (`Node`, `Word`, `CallExpr`, `SyntaxPos`, `GoString`, …), and the analysis
-helpers. Import them from this package's subpaths, not from `sh-ast`:
+The plugin root owns ESLint view types, source helpers and rule policy. For raw syntax
+operations and types, install and import `sh-ast` directly. For reusable word and command
+observations, install and import `sh-analysis` directly:
 
 ```js
-// Rules use context.sourceCode.resolveWord(word) for lint-view Word nodes.
 import { defineShellRule } from '@eslint-sh/eslint-plugin';
-// sh-ast's root entry point: parse, walk, and print faithful records.
-import { parseSync, printSync, walk } from '@eslint-sh/eslint-plugin/syntax';
-// sh-ast/analyze: command enumeration and wrapper resolution over faithful records.
-import {
-  DEFAULT_TRANSPARENT_WRAPPERS,
-  enumerateCommands,
-} from '@eslint-sh/eslint-plugin/syntax/analyze';
+import { parseSync, printSync, walk } from 'sh-ast';
+import { DEFAULT_TRANSPARENT_WRAPPERS, enumerateCommands } from 'sh-analysis';
 ```
 
-- `@eslint-sh/eslint-plugin/syntax` re-exports the complete public surface of `sh-ast`, and
-  `@eslint-sh/eslint-plugin/syntax/analyze` re-exports `sh-ast/analyze`. Both come from the
-  `sh-ast` this plugin depends on, the same module instance its language parses with, so you
-  don't install `sh-ast` yourself and records always match the parser that made them. Nothing is
-  wrapped or renamed; each name keeps `sh-ast`'s own contract and docs.
-- `context.sourceCode.resolveWord(word)` accepts a lint-view Word and uses grammar-position
-  defaults. `resolveWord` in `…/syntax/analyze` accepts a faithful syntax record and retains
-  upstream defaults. The root exports no free word-resolution function.
-- **Versioning.** `…/syntax` and `…/syntax/analyze` track this plugin's pinned `sh-ast` minor
-  (currently `sh-ast@^0.10.0`). Under 0.x, a different `sh-ast` minor is a breaking change, so
-  an `sh-ast` 0.x minor bump is a minor bump of this plugin, and the changelog entry names the
-  new `sh-ast` version.
+The supported dependency ranges are `sh-ast@^0.11.0` and `sh-analysis@^0.1.0`.
+The plugin has no syntax forwarding subpaths. Raw `resolveWord` from `sh-analysis` accepts
+faithful syntax records; `context.sourceCode.resolveWord` maps an ESLint Word view to its
+original syntax and applies grammar-position defaults.
+
+`context.sourceCode.getCommandInventory()` returns `{ commands, uncertainties }`, with
+both command sites and opaque execution boundaries mapped to original ESLint nodes. Known
+command policies may inspect `commands`. An inventory with uncertainties cannot establish
+complete execution knowledge: a Zsh subscript preserved as raw text may contain executable
+code even when no nested command node exists. The helper never reparses that text.
 
 Syntax failures surface as fatal lint messages at mvdan/sh's reported byte offset, converted to
 the source's UTF-16 location. Failures without a valid syntax position use a 1:1 fallback. A

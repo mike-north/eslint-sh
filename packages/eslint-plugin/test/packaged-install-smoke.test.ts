@@ -12,7 +12,7 @@
  * *installed* package verbatim (exactly as the tutorial instructs), and run
  * the real `eslint` CLI binary against fixture scripts.
  *
- * Before the fix (plain `.js` importing `sh-ast/analyze`, `no-rm-rf-rule.js`
+ * Before the fix (plain `.js` importing `sh-analysis`, `no-rm-rf-rule.js`
  * unrenamed), this suite fails: Node's CommonJS loader rejects the shipped
  * file's `import` statement with `SyntaxError: Cannot use import statement
  * outside a module` and `eslint` exits 2 — verified manually before adding
@@ -22,7 +22,7 @@
  * loads, fires on `rm -rf`, and stays silent on a clean script.
  *
  * It also backs criterion 2 of https://github.com/mike-north/eslint-sh/issues/111: in the same
- * installed project, `@eslint-sh/eslint-plugin/syntax` and `…/syntax/analyze` must be the very
+ * installed project, `sh-ast` and `…/syntax/analyze` must be the very
  * `sh-ast` modules the installed plugin's language imports, not merely equal-looking copies.
  *
  * Criterion → test mapping:
@@ -52,6 +52,8 @@ import {
   resolveCandidatePackage,
 } from './candidate/receipt.js';
 
+import { candidateDependencyOverrides } from './candidate/dependencies.js';
+
 /** Package under test; the temporary installation must consume its actual packed distribution. */
 const packageDir = join(dirname(fileURLToPath(import.meta.url)), '..');
 /** Explicit configuration distinguishes candidate acceptance from the ordinary registry baseline. */
@@ -65,21 +67,20 @@ let projectDir: string;
 
 /**
  * Runs inside the installed project. It imports the subpaths by their public specifiers, then
- * imports `sh-ast` and `sh-ast/analyze` exactly as the installed plugin's language module
+ * imports `sh-ast` and `sh-analysis` exactly as the installed plugin's language module
  * resolves them, and reports whether each pair is the same module (same function identities).
  */
 const SYNTAX_IDENTITY_PROBE = `import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 
-const fromLanguage = createRequire(
-  createRequire(import.meta.url)
+const languageFile = createRequire(import.meta.url)
     .resolve('@eslint-sh/eslint-plugin')
-    .replace(/index\\.js$/, 'language/shell-language.js'),
-);
+    .replace(/index\\.js$/, 'language/shell-language.js');
+const fromLanguage = createRequire(languageFile);
 const languageSyntax = await import(pathToFileURL(fromLanguage.resolve('sh-ast')).href);
-const languageAnalyze = await import(pathToFileURL(fromLanguage.resolve('sh-ast/analyze')).href);
-const syntax = await import('@eslint-sh/eslint-plugin/syntax');
-const analyze = await import('@eslint-sh/eslint-plugin/syntax/analyze');
+const languageAnalyze = await import(import.meta.resolve('sh-analysis', pathToFileURL(languageFile).href));
+const syntax = await import('sh-ast');
+const analyze = await import('sh-analysis');
 
 console.log(
   JSON.stringify({
@@ -110,7 +111,6 @@ function runEslint(fixture: string): { status: number | null; output: string } {
 
 describe('packaged-install smoke test: the custom-rule tutorial in a real npm init -y project', () => {
   beforeAll(() => {
-    const candidate = candidateReceiptPath ? readCandidateReceipt(candidateReceiptPath) : undefined;
     // Real `npm pack` (not --dry-run): produces the actual tarball a
     // consumer would `npm install`, including `docs/` per `files` in
     // package.json. `--ignore-scripts` skips `prepack` (`api-extractor
@@ -135,14 +135,15 @@ describe('packaged-install smoke test: the custom-rule tutorial in a real npm in
     // Override the plugin's transitive dependency without adding a direct sh-ast
     // dependency: the tutorial still proves word resolution is supplied by the plugin.
     // The receipt has already verified these tarball bytes before npm consumes them.
-    if (candidate) {
+    const overrides = candidateDependencyOverrides();
+    if (Object.keys(overrides).length > 0) {
       writeFileSync(
         join(projectDir, 'package.json'),
         JSON.stringify({
           name: 'eslint-sh-candidate-fixture',
           version: '1.0.0',
           private: true,
-          overrides: { 'sh-ast': `file:${candidate.tarballPath}` },
+          overrides,
         }),
       );
     }
@@ -223,7 +224,7 @@ describe('packaged-install smoke test: the custom-rule tutorial in a real npm in
         packageDir: resolved,
         tarballSha256: receipt.tarballSha256,
         firstLintSynchronous: true,
-        operations: ['parse-with-positions'],
+        operations: ['parse-with-positions', 'pos'],
         printedFix: {
           firstFixSynchronous: true,
           fixed: true,
@@ -281,11 +282,15 @@ describe('packaged-install smoke test: the custom-rule tutorial in a real npm in
   });
 
   describe("the syntax subpaths share the installed language's sh-ast instance", () => {
-    it('resolves …/syntax and …/syntax/analyze to the sh-ast modules the language imports', () => {
-      const stdout = execFileSync(process.execPath, ['syntax-identity.mjs'], {
-        cwd: projectDir,
-        encoding: 'utf8',
-      });
+    it('resolves direct syntax and analysis packages to the instances used by the language', () => {
+      const stdout = execFileSync(
+        process.execPath,
+        ['--experimental-import-meta-resolve', 'syntax-identity.mjs'],
+        {
+          cwd: projectDir,
+          encoding: 'utf8',
+        },
+      );
 
       expect(JSON.parse(stdout)).toEqual({
         printSyncIsFunction: true,

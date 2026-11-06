@@ -20,9 +20,13 @@ export type {
   ShellLanguageOptionsJSON,
 } from './language/shell-language-options.js';
 
-export type { Argv0Resolution } from 'sh-ast/analyze';
-export type { CommandContext, ResolveArgv0Options, WordResolution } from 'sh-ast/analyze';
-export type { ShellCommandSite } from './language/command-resolution.js';
+export type { Argv0Resolution } from 'sh-analysis';
+export type { CommandContext, ResolveArgv0Options, WordResolution } from 'sh-analysis';
+export type {
+  ShellCommandSite,
+  ShellCommandInventory,
+  ShellCommandUncertainty,
+} from './language/command-resolution.js';
 export type {
   ShellComment,
   ShellFile,
@@ -64,7 +68,7 @@ export type {
   WrapperRuleLocalOperand,
   WrapperRuleSubcommands,
 } from './rules/create-wrapper-rule.js';
-export type { WrapperSpec } from 'sh-ast/analyze';
+export type { WrapperSpec } from 'sh-analysis';
 
 /* eslint-disable @api-extractor-tools/public-on-non-exported -- `plugin` is exported below as
    `export default plugin`; the rule only recognizes inline exports. */

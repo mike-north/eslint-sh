@@ -23,9 +23,13 @@
  * (`$cmd args`) and embedded command strings (`bash -c "$x"`) belong to
  * `no-dynamic-invocation`. The rule has no options and offers no fix or
  * suggestion, because no mechanical rewrite of `eval` preserves behavior.
+ *
+ * This policy checks represented, statically identified commands. Opaque executable
+ * syntax is outside that named-command scope; no-dynamic-invocation reports those
+ * inventory limits when a project requires execution completeness.
  */
-import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
-import type { WrapperSpec } from 'sh-ast/analyze';
+import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-analysis';
+import type { WrapperSpec } from 'sh-analysis';
 
 import { resolveTransparentWrappers } from './resolve-transparent-wrappers.js';
 import { createRule } from './create-rule.js';
@@ -44,7 +48,7 @@ export type NoEvalMessageId = 'noEval' | 'dynamicSource';
 
 /**
  * The wrappers followed to find the command an invocation actually runs:
- * `sh-ast/analyze`'s defaults (`command`, `exec`, `env`, `sudo`, …) plus
+ * `sh-analysis`'s defaults (`command`, `exec`, `env`, `sudo`, …) plus
  * Bash's `builtin`, so `builtin eval …` is recognized as `eval`.
  */
 const TRANSPARENT_WRAPPERS: readonly WrapperSpec[] = [

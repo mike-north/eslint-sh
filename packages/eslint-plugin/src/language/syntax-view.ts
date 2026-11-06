@@ -9,7 +9,7 @@
  */
 import { SYNTAX_INTERFACES, SYNTAX_SCHEMA } from 'sh-ast';
 import type { File, Node as SyntaxNode, PositionSnapshot, SyntaxPos } from 'sh-ast';
-import type { WordResolution } from 'sh-ast/analyze';
+import type { WordResolution } from 'sh-analysis';
 import type { ShellNodeMap, ShellNodeOf, ShellNodeType } from './lint-view-types.js';
 import { SourceCoordinates } from './source-coordinates.js';
 import type { ISourceCoordinate } from './source-coordinates.js';

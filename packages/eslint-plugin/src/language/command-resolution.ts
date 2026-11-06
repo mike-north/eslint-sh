@@ -1,22 +1,23 @@
 /**
- * Bridges command-level questions from ESLint view identity back to faithful
- * syntax. `sh-ast/analyze` owns what a command invocation is and which command
- * it runs; this module only builds the per-file index of the `CommandSite`s
- * analysis reports, maps a lint `CallExpr` to its raw syntax node, and maps
- * each site's raw `CallExpr` forward to its lint view node, so every rule gets
- * the analysis answer rather than a local reinterpretation.
+ * Maps reusable command observations onto ESLint source identity. sh-analysis owns
+ * represented command sites, their context and opaque execution boundaries; this
+ * adapter indexes the original syntax nodes and maps every observation to its
+ * original lint view without interpreting source text or choosing lint policy.
  *
- * ESLINT_SH_FILE_NODE and ESLINT_SH_CALL_NODE reject missing syntax associations. ESLINT_SH_COMMAND_SITE_VIEW rejects a site from a different file; analysis resource and wrapper failures propagate unchanged.
+ * Missing source associations are invariant failures. Commands and uncertainties
+ * must never disappear during projection; analysis resource/configuration errors
+ * propagate unchanged instead of becoming partial inventories or parser errors.
  */
-import { enumerateCommands, resolveArgv0 } from 'sh-ast/analyze';
+import { enumerateCommands, resolveArgv0 } from 'sh-analysis';
 import type {
   Argv0Resolution,
-  CallExpr,
+  CommandUncertainty,
   CommandContext,
   CommandSite,
   ResolveArgv0Options,
   WordResolution,
-} from 'sh-ast/analyze';
+} from 'sh-analysis';
+import type { CallExpr } from 'sh-ast';
 import { syntaxForNode, viewForSyntax, withoutCrlfCarriageReturn } from './syntax-view.js';
 import type { ShellFile, ShellNode, ShellNodeOf } from './syntax-view.js';
 
@@ -30,20 +31,22 @@ import type { ShellFile, ShellNode, ShellNodeOf } from './syntax-view.js';
  */
 export interface CommandSiteIndex {
   readonly sites: readonly CommandSite[];
+  /** Opaque execution boundaries retained alongside represented commands. */
+  readonly uncertainties: readonly CommandUncertainty[];
   readonly byNode: ReadonlyMap<CallExpr, CommandSite>;
 }
 
 /**
  * One command invocation in a linted shell file, in lint-view terms: an
- * `sh-ast/analyze` `CommandSite` whose `node` is the `CallExpr` view node
+ * `sh-analysis` `CommandSite` whose `node` is the `CallExpr` view node
  * ESLint passes to rule visitors, so a rule can `context.report()` on it.
  *
- * The data comes from `sh-ast/analyze`'s `enumerateCommands` and is facts
+ * The data comes from `sh-analysis`'s `enumerateCommands` and is facts
  * only: how the command is reached and what its words resolve to, never a
  * verdict on whether running it is safe. A dynamic (`static: false`) `argv0`
  * is a normal result.
  *
- * Read one through `ShellSourceCode.getCommandSites()`.
+ * Read one through `ShellSourceCode.getCommandInventory().commands`.
  *
  * Every rule linting a file sees the same sites, so each one is deeply
  * frozen: the entry, its `context` array and every frame in it, its `argv`
@@ -64,7 +67,7 @@ export interface ShellCommandSite {
   readonly node: ShellNodeOf<'CallExpr'>;
   /**
    * The path from the file root to this command, outermost frame first,
-   * exactly as `sh-ast/analyze` reports it. For example, `date` in
+   * exactly as `sh-analysis` reports it. For example, `date` in
    * `f() { echo "$(date)"; }` has
    * `[{ kind: 'function', name: 'f' }, { kind: 'cmdSubst' }]`.
    */
@@ -79,22 +82,48 @@ export interface ShellCommandSite {
   readonly argv: readonly WordResolution[];
   /**
    * Follows this command's argv0 through transparent wrappers (`env`, `sudo`,
-   * `nohup`, `exec`, …) and returns `sh-ast/analyze`'s `resolveArgv0`
+   * `nohup`, `exec`, …) and returns `sh-analysis`'s `resolveArgv0`
    * result. Same answer as
    * `ShellSourceCode.resolveInvokedCommand(node, options)`; both read the
    * same per-file index.
    *
    * @param options - Forwarded to `resolveArgv0` unchanged.
-   * `transparentWrappers` replaces `sh-ast/analyze`'s
+   * `transparentWrappers` replaces `sh-analysis`'s
    * `DEFAULT_TRANSPARENT_WRAPPERS`; spread the defaults into the array to
    * extend them instead.
    * @returns A new result on every call. Its `chain` and `chainIndices`
    * arrays belong to the caller. `chainIndices` gives each chain entry's
    * position in this site's `argv`.
-   * @throws `ShAnalyzeInvalidWrapperSpecError` (`SH_AST_ANALYZE_INVALID_WRAPPER_SPEC`, from `sh-ast/analyze`) when
+   * @throws `ShAnalyzeInvalidWrapperSpecError` (`SH_ANALYSIS_INVALID_WRAPPER_SPEC`, from `sh-analysis`) when
    * `options.transparentWrappers` contains a malformed entry.
    */
   resolveInvokedCommand(options?: ResolveArgv0Options): Argv0Resolution;
+}
+
+/**
+ * An opaque executable construct projected onto the original ESLint view.
+ * Its presence limits inventory completeness; it does not assert a hidden command.
+ * @public
+ */
+export interface ShellCommandUncertainty {
+  /** The analysis observation, without a lint-policy interpretation. */
+  readonly reason: CommandUncertainty['reason'];
+  /** Original projected construct, with this file's UTF-16 range and location. */
+  readonly node: ShellNodeOf<'FlagsArithm'>;
+  /** Context reaching the opaque construct, outermost frame first. */
+  readonly context: readonly CommandContext[];
+}
+
+/**
+ * Represented commands and opaque execution boundaries in one linted file.
+ * Consumers requiring complete execution knowledge must consider uncertainties.
+ * @public
+ */
+export interface ShellCommandInventory {
+  /** Known represented command sites, in source order. */
+  readonly commands: readonly ShellCommandSite[];
+  /** Opaque constructs whose executable contents cannot be enumerated. */
+  readonly uncertainties: readonly ShellCommandUncertainty[];
 }
 
 /**
@@ -108,13 +137,13 @@ export interface ShellCommandSite {
  * this bridge exists to prevent.
  *
  * The index is shared by every rule linting the file, and its data reaches
- * rules: `getCommandSites` exposes each site's `context`, `argv0` and `argv`.
+ * rules: `getCommandInventory` exposes each site's `context`, `argv0` and `argv`.
  * Analysis also shares one `context` array and its frames between
  * sibling commands. So every site is frozen in place here, before any rule
  * can see it (see {@link freezeCommandSite}).
  *
  * @throws TypeError with `ESLINT_SH_FILE_NODE` when `file` has no associated parsed syntax.
- * @throws `ShAnalyzeMaxDepthError` (`SH_AST_ANALYZE_MAX_DEPTH`, from `sh-ast/analyze`) when the file's
+ * @throws `ShAnalyzeMaxDepthError` (`SH_ANALYSIS_MAX_DEPTH`, from `sh-analysis`) when the file's
  * nesting exceeds analysis's recursion guard. It propagates unchanged: a
  * partial index would silently omit real commands, so callers fail closed.
  * @internal
@@ -126,10 +155,20 @@ export function buildCommandSiteIndex(file: ShellFile): CommandSiteIndex {
       code: 'ESLINT_SH_FILE_NODE',
     });
   }
+  const inventory = enumerateCommands(syntax);
   const sites = Object.freeze(
-    enumerateCommands(syntax).map((site) => freezeCommandSite(withLfArgv(site))),
+    inventory.commands.map((site) => freezeCommandSite(withLfArgv(site))),
   );
-  return { sites, byNode: new Map(sites.map((site) => [site.node, site])) };
+  const uncertainties = Object.freeze(
+    inventory.uncertainties.map((uncertainty) => {
+      for (const frame of uncertainty.context) {
+        Object.freeze(frame);
+      }
+      Object.freeze(uncertainty.context);
+      return Object.freeze(uncertainty);
+    }),
+  );
+  return { sites, uncertainties, byNode: new Map(sites.map((site) => [site.node, site])) };
 }
 
 /**
@@ -156,7 +195,7 @@ function withLfArgv(site: CommandSite): CommandSite {
  *
  * Freezing in place, instead of copying, keeps every value identical to what
  * analysis returned. That is safe because `enumerateCommands` builds these
- * objects fresh on each call, and nothing in `sh-ast/analyze` writes to them
+ * objects fresh on each call, and nothing in `sh-analysis` writes to them
  * after it returns: `resolveArgv0` only reads a site. A frame's fields are
  * primitives or source text, so freezing each frame shallowly is complete.
  */
@@ -206,6 +245,33 @@ export function viewCommandSites(
       });
     }),
   );
+}
+
+/**
+ * Projects inventory limits by original syntax identity, using the same associations
+ * as command sites. A missing association is an adapter invariant failure, never
+ * permission to silently discard uncertainty or reinterpret shell source text.
+ * @internal
+ */
+export function viewCommandInventory(
+  file: ShellFile,
+  index: CommandSiteIndex,
+): ShellCommandInventory {
+  const uncertainties = Object.freeze(
+    index.uncertainties.map((uncertainty): ShellCommandUncertainty => {
+      const node = viewForSyntax(file, uncertainty.node);
+      if (node?.type !== 'FlagsArithm') {
+        throw Object.assign(
+          new Error('command uncertainty has no FlagsArithm in the lint view of this file'),
+          {
+            code: 'ESLINT_SH_COMMAND_UNCERTAINTY_VIEW',
+          },
+        );
+      }
+      return Object.freeze({ reason: uncertainty.reason, node, context: uncertainty.context });
+    }),
+  );
+  return Object.freeze({ commands: viewCommandSites(file, index), uncertainties });
 }
 
 /**

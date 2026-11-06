@@ -4,7 +4,7 @@
  * @see https://www.gnu.org/software/bash/manual/html_node/Brace-Expansion.html
  * @see https://github.com/mike-north/sh-ast/issues/38
  */
-import type { WordResolution } from 'sh-ast/analyze';
+import type { WordResolution } from 'sh-analysis';
 import { describe, expect, it } from 'vitest';
 import { defineShellRule } from '../src/index.js';
 import { sourceCodeFor } from './declaration-convention-harness.js';

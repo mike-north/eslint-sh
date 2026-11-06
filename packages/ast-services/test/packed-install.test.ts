@@ -22,6 +22,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { candidateDependencyOverrides } from '../../eslint-plugin/test/candidate/dependencies.js';
+
 const packageDir = join(dirname(fileURLToPath(import.meta.url)), '..');
 const workspaceRoot = join(packageDir, '..', '..');
 
@@ -176,7 +178,17 @@ describe('packed install (issue #180, criterion 7)', () => {
         dependencies: { '@eslint-sh/ast-services': `file:${tarball}` },
       }),
     );
-    writeFileSync(join(projectDir, 'pnpm-workspace.yaml'), workspaceReleaseAgeExclusions());
+    const overrides = candidateDependencyOverrides();
+    writeFileSync(
+      join(projectDir, 'pnpm-workspace.yaml'),
+      [
+        workspaceReleaseAgeExclusions(),
+        ...(overrides['sh-ast']
+          ? ['overrides:', `  sh-ast: ${JSON.stringify(overrides['sh-ast'])}`]
+          : []),
+      ].join('\n'),
+    );
+
     writeFileSync(join(projectDir, 'consumer.mjs'), ESM_CONSUMER);
     writeFileSync(join(projectDir, 'consumer.cjs'), CJS_CONSUMER);
     writeFileSync(join(projectDir, 'types-esm.mts'), ESM_TYPES);

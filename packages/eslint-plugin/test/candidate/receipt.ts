@@ -3,14 +3,18 @@
  * This test-only boundary validates provenance labels, transport, and every shipped code asset;
  * it does not claim that a source commit reproduces those bytes or authorize publication.
  */
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, isAbsolute, join, posix } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 /** Explicit build identity supplied by the producer before either consumer installation path runs. @internal */
 export interface ICandidateReceipt {
   readonly schemaVersion: 1;
+  /** Owner determines required assets and prevents a package identity substitution. */
+  readonly packageName: 'sh-ast' | 'sh-analysis';
   readonly packageDir: string;
   readonly tarballPath: string;
   readonly tarballSha256: string;
@@ -22,13 +26,16 @@ export interface ICandidateReceipt {
 }
 
 /** Assets without which a successful receipt would not establish a usable current sh-ast package. */
-const REQUIRED_ASSETS = [
-  'package.json',
-  'dist/index.js',
-  'dist/sh-ast.d.ts',
-  'shim/sh-ast.wasm',
-  'shim/wasm_exec.js',
-];
+const REQUIRED_ASSETS = {
+  'sh-ast': [
+    'package.json',
+    'dist/index.js',
+    'dist/sh-ast.d.ts',
+    'shim/sh-ast.wasm',
+    'shim/wasm_exec.js',
+  ],
+  'sh-analysis': ['package.json', 'dist/index.js', 'dist/index.d.ts'],
+};
 /** SHA-256 is encoded uniformly so receipts compare digests without normalizing arbitrary input. */
 const SHA256 = /^[a-f0-9]{64}$/;
 
@@ -72,12 +79,17 @@ function fileSha256(path: string): string {
 }
 
 /** Requires explicit candidate configuration and verifies the transported tarball before any install. @internal */
-export function readCandidateReceipt(path: string | undefined): ICandidateReceipt {
+export function readCandidateReceipt(
+  path: string | undefined,
+  packageName: 'sh-ast' | 'sh-analysis' = 'sh-ast',
+): ICandidateReceipt {
+  const setting =
+    packageName === 'sh-ast' ? 'SH_AST_CANDIDATE_RECEIPT' : 'SH_ANALYSIS_CANDIDATE_RECEIPT';
   if (!path) {
-    throw new Error('SH_AST_CANDIDATE_RECEIPT must identify an explicit candidate receipt');
+    throw new Error(`${setting} must identify an explicit candidate receipt`);
   }
   if (!isAbsolute(path)) {
-    throw new Error('SH_AST_CANDIDATE_RECEIPT must be absolute');
+    throw new Error(`${setting} must be absolute`);
   }
   const value: unknown = JSON.parse(readFileSync(path, 'utf8'));
   if (!isRecord(value) || value.schemaVersion !== 1) {
@@ -102,7 +114,7 @@ export function readCandidateReceipt(path: string | undefined): ICandidateReceip
   }
   const files = digestMap(value.files, 'files');
   const sourceUntrackedFiles = digestMap(value.sourceUntrackedFiles, 'sourceUntrackedFiles');
-  for (const name of REQUIRED_ASSETS) {
+  for (const name of REQUIRED_ASSETS[packageName]) {
     if (!(name in files)) {
       throw new Error(`candidate receipt is missing ${name}`);
     }
@@ -112,6 +124,7 @@ export function readCandidateReceipt(path: string | undefined): ICandidateReceip
   }
   return {
     schemaVersion: 1,
+    packageName,
     packageDir: value.packageDir,
     tarballPath: value.tarballPath,
     tarballSha256: value.tarballSha256,
@@ -123,8 +136,11 @@ export function readCandidateReceipt(path: string | undefined): ICandidateReceip
 }
 
 /** Enumerates shipped code/declaration assets independently of the receipt, detecting omitted and stale files. @internal */
-function candidateAssetNames(packageDir: string): string[] {
-  const result = [...REQUIRED_ASSETS];
+function candidateAssetNames(
+  packageDir: string,
+  packageName: ICandidateReceipt['packageName'],
+): string[] {
+  const result = [...REQUIRED_ASSETS[packageName]];
   const descend = (relative: string): void => {
     const absolute = join(packageDir, relative);
     if (!existsSync(absolute)) {
@@ -158,7 +174,7 @@ export function assertCandidatePackage(
   if (linked && actual !== realpathSync(receipt.packageDir)) {
     throw new Error(`linked candidate path differs: ${actual}`);
   }
-  const names = candidateAssetNames(actual);
+  const names = candidateAssetNames(actual, receipt.packageName);
   if (JSON.stringify(names) !== JSON.stringify(Object.keys(receipt.files).sort())) {
     throw new Error(`candidate asset inventory differs at ${actual}`);
   }
@@ -168,26 +184,49 @@ export function assertCandidatePackage(
     }
   }
   const manifest: unknown = JSON.parse(readFileSync(join(actual, 'package.json'), 'utf8'));
-  if (!isRecord(manifest) || manifest.name !== 'sh-ast') {
-    throw new Error(`candidate package name is not sh-ast at ${actual}`);
+  if (!isRecord(manifest) || manifest.name !== receipt.packageName) {
+    throw new Error(`candidate package name is not ${receipt.packageName} at ${actual}`);
   }
   return actual;
 }
 
 /** Resolves from the actual plugin importer, including nested npm installations rather than workspace hoisting. @internal */
-export function resolveCandidatePackage(importer: string): string {
-  let current = dirname(realpathSync(createRequire(importer).resolve('sh-ast')));
+export function resolveCandidatePackage(
+  importer: string,
+  packageName: ICandidateReceipt['packageName'] = 'sh-ast',
+): string {
+  // Analysis publishes an import condition. Resolve with Node's actual ESM resolver,
+  // using the importer URL, before any measured first parse begins. The explicit flag
+  // enables parentURL on supported Node 22 versions without copying package resolution.
+  const entry =
+    packageName === 'sh-analysis'
+      ? fileURLToPath(
+          execFileSync(
+            process.execPath,
+            [
+              '--experimental-import-meta-resolve',
+              '--input-type=module',
+              '-e',
+              'process.stdout.write(import.meta.resolve(process.argv[1], process.argv[2]))',
+              packageName,
+              pathToFileURL(importer).href,
+            ],
+            { encoding: 'utf8' },
+          ),
+        )
+      : createRequire(importer).resolve(packageName);
+  let current = dirname(realpathSync(entry));
   for (;;) {
     const manifestPath = join(current, 'package.json');
     if (existsSync(manifestPath)) {
       const manifest: unknown = JSON.parse(readFileSync(manifestPath, 'utf8'));
-      if (isRecord(manifest) && manifest.name === 'sh-ast') {
+      if (isRecord(manifest) && manifest.name === packageName) {
         return current;
       }
     }
     const parent = dirname(current);
     if (parent === current) {
-      throw new Error(`cannot identify sh-ast package resolved from ${importer}`);
+      throw new Error(`cannot identify ${packageName} package resolved from ${importer}`);
     }
     current = parent;
   }

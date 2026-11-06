@@ -1,8 +1,8 @@
 /**
  * The pack is written the way an outside author writes one, so its sources may import only what
- * `@eslint-sh/eslint-plugin` documents: its three entry points, `eslint` for config types, and
+ * public packages document: ESLint adapters, sh-ast syntax, sh-analysis observations, eslint types, and
  * Node built-ins. A deep path (`@eslint-sh/eslint-plugin/dist/…`), a workspace-relative path, or a
- * dependency such as `sh-ast` that the plugin re-exports would let a hole in the public surface go
+ * removed forwarding export would let a hole in the public surface go
  * unnoticed, because it would work in this repository and fail in a consumer's.
  *
  * Criterion 3 ("uses only documented public exports"): `the pack's own sources` is the real check;
@@ -21,8 +21,8 @@ const srcDir = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
 /** The package specifiers a pack module may import (Node built-ins are allowed separately). */
 const PUBLIC_SPECIFIERS: ReadonlySet<string> = new Set([
   '@eslint-sh/eslint-plugin',
-  '@eslint-sh/eslint-plugin/syntax',
-  '@eslint-sh/eslint-plugin/syntax/analyze',
+  'sh-ast',
+  'sh-analysis',
   'eslint',
 ]);
 
@@ -55,12 +55,12 @@ describe('the pack imports only documented entry points', () => {
     const source = [
       "import a from '@eslint-sh/eslint-plugin/dist/index.js';",
       "import type { B } from '../../../packages/eslint-plugin/src/index.js';",
-      "export * from 'sh-ast';",
+      "export * from '@eslint-sh/eslint-plugin/syntax';",
       "import c from '@eslint/core';",
       "const d = await import('eslint-sh');",
-      "const e = require('sh-ast/analyze');",
-      "type F = import('@eslint-sh/eslint-plugin/syntax/internal').F;",
-      "import ok from '@eslint-sh/eslint-plugin/syntax/analyze';",
+      "const e = require('@eslint-sh/eslint-plugin/syntax/analyze');",
+      "type F = import('sh-ast/internal').F;",
+      "import ok from 'sh-analysis';",
       "import fs from 'node:fs';",
       "import local from './local-file.js';",
     ].join('\n');
@@ -68,11 +68,11 @@ describe('the pack imports only documented entry points', () => {
     expect(forbiddenSpecifiers(specifiersOf(source))).toEqual([
       '@eslint-sh/eslint-plugin/dist/index.js',
       '../../../packages/eslint-plugin/src/index.js',
-      'sh-ast',
+      '@eslint-sh/eslint-plugin/syntax',
       '@eslint/core',
       'eslint-sh',
-      'sh-ast/analyze',
-      '@eslint-sh/eslint-plugin/syntax/internal',
+      '@eslint-sh/eslint-plugin/syntax/analyze',
+      'sh-ast/internal',
     ]);
   });
 });

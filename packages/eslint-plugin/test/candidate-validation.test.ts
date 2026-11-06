@@ -11,18 +11,18 @@ import {
 /** Ordinary tests may validate the registry baseline; only explicit configuration activates candidate acceptance. */
 const receiptPath = process.env.SH_AST_CANDIDATE_RECEIPT;
 
-describe.skipIf(!receiptPath)('linked candidate acceptance', () => {
+describe.skipIf(!receiptPath)('resolved candidate acceptance', () => {
   it('loads exact candidate bytes from the plugin and completes its first lint before a microtask', () => {
     const receipt = readCandidateReceipt(receiptPath);
     const importer = fileURLToPath(new URL('../dist/index.js', import.meta.url));
-    const packageDir = assertCandidatePackage(receipt, resolveCandidatePackage(importer), true);
+    const packageDir = assertCandidatePackage(receipt, resolveCandidatePackage(importer), false);
     const output = execFileSync(
       process.execPath,
       [
         '--experimental-strip-types',
         fileURLToPath(new URL('./candidate/cold-lint.mjs', import.meta.url)),
         importer,
-        'linked',
+        'worktree',
       ],
       {
         env: process.env,
@@ -35,7 +35,10 @@ describe.skipIf(!receiptPath)('linked candidate acceptance', () => {
       packageDir,
       tarballSha256: receipt.tarballSha256,
       firstLintSynchronous: true,
-      operations: ['parse-with-positions'],
+      firstHelperSynchronous: true,
+      coldWasmInstancesBeforeLint: 0,
+      wasmInstancesAfterFirstLint: 1,
+      operations: ['parse-with-positions', 'pos'],
       messages: ['candidate:hello'],
       printedFix: {
         firstFixSynchronous: true,
@@ -46,6 +49,6 @@ describe.skipIf(!receiptPath)('linked candidate acceptance', () => {
         originalViewsUnchanged: true,
       },
     });
-    console.info(`candidate linked receipt: ${output.trim()}`);
+    console.info(`candidate resolved receipt: ${output.trim()}`);
   }, 40_000);
 });
