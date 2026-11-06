@@ -56,8 +56,8 @@ selector-first ESLint rule.
  * here the selector does the node-type narrowing, `create()` only does the
  * domain-specific check).
  *
- * Flag words are resolved with `@eslint-sh/eslint-plugin`'s view-aware
- * `resolveWord` (backed by `sh-ast/analyze`) rather than a
+ * Flag words are resolved with `context.sourceCode.resolveWord`
+ * (backed by `sh-ast/analyze`) rather than a
  * hand-rolled scan: a word is only treated as a short-option cluster
  * when it is *statically* that string (bare or
  * quoted literal concatenations). Recursive (`r`/`R`) and force (`f`)
@@ -67,16 +67,14 @@ selector-first ESLint rule.
  * A word containing a `ParamExp`/`CmdSubst`/`ArithmExp`/
  * `ProcSubst` resolves to `{ static: false, reason }` (`'expansion'`,
  * `'tilde'`, `'glob'`, …) rather than being silently erased into a static
- * match — see `resolveWord`'s API docs. Importing
- * it from the plugin package (rather than `sh-ast/analyze` directly) means
- * a project that installs only `@eslint-sh/eslint-plugin` has everything
- * this rule needs, with no separate `sh-ast` install or npm-hoisting
- * reliance.
+ * match — see `ShellSourceCode.resolveWord`'s API docs. The source instance
+ * comes from ESLint, so the rule needs no separate `sh-ast` install or
+ * dependency-hoisting reliance.
  *
  * @see ../custom-rule-tutorial.md — the tutorial this rule backs
  * @see ../selectors.md — the `:command` launch class
  */
-import { defineShellRule, resolveWord } from '@eslint-sh/eslint-plugin';
+import { defineShellRule } from '@eslint-sh/eslint-plugin';
 
 const noRmRf = defineShellRule({
   meta: {
@@ -94,7 +92,7 @@ const noRmRf = defineShellRule({
       ':command'(node) {
         const args = node.args ?? [];
         const words = args.map((arg) => {
-          const resolved = resolveWord(arg, { context: 'command-argument' });
+          const resolved = context.sourceCode.resolveWord(arg);
           return resolved.static ? resolved.text : null;
         });
 
@@ -141,14 +139,15 @@ compile error. Everything else in `meta`, including your own `docs.url`, is kept
 
 A few things worth calling out:
 
-- `defineShellRule` and `resolveWord` both come from `@eslint-sh/eslint-plugin` (or the umbrella
-  `eslint-sh`). A rule needs no other package: not `sh-ast`, and not `@eslint/core`.
+- `defineShellRule` comes from `@eslint-sh/eslint-plugin` (or the umbrella `eslint-sh`).
+  ESLint supplies `context.sourceCode`, including its word-resolution method. A rule needs no
+  separate `sh-ast` or `@eslint/core` dependency.
 - The listener key, `':command'`, is a selector string — one of the [six launch
   classes](./selectors.md#the-six-launch-classes) — not a bare node-type name. ESLint's
   `esquery`-based rule-listener matching (via `ShellLanguage.matchesSelectorClass`) treats it
   exactly like any other selector key such as `CallExpr` or `CallExpr[args.0.parts.0.value='jq']`.
-- `resolveWord(arg, { context: 'command-argument' })` — exported from `@eslint-sh/eslint-plugin`
-  (using the raw Word associated with the lint view) — is the correct way to ask "is this word statically the string X":
+- `context.sourceCode.resolveWord(arg)` uses the raw Word associated with the lint view and
+  defaults to command-argument context for `CallExpr.args`. It is the way to ask "is this word statically the string X":
   it returns `{ static: true, text }` for a bare or
   quoted literal (`rm`, `'r'm`, `"-rf"` all resolve), and `{ static: false, reason }` the moment any
   part of the word depends on a `ParamExp`/`CmdSubst`/`ArithmExp`/`ProcSubst` — never inventing a
@@ -439,7 +438,7 @@ into an ESLint fix:
 - `getEditableSyntax(node)` returns an independent copy of the sh-ast record `node` was parsed
   from. It is an ordinary `structuredClone` of that record, which sh-ast documents as the supported
   way to get an editable copy. Edit the copy freely: the original record that `getSyntax` returns,
-  the lint view, and helpers such as `resolveWord` keep seeing the original source. It throws a
+  the lint view, and helpers such as `context.sourceCode.resolveWord` keep seeing the original source. It throws a
   `TypeError` for a node that has no record of its own, such as one you built yourself.
 - `getPrintedReplacement(node, edited, options)` prints `edited` with sh-ast's `printSync` and
   returns `{ range, text }`, ready for `fixer.replaceTextRange(range, text)`. The range is

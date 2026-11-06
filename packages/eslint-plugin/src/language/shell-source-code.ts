@@ -1,8 +1,10 @@
 /**
- * Source-bound rule services translate faithful syntax into ESLint locations,
- * command facts and safe text fixes. Guard codes distinguish malformed argument
- * shapes, foreign views, inexact ranges and printer content loss. Dependency
- * analysis/printing errors retain their classes, codes and causes.
+ * ESLint's per-file shell view: source coordinates, grammar-aware analysis and
+ * checked syntax edits for rules. The language pipeline owns construction;
+ * consumers receive this instance through their rule context.
+ * Guard codes distinguish malformed argument shapes, foreign views, inexact
+ * ranges and printer content loss. Dependency analysis/printing errors retain
+ * their classes, codes and causes.
  */
 import {
   ConfigCommentParser,
@@ -41,6 +43,7 @@ import type {
   CommandSite,
   ResolveArgv0Options,
   ResolveWordOptions,
+  WordResolution,
 } from 'sh-ast/analyze';
 import { resolveArgv0 } from 'sh-ast/analyze';
 import type { ShellDialect, ShellLanguageOptions } from './shell-language-options.js';
@@ -407,7 +410,10 @@ function withUnusedDirectiveFixRange(comment: ShNode, text: string): ShNode {
  * classes) is implemented on `ShellLanguage` — see `shell-language.ts` and
  * `selector-classes.ts`.
  *
- * Rule-author helpers (`resolveWordText`, `getCommandName`,
+ * Exported from the package root as a type only. Rules receive the instance
+ * from `context.sourceCode`; its constructor is internal language plumbing.
+ *
+ * Rule-author helpers (`resolveWord`, `resolveWordText`, `getCommandName`,
  * `resolveInvokedCommand`, `getCommandSites`) answer "is this word statically
  * the string `jq`?", "which command does this invocation run?", and "which
  * commands does this file run, and where?" by delegating to
@@ -605,30 +611,38 @@ export class ShellSourceCode extends TextSourceCodeBase<{
   }
 
   /**
-   * Returns the literal text of `word` when `sh-ast/analyze`'s `resolveWord`
-   * reports it static, or `null` otherwise.
+   * Resolves a lint-view word using its original syntax and grammar position.
+   * `sh-ast/analyze` owns static-word interpretation and dynamic reasons; this
+   * method supplies the lint tree's position-based policy, without executing shell.
    *
-   * Delegates to `resolveWord` (through this package's `resolveWord` export),
-   * which alone defines what "static" means: a word is static iff
-   * `resolveWord` reports `static: true`. Its non-static reasons are
-   * `expansion`, `tilde`, `glob`, `brace`, `locale`, and `unsupported`.
-   * Call the root `resolveWord` export instead when the reason matters.
+   * Without explicit options, `CallExpr.args` use command-argument context, so
+   * `PATH=a:~/bin` is literal there. Other positions retain the analyzer's
+   * conservative default, including tilde expansion after an unquoted colon.
+   * Explicit options are forwarded unchanged, even when empty.
    *
-   * `options` is forwarded to `resolveWord` unchanged. When it is omitted, the
-   * word's grammar position picks the tilde context: a word in a `CallExpr`'s
-   * `args` uses `{ context: 'command-argument' }`, the context
-   * `enumerateCommands` uses for argv, so `resolveWordText(callExpr.args[0])`
-   * equals `getCommandName(callExpr)`. Any other word uses `resolveWord`'s
-   * conservative default, which also treats a `~` after an unquoted `:` as a
-   * tilde expansion, as assignment values do.
+   * @param word - A parsed Word from the lint view.
+   * @param options - Explicit analysis policy overriding grammar defaults.
+   * @returns Static text or the analyzer's reason the word is dynamic.
+   * @throws TypeError with `ESLINT_SH_WORD_NODE` when the word has no associated parsed shell syntax.
+   * @public
+   */
+  resolveWord(word: ShellNodeOf<'Word'>, options?: ResolveWordOptions): WordResolution {
+    return resolveWord(word, options ?? this.#defaultWordOptions(word));
+  }
+
+  /**
+   * The text-only form of {@link ShellSourceCode.resolveWord}: returns its text
+   * exactly when static, otherwise `null`. Both methods share one policy path
+   * through `sh-ast/analyze`.
    *
-   * @param word - A parsed `Word` node from this file's lint tree.
-   * @param options - Forwarded to `resolveWord` unchanged when supplied.
+   * @param word - A parsed Word from the lint view.
+   * @param options - Explicit analysis policy overriding grammar defaults.
    * @returns The resolved text, or `null` when the word is not static.
    * @throws TypeError with `ESLINT_SH_WORD_NODE` when `word` is not a parsed shell `Word`.
+   * @public
    */
   resolveWordText(word: ShellNodeOf<'Word'>, options?: ResolveWordOptions): string | null {
-    const resolution = resolveWord(word, options ?? this.#defaultWordOptions(word));
+    const resolution = this.resolveWord(word, options);
     return resolution.static ? resolution.text : null;
   }
 
@@ -820,7 +834,7 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    * printing"), so no second parse is involved. The copy owns its records,
    * arrays, positions and byte buffers. Editing it leaves this file's original
    * syntax, its lint view, its cached traversal and the answers of view-aware
-   * helpers such as `resolveWord` and
+   * helpers such as {@link ShellSourceCode.resolveWord} and
    * {@link ShellSourceCode.resolveWordText} unchanged. Each call returns a new
    * copy.
    *

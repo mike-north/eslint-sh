@@ -1,6 +1,6 @@
 /**
  * `ShellSourceCode` constructed directly, outside `ShellLanguage`'s pipeline
- * (as unit tests and tools do):
+ * (for internal unit tests):
  *
  * - With no `dialect`, `dialect` is `"bash"`, the same default the language
  *   applies when `languageOptions.dialect` is unset.

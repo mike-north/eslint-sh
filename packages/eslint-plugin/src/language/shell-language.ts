@@ -78,7 +78,8 @@ function toFileError(error: unknown, source: string): FileError {
 /**
  * `ShellLanguage` — the `@eslint/core` `Language` implementation for shell
  * scripts. Registered by the plugin as `languages.sh`, so consumers select
- * it via `language: "sh/sh"`.
+ * it via `language: "sh/sh"`. Its root export is type-only: `plugin.languages.sh`
+ * is the single runtime language handle, and the language pipeline owns source construction.
  *
  * Implements `matchesSelectorClass` (the six launch esquery selector
  * classes — see `./selector-classes.js`), so rules and end users can write

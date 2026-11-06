@@ -10,7 +10,9 @@ Directive support (`getDisableDirectives`<!-- -->, `getInlineConfigNodes`<!-- --
 
 Selector-class support (`matchesSelectorClass`<!-- -->, the six launch esquery classes) is implemented on `ShellLanguage` — see `shell-language.ts` and `selector-classes.ts`<!-- -->.
 
-Rule-author helpers (`resolveWordText`<!-- -->, `getCommandName`<!-- -->, `resolveInvokedCommand`<!-- -->, `getCommandSites`<!-- -->) answer "is this word statically the string `jq`<!-- -->?", "which command does this invocation run?", and "which commands does this file run, and where?" by delegating to `sh-ast/analyze`<!-- -->. They never reinterpret words themselves, so every rule gets the same answer for the same syntax. `dialect` and `minBashVersion` expose the file's normalized language options.
+Exported from the package root as a type only. Rules receive the instance from `context.sourceCode`<!-- -->; its constructor is internal language plumbing.
+
+Rule-author helpers (`resolveWord`<!-- -->, `resolveWordText`<!-- -->, `getCommandName`<!-- -->, `resolveInvokedCommand`<!-- -->, `getCommandSites`<!-- -->) answer "is this word statically the string `jq`<!-- -->?", "which command does this invocation run?", and "which commands does this file run, and where?" by delegating to `sh-ast/analyze`<!-- -->. They never reinterpret words themselves, so every rule gets the same answer for the same syntax. `dialect` and `minBashVersion` expose the file's normalized language options.
 
 Syntax access (`getSyntax`<!-- -->, `getViewNode`<!-- -->, `getIndexFromSyntaxPos`<!-- -->, `getLocFromSyntaxPos`<!-- -->) reaches behind the lint view to the sh-ast records this file was parsed into: from a view node to its record and back, and from a record's byte positions (such as `BinaryCmd.OpPos`<!-- -->, which the view leaves out) to ESLint coordinates in this file's text.
 
@@ -225,7 +227,7 @@ Unlike `JSONSourceCode` (whose block comments can span multiple physical lines, 
 
 Returns an independent, editable deep copy of the sh-ast record `node` was parsed from: the first half of a printed fix. Edit the copy, then pass it to [ShellSourceCode.getPrintedReplacement()](./eslint-plugin.shellsourcecode.getprintedreplacement.md)<!-- -->.
 
-The copy is `structuredClone` of the record [ShellSourceCode.getSyntax()](./eslint-plugin.shellsourcecode.getsyntax.md) returns. sh-ast documents and tests ordinary `structuredClone` as the supported way to make an independent editable copy of a syntax subtree (sh-ast 0.7.0 README, "Editing and printing"), so no second parse is involved. The copy owns its records, arrays, positions and byte buffers. Editing it leaves this file's original syntax, its lint view, its cached traversal and the answers of view-aware helpers such as `resolveWord` and [ShellSourceCode.resolveWordText()](./eslint-plugin.shellsourcecode.resolvewordtext.md) unchanged. Each call returns a new copy.
+The copy is `structuredClone` of the record [ShellSourceCode.getSyntax()](./eslint-plugin.shellsourcecode.getsyntax.md) returns. sh-ast documents and tests ordinary `structuredClone` as the supported way to make an independent editable copy of a syntax subtree (sh-ast 0.7.0 README, "Editing and printing"), so no second parse is involved. The copy owns its records, arrays, positions and byte buffers. Editing it leaves this file's original syntax, its lint view, its cached traversal and the answers of view-aware helpers such as [ShellSourceCode.resolveWord()](./eslint-plugin.shellsourcecode.resolveword.md) and [ShellSourceCode.resolveWordText()](./eslint-plugin.shellsourcecode.resolvewordtext.md) unchanged. Each call returns a new copy.
 
 The copy's position fields keep their original values, and the copy has no view node: [ShellSourceCode.getViewNode()](./eslint-plugin.shellsourcecode.getviewnode.md)<!-- -->, [ShellSourceCode.getIndexFromSyntaxPos()](./eslint-plugin.shellsourcecode.getindexfromsyntaxpos.md) and the parse's position snapshot describe the original source, not the edit. Keep `node` to know which source range the fix replaces.
 
@@ -393,6 +395,22 @@ Enumeration runs once per file, the first time any command helper is called. If 
 </td></tr>
 <tr><td>
 
+[resolveWord(word, options)](./eslint-plugin.shellsourcecode.resolveword.md)
+
+
+</td><td>
+
+
+</td><td>
+
+Resolves a lint-view word using its original syntax and grammar position. `sh-ast/analyze` owns static-word interpretation and dynamic reasons; this method supplies the lint tree's position-based policy, without executing shell.
+
+Without explicit options, `CallExpr.args` use command-argument context, so `PATH=a:~/bin` is literal there. Other positions retain the analyzer's conservative default, including tilde expansion after an unquoted colon. Explicit options are forwarded unchanged, even when empty.
+
+
+</td></tr>
+<tr><td>
+
 [resolveWordText(word, options)](./eslint-plugin.shellsourcecode.resolvewordtext.md)
 
 
@@ -401,11 +419,7 @@ Enumeration runs once per file, the first time any command helper is called. If 
 
 </td><td>
 
-Returns the literal text of `word` when `sh-ast/analyze`<!-- -->'s `resolveWord` reports it static, or `null` otherwise.
-
-Delegates to `resolveWord` (through this package's `resolveWord` export), which alone defines what "static" means: a word is static iff `resolveWord` reports `static: true`<!-- -->. Its non-static reasons are `expansion`<!-- -->, `tilde`<!-- -->, `glob`<!-- -->, `brace`<!-- -->, `locale`<!-- -->, and `unsupported`<!-- -->. Call the root `resolveWord` export instead when the reason matters.
-
-`options` is forwarded to `resolveWord` unchanged. When it is omitted, the word's grammar position picks the tilde context: a word in a `CallExpr`<!-- -->'s `args` uses `{ context: 'command-argument' }`<!-- -->, the context `enumerateCommands` uses for argv, so `resolveWordText(callExpr.args[0])` equals `getCommandName(callExpr)`<!-- -->. Any other word uses `resolveWord`<!-- -->'s conservative default, which also treats a `~` after an unquoted `:` as a tilde expansion, as assignment values do.
+The text-only form of [ShellSourceCode.resolveWord()](./eslint-plugin.shellsourcecode.resolveword.md)<!-- -->: returns its text exactly when static, otherwise `null`<!-- -->. Both methods share one policy path through `sh-ast/analyze`<!-- -->.
 
 
 </td></tr>

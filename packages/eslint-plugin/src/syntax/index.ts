@@ -15,10 +15,9 @@
  *
  * This entry point tracks the plugin's pinned `sh-ast` minor, so an `sh-ast` 0.x minor bump is a
  * minor release of this plugin. It never wraps or renames anything: every name has `sh-ast`'s
- * own contract. The plugin root (`@eslint-sh/eslint-plugin`) keeps the view-aware helpers such
- * as `resolveWord(ShellNode)`, which differ from the raw helpers of the same name in
- * `@eslint-sh/eslint-plugin/syntax/analyze`. That is why these names live on their own subpath
- * and are not merged into the root.
+ * own contract. Rules analyze lint-view words through `context.sourceCode.resolveWord(word)`,
+ * which supplies the word's grammar context. Raw syntax analysis lives in
+ * `@eslint-sh/eslint-plugin/syntax/analyze`, separate from the lint view.
  *
  * The low-level `printSync` keeps upstream behavior, including changes to literal vertical tabs
  * and form feeds. It does not apply the high-level content refusal used by `format` and

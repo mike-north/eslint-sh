@@ -80,7 +80,7 @@ import type {
   FileDeclaredCommand,
   DescribedDeclaredCommand,
 } from '../declaration-conventions/declaration-convention.js';
-import { readDeclaredCommands } from '../declaration-conventions/read-declared-commands.js';
+import { getDeclaredCommands } from '../declaration-conventions/get-declared-commands.js';
 import { resolveDeclarationConvention } from './resolve-declaration-convention.js';
 import { SHELL_WRAPPER } from './transparent-wrappers.js';
 
@@ -301,7 +301,11 @@ export const noUnusedDeclarations = createRule<
           }
         }
 
-        for (const declared of readDeclaredCommands(convention, context)) {
+        const declarations = getDeclaredCommands(context);
+        if (declarations === null) {
+          return;
+        }
+        for (const declared of declarations) {
           if (used.has(declared.name)) continue;
           if (declared.kind === 'script') {
             context.report({

@@ -4,7 +4,7 @@ import type { File, PositionSnapshot } from 'sh-ast';
 import { describe, expect, it } from 'vitest';
 import { adaptSyntaxFile } from '../src/language/syntax-view.js';
 import { ShellSourceCode } from '../src/language/shell-source-code.js';
-import { resolveWord } from '../src/language/word-resolution.js';
+import { sourceCodeFor } from './declaration-convention-harness.js';
 import type { ShellNodeOf } from '../src/language/syntax-view.js';
 
 /** Preserves the thrown object for prototype and stable-code assertions. */
@@ -78,7 +78,9 @@ describe('projection guards', () => {
 });
 
 it('identifies a fabricated Word without treating it as an unresolved word', () => {
-  const error = failure(() => resolveWord({ type: 'Word' } as ShellNodeOf<'Word'>));
+  const error = failure(() =>
+    sourceCodeFor('echo hi\n').resolveWord({ type: 'Word' } as ShellNodeOf<'Word'>),
+  );
   expect(error).toBeInstanceOf(TypeError);
   expect(error).toHaveProperty('code', 'ESLINT_SH_WORD_NODE');
 });

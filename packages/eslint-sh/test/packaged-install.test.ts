@@ -3,7 +3,7 @@
  * https://github.com/mike-north/eslint-sh/issues/111: a project that follows the quickstart and
  * installs **only** `eslint-sh`, under pnpm's strict layout, can import the plugin root's named
  * exports and both syntax subpaths through `eslint-sh` alone. Before the umbrella re-exported
- * them, `import { resolveWord } from '@eslint-sh/eslint-plugin'` only worked when a package
+ * them, imports of the plugin's rule helpers only worked when a package
  * manager happened to hoist the plugin, which pnpm does not.
  *
  * This is a real pipeline: `pnpm pack` both packages (which rewrites the umbrella's
@@ -39,7 +39,7 @@ interface PnpmPackResult {
  * directly, which must fail: that proves the layout really is strict, so the successful imports
  * are not riding on hoisting.
  */
-const CONSUMER = `import sh, { resolveWord } from 'eslint-sh';
+const CONSUMER = `import sh, * as root from 'eslint-sh';
 import { parseSync, printSync } from 'eslint-sh/syntax';
 import { DEFAULT_TRANSPARENT_WRAPPERS } from 'eslint-sh/syntax/analyze';
 
@@ -55,7 +55,8 @@ async function importFailure(specifier) {
 console.log(
   JSON.stringify({
     pluginName: sh.meta.name,
-    resolveWord: typeof resolveWord,
+    rootResolveWord: 'resolveWord' in root,
+    publicConstructors: ['ShellLanguage', 'ShellSourceCode'].filter(name => name in root),
     printed: printSync(parseSync('echo   hi')),
     wrapperNames: DEFAULT_TRANSPARENT_WRAPPERS.flatMap((wrapper) => wrapper.names),
     directShAst: await importFailure('sh-ast'),
@@ -221,10 +222,11 @@ describe('packaged install: only eslint-sh, under pnpm strict layout (issue #111
     expect(topLevel).toEqual(['eslint-sh']);
   });
 
-  it('imports resolveWord, eslint-sh/syntax printSync and eslint-sh/syntax/analyze DEFAULT_TRANSPARENT_WRAPPERS', () => {
+  it('keeps constructors and view resolution off the root while importing syntax subpaths', () => {
     expect(observed).toMatchObject({
       pluginName: '@eslint-sh/eslint-plugin',
-      resolveWord: 'function',
+      rootResolveWord: false,
+      publicConstructors: [],
       // mvdan/sh's printer separates a command's words with single spaces and ends the
       // statement with a newline.
       printed: 'echo hi\n',

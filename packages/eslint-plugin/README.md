@@ -76,19 +76,24 @@ ShellLanguage }, rules, configs: { recommended, 'agent-authored', 'bash-3.2', 'p
   matches this package's `package.json`. Each config is a single config object with no `files`
   key (`bash-3.2` and `posix-portable` also set `languageOptions`); extend it under your own `files`:
   `defineConfig({ files: ['**/*.sh'], extends: [sh.configs.recommended] })`.
-- `ShellLanguage` — the `@eslint/core` `Language` implementation: `fileType: "text"`,
+- `ShellLanguage` — type-only annotation for `plugin.languages.sh`, the registered runtime
+  language. Select it through `language: 'sh/sh'`; construction is internal. The `@eslint/core`
+  `Language` implementation has `fileType: "text"`,
   `lineStart`/`columnStart: 1`, `nodeTypeKey: "type"`, the consumer's schema-derived `visitorKeys`,
   `validateLanguageOptions`/`normalizeLanguageOptions` for the
   `{dialect, minBashVersion, directivePrefix}` schema, `parse`/`createSourceCode`, and
   `matchesSelectorClass` for the six launch esquery selector classes (`:command`, `:loop`,
   `:conditional`, `:expansion`, `:quoted`, `:function` — see the
   [selector cookbook](./docs/selectors.md)).
-- `ShellSourceCode` — extends `@eslint/plugin-kit`'s `TextSourceCodeBase`; implements `traverse()`
+- `ShellSourceCode` — type-only annotation for the instance ESLint supplies as
+  `context.sourceCode`; construction belongs to the language pipeline. It extends `@eslint/plugin-kit`'s `TextSourceCodeBase`; implements `traverse()`
   (driven by the consumer's `visitorKeys`, yielding two-phase `VisitNodeStep`s), `getParent()`, and
   the disable-directive surface (`getDisableDirectives()`, `getInlineConfigNodes()`,
   `applyInlineConfig()`). Rule authors get helpers that delegate to `sh-ast/analyze`, so every rule
-  gets the same answer: `resolveWordText(word, options?)` (a word's literal text, or `null` if
-  `resolveWord` does not report it static), `getCommandName(callExpr)` (the static command word,
+  gets the same answer: `resolveWord(word, options?)` (the full `WordResolution`) and
+  `resolveWordText(word, options?)` (exactly its static text, or `null`). Both use grammar-position
+  defaults: command-argument context for `CallExpr.args`, conservative tilde handling elsewhere;
+  explicit options override those defaults. Helpers also include `getCommandName(callExpr)` (the static command word,
   without following wrappers), and `resolveInvokedCommand(callExpr, { transparentWrappers? })` (the
   full `Argv0Resolution` once wrappers such as `env`, `sudo`, and `exec` are followed, including the
   wrapper `chain` and the `effective` command or the reason it is unknowable). The `dialect` and
@@ -116,7 +121,7 @@ ShellLanguage }, rules, configs: { recommended, 'agent-authored', 'bash-3.2', 'p
   which follows wrappers. `ResolveArgv0Options` is that method's option bag (and
   `ShellSourceCode.resolveInvokedCommand`'s): `transparentWrappers` replaces the wrapper table
   followed.
-- `WordResolution` — what `resolveWord` and a site's `argv` words report: `{ static: true, text }`
+- `WordResolution` — what `ShellSourceCode.resolveWord` and a site's `argv` words report: `{ static: true, text }`
   when the word's value is known without running the script, or `{ static: false, reason }` when
   it is not (`reason` is `'expansion'`, `'tilde'`, `'glob'`, `'brace'`, `'locale'` or
   `'unsupported'`; a new reason can appear in a minor release, so keep a `default` branch). Check
@@ -125,10 +130,6 @@ ShellLanguage }, rules, configs: { recommended, 'agent-authored', 'bash-3.2', 'p
   `'bats'` and `'zsh'`.
 - `Argv0Resolution` — the type `ShellSourceCode.resolveInvokedCommand` returns, re-exported from
   `sh-ast/analyze`.
-- `resolveWord` — adapts a parsed lint Word to `sh-ast`'s word-resolution helper, so a project that installs only
-  this package can write custom rules that resolve static shell words (e.g. the `no-rm-rf` example
-  in the [custom-rule tutorial](./docs/custom-rule-tutorial.md)) without a separate `sh-ast`
-  install. Fabricated nodes are rejected because they have no original syntax association.
 - `DeclarationConvention` / `DeclaredCommand` / `commentPragma` — the extension point for how a
   project declares the external commands its scripts use, bound with
   `settings: { sh: { declarationConvention } }`. `commentPragma` is the reference convention,
@@ -140,8 +141,9 @@ ShellLanguage }, rules, configs: { recommended, 'agent-authored', 'bash-3.2', 'p
   snapshot), and the
   linted file a convention is told about so it can find a per-script sidecar. See [declarations
   outside the script](./docs/declaration-conventions.md#declarations-outside-the-script).
-- `readDeclaredCommands` / `DeclarationReadContext` — reads the bound convention's declarations
-  for the file a rule is linting, checked exactly as the built-in rules check them. See [reading
+- `getDeclaredCommands` — reads validated declarations for the linted file using
+  `settings.sh.declarationConvention` only. Returns `null` when no convention is bound and `[]`
+  when a bound convention declares nothing. See [reading
   the convention in your own
   rule](./docs/declaration-conventions.md#reading-the-convention-in-your-own-rule).
 - `defineShellRule` / `ShellRule` / `ShellRuleSpec` / `ShellRuleMeta` / `ShellRuleContext` /
@@ -153,10 +155,10 @@ ShellLanguage }, rules, configs: { recommended, 'agent-authored', 'bash-3.2', 'p
   it too. `ShellListener<Node>` is the type of one listener, so a helper that builds listeners for
   several rules can name its return type; `ShellTypedListeners` is the node-type-keyed half of
   `ShellRuleVisitor`. See [Writing your own rules](#writing-your-own-rules).
-- `resolveDeclarationConvention` / `DeclarationConventionBindingContext` — resolves the declaration
-  convention bound for a rule (its `declarationConvention` option, else
-  `settings: { sh: { declarationConvention: commentPragma } }`, else `null`) with the validation and error messages the
-  built-in consumers use, so a rule of your own can read the convention. See [declaration
+- `resolveDeclarationConvention` — resolves the convention in
+  `settings.sh.declarationConvention`, or `null` when absent. It accepts `{ settings }` and checks
+  the convention's hooks for rules that need `removeDeclaration` or another hook. Read
+  declarations through `getDeclaredCommands` so their output is validated too. See [declaration
   conventions](./docs/declaration-conventions.md#reading-the-convention-in-your-own-rule).
 - `resolveTransparentWrappers` / `TransparentWrappersBindingContext` — resolves project wrapper
   facts from `settings: { sh: { transparentWrappers: ['with-retry'] } }` and the shared network
@@ -180,8 +182,8 @@ the record types (`Node`, `Word`, `CallExpr`, `SyntaxPos`, `GoString`, …), and
 helpers. Import them from this package's subpaths, not from `sh-ast`:
 
 ```js
-// View-aware helpers: take lint-view nodes.
-import { resolveWord } from '@eslint-sh/eslint-plugin';
+// Rules use context.sourceCode.resolveWord(word) for lint-view Word nodes.
+import { defineShellRule } from '@eslint-sh/eslint-plugin';
 // sh-ast's root entry point: parse, walk, and print faithful records.
 import { parseSync, printSync, walk } from '@eslint-sh/eslint-plugin/syntax';
 // sh-ast/analyze: command enumeration and wrapper resolution over faithful records.
@@ -196,9 +198,9 @@ import {
   `sh-ast` this plugin depends on, the same module instance its language parses with, so you
   don't install `sh-ast` yourself and records always match the parser that made them. Nothing is
   wrapped or renamed; each name keeps `sh-ast`'s own contract and docs.
-- The two `resolveWord`s differ. The root's takes a lint-view `ShellNode`; the one in
-  `…/syntax/analyze` takes a faithful `Node`. That is why the subpaths are kept apart from the
-  root.
+- `context.sourceCode.resolveWord(word)` accepts a lint-view Word and uses grammar-position
+  defaults. `resolveWord` in `…/syntax/analyze` accepts a faithful syntax record and retains
+  upstream defaults. The root exports no free word-resolution function.
 - **Versioning.** `…/syntax` and `…/syntax/analyze` track this plugin's pinned `sh-ast` minor
   (currently `sh-ast@^0.9.0`). Under 0.x, a different `sh-ast` minor is a breaking change, so
   an `sh-ast` 0.x minor bump is a minor bump of this plugin, and the changelog entry names the

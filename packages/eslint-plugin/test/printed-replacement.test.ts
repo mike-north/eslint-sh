@@ -22,7 +22,7 @@
 import { Linter } from 'eslint';
 import type { Linter as LinterNS } from 'eslint';
 import { describe, expect, it } from 'vitest';
-import shPlugin, { resolveWord } from '../src/index.js';
+import shPlugin from '../src/index.js';
 import type { ShellNode, ShellSourceCode } from '../src/index.js';
 import * as syntax from '../src/syntax/index.js';
 import type { Node, PrintOptions } from '../src/syntax/index.js';
@@ -137,7 +137,7 @@ describe('criterion 1: getEditableSyntax returns an independent editable copy', 
         const originalJson = JSON.stringify(original);
         const viewJson = JSON.stringify(sourceCode.ast);
         const steps = [...sourceCode.traverse()];
-        const resolvedBefore = resolveWord(word);
+        const resolvedBefore = sourceCode.resolveWord(word);
 
         const copy = sourceCode.getEditableSyntax(word);
         expect(copy).toEqual(original);
@@ -154,7 +154,7 @@ describe('criterion 1: getEditableSyntax returns an independent editable copy', 
         expect([...sourceCode.traverse()]).toEqual(steps);
         expect([...sourceCode.traverse()][0]).toBe(steps[0]);
         expect(sourceCode.resolveWordText(word)).toBe('old 你好');
-        expect(resolveWord(word)).toEqual(resolvedBefore);
+        expect(sourceCode.resolveWord(word)).toEqual(resolvedBefore);
         expect(resolvedBefore).toMatchObject({ static: true, text: 'old 你好' });
         // The copy has no view node and no place in the original position snapshot.
         expect(sourceCode.getViewNode(copy)).toBeUndefined();

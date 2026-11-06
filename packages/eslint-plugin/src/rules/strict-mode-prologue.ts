@@ -40,17 +40,34 @@ export function resolveStrictModePrologue(settings: SettingsConfig): StrictModeP
     return { allowShebangOnly: false, withinStatements: 5 };
   }
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    throw Object.assign(new Error(configurationMessage(SETTING, 'expected a prologue definition object', value)), { code: 'ESLINT_SH_STRICT_MODE_SETTING' });
+    throw Object.assign(
+      new Error(configurationMessage(SETTING, 'expected a prologue definition object', value)),
+      { code: 'ESLINT_SH_STRICT_MODE_SETTING' },
+    );
   }
   for (const key of Object.keys(value)) {
     if (key !== 'allowShebangOnly' && key !== 'withinStatements') {
-      throw Object.assign(new Error(configurationMessage(`${SETTING}.${key}`, 'unknown prologue definition field', (value as Record<string, unknown>)[key])), { code: 'ESLINT_SH_STRICT_MODE_SETTING' });
+      throw Object.assign(
+        new Error(
+          configurationMessage(
+            `${SETTING}.${key}`,
+            'unknown prologue definition field',
+            (value as Record<string, unknown>)[key],
+          ),
+        ),
+        { code: 'ESLINT_SH_STRICT_MODE_SETTING' },
+      );
     }
   }
   const allowShebangOnly = 'allowShebangOnly' in value ? value.allowShebangOnly : undefined;
   const withinStatements = 'withinStatements' in value ? value.withinStatements : undefined;
   if (allowShebangOnly !== undefined && typeof allowShebangOnly !== 'boolean') {
-    throw Object.assign(new Error(configurationMessage(`${SETTING}.allowShebangOnly`, 'must be a boolean', allowShebangOnly)), { code: 'ESLINT_SH_STRICT_MODE_SETTING' });
+    throw Object.assign(
+      new Error(
+        configurationMessage(`${SETTING}.allowShebangOnly`, 'must be a boolean', allowShebangOnly),
+      ),
+      { code: 'ESLINT_SH_STRICT_MODE_SETTING' },
+    );
   }
   if (
     withinStatements !== undefined &&
@@ -58,7 +75,16 @@ export function resolveStrictModePrologue(settings: SettingsConfig): StrictModeP
       !Number.isInteger(withinStatements) ||
       withinStatements < 1)
   ) {
-    throw Object.assign(new Error(configurationMessage(`${SETTING}.withinStatements`, 'must be a positive integer', withinStatements)), { code: 'ESLINT_SH_STRICT_MODE_SETTING' });
+    throw Object.assign(
+      new Error(
+        configurationMessage(
+          `${SETTING}.withinStatements`,
+          'must be a positive integer',
+          withinStatements,
+        ),
+      ),
+      { code: 'ESLINT_SH_STRICT_MODE_SETTING' },
+    );
   }
   return { allowShebangOnly: allowShebangOnly ?? false, withinStatements: withinStatements ?? 5 };
 }

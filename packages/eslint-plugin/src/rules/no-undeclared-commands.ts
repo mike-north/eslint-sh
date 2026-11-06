@@ -33,9 +33,9 @@ import { harvestCommands } from '../command-harvest/harvest-commands.js';
 import { harvestWrapperTable } from '../command-harvest/wrapper-table.js';
 import { createRule } from './create-rule.js';
 import {
-  readDeclaredCommands,
+  getDeclaredCommands,
   toLintedFile,
-} from '../declaration-conventions/read-declared-commands.js';
+} from '../declaration-conventions/get-declared-commands.js';
 import { resolveDeclarationConvention } from './resolve-declaration-convention.js';
 import { resolveTransparentWrappers } from './resolve-transparent-wrappers.js';
 import type {
@@ -112,7 +112,11 @@ export const noUndeclaredCommands = createRule<[], 'undeclaredCommand'>({
     return {
       File() {
         // Only names matter here, so every kind of declaration counts the same.
-        const declared = new Set(readDeclaredCommands(convention, context).map(({ name }) => name));
+        const declarations = getDeclaredCommands(context);
+        if (declarations === null) {
+          return;
+        }
+        const declared = new Set(declarations.map(({ name }) => name));
         for (const { name, node } of harvestCommands(sourceCode, {
           transparentWrappers,
         }).values()) {

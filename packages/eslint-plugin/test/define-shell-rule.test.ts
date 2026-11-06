@@ -18,10 +18,11 @@
  */
 import { Linter } from 'eslint';
 import { describe, expect, it } from 'vitest';
+import { ShellSourceCode } from '../src/language/shell-source-code.js';
 import shPlugin, {
-  ShellSourceCode,
   commentPragma,
   defineShellRule,
+  getDeclaredCommands,
   resolveDeclarationConvention,
 } from '../src/index.js';
 import type { ShellNode } from '../src/index.js';
@@ -140,11 +141,11 @@ describe('resolveDeclarationConvention from the entry point', () => {
   const countDeclared = defineShellRule({
     meta: { schema: [], messages: { count: 'declares {{count}}' } },
     create(context) {
-      const convention = resolveDeclarationConvention(context);
-      if (convention === null) return {};
       return {
         File(node) {
-          const count = String(convention.declaredCommands(context.sourceCode, context).length);
+          const declarations = getDeclaredCommands(context);
+          if (declarations === null) return;
+          const count = String(declarations.length);
           context.report({ node, messageId: 'count', data: { count } });
         },
       };
@@ -213,15 +214,7 @@ describe('resolveDeclarationConvention from the entry point', () => {
     expect(errorOf('sh/no-unused-declarations')).toContain(expected);
   });
 
-  it('names a rule option binding by the rule id it was configured on', () => {
-    expect(() =>
-      resolveDeclarationConvention({
-        id: 'pack/count-declared',
-        options: [{ declarationConvention: 42 }],
-        settings: {},
-      }),
-    ).toThrow(
-      'option `declarationConvention` of rule "pack/count-declared": expected a declaration convention: an object with a `declaredCommands(sourceCode)` method; received 42.',
-    );
+  it('resolves from shared settings alone', () => {
+    expect(resolveDeclarationConvention({ settings: {} })).toBeNull();
   });
 });
