@@ -609,7 +609,8 @@ export class ShellSourceCode extends TextSourceCodeBase<{
 
   /**
    * The text-only form of {@link ShellSourceCode.resolveWord}: returns its text
-   * exactly when static, otherwise `null`. Both methods share one policy path.
+   * exactly when static, otherwise `null`. Both methods share one policy path
+   * through `sh-ast/analyze`.
    *
    * @param word - A parsed Word from the lint view.
    * @param options - Explicit analysis policy overriding grammar defaults.

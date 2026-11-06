@@ -28,7 +28,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as pluginModule from '../src/index.js';
-import { ShellSourceCode } from '../src/index.js';
+import { ShellSourceCode } from '../src/language/shell-source-code.js';
 import type { ShellFile, ShellNode } from '../src/index.js';
 import { verifyShell } from './helpers.js';
 
