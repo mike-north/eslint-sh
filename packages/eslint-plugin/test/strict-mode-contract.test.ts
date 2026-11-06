@@ -103,8 +103,11 @@ describe('one shared strictModePrologue fact for both rules', () => {
   it('defaults to ignoring shebang flags in both rules', () => {
     expect(findings(shebang)).toEqual(BOTH);
   });
-  it('counts shebang -e for both rules when explicitly allowed', () => {
+  it('#272: ordinary shebang -e enables both rules with allowShebangOnly true', () => {
     expect(findings(shebang, { allowShebangOnly: true })).toEqual([]);
+  });
+  it('#272: ordinary shebang -e retains both default reports with allowShebangOnly false', () => {
+    expect(findings(shebang, { allowShebangOnly: false })).toEqual(BOTH);
   });
   it('defaults to a five-statement window in both rules', () => {
     expect(findings(sixth)).toEqual(BOTH);
