@@ -1,5 +1,97 @@
 # eslint-sh
 
+## 0.8.0
+
+### Minor Changes
+
+- [#313](https://github.com/mike-north/eslint-sh/pull/313) [`baab4b9`](https://github.com/mike-north/eslint-sh/commit/baab4b9f93be279ac25aa5830faeedd37d775ba2) Thanks [@mike-north](https://github.com/mike-north)! - Rename `languageOptions.shellVersion` to `languageOptions.minBashVersion` and
+  `ShellSourceCode.shellVersion` to `ShellSourceCode.minBashVersion`. Migrate configs
+  and custom rule reads to the new name; the old option is removed and now fails
+  with migration guidance. The normalized and JSON option types use the new name.
+
+  `minBashVersion: '3.2'` requires support for Bash 3.2 and every newer Bash, with no
+  upper version limit. It is accepted only with `dialect: 'bash'` (the default) or
+  `'bats'`; remove it for `posix`, `mksh` and `zsh`. The `bash-3.2` preset uses the
+  new option, and compatibility diagnostics describe required support while
+  preserving their portable alternatives.
+
+- [#305](https://github.com/mike-north/eslint-sh/pull/305) [`12d5de6`](https://github.com/mike-north/eslint-sh/commit/12d5de631415a93f1f223c79a46d4ccf02e618eb) Thanks [@mike-north](https://github.com/mike-north)! - Adopt sh-ast 0.9.0, based on mvdan/sh v3.13.1 with maintained patches and built with Go 1.26.10. Unicode U+0080 and U+0081 preserve later source text; excessive native nesting produces a fatal resource-limit diagnostic without a partial tree, and flat comment runs have no comment-count limit. Pending here-document bodies attach to their original command when the operator line opens a subshell, including `( :`; command-substitution scope is unchanged.
+
+  Command analysis follows absolute-path utility wrappers, while `command`, `exec`, and wrappers marked `shellBuiltin: true` require exact names. An executable with a builtin's basename keeps its arguments opaque, preventing false command-policy and dependency findings. Interpreter command strings remain `embedded-command`, with interpreter dependencies, explicit secret-sink allowances, declaration-splitting suggestions and configured interpreter policies preserved.
+
+  The container entrypoint example retains absolute privilege-wrapper warnings and finds root-only commands through absolute `env`. Recommended, bash-3.2 and posix-portable findings and parser diagnostics are unchanged on the same pinned 16-project corpus. Changes to findings on hand-written fixtures and the parser minor require minor releases of both packages.
+
+- [#302](https://github.com/mike-north/eslint-sh/pull/302) [`0802994`](https://github.com/mike-north/eslint-sh/commit/0802994c79162ff88da3ddc5abfc695d7a18877a) Thanks [@mike-north](https://github.com/mike-north)! - Avoid empty-array compatibility reports when local assignments, nounset changes, or length guards prove an expansion safe. Keep reporting when intervening calls, mutations, or execution boundaries prevent a proof.
+
+- [#307](https://github.com/mike-north/eslint-sh/pull/307) [`58c5c98`](https://github.com/mike-north/eslint-sh/commit/58c5c980c2aa1d293694ce9da458991ba6ae649d) Thanks [@mike-north](https://github.com/mike-north)! - Refuse formatting source with literal vertical tabs or form feeds rather than changing string values, and decode byte-valued filenames in formatting errors. Do not credit strict-mode flags from relative env interpreters or space-separated --split-string shebangs; reject that long shebang form when recognizing the interpreter. Report negative hexadecimal, octal, and base-prefixed integer array indices for older Bash targets, while ignoring zero and invalid integer spellings.
+
+  Refuse printed ESLint replacements containing literal vertical tabs or form feeds with TypeError,
+  including values introduced by an edited syntax tree. Credit shell flags in GNU env's
+  `--split-string=bash -eu` shebang form. The low-level `/syntax` printer remains unchanged.
+
+- [#310](https://github.com/mike-north/eslint-sh/pull/310) [`3853345`](https://github.com/mike-north/eslint-sh/commit/3853345cc6c0d6af60f34896e7ec6952c1fde588) Thanks [@mike-north](https://github.com/mike-north)! - Make `sh/compat/no-nounset-empty-array` an explicit opt-in for the `bash-3.2` preset, reducing findings where caller or helper contracts guarantee non-empty arrays. Enable it explicitly for scripts using `set -u` on Bash below 4.4 with arrays that can really be empty. The rule and its Bash 4.4 boundary are unchanged; `posix-portable` retains its existing membership.
+
+- [#314](https://github.com/mike-north/eslint-sh/pull/314) [`2c9c705`](https://github.com/mike-north/eslint-sh/commit/2c9c7051afabf3851b431069ce013f771f3573da) Thanks [@mike-north](https://github.com/mike-north)! - Declare project wrapper facts once with `settings: { sh: { transparentWrappers: ['with-retry'] } }`.
+  Every wrapper-following rule and `createWrapperRule` now reads this shared list of names or
+  JSON-expressible wrapper specs, together with the shared network wrapper. Explicit specs for
+  default wrapper names take effect, and path-invoked utility wrappers are followed consistently.
+  Conflicting network options/settings and contradictory shared wrapper specs fail clearly.
+
+  Remove the per-rule `transparentWrappers` options from `no-undeclared-commands` and
+  `no-unused-declarations`, and `allowWrappers` from `no-dynamic-invocation`; ESLint now rejects
+  these removed options. Move their lists to the shared nested setting with no per-rule override.
+  `allowWrappers` made its rule stricter by exposing dynamic wrapped commands; moving its list
+  preserves those checks and extends wrapper visibility to the other rules. Use `allowInFunctions`
+  or a justified ESLint disable comment if an actual allowance was intended.
+
+  Configured project wrappers can expose new eval, unchecked-directory-change, dynamic-invocation,
+  network-policy, and compatibility findings on unchanged scripts. They can also make an allowed
+  secret sink recognizable and suppress unsafe unused-declaration fixes when usage is incomplete.
+
+  Wrapper overrides also remove the lower-priority name's path semantics while retaining unrelated
+  aliases. Omitted and empty flag lists are equivalent. Shared specs compare option shapes only for
+  overlapping names; extra transparent aliases do not become approved network wrappers. Relative
+  utility wrapper paths are followed consistently even without shared settings or in rule-pack tables.
+
+  Explicit path specs take precedence over basename fallbacks in either configuration order.
+  Unused-declaration completeness also honors the resolved wrapper table instead of restoring
+  an overridden default's path semantics.
+
+  Wrapper comparisons use the published matcher's canonical effective grammar, including
+  explicit scalar defaults, assignment grammar/legacy alias semantics, and expanded built-in
+  flag-pattern source/flags. Explicit specs remain complete replacements and settings remain
+  JSON-only: internal regex fields are not configurable. Conflicting patternless/default specs
+  fail clearly instead of silently hiding the wrapped command.
+
+  Allowed-secret-sink exemptions now apply only to arguments after the final resolved command.
+  Wrapper-owned options and operands, including those of default wrappers, remain checked
+  normally and can produce new secret-read findings on unchanged scripts.
+
+- [#312](https://github.com/mike-north/eslint-sh/pull/312) [`b965721`](https://github.com/mike-north/eslint-sh/commit/b965721dd223586bd96c4c2293bedf00642f151a) Thanks [@mike-north](https://github.com/mike-north)! - Compile every regex option with Unicode (`u`) semantics. `no-secret-flags` keeps
+  case-insensitive matching (`iu`), including capitals in custom patterns;
+  `no-secret-env-reads` and `prefer-local` remain case-sensitive. Unicode property
+  and code point escapes now work consistently. Each rule page documents and tests
+  its matching examples and links to the shared regex-option contract.
+
+  Migration: custom sources invalid under `u` now raise configuration errors naming
+  the rule, option and pattern. Examples include `\-` outside a character class,
+  `\q` (including `[\q]`) and incomplete quantifiers such as `a{,5}`. Remove an
+  unnecessary identity escape or escape literal braces. `[\-]` remains valid: an
+  escaped hyphen inside a character class does not need migration.
+
+  All regex syntax errors, including `(`, fail when the enabled rule first runs on
+  a file, naming the rule, option and pattern; the ESLint CLI exits with status 2.
+  `--print-config` will not catch any regex syntax errors. JSON-schema checks still
+  validate option shapes, but regex syntax is checked only by the shared compiler
+  with the actual flags. ESLint's flagless `regex` format is deliberately omitted:
+  it would reject valid Unicode sources such as `^[\u{41}-\u{5A}]+$`.
+
+### Patch Changes
+
+- [#309](https://github.com/mike-north/eslint-sh/pull/309) [`4297b1a`](https://github.com/mike-north/eslint-sh/commit/4297b1a756cd74509a99ee2a34de6ca5f96cf309) Thanks [@mike-north](https://github.com/mike-north)! - Correct the documented differences from ShellCheck for unchecked directory changes, missing shebangs, and unquoted expansions, and link to the deliberate overlaps list without a fixed count.
+- Updated dependencies [[`4297b1a`](https://github.com/mike-north/eslint-sh/commit/4297b1a756cd74509a99ee2a34de6ca5f96cf309), [`baab4b9`](https://github.com/mike-north/eslint-sh/commit/baab4b9f93be279ac25aa5830faeedd37d775ba2), [`12d5de6`](https://github.com/mike-north/eslint-sh/commit/12d5de631415a93f1f223c79a46d4ccf02e618eb), [`4814ba8`](https://github.com/mike-north/eslint-sh/commit/4814ba8dc6254dfccfd3b41633b99b7bf0235fdb), [`0802994`](https://github.com/mike-north/eslint-sh/commit/0802994c79162ff88da3ddc5abfc695d7a18877a), [`58c5c98`](https://github.com/mike-north/eslint-sh/commit/58c5c980c2aa1d293694ce9da458991ba6ae649d), [`3853345`](https://github.com/mike-north/eslint-sh/commit/3853345cc6c0d6af60f34896e7ec6952c1fde588), [`2c9c705`](https://github.com/mike-north/eslint-sh/commit/2c9c7051afabf3851b431069ce013f771f3573da), [`b965721`](https://github.com/mike-north/eslint-sh/commit/b965721dd223586bd96c4c2293bedf00642f151a)]:
+  - @eslint-sh/eslint-plugin@0.8.0
+
 ## 0.7.0
 
 ### Minor Changes
