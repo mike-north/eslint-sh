@@ -138,6 +138,7 @@ function assertEventSelection(document) {
       'pnpm/action-setup',
       'actions/setup-node',
       'pnpm install --frozen-lockfile',
+      'pnpm check:release-series',
       'changesets/action/select-mode',
     ],
     'selection must use the upstream setup and selector without an event-suppression step',
@@ -361,7 +362,10 @@ test('release jobs retain their workflow identity, runtime, build, and uncached 
   assert.ok(release.jobs.publish.steps.some((step) => step.run === 'pnpm build'));
   assert.doesNotMatch(workflow, /NPM_TOKEN|NODE_AUTH_TOKEN|_authToken/);
   assert.doesNotMatch(read('.npmrc'), /_authToken|_auth\s*=/);
-  assert.equal(JSON.parse(read('package.json')).scripts.release, 'pnpm build && changeset publish');
+  assert.equal(
+    JSON.parse(read('package.json')).scripts.release,
+    'pnpm check:release-series && pnpm build && changeset publish',
+  );
 });
 
 test('versioning exposes unauthenticated shallow fetches and works with full or public history', async (t) => {
@@ -677,4 +681,120 @@ test('the eslint-sh README states the same Node range', () => {
   assert.ok(installation.includes(`\`${SUPPORTED_NODE_RANGE}\``), 'README must quote the range');
   assert.match(installation, new RegExp(`Node\\.js ${floor[0]}\\.${floor[1]} or later`));
   assert.match(installation, new RegExp(`Node\\.js ${openFrom} or later`));
+});
+
+/** Every release entry point must reject stable versions before any version/tag/publish action. */
+test('0.x gates are unconditional in CI and before every Changesets release action', () => {
+  const ci = parse(read('.github/workflows/ci.yml'));
+  assert.deepEqual(ci.on.push.branches, ['main']);
+  assert.deepEqual(ci.on.pull_request, {});
+  const gate = 'pnpm check:release-series';
+  for (const [name, job, action] of [
+    ['CI', ci.jobs['build-check-test'], undefined],
+    ...Object.entries(release.jobs).map(([name, job]) => [name, job, `changesets/action/${name}`]),
+  ]) {
+    const index = job.steps.findIndex((step) => step.run === gate);
+    assert.ok(index >= 0, `${name} must run both release-series gates`);
+    assert.equal(job.steps[index].if, undefined);
+    assert.equal(job.steps[index]['continue-on-error'], undefined);
+    if (action) assert.ok(index < job.steps.indexOf(actionStep(job, action)));
+  }
+  const scripts = JSON.parse(read('package.json')).scripts;
+  assert.equal(
+    scripts['check:release-series'],
+    'node scripts/check-release-series.mjs changesets && node scripts/check-release-series.mjs versions',
+  );
+  assert.match(scripts.release, /^pnpm check:release-series &&/);
+  assert.match(scripts['version-packages'], /^pnpm check:release-series && changeset version$/);
+  assert.equal(
+    actionStep(release.jobs.version, 'changesets/action/version').with.script,
+    'pnpm version-packages',
+  );
+});
+
+/** Filesystem fixtures assert CLI exit codes and diagnostics without publishing or credentials. */
+async function seriesFixture(
+  t,
+  { version = '0.8.0', bump = 'minor', nested = false, privatePackage = false } = {},
+) {
+  const { mkdir, mkdtemp, writeFile, rm } = await import('node:fs/promises');
+  const { join } = await import('node:path');
+  const scratch = fileURLToPath(new URL('../scratch/', import.meta.url));
+  await mkdir(scratch, { recursive: true });
+  const root = await mkdtemp(join(scratch, 'release-series-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const directory = nested ? 'packages/plugin/syntax/analyze' : 'packages/plugin';
+  await mkdir(join(root, directory), { recursive: true });
+  await mkdir(join(root, '.changeset'));
+  await writeFile(
+    join(root, 'package.json'),
+    JSON.stringify({ name: 'fixture', private: true, workspaces: ['packages/*'] }),
+  );
+  await writeFile(join(root, 'pnpm-workspace.yaml'), 'packages:\n  - packages/*\n');
+  await writeFile(
+    join(root, directory, 'package.json'),
+    JSON.stringify({ name: 'fixture-plugin', version, private: privatePackage }),
+  );
+  await writeFile(
+    join(root, '.changeset/config.json'),
+    JSON.stringify({ baseBranch: 'main', changelog: false, access: 'public', commit: false }),
+  );
+  await writeFile(
+    join(root, '.changeset/change.md'),
+    nested
+      ? '---\n---\n\nNo workspace release.\n'
+      : `---\n"fixture-plugin": ${bump}\n---\n\nA major change in prose is not a major bump.\n`,
+  );
+  return (mode) =>
+    spawnSync(
+      process.execPath,
+      [fileURLToPath(new URL('./check-release-series.mjs', import.meta.url)), mode],
+      { cwd: root, encoding: 'utf8' },
+    );
+}
+
+/** Both failures must explain owner control and must offer no bypass. */
+function assertSeriesFailure(result) {
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stderr, /stays in the 0\.x series until the owner declares the shape stable/);
+  assert.match(result.stderr, /no override flag/i);
+}
+
+test('G1 rejects a major changeset and G2 rejects its real Changesets 1.0.0 plan', async (t) => {
+  const run = await seriesFixture(t, { bump: 'major' });
+  assertSeriesFailure(run('changesets'));
+  const plan = run('versions');
+  assertSeriesFailure(plan);
+  assert.match(plan.stderr, /1\.0\.0/);
+});
+
+for (const version of ['1.0.0', '2.3.4', '1.0.0-rc.1', 'invalid']) {
+  test(`G2 rejects a public manifest at ${version}`, async (t) => {
+    const run = await seriesFixture(t, { version });
+    assertSeriesFailure(run('versions'));
+  });
+}
+
+test('G2 discovers nested public manifests outside workspace globs', async (t) => {
+  const run = await seriesFixture(t, { version: '1.0.0', nested: true });
+  assertSeriesFailure(run('versions'));
+});
+
+test('0.x with a minor changeset passes both gates', async (t) => {
+  const run = await seriesFixture(t);
+  for (const mode of ['changesets', 'versions']) {
+    const result = run(mode);
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+  }
+});
+
+test('private nested API-report manifests do not become publishable packages', async (t) => {
+  const run = await seriesFixture(t, { version: '1.0.0', nested: true, privatePackage: true });
+  const result = run('versions');
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+});
+
+test('G1 rejects major intent even for a private package', async (t) => {
+  const run = await seriesFixture(t, { bump: 'major', privatePackage: true });
+  assertSeriesFailure(run('changesets'));
 });

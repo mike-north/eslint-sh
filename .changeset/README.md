@@ -6,3 +6,10 @@ find the full documentation for it [in our repository](https://github.com/change
 
 We have a quick list of common questions to get you started engaging with this project in
 [our documentation](https://github.com/changesets/changesets/blob/main/docs/common-questions.md).
+
+This project stays in the 0.x series until the owner declares the shape stable.
+There is no override flag. Use minor or patch changesets; major declarations are
+rejected even for private packages. `pnpm check:release-series` also rejects public
+manifest versions and the actual Changesets next-version plan outside 0.x.
+CI and every release job run these gates before release actions. Changesets
+continues to generate version bumps and changelogs through `pnpm version-packages`.
