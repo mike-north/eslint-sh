@@ -16,9 +16,10 @@ earlier `sh-ast/analyze` packaging.
 | This ESLint integration                                          | ESLint nodes/visitors, UTF-16 source projection, diagnostics, lint policy, rule-specific composition, and fixes                                                                                    |
 
 Analysis consumes public `sh-ast` APIs. ESLint consumes syntax and analysis.
-The binding must not depend on either consumer. The analysis package/repository
-name has not been selected. Current `sh-ast/analyze` consumers are to be updated
-when that code is extracted; do not treat the existing subpath as authority to
+The binding must not depend on either consumer. The selected analysis home is
+the independent private repository `mike-north/sh-analysis`, with npm package
+name `sh-analysis`. Current `sh-ast/analyze` consumers are to be updated when
+that code is extracted; do not treat the existing subpath as authority to
 expand the binding's scope.
 
 ## Route fixes to their owner

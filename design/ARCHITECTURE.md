@@ -20,8 +20,10 @@ layer, while this plugin owns ESLint projections, diagnostics, policy, and fixes
 The dependency descriptions below still describe current `sh-ast/analyze`
 imports; those are extraction work, not authority to expand the syntax binding.
 There are no users of the TypeScript library, so necessary changes may hard break
-without compatibility aliases or migration support. The analysis package/repository
-name remains unselected.
+without compatibility aliases or migration support. The selected analysis home
+is the independent private repository `mike-north/sh-analysis`, with npm package
+name `sh-analysis`. This identity
+decision does not claim extraction or publication is complete.
 
 The plugin consumes the standalone `sh-ast` 0.5 syntax API, including its public traversal and current-tree printing operations. The spike and historical bridge measurements below record earlier decisions; their typedjson and parser-owned normalization contract is superseded by this boundary.
 
