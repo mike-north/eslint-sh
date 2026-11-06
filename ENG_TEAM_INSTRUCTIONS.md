@@ -1,5 +1,8 @@
 # Engineering team instructions
 
+Read [AGENTS.md](AGENTS.md) for the accepted Go, binding, analysis, and ESLint
+ownership rules, the maintained-fork policy, and the no-compatibility requirement.
+
 Working agreement for everyone (human or agent) shipping code in this repo. The product
 design lives in `design/` — `README.md` (positioning), `ARCHITECTURE.md` (bridge contract),
 `PACKAGES.md` (package APIs), `RULES.md` (rule catalog), `MILESTONES.md` (sequencing).
@@ -28,8 +31,8 @@ the same PR.
 
 ## Building
 
-- Toolchain: Node 22 (`.nvmrc` pins 22.13 — pnpm 11.12 requires Node ≥22.13; `engine-strict`
-  is on). No Go/WASM in this repo — the parser is the external `sh-ast` npm dependency
+- Toolchain: Node 22 (`.nvmrc` pins 22.13), pnpm 12.16.1 (from `packageManager`);
+  `engine-strict` is on. No Go/WASM in this repo — the parser is the external `sh-ast` npm dependency
   (published from `mike-north/sh-ast`); this repo just consumes it.
 - Commands: `pnpm install` → `pnpm build` → `pnpm check` → `pnpm test` (root, Nx-cached).
   All three must be green before every push. Run the formatter before pushing — a prettier
