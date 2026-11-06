@@ -24,7 +24,7 @@ export {
   sidecarPathFor,
 } from './sidecar-convention.js';
 
-/** The pack's plugin: its rules under the namespace consumers register it as (`entrypoint`). */
+/** The pack's plugin: its rules under the namespace consumers register it as (`entrypoint`). @public */
 const pack = {
   meta: { name: 'example-container-entrypoint-pack', namespace: 'entrypoint' },
   rules: {
@@ -33,7 +33,7 @@ const pack = {
   },
 } satisfies ESLint.Plugin;
 
-/** What `entrypointConfig` needs to know about one image's entrypoint scripts. */
+/** What `entrypointConfig` needs to know about one image's entrypoint scripts. @public */
 export interface EntrypointConfigOptions {
   /** Globs of the entrypoint scripts this entry covers, as in any flat-config entry. */
   readonly files: readonly string[];
@@ -50,6 +50,7 @@ export interface EntrypointConfigOptions {
 /**
  * One flat-config entry that lints the matched scripts with the pack's rules and with
  * `sh/no-undeclared-commands` and `sh/no-unused-declarations`, both reading the sidecar file.
+ * @public
  */
 export function entrypointConfig(options: EntrypointConfigOptions): Linter.Config {
   return {
@@ -74,4 +75,4 @@ export function entrypointConfig(options: EntrypointConfigOptions): Linter.Confi
   };
 }
 
-export default pack;
+export { pack as default };

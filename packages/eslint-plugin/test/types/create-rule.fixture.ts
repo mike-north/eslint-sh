@@ -116,7 +116,7 @@ export const typedContext = createRule<[], 'found'>({
  */
 type Equal<A, B> =
   // The check needs generic function types whose parameter appears only in the return type.
-  // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters -- Generic function identity distinguishes any from other types.
   (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
 
 /** `context.sourceCode` is exactly ShellSourceCode, not the generic SourceCode. */

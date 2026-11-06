@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Regenerates the api-documenter markdown under docs/ from current sources,
-# then fails if the regenerated output differs from what's committed.
+# then fails if regeneration differs from the index (the checked-out commit in CI,
+# or the staged API docs being validated before a local commit).
 #
 # This mirrors the existing api-report drift check (`check:api-report`,
 # powered by `api-extractor run`): regenerate, then fail on diff.
@@ -13,7 +14,7 @@ set -euo pipefail
 
 NX_SKIP_NX_CACHE=true pnpm run build:docs
 
-CHANGES="$(git status --porcelain -- docs/)"
+CHANGES="$(git diff --name-only -- docs/; git ls-files --others --exclude-standard -- docs/)"
 
 if [ -n "$CHANGES" ]; then
   {

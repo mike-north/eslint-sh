@@ -29,13 +29,13 @@ import type {
   LintedFile,
 } from '@eslint-sh/eslint-plugin';
 
-/** One name in a sidecar, with the 1-based line that declares it. */
+/** One name in a sidecar, with the 1-based line that declares it. @public */
 export interface SidecarEntry {
   readonly name: string;
   readonly line: number;
 }
 
-/** Parses the sidecar text into names and their lines, in file order. A repeated name stays repeated. */
+/** Parses the sidecar text into names and their lines, in file order. A repeated name stays repeated. @public */
 export function parseCommandsEntries(text: string): SidecarEntry[] {
   const entries: SidecarEntry[] = [];
   text.split(/\r?\n/u).forEach((content, index) => {
@@ -57,12 +57,12 @@ function declarationsFor(
   return entries.map(({ name, line }) => ({ kind: 'file', name, path: shown, line }));
 }
 
-/** Parses the sidecar text into command names, in file order. A name repeated stays repeated. */
+/** Parses the sidecar text into command names, in file order. A name repeated stays repeated. @public */
 export function parseCommandsList(text: string): string[] {
   return parseCommandsEntries(text).map(({ name }) => name);
 }
 
-/** A convention over one sidecar file, read when it was created. */
+/** A convention over one sidecar file, read when it was created. @public */
 export interface SidecarFileConvention extends DeclarationConvention {
   /**
    * The file it read and what it declares. Plain data, not a closure, so it is part of the config
@@ -78,6 +78,7 @@ export interface SidecarFileConvention extends DeclarationConvention {
  * config to be independent of the working directory. A missing file throws, naming the path as
  * given, the absolute path tried and the working directory, so a typo or a different working
  * directory cannot silently turn every command into an undeclared one.
+ * @public
  */
 export function sidecarCommands(path: string): SidecarFileConvention {
   let text: string;
@@ -99,7 +100,7 @@ export function sidecarCommands(path: string): SidecarFileConvention {
   };
 }
 
-/** `entrypoint.sh` → `entrypoint.commands`, in the same directory. */
+/** `entrypoint.sh` → `entrypoint.commands`, in the same directory. @public */
 export function sidecarPathFor(script: string): string {
   return join(dirname(script), `${basename(script, extname(script))}.commands`);
 }
@@ -109,6 +110,7 @@ export function sidecarPathFor(script: string): string {
  * disk, each time a rule asks. A script with no sidecar declares nothing, so every command it runs
  * is reported as undeclared. The read happens while linting, which ESLint's `--cache` does not
  * see.
+ * @public
  */
 export function scriptSidecarCommands(): DeclarationConvention {
   return {
