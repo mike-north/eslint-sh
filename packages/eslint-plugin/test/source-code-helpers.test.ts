@@ -382,7 +382,7 @@ describe('criterion 5: every helper delegates to sh-ast/analyze', () => {
     'utf8',
   );
 
-  it.each(['resolveWordText', 'getCommandName', 'resolveInvokedCommand'])(
+  it.each(['resolveWord', 'resolveWordText', 'getCommandName', 'resolveInvokedCommand'])(
     '%s documents its sh-ast/analyze delegation',
     (member) => {
       const doc = new RegExp(String.raw`/\*\*((?:(?!\*/)[\s\S])*)\*/\s*${member}\(`, 'u').exec(

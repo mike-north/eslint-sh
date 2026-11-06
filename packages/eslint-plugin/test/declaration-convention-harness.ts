@@ -12,7 +12,7 @@
  */
 import { Linter } from 'eslint';
 import type { Linter as LinterNS } from 'eslint';
-import shPlugin, { readDeclaredCommands } from '../src/index.js';
+import shPlugin, { getDeclaredCommands } from '../src/index.js';
 import type { DeclarationConvention, LintedFile, ShellSourceCode } from '../src/index.js';
 import type { ShellLanguageOptions } from '../src/language/shell-language-options.js';
 import { createRule } from '../src/rules/create-rule.js';
@@ -20,8 +20,7 @@ import { resolveDeclarationConvention } from '../src/rules/resolve-declaration-c
 
 /**
  * The probe's options: declared names whose declarations it asks the
- * convention to remove, and the rule-option convention binding that
- * `resolveDeclarationConvention` reads first.
+ * convention to remove. The unsupported binding option is sent only by negative tests.
  */
 interface ProbeOptions {
   readonly remove?: readonly string[];
@@ -42,7 +41,6 @@ const declarationProbe = createRule<[ProbeOptions?], 'declared'>({
         type: 'object',
         properties: {
           remove: { type: 'array', items: { type: 'string' } },
-          declarationConvention: {},
         },
         additionalProperties: false,
       },
@@ -58,7 +56,9 @@ const declarationProbe = createRule<[ProbeOptions?], 'declared'>({
     const { sourceCode } = context;
     return {
       File() {
-        for (const declared of readDeclaredCommands(convention, context)) {
+        const declarations = getDeclaredCommands(context);
+        if (declarations === null) return;
+        for (const declared of declarations) {
           // The probe exercises in-script conventions; other kinds have no range to report at.
           if (declared.kind !== 'script') continue;
           const removeDeclaration = convention.removeDeclaration?.bind(convention);

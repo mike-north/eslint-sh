@@ -11,7 +11,7 @@ import type { ShellNodeOf } from './syntax-view.js';
  * are rejected instead of being treated as known or unknown shell values.
  * A static word that ends a line of a CRLF file resolves without the line
  * terminator's carriage return, as it would on LF input.
- * @public
+ * @internal
  */
 export function resolveWord(
   word: ShellNodeOf<'Word'>,

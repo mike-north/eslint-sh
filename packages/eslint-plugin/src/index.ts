@@ -1,4 +1,8 @@
-/** Exposes the ESLint language, source view, and rule-author helpers as one plugin boundary. */
+/**
+ * The plugin boundary: registered runtime language, instance types and rule helpers.
+ * Language/source classes are type-only here; ESLint owns their construction and
+ * supplies validated source instances to rules through the registered language.
+ */
 import type { ConfigObject, Plugin } from '@eslint/core';
 import { createAgentAuthoredConfig } from './configs/agent-authored.js';
 import { createBash32Config } from './configs/bash-3-2.js';
@@ -8,15 +12,14 @@ import { ShellLanguage } from './language/shell-language.js';
 import { rules } from './rules/index.js';
 import { readPackageVersion } from './version.js';
 
-export { ShellLanguage } from './language/shell-language.js';
-export { ShellSourceCode } from './language/shell-source-code.js';
+export type { ShellLanguage } from './language/shell-language.js';
+export type { ShellSourceCode } from './language/shell-source-code.js';
 export type {
   NormalizedShellLanguageOptions,
   ShellLanguageOptions,
   ShellLanguageOptionsJSON,
 } from './language/shell-language-options.js';
 
-export { resolveWord } from './language/word-resolution.js';
 export type { Argv0Resolution } from 'sh-ast/analyze';
 export type { CommandContext, ResolveArgv0Options, WordResolution } from 'sh-ast/analyze';
 export type { ShellCommandSite } from './language/command-resolution.js';
@@ -39,13 +42,11 @@ export type {
   DescribedDeclaredCommand,
   ScriptDeclaredCommand,
 } from './declaration-conventions/declaration-convention.js';
-export { readDeclaredCommands } from './declaration-conventions/read-declared-commands.js';
-export type { DeclarationReadContext } from './declaration-conventions/read-declared-commands.js';
+export { getDeclaredCommands } from './declaration-conventions/get-declared-commands.js';
 export { commentPragma } from './declaration-conventions/comment-pragma.js';
 export { resolveTransparentWrappers } from './rules/resolve-transparent-wrappers.js';
 export type { TransparentWrappersBindingContext } from './rules/resolve-transparent-wrappers.js';
 export { resolveDeclarationConvention } from './rules/resolve-declaration-convention.js';
-export type { DeclarationConventionBindingContext } from './rules/resolve-declaration-convention.js';
 export { defineShellRule } from './rules/define-shell-rule.js';
 export type {
   ShellListener,

@@ -4,32 +4,31 @@
  * @see https://www.gnu.org/software/bash/manual/html_node/Brace-Expansion.html
  * @see https://github.com/mike-north/sh-ast/issues/38
  */
-import type { Rule } from 'eslint';
 import type { WordResolution } from 'sh-ast/analyze';
 import { describe, expect, it } from 'vitest';
-import { resolveWord } from '../src/index.js';
-import type { ShellNode } from '../src/index.js';
+import { defineShellRule } from '../src/index.js';
+import { sourceCodeFor } from './declaration-convention-harness.js';
 import { verifyShell } from './helpers.js';
 
 /**
  * Lints `code` with a real ESLint `Linter` and returns the exported
- * `resolveWord` result for the command word of every simple command, so the
+ * `ShellSourceCode.resolveWord` result for the command word of every simple command, so the
  * assertions exercise the lint view a custom rule actually receives.
  */
 function resolveCommandWords(code: string): WordResolution[] {
   const results: WordResolution[] = [];
-  const capture: Rule.RuleModule = {
+  const capture = defineShellRule({
     meta: { type: 'problem', schema: [] },
-    create() {
+    create(context) {
       return {
-        CallExpr(node: Rule.Node) {
-          const args = (node as unknown as { args?: readonly ShellNode[] }).args ?? [];
+        CallExpr(node) {
+          const args = node.args;
           const argv0 = args.at(0);
-          if (argv0) results.push(resolveWord(argv0, { context: 'command-argument' }));
+          if (argv0) results.push(context.sourceCode.resolveWord(argv0));
         },
       };
     },
-  };
+  });
   const messages = verifyShell(code, {
     plugins: { probe: { rules: { capture } } },
     rules: { 'probe/capture': 'error' },
@@ -40,7 +39,7 @@ function resolveCommandWords(code: string): WordResolution[] {
 
 it('rejects a fabricated lint word without associated upstream syntax', () => {
   expect(() =>
-    resolveWord({
+    sourceCodeFor('echo hi\n').resolveWord({
       type: 'Word',
       range: [0, 0],
       loc: { start: { line: 1, column: 1 }, end: { line: 1, column: 1 } },

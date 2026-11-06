@@ -24,7 +24,7 @@ Description
 
 </td><td>
 
-`ShellLanguage` — the `@eslint/core` `Language` implementation for shell scripts. Registered by the plugin as `languages.sh`<!-- -->, so consumers select it via `language: "sh/sh"`<!-- -->.
+`ShellLanguage` — the `@eslint/core` `Language` implementation for shell scripts. Registered by the plugin as `languages.sh`<!-- -->, so consumers select it via `language: "sh/sh"`<!-- -->. Its root export is type-only: `plugin.languages.sh` is the single runtime language handle, and the language pipeline owns source construction.
 
 Implements `matchesSelectorClass` (the six launch esquery selector classes — see `./selector-classes.js`<!-- -->), so rules and end users can write class-based selectors (`:command`<!-- -->, `:loop`<!-- -->, `:conditional`<!-- -->, `:expansion`<!-- -->, `:quoted`<!-- -->, `:function`<!-- -->) against shell trees. The `SourceCode` directive members (`getDisableDirectives`<!-- -->, `getInlineConfigNodes`<!-- -->, `applyInlineConfig`<!-- -->) are implemented on `ShellSourceCode` itself; see shell-source-code.ts.
 
@@ -43,7 +43,9 @@ Directive support (`getDisableDirectives`<!-- -->, `getInlineConfigNodes`<!-- --
 
 Selector-class support (`matchesSelectorClass`<!-- -->, the six launch esquery classes) is implemented on `ShellLanguage` — see `shell-language.ts` and `selector-classes.ts`<!-- -->.
 
-Rule-author helpers (`resolveWordText`<!-- -->, `getCommandName`<!-- -->, `resolveInvokedCommand`<!-- -->, `getCommandSites`<!-- -->) answer "is this word statically the string `jq`<!-- -->?", "which command does this invocation run?", and "which commands does this file run, and where?" by delegating to `sh-ast/analyze`<!-- -->. They never reinterpret words themselves, so every rule gets the same answer for the same syntax. `dialect` and `minBashVersion` expose the file's normalized language options.
+Exported from the package root as a type only. Rules receive the instance from `context.sourceCode`<!-- -->; its constructor is internal language plumbing.
+
+Rule-author helpers (`resolveWord`<!-- -->, `resolveWordText`<!-- -->, `getCommandName`<!-- -->, `resolveInvokedCommand`<!-- -->, `getCommandSites`<!-- -->) answer "is this word statically the string `jq`<!-- -->?", "which command does this invocation run?", and "which commands does this file run, and where?" by delegating to `sh-ast/analyze`<!-- -->. They never reinterpret words themselves, so every rule gets the same answer for the same syntax. `dialect` and `minBashVersion` expose the file's normalized language options.
 
 Syntax access (`getSyntax`<!-- -->, `getViewNode`<!-- -->, `getIndexFromSyntaxPos`<!-- -->, `getLocFromSyntaxPos`<!-- -->) reaches behind the lint view to the sh-ast records this file was parsed into: from a view node to its record and back, and from a record's byte positions (such as `BinaryCmd.OpPos`<!-- -->, which the view leaves out) to ESLint coordinates in this file's text.
 
@@ -102,16 +104,14 @@ The language fields are written last, so a JavaScript caller that bypasses the t
 </td></tr>
 <tr><td>
 
-[readDeclaredCommands(convention, context)](./eslint-plugin.readdeclaredcommands.md)
+[getDeclaredCommands(context)](./eslint-plugin.getdeclaredcommands.md)
 
 
 </td><td>
 
-Returns the declarations `convention` makes for the file `context` is linting, after checking each one against its kind. Call it from a rule's listener with the convention `resolveDeclarationConvention` returned and the rule's own `context`<!-- -->.
+Returns validated declarations for the linted file, or `null` when the project has no bound convention. An empty array means a convention is bound and the file declares no commands; consumers must preserve that distinction.
 
-The convention receives a frozen [LintedFile](./eslint-plugin.lintedfile.md) holding only `filename`<!-- -->, `physicalFilename` and `cwd`<!-- -->, never the whole context, so it sees which file it is reading and nothing it could report through.
-
-Throws an `Error` naming the declaration-convention setting and showing the offending value when `declaredCommands` does not return an array, or returns a declaration with a missing or unknown `kind`<!-- -->, without its kind's fields, or with a `range` outside the linted text.
+The convention receives only a frozen [LintedFile](./eslint-plugin.lintedfile.md)<!-- -->, never rule state. Invalid bindings, output arrays, declaration kinds, provenance or UTF-16 ranges throw an error naming the shared setting before a rule can trust the result.
 
 
 </td></tr>
@@ -122,11 +122,9 @@ Throws an `Error` naming the declaration-convention setting and showing the offe
 
 </td><td>
 
-Resolves the declaration convention bound for the rule running in `context`<!-- -->: the rule's `declarationConvention` option, else `settings: { sh: { declarationConvention: convention } }`<!-- -->, else `null` (the rule is inert).
+Returns the convention bound in `settings.sh.declarationConvention`<!-- -->, or `null` when absent. Present invalid values throw an error naming the shared setting.
 
-Throws an `Error` naming the offending setting when the configured value is present but does not implement `declaredCommands` (or has a non-function `removeDeclaration`<!-- -->). The message names where the value came from and what it was, including the expected convention shape and the received value. Call it from `create()`<!-- -->, so the error surfaces as ESLint's configuration message for the file being linted.
-
-A rule that receives `null` should register no listeners: with no convention bound, a convention consumer has nothing to check.
+Use [getDeclaredCommands()](./eslint-plugin.getdeclaredcommands.md) to read validated declarations. This narrow resolver exists for consumers that also need a convention hook, such as `removeDeclaration`<!-- -->; it never exposes rule-specific binding policy.
 
 
 </td></tr>
@@ -140,17 +138,6 @@ A rule that receives `null` should register no listeners: with no convention bou
 Returns the shared project wrappers followed by `builtIns` (defaults when omitted). Entries accept command names or JSON-expressible `WrapperSpec`<!-- -->s in `settings: { sh: { transparentWrappers: [...] } }`<!-- -->. The shared network wrapper is also transparent; conflicting specs for the same project name throw rather than allowing policies to disagree. Shared specs compare effective grammars for overlapping names, normalizing matcher defaults and retaining expanded built-in flag patterns; an extra transparent alias does not acquire network approval. Explicit specs remain complete replacements. Duplicate project names are rejected so list order cannot silently choose their meaning.
 
 Utility wrappers match absolute and relative paths by basename. Path words remain unchanged in analysis results. `shellBuiltin: true` entries match exact names only: an executable path cannot acquire in-process semantics. An explicit path spec takes precedence over a basename fallback regardless of configuration order. Aliases are built even when only `builtIns` are supplied. Overridden names are removed from lower-priority entries, preserving their unrelated aliases and preventing a utility entry from undoing an exact-name builtin override. The input tables are never mutated.
-
-
-</td></tr>
-<tr><td>
-
-[resolveWord(word, options)](./eslint-plugin.resolveword.md)
-
-
-</td><td>
-
-Resolves a parsed lint Word using the upstream-shaped syntax associated with it. The view supplies locations and selector fields; sh-ast/analyze owns the word interpretation. Fabricated or synthetic view nodes have no source syntax and are rejected instead of being treated as known or unknown shell values. A static word that ends a line of a CRLF file resolves without the line terminator's carriage return, as it would on LF input.
 
 
 </td></tr>
@@ -185,28 +172,6 @@ Bind it through `settings`<!-- -->, not through a rule's options: ESLint copies 
 One convention object serves every file its config entry matches, so its answer must depend only on its arguments and on data it holds, never on which file it saw before. ESLint's `--cache` sees a convention's own enumerable data properties (they are part of the config it hashes) but not files the convention reads while linting.
 
 [commentPragma](./eslint-plugin.commentpragma.md) is the reference implementation.
-
-
-</td></tr>
-<tr><td>
-
-[DeclarationConventionBindingContext](./eslint-plugin.declarationconventionbindingcontext.md)
-
-
-</td><td>
-
-The slice of an ESLint rule context that binding resolution reads: the rule id (for error messages), its configured options, and the shared settings. Any rule `context` satisfies it, so a rule passes its own `context`<!-- -->.
-
-
-</td></tr>
-<tr><td>
-
-[DeclarationReadContext](./eslint-plugin.declarationreadcontext.md)
-
-
-</td><td>
-
-What [readDeclaredCommands()](./eslint-plugin.readdeclaredcommands.md) reads from a rule's context: the linted file and its source code. Any shell rule's `context` satisfies it.
 
 
 </td></tr>

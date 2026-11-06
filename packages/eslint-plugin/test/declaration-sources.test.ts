@@ -8,7 +8,7 @@
  * (`'described'`, with a `description`, for a source that can only be described
  * in words). `sh/no-unused-declarations` reports
  * each kind accordingly, `declaredCommands` receives the `LintedFile` it is
- * asked about, and `readDeclaredCommands` is the one checked path every rule
+ * asked about, and `getDeclaredCommands` is the one checked path every rule
  * reads declarations through.
  *
  * Each case runs the real rules through ESLint's `Linter`, with the
@@ -29,12 +29,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Linter } from 'eslint';
-import shPlugin, {
-  commentPragma,
-  defineShellRule,
-  readDeclaredCommands,
-  resolveDeclarationConvention,
-} from '../src/index.js';
+import shPlugin, { commentPragma, defineShellRule, getDeclaredCommands } from '../src/index.js';
 import type { DeclarationConvention, DeclaredCommand, LintedFile } from '../src/index.js';
 
 /** ESLint's own CLI entry point, for the bulk-suppressions flow. */
@@ -511,16 +506,16 @@ describe('a declaration that is not one of the kinds stops linting with a named 
   });
 });
 
-describe('readDeclaredCommands: one checked path for built-in and pack rules', () => {
+describe('getDeclaredCommands: one checked path for built-in and pack rules', () => {
   /** A pack rule that reports how many declarations of each kind the file has. */
   const countKinds = defineShellRule({
     meta: { schema: [], messages: { kinds: '{{kinds}}' } },
     create(context) {
-      const convention = resolveDeclarationConvention(context);
-      if (convention === null) return {};
       return {
         File(node) {
-          const kinds = readDeclaredCommands(convention, context).map(({ kind }) => kind);
+          const declarations = getDeclaredCommands(context);
+          if (declarations === null) return;
+          const kinds = declarations.map(({ kind }) => kind);
           context.report({ node, messageId: 'kinds', data: { kinds: kinds.join(' ') } });
         },
       };

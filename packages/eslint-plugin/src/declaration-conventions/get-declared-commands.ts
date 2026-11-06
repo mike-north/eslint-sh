@@ -2,7 +2,7 @@
  * The one path by which a rule reads a bound convention's declarations for
  * the file it is linting. The built-in consumers (`sh/no-undeclared-commands`,
  * `sh/no-unused-declarations`) and a pack's own rules all call
- * {@link readDeclaredCommands}, so they hand the convention the same
+ * {@link getDeclaredCommands}, so they hand the convention the same
  * {@link LintedFile} and trust only declarations that passed the same checks.
  *
  * The checks exist because a declaration's kind decides where a report goes
@@ -13,30 +13,13 @@
  * the setting in the message makes the convention's bug the thing the user
  * sees.
  */
+import type { SettingsConfig } from '@eslint/core';
+import { resolveDeclarationConvention } from '../rules/resolve-declaration-convention.js';
 import type { ShellSourceCode } from '../language/shell-source-code.js';
-import type {
-  DeclarationConvention,
-  DeclaredCommand,
-  LintedFile,
-} from './declaration-convention.js';
+import type { DeclaredCommand, LintedFile } from './declaration-convention.js';
 
-/**
- * The binding a validation error names. A convention can only be bound in
- * settings in practice: ESLint copies rule options with `structuredClone`,
- * which rejects an object with methods.
- */
+/** Validation errors identify the same shared policy that supplied the declarations. */
 const BINDING = 'settings.sh.declarationConvention';
-
-/**
- * What {@link readDeclaredCommands} reads from a rule's context: the linted
- * file and its source code. Any shell rule's `context` satisfies it.
- *
- * @public
- */
-export interface DeclarationReadContext extends LintedFile {
-  /** The source code of the file being linted. */
-  readonly sourceCode: ShellSourceCode;
-}
 
 /**
  * The only view of the linted file a convention's hooks receive: `filename`,
@@ -116,42 +99,37 @@ function describe(value: unknown): string {
 }
 
 /**
- * Returns the declarations `convention` makes for the file `context` is
- * linting, after checking each one against its kind. Call it from a rule's
- * listener with the convention `resolveDeclarationConvention` returned and
- * the rule's own `context`.
+ * Returns validated declarations for the linted file, or `null` when the project
+ * has no bound convention. An empty array means a convention is bound and the
+ * file declares no commands; consumers must preserve that distinction.
  *
- * The convention receives a frozen {@link LintedFile} holding only
- * `filename`, `physicalFilename` and `cwd`, never the whole context, so it
- * sees which file it is reading and nothing it could report through.
- *
- * Throws an `Error` naming the declaration-convention setting and showing the
- * offending value when
- * `declaredCommands` does not return an array, or returns a declaration with
- * a missing or unknown `kind`, without its kind's fields, or with a `range`
- * outside the linted text.
+ * The convention receives only a frozen {@link LintedFile}, never rule state.
+ * Invalid bindings, output arrays, declaration kinds, provenance or UTF-16 ranges
+ * throw an error naming the shared setting before a rule can trust the result.
  *
  * @example
  * ```ts
- * const convention = resolveDeclarationConvention(context);
- * if (convention === null) return {};
- * return {
- *   File() {
- *     for (const declared of readDeclaredCommands(convention, context)) {
- *       if (declared.kind === 'script') {
- *         // declared.range is an offset pair into context.sourceCode.text
- *       }
- *     }
- *   },
- * };
+ * File() {
+ *   const declarations = getDeclaredCommands(context);
+ *   if (declarations === null) return;
+ *   for (const declared of declarations) {
+ *     // Each declaration has been checked against its kind's contract.
+ *   }
+ * }
  * ```
  *
  * @public
  */
-export function readDeclaredCommands(
-  convention: DeclarationConvention,
-  context: DeclarationReadContext,
-): DeclaredCommand[] {
+export function getDeclaredCommands(
+  context: LintedFile & {
+    readonly sourceCode: ShellSourceCode;
+    readonly settings: SettingsConfig;
+  },
+): DeclaredCommand[] | null {
+  const convention = resolveDeclarationConvention(context);
+  if (convention === null) {
+    return null;
+  }
   const { sourceCode } = context;
   const file = toLintedFile(context);
   const declarations: unknown = convention.declaredCommands(sourceCode, file);
