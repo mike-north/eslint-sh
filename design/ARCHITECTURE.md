@@ -8,15 +8,8 @@ This document defines the architecture of the eslint-sh language plugin: how she
 
 ## Faithful parser boundary
 
-The user's 2026-11-05 responsibility clarification governs new work and review;
-see [AGENTS.md](../AGENTS.md). The underlying Go syntax implementation owns
-parser/printer behavior and fixes. Any modifications to that library go into a
-maintained Go fork; `sh-ast` pins a revision containing our fixes and builds WASM
-from it without waiting for upstream merge. Fork upkeep includes observing and
-incorporating upstream changes, with a return to upstream when it contains the
-required behavior. `sh-ast` supplies the faithful synchronous TypeScript binding.
-Reusable word/command interpretation belongs in an independent analysis middle
-layer, while this plugin owns ESLint projections, diagnostics, policy, and fixes.
+The [fenced ecosystem map in AGENTS.md](../AGENTS.md#ecosystem-map) governs
+layer responsibilities and dependency direction.
 The dependency descriptions below still describe current `sh-ast/analyze`
 imports; those are extraction work, not authority to expand the syntax binding.
 There are no users of the TypeScript library, so necessary changes may hard break
