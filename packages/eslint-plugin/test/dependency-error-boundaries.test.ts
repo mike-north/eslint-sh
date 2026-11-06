@@ -1,13 +1,23 @@
 /** Public rule helpers keep upstream resource/printing errors, including object identity and cause. */
-import { parseWithPositionsSync, PrintError, printSync } from 'sh-ast';
-import { enumerateCommands, ShAnalyzeMaxDepthError } from 'sh-analysis';
+import { parseWithPositionsSync, PrintError, printSync, ShAstError } from 'sh-ast';
+import {
+  enumerateCommands,
+  resolveWord as analyzeWord,
+  ShAnalysisError,
+  ShAnalyzeMaxDepthError,
+  ShAnalyzeResourceError,
+} from 'sh-analysis';
 import { expect, it, vi } from 'vitest';
 import { ShellSourceCode } from '../src/language/shell-source-code.js';
 import { adaptSyntaxFile } from '../src/language/syntax-view.js';
 
 vi.mock('sh-analysis', async (original) => {
   const module = await original<typeof import('sh-analysis')>();
-  return { ...module, enumerateCommands: vi.fn(module.enumerateCommands) };
+  return {
+    ...module,
+    enumerateCommands: vi.fn(module.enumerateCommands),
+    resolveWord: vi.fn(module.resolveWord),
+  };
 });
 vi.mock('sh-ast', async (original) => {
   const module = await original<typeof import('sh-ast')>();
@@ -50,3 +60,39 @@ it('propagates the same printer error through printed replacement', () => {
     expect(error).toHaveProperty('code', 'SH_AST_SYNTAX_PRINT');
   }
 });
+
+it.each(['inventory', 'word'] as const)(
+  'preserves the analysis-owned copy refusal and its exact cause through the %s helper',
+  (entry) => {
+    const source = sourceCode();
+    const cause = new RangeError('Maximum call stack size exceeded');
+    const original = new ShAnalyzeResourceError('brace-observation-copy', cause);
+    expect(original).toBeInstanceOf(ShAnalysisError);
+    expect(original).not.toBeInstanceOf(ShAstError);
+    const call = source.ast.stmts[0]?.cmd;
+    const word = call?.type === 'CallExpr' ? call.args.at(1) : undefined;
+    if (word === undefined) {
+      throw new Error('expected the parsed argument word');
+    }
+    const query =
+      entry === 'inventory' ? () => source.getCommandInventory() : () => source.resolveWord(word);
+    const refuse = (): never => {
+      throw original;
+    };
+    if (entry === 'inventory') {
+      vi.mocked(enumerateCommands).mockImplementationOnce(refuse);
+    } else {
+      vi.mocked(analyzeWord).mockImplementationOnce(refuse);
+    }
+    try {
+      query();
+      throw new Error('Expected the analysis copy refusal');
+    } catch (error) {
+      expect(error).toBe(original);
+      expect(error).toHaveProperty('code', 'SH_ANALYSIS_RESOURCE');
+      expect(error).toHaveProperty('operation', 'brace-observation-copy');
+      expect(error).toHaveProperty('cause', cause);
+    }
+    expect(source.getCommandInventory().commands[0]?.argv0).toEqual({ static: true, text: 'echo' });
+  },
+);

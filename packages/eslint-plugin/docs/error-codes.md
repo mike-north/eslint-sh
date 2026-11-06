@@ -78,7 +78,8 @@ command inventory on a depth refusal would silently omit real commands.
 | `SH_AST_WALK_PANIC` | Upstream syntax traversal failure. |
 | `SH_AST_PARSE_MAX_DEPTH` | Parser resource limit; no partial tree or formatted output is returned. |
 | `SH_ANALYSIS_MAX_DEPTH` | Analysis resource limit; no partial inventory is returned. |
-| `SH_ANALYSIS_INVALID_WRAPPER_SPEC` | A raw analysis wrapper spec is invalid. Shared JSON settings are validated at their own project boundary. |
+| `SH_ANALYSIS_RESOURCE` | Analysis-owned brace-observation copying exceeded the host stack. The error retains operation `brace-observation-copy` and its original `RangeError` cause; source helpers propagate it unchanged. |
+| `SH_ANALYSIS_INVALID_WRAPPER_SPEC` | A raw analysis wrapper table or model is invalid, including non-object entries and missing array elements. Shared settings also have their own project configuration validation. |
 | `SH_AST_INTERNAL` | Upstream bridge/internal failure. |
 
 ESLint wraps errors from language-option validation in its own `TypeError`.

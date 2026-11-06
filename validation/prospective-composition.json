@@ -1,31 +1,75 @@
 {
-  "purpose": "Local composition evidence only; neither prospective package version is claimed published",
+  "purpose": "Final local candidate composition evidence only; unpublished artifacts do not establish registry installability",
   "eslintBase": "c1cb0ebc673029085715d15aa6c151c147fe32ee",
   "syntax": {
-    "sourceCommit": "76b2dac71080fe53db8c312cdafa84af50451b77",
+    "sourceCommit": "15797e7f2193d5628d81c2fee0da27913195b0e6",
     "sourcePackageVersion": "0.10.0",
     "prospectiveVersion": "0.11.0",
-    "tarballSha256": "0fb24b570aa5fc6fa8d1d6c9957640485c0f04db3731c7359c05860b9b41637d",
+    "tarballSha256": "8e0f057f91ca6aee91f619c947985d9e29e809abfec82bfae8b487c53c748532",
     "selectedGoForkRevision": "bbc7c4ace575d5de375726fdaa2a5c001c46564c",
-    "canonicalWasmSha256": "57c46bac7d59913a585a6bd3b7d7e489fa310bd044f13cc2ca1ee012e270ba94",
-    "metadataRewrite": "Only isolated package.json.version; all non-manifest assets compared identical by the binding producer"
+    "canonicalWasmSha256": "50f0e4434fba8255bf60f74cfe5f6f550defb75352e31523102c01aca54001c7",
+    "metadataRewrite": "Only isolated package.json.version; all non-manifest assets compared identical by the binding producer",
+    "bindingParent": "523033b6e1770147e99cb69796af78d9abb231f2",
+    "canonicalBuildSource": "16df152092d610435e779e47d08b0acdf400cc8c",
+    "canonicalArtifactCommit": "a375be2d32b7b5cb8c3ab385ec3306aadb56e466",
+    "canonicalBuildRun": "https://github.com/mike-north/sh-ast/actions/runs/42171105574",
+    "mergedMainCommit": "279d062723f793a8ff466bbd32bc18306a59f320",
+    "mergedMainEquivalence": "Root independently verified the entire merged main tree equals packaged source15797e7; the main ref was read back during integration",
+    "priorArtifactEquivalence": {
+      "comparison": "Independent comparison of every tar member and strict consumer code-asset inventories",
+      "changedPackagedMembers": ["README.md"],
+      "runtimeDeclarationsMapsSchemaWasmAndManifestByteIdentical": true,
+      "priorSourceCommit": "7e7449ee846cbc6e3892cc8313703d45632121c2",
+      "priorTarballSha256": "66c3875a6f67fb385ca695bd42209073d1b88e1a40c7eafc8133e7713905e957"
+    }
   },
   "analysis": {
-    "sourceCommit": "716f980a99a04d7e81903416a9b33a4c95530021",
-    "sourcePackageVersion": "0.0.0-stage",
-    "prospectiveVersion": "0.1.0",
-    "tarballSha256": "5b6d0a394e2d0f299ec35dc21889a428faee1fb13584e55410a67549e9692ffe",
-    "build": "Independent TypeScript compilation of git-archived exact source in an isolated directory",
-    "metadataRewrite": "Only isolated package.json.version; no source repository mutation or publication"
+    "packageRelevantSourceCommit": "b74d3b24942daa8f1055354e5bba15d5ce4eb700",
+    "reviewedPrHead": "dfeaf1369c194733d5a0811f311efb22c6fd3e23",
+    "sourcePackageVersion": "0.1.0",
+    "tarballSha256": "6e8340b65ef6f5eb7591f246cf78758cd2243d4b663da0bb56f5e0419d2a6149",
+    "metadataRewritten": false,
+    "build": "Ordinary stable-source0.1 artifact from the analysis producer; every packaged member independently compared with its receipt before installation",
+    "resourceError": {
+      "class": "ShAnalyzeResourceError",
+      "code": "SH_ANALYSIS_RESOURCE",
+      "operation": "brace-observation-copy",
+      "cause": "The exact observed stack-exhaustion RangeError"
+    },
+    "ownership": "Analysis owns copying observations and its typed copy refusal; binding transport failures retain their original binding identity",
+    "finalValidationDelta": "Only wrapper-model/table validation changed from the priora765 candidate; public declaration shape, valid defaults, explicit empty tables, frozen tables and repeated aliases remain supported"
   },
   "verification": {
-    "receipts": "Tarball hashes checked before installs; complete installed code/declaration inventories checked against producer receipts",
+    "receipts": "Both tarball hashes and every packaged member independently matched producer receipts before install; complete installed code/declaration inventories checked again from actual consumer importers",
     "sharedSyntaxIdentity": "Analysis and plugin resolve the same real syntax package from their actual module locations",
     "esmResolution": "Node ESM resolver with actual parent URL; nested import-only package test prevents cwd/hoisting assumptions",
     "coldPath": "Zero WASM instances through imports, one during first real Linter parse/helper, completion before a queued microtask",
     "fixes": "Syntax-copy print, independent output reparse, stable second lint, original views unchanged",
-    "location": "Original opaque FlagsArithm identity and context retained; hand-counted multibyte/CRLF UTF-16 spans"
+    "location": "Original opaque FlagsArithm identity and context retained; hand-counted multibyte/CRLF UTF-16 spans",
+    "resourceFailures": "Real-Linter binding refusal retains SH_AST_INTERNAL, unchanged original syntax, repeat refusal without partial cache and successful ordinary-file reuse; both source inventory and word helpers preserve the distinct analysis-owned resource error and its exact cause",
+    "fullLocalGates": {
+      "node": "22.22.1",
+      "commands": ["pnpm build", "pnpm check", "env -u NO_COLOR pnpm test"],
+      "result": "passed; caches disabled and Nx/Vitest capped at 2",
+      "syntaxTarballSha256": "8e0f057f91ca6aee91f619c947985d9e29e809abfec82bfae8b487c53c748532",
+      "analysisTarballSha256": "6e8340b65ef6f5eb7591f246cf78758cd2243d4b663da0bb56f5e0419d2a6149"
+    },
+    "finalArtifactFocusedChecks": {
+      "nodes": ["22.22.1", "24.14.0"],
+      "coverage": [
+        "full packaged and installed asset identity",
+        "true-importer syntax/analysis resolution",
+        "cold plugin and umbrella first parse/helper with no prior WASM instance or microtask yield",
+        "existing installed CommonJS and ESM contracts",
+        "strict installed TypeScript declarations",
+        "real-Linter typed core refusal, unchanged syntax, repeated refusal and ordinary-file reuse",
+        "analysis-owned error class and exact cause preservation through both public source helpers",
+        "malformed wrapper tables/entries/sparse flags preserve analysis configuration errors through both helper paths; defaults, explicit empty, frozen and repeated aliases retain their semantics"
+      ]
+    }
   },
   "registryGate": "Actual sh-ast 0.11.0 and sh-analysis 0.1.0 releases plus ordinary lockfile refresh and exact-head CI are still required",
-  "repositoryDependencyPolicy": "Real registry ranges retained; no local dependency paths or fabricated registry integrity committed"
+  "repositoryDependencyPolicy": "Real registry ranges retained; no local dependency paths or fabricated registry integrity committed",
+  "supersedes": "Earlier candidate receipts are historical; this record identifies complete core8e0f and analysis6e8340b packages. The WASM hash alone is not a complete binding identity.",
+  "reviewPolicy": "The owner authorized independent Codex review as the provider substitute for this correction batch; final independent review and registry CI remain separate gates"
 }
