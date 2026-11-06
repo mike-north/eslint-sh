@@ -1055,3 +1055,133 @@ for (const version of ['v0.8.0', ' 0.8.0', '0.8.0 ', '0.08.0', '0.8.0-rc.01', '0
     assertSeriesFailure(f.gate('versions'));
   });
 }
+
+/**
+ * Only the provider declares a minor release. An out-of-range workspace dependent must be
+ * evaluated from the CLI's computed version, independently of explicit changeset intent.
+ * Fixed/linked groups can align old versions and release types, so their full plans matter.
+ */
+function dependentPlanFixture(
+  t,
+  { group, dependencyKind, dependentVersion = '0.3.0', privateDependent = false },
+) {
+  const f = lifecycleFixture(t);
+  mkdirSync(join(f.root, 'packages/b'));
+  f.json('packages/b/package.json', {
+    name: 'review-b',
+    version: dependentVersion,
+    private: privateDependent,
+    [dependencyKind]: { 'review-a': 'workspace:^0.8.0' },
+  });
+  if (group !== 'plain') {
+    const config = JSON.parse(readFileSync(join(f.root, '.changeset/config.json')));
+    f.json('.changeset/config.json', { ...config, [group]: [['review-a', 'review-b']] });
+  }
+  f.commit('Dependent workspace snapshot');
+  const oracle = f.changeset(['status', '--output', 'oracle-dependent-plan.json']);
+  assert.equal(oracle.status, 0, oracle.stdout + oracle.stderr);
+  const plan = JSON.parse(readFileSync(join(f.root, 'oracle-dependent-plan.json')));
+  assert.deepEqual(
+    plan.changesets.flatMap(({ releases }) => releases),
+    [{ name: 'review-a', type: 'minor' }],
+  );
+  const intent = f.gate('changesets');
+  const versions = f.gate('versions');
+  f.json('oracle-dependent-outcomes.json', {
+    group,
+    dependencyKind,
+    dependentVersion,
+    privateDependent,
+    plan,
+    intent: { status: intent.status, stdout: intent.stdout, stderr: intent.stderr },
+    versions: { status: versions.status, stdout: versions.stdout, stderr: versions.stderr },
+  });
+  assert.equal(intent.status, 0, intent.stdout + intent.stderr);
+  return { ...f, plan, versions };
+}
+
+for (const group of ['plain', 'fixed', 'linked']) {
+  for (const dependencyKind of ['dependencies', 'peerDependencies']) {
+    test(`G2 follows the real ${group} ${dependencyKind} inferred 0.x dependent plan`, (t) => {
+      const { plan, versions } = dependentPlanFixture(t, { group, dependencyKind });
+      const provider = plan.releases.find(({ name }) => name === 'review-a');
+      const dependent = plan.releases.find(({ name }) => name === 'review-b');
+      assert.deepEqual(
+        { name: provider.name, type: provider.type, newVersion: provider.newVersion },
+        { name: 'review-a', type: 'minor', newVersion: '0.9.0' },
+      );
+      assert.deepEqual(
+        { name: dependent.name, type: dependent.type, newVersion: dependent.newVersion },
+        {
+          name: 'review-b',
+          type: group === 'plain' ? 'patch' : 'minor',
+          newVersion: group === 'plain' ? '0.3.1' : '0.9.0',
+        },
+      );
+      assert.deepEqual(dependent.changesets, [], 'the dependent bump is inferred, not declared');
+      assert.equal(versions.status, 0, versions.stdout + versions.stderr);
+    });
+  }
+}
+
+for (const group of ['plain', 'fixed', 'linked']) {
+  test(`G2 rejects the real ${group} planned private stable dependent by name`, (t) => {
+    const { plan, versions } = dependentPlanFixture(t, {
+      group,
+      dependencyKind: 'peerDependencies',
+      dependentVersion: '1.0.0',
+      privateDependent: true,
+    });
+    const dependent = plan.releases.find(({ name }) => name === 'review-b');
+    assert.deepEqual(
+      { name: dependent.name, type: dependent.type, newVersion: dependent.newVersion },
+      {
+        name: 'review-b',
+        type: group === 'plain' ? 'patch' : 'minor',
+        newVersion: group === 'plain' ? '1.0.1' : '1.1.0',
+      },
+    );
+    assert.deepEqual(dependent.changesets, [], 'the private dependent release is inferred');
+    if (group !== 'plain') {
+      const provider = plan.releases.find(({ name }) => name === 'review-a');
+      assert.equal(provider.newVersion, '1.1.0');
+      // Preserve CLI order: a failure at the provider must not hide the forbidden dependent.
+      assert.deepEqual(
+        plan.releases.map(({ name }) => name),
+        ['review-a', 'review-b'],
+      );
+      assert.match(versions.stderr, /review-a: forbidden or invalid version "1\.1\.0"/);
+    }
+    assertSeriesFailure(versions);
+    assert.match(versions.stderr, /review-b: forbidden or invalid version "1\.(?:0\.1|1\.0)"/);
+  });
+}
+
+test('G2 still accepts private stable manifest metadata with no planned release', (t) => {
+  const f = lifecycleFixture(t, { bump: null });
+  mkdirSync(join(f.root, 'packages/b'));
+  f.json('packages/b/package.json', {
+    name: 'review-b',
+    version: '1.0.0',
+    private: true,
+    peerDependencies: { 'review-a': 'workspace:^0.8.0' },
+  });
+  f.commit('Private metadata snapshot');
+  f.git(['branch', 'metadata-base']);
+  const config = JSON.parse(readFileSync(join(f.root, '.changeset/config.json')));
+  f.json('.changeset/config.json', { ...config, baseBranch: 'metadata-base' });
+  const oracle = f.changeset(['status', '--output', 'oracle-private-metadata.json']);
+  assert.equal(oracle.status, 0, oracle.stdout + oracle.stderr);
+  const plan = JSON.parse(readFileSync(join(f.root, 'oracle-private-metadata.json')));
+  assert.deepEqual(plan.releases, []);
+  const intent = f.gate('changesets');
+  const versions = f.gate('versions');
+  f.json('oracle-dependent-outcomes.json', {
+    group: 'metadata-only',
+    plan,
+    intent: { status: intent.status, stderr: intent.stderr },
+    versions: { status: versions.status, stderr: versions.stderr },
+  });
+  assert.equal(intent.status, 0, intent.stdout + intent.stderr);
+  assert.equal(versions.status, 0, versions.stdout + versions.stderr);
+});

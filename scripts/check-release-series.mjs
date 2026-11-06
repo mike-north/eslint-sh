@@ -63,13 +63,11 @@ async function checkChangesets() {
  * pnpm's workspace glob. Examples are development consumers, not release artifacts.
  */
 function checkVersions() {
-  const publicNames = new Set();
   const manifests = [join(root, 'package.json'), ...files(join(root, 'packages'))];
   for (const path of manifests.filter((path) => path.endsWith('/package.json'))) {
     const manifest = JSON.parse(readFileSync(path, 'utf8'));
     if (manifest.private === true) continue;
     assertZero(manifest.version, path);
-    publicNames.add(manifest.name);
   }
   // Planning is separate from status's Git-diff eligibility policy: shallow PR checkouts
   // and consumed-changeset Version PRs still have valid plans. A child isolates planning
@@ -84,9 +82,18 @@ function checkVersions() {
     throw new Error(`Changesets planning failed: ${result.stdout}${result.stderr}`);
   const plan = JSON.parse(result.stdout);
   if (!Array.isArray(plan.releases)) throw new Error('Changesets returned no release plan');
+  // Private manifest metadata is exempt above, but every actual planned version is subject
+  // to the owner policy. Inspect the full plan so a forbidden provider cannot hide its
+  // forbidden dependents; preserve Changesets' order while identifying every failure by name.
+  const forbidden = [];
   for (const release of plan.releases) {
-    if (publicNames.has(release.name)) assertZero(release.newVersion, release.name);
+    try {
+      assertZero(release.newVersion, release.name);
+    } catch (error) {
+      forbidden.push(error.message);
+    }
   }
+  if (forbidden.length) throw new Error(forbidden.join('\n'));
 }
 
 try {
