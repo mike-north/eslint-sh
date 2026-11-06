@@ -25,7 +25,7 @@ export interface TransparentWrappersBindingContext {
   readonly sourceCode: ShellSourceCode;
 }
 
-/** The complete nested binding, used in configuration errors. */
+/** The user-written setting path, extended with indices and fields in configuration errors. */
 const SETTING = 'settings.sh.transparentWrappers';
 
 /** A name-only entry preserves a known utility's default flag handling. */

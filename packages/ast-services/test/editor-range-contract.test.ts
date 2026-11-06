@@ -29,6 +29,9 @@ it('identifies non-character editor bounds and leaves the queue untouched', () =
   if (node === undefined) throw new Error('Expected emoji literal');
   expect(() => {
     editor.replaceNode(node, 'bad');
+  }).toThrow(RangeError);
+  expect(() => {
+    editor.replaceNode(node, 'bad');
   }).toThrow(expect.objectContaining({ code: 'ESLINT_SH_EDIT_RANGE' }));
   expect(editor.apply()).toBe('echo 🎉\n');
 });

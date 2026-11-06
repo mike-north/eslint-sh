@@ -73,6 +73,7 @@ describe('projection guards', () => {
   ] as const)('identifies %s', (_, run) => {
     const error = failure(run);
     expect(error).toBeInstanceOf(TypeError);
+    if (error instanceof Error) expect(error.constructor).toBe(TypeError);
     expect(error).toHaveProperty('code', 'ESLINT_SH_SYNTAX_VIEW');
   });
 });
@@ -82,6 +83,7 @@ it('identifies a fabricated Word without treating it as an unresolved word', () 
     sourceCodeFor('echo hi\n').resolveWord({ type: 'Word' } as ShellNodeOf<'Word'>),
   );
   expect(error).toBeInstanceOf(TypeError);
+  if (error instanceof Error) expect(error.constructor).toBe(TypeError);
   expect(error).toHaveProperty('code', 'ESLINT_SH_WORD_NODE');
 });
 
@@ -116,6 +118,7 @@ it('identifies source API argument shapes and content-preservation refusals', ()
   ] as const) {
     const error = failure(run);
     expect(error).toBeInstanceOf(TypeError);
+    if (error instanceof Error) expect(error.constructor).toBe(TypeError);
     expect(error).toHaveProperty('code', code);
   }
 });

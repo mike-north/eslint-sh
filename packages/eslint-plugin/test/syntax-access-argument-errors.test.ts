@@ -56,6 +56,8 @@ function expectThrown(
     thrown = error;
   }
   expect(thrown).toBeInstanceOf(errorClass);
+  if (!(thrown instanceof Error)) throw new Error('Expected an Error object');
+  expect(thrown.constructor).toBe(errorClass);
   expect((thrown as Error).message).toBe(message);
   expect(thrown).toHaveProperty('code', code);
 }

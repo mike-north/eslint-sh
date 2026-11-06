@@ -180,7 +180,7 @@ describe("additionalPatterns uses each rule's existing compiler contract", () =>
         );
         // No replacement list is present: additions must still be compiled, even on an empty file.
         await expect(eslint.lintText('', { filePath: 'probe.sh' })).rejects.toThrow(
-          `sh/${rule}: \`additionalPatterns[1]\``,
+          `rules["sh/${rule}"].additionalPatterns[1]`,
         );
         await expect(eslint.lintText('', { filePath: 'probe.sh' })).rejects.toThrow(
           JSON.stringify(pattern),

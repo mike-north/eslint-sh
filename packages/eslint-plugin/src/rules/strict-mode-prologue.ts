@@ -20,7 +20,7 @@ export interface StrictModePrologue {
   readonly withinStatements: number;
 }
 
-/** Full nested binding used in readable shared-setting configuration errors. */
+/** The user-written path of the shared project fact, extended with its offending field. */
 const SETTING = 'settings.sh.strictModePrologue';
 
 /**
