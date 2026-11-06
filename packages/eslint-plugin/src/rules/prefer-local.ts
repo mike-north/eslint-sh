@@ -258,8 +258,9 @@ export const preferLocal = createRule<[PreferLocalOptions], 'preferLocal'>({
     const { sourceCode } = context;
     const [options] = context.options;
     const allowed = new Set(options.allow ?? []);
+    // The configured ID owns option paths, independently of the rule's registry name.
     const allowPattern = compileUserPattern(
-      'sh/prefer-local',
+      context.id,
       'allowPattern',
       options.allowPattern ?? DEFAULT_ALLOW_PATTERN,
       'u',

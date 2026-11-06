@@ -11,7 +11,13 @@
  * @internal
  */
 export function describeConfigurationValue(value: unknown): string {
-  if (typeof value === 'bigint') return `${String(value)}n`;
+  // JSON turns nonfinite numbers into null, which would identify a different rejected value.
+  if (typeof value === 'number' && !Number.isFinite(value)) {
+    return String(value);
+  }
+  if (typeof value === 'bigint') {
+    return `${String(value)}n`;
+  }
   try {
     // JSON.stringify also returns undefined for functions, symbols and undefined.
     const rendered = JSON.stringify(value) as string | undefined;

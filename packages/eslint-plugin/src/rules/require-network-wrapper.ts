@@ -246,11 +246,13 @@ const WRAPPER_SPEC_SCHEMA = {
 
 /**
  * Resolves the factory config this rule enforces for one set of options, or
- * `null` when no wrapper is configured.
+ * `null` when no wrapper is configured. The configured rule ID names local
+ * options; shared project facts always retain the canonical settings.sh path.
  */
 function wrapperRuleConfig(
   options: RequireNetworkWrapperOptions | undefined,
   settings: Readonly<Record<string, unknown>>,
+  ruleId: string,
 ): WrapperRuleConfig | null {
   const shared = readNetworkWrapperSetting(settings);
   if (options?.wrapper !== undefined && shared !== undefined) {
@@ -266,7 +268,7 @@ function wrapperRuleConfig(
       throw Object.assign(
         new Error(
           configurationMessage(
-            'rules["sh/require-network-wrapper"].wrapper',
+            `rules[${JSON.stringify(ruleId)}].wrapper`,
             'conflicts with settings.sh.networkWrapper; configure one shared network policy',
             configured,
           ),
@@ -319,7 +321,7 @@ export const requireNetworkWrapper = createRule<
     messages: WRAPPER_RULE_MESSAGES,
   },
   create(context): ShellRuleVisitor {
-    const config = wrapperRuleConfig(context.options[0], context.settings);
+    const config = wrapperRuleConfig(context.options[0], context.settings, context.id);
     if (config === null) return {};
     // The check itself is the rule `createWrapperRule` makes for this config
     // (`buildWrapperRule` is that factory, typed for built-in rules); this

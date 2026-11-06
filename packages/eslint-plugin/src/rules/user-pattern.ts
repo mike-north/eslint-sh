@@ -183,7 +183,7 @@ export function findNestedRepetition(source: string): NestedRepetition | undefin
  * the error from the rule's `create()`, so it surfaces on the first file linted
  * with the rule ("Occurred while linting <file>"), not when the config loads.
  *
- * @param rule - The rule's full name, such as `sh/prefer-local`.
+ * @param rule - The configured rule ID (context.id), including the caller's plugin namespace.
  * @param option - The option as the user wrote it, such as `patterns[0]`.
  * @param source - The regular-expression source.
  * @param flags - Rule-specific flags. Unicode semantics are always added;

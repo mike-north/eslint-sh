@@ -7,7 +7,10 @@ classes exist where callers need structured data, as listed below.
 
 Configuration messages have the shape `<where>: <what is wrong>; received <value>.`
 The path names the binding the caller wrote, including a list index when one
-entry is wrong. Values use a short JSON-first rendering, with a fallback for
+entry is wrong. Rule-option paths use the configured rule ID, including plugin
+registration aliases; shared settings retain the canonical `settings.sh` namespace.
+Nonfinite numbers are shown as `NaN`, `Infinity` or `-Infinity`, rather than `null`.
+Other values use a short JSON-first rendering, with a fallback for
 undefined, bigint, symbols, functions and values that cannot be serialized.
 Messages are diagnostics, not a serialization format.
 
