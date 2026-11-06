@@ -117,7 +117,7 @@ export function networkWrapperSpec(
 }
 
 /**
- * Canonical effective grammar from sh-ast 0.9.0's WrapperSpec matcher, excluding
+ * Canonical effective grammar from sh-ast's WrapperSpec matcher, excluding
  * the names that select it. Flags are membership sets; omitted lists are empty,
  * shellBuiltin defaults to false (utility matching), and positional count
  * defaults to zero. An explicit assignment grammar supersedes the legacy

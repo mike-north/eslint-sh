@@ -215,8 +215,8 @@ importers:
         specifier: ^6.1.3
         version: 6.1.3
       sh-ast:
-        specifier: ^0.9.0
-        version: 0.9.0
+        specifier: ^0.10.0
+        version: 0.10.0
       syncpack:
         specifier: ^15.3.3
         version: 15.3.3
@@ -254,8 +254,8 @@ importers:
   packages/ast-services:
     dependencies:
       sh-ast:
-        specifier: ^0.9.0
-        version: 0.9.0
+        specifier: ^0.10.0
+        version: 0.10.0
 
   packages/eslint-plugin:
     dependencies:
@@ -266,8 +266,8 @@ importers:
         specifier: ^0.7.2
         version: 0.7.2
       sh-ast:
-        specifier: ^0.9.0
-        version: 0.9.0
+        specifier: ^0.10.0
+        version: 0.10.0
     devDependencies:
       eslint:
         specifier: ^10.7.0
@@ -2041,8 +2041,8 @@ packages:
     engines: {node: '>=10'}
     hasBin: true
 
-  sh-ast@0.9.0:
-    resolution: {integrity: sha512-3KgPAS4CkskmrpAZmszq1MeL1IztGlrsdInh9/oBC8FpETK+jP/Lcsj/YlkSUNH+FGVbX0NA7mue5CbMH/XD+g==}
+  sh-ast@0.10.0:
+    resolution: {integrity: sha512-r0ukbeIVF3PgbFzplmxCfgooVmowjiKHr1/GdIiDrYVHA8x14T5n9RnFDyiRa1zMWvNgmdvqqwAKpT8+ZJP4Xg==}
 
   shebang-command@2.0.0:
     resolution: {integrity: sha512-kHxr2zZpYtdmrN1qDjrrX/Z1rR1kG8Dx+gkpK1G4eXmvXswmcE1hTWBWYUzlraYw1/yZp6YuDY77YtvbN0dmDA==}
@@ -4305,7 +4305,7 @@ snapshots:
 
   semver@7.8.5: {}
 
-  sh-ast@0.9.0: {}
+  sh-ast@0.10.0: {}
 
   shebang-command@2.0.0:
     dependencies:
