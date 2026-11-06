@@ -1,11 +1,11 @@
 /**
  * `sh/require-strict-mode`: a script must turn on its strict-mode shell
  * options within its first few top-level statements. With no configured
- * `mode`, the required options depend on the file's dialect: `errexit`,
+ * `requiredOptions`, the required options depend on the file's dialect: `errexit`,
  * `nounset` and `pipefail` (`set -euo pipefail`) for `bash`, `bats`, `mksh`
  * and `zsh`, and only `errexit` and `nounset` (`set -eu`) for `posix`, whose
  * shells did not accept `pipefail` before POSIX.1-2024 (older `dash` and
- * BusyBox `ash` still reject it). A configured `mode` always wins, whatever
+ * BusyBox `ash` still reject it). Configured `requiredOptions` always win, whatever
  * the dialect.
  *
  * A script without strict mode keeps running after a failed command, an unset
@@ -17,7 +17,8 @@
  * text: `set -e; set -u; set -o pipefail` and
  * `set -o errexit -o nounset -o pipefail` both satisfy the default. The
  * options are tracked through the first `withinStatements` top-level
- * statements in order, so a `set +e` inside that window undoes an earlier
+ * statements in order, using the shared project prologue definition. A
+ * `set +e` inside that window undoes an earlier
  * `set -e`; the check is the state after the window. Only top-level, plain,
  * foreground `set` statements change that state: a `set` inside a function,
  * a compound command, a pipeline, an `&&`/`||` list, or a background job
@@ -34,161 +35,31 @@
  * fix, rather than a fix that repeats forever.
  */
 import type { ShellDialect } from '../language/shell-language-options.js';
-import type { ShellFile, ShellNodeOf } from '../language/syntax-view.js';
-import type { ShellSourceCode } from '../language/shell-source-code.js';
 import { createRule } from './create-rule.js';
+import { SET_OPTION_NAMES, formatSetCommand, shebangOptionChanges } from './set-options.js';
 import {
-  SET_OPTION_NAMES,
-  applySetOptionChanges,
-  formatSetCommand,
-  parseSetArguments,
-  shebangOptionChanges,
-} from './set-options.js';
-import type { SetOptionChange } from './set-options.js';
+  enabledAfter,
+  resolveStrictModePrologue,
+  setStatementChanges,
+} from './strict-mode-prologue.js';
 import { lineBreakOf } from '../language/line-breaks.js';
 
-/**
- * The rule's single options object.
- *
- * @internal
- */
+/** The policy's required options; prologue recognition is a shared project fact. @internal */
 export interface RequireStrictModeOptions {
   /**
-   * The required prologue: either a `set` command (`"set -euo pipefail"`),
-   * whose enabled options become the requirement and whose text is what the
-   * autofix inserts, or the list of required long option names
-   * (`["errexit", "nounset"]`), for which the autofix inserts a `set` command
-   * spelled from that list. When omitted, it is `"set -eu"` for a file
-   * whose dialect is `posix` and `"set -euo pipefail"` for every other
-   * dialect.
+   * Nonempty, unique long option names from the existing `set -o` domain.
+   * When absent, POSIX requires errexit/nounset and other dialects also require
+   * pipefail. The formatter, rather than consumer text, owns autofix spelling.
    */
-  readonly mode?: string | readonly string[];
-  /**
-   * When `true`, options passed to the shell on the shebang line
-   * (`#!/bin/bash -e`, `#!/usr/bin/env -S bash -euo pipefail`) count as
-   * enabled, so a shebang alone can satisfy the rule. Off by default, because
-   * those options are ignored when the script is run as `bash script.sh`.
-   */
-  readonly allowShebangOnly?: boolean;
-  /** How many top-level statements, from the top, the prologue may take to appear. */
-  readonly withinStatements?: number;
+  readonly requiredOptions?: readonly string[];
 }
 
 /**
- * The prologue an unconfigured `mode` falls back to for every dialect except
- * `posix`.
+ * Dialect-aware policy defaults. Bats runs under Bash; POSIX omits pipefail
+ * because older dash and BusyBox ash reject it. Explicit requirements win.
  */
-const DEFAULT_PROLOGUE = 'set -euo pipefail';
-
-/**
- * The prologue an unconfigured `mode` falls back to under the `posix`
- * dialect: strict mode without `pipefail`, so the autofix never inserts a
- * line that a pre-POSIX.1-2024 `sh` rejects. `pipefail` stays available
- * there by configuring `mode`.
- */
-const POSIX_DEFAULT_PROLOGUE = 'set -eu';
-
-/**
- * The prologue used when `mode` is not configured, chosen by the file's
- * dialect. Only `posix` differs; `bats` files run under Bash and keep the
- * Bash default.
- */
-function defaultPrologueFor(dialect: ShellDialect): string {
-  return dialect === 'posix' ? POSIX_DEFAULT_PROLOGUE : DEFAULT_PROLOGUE;
-}
-
-/** How many top-level statements `withinStatements` defaults to. */
-const DEFAULT_WITHIN_STATEMENTS = 5;
-
-/**
- * The requirement a `mode` option describes: which options must end up
- * enabled, and the exact `set` command text the autofix inserts.
- */
-interface StrictModeRequirement {
-  readonly required: readonly string[];
-  readonly prologue: string;
-}
-
-/**
- * Turns the `mode` option into a {@link StrictModeRequirement}. A string mode
- * must be a `set` command whose arguments only enable known options (no `+`
- * flags, no positional parameters); anything else is a configuration error,
- * reported by throwing so ESLint surfaces it instead of linting against a
- * requirement nobody wrote.
- */
-function resolveRequirement(mode: string | readonly string[]): StrictModeRequirement {
-  if (typeof mode !== 'string') {
-    return { required: [...new Set(mode)], prologue: formatSetCommand(mode) };
-  }
-  const prologue = mode.trim();
-  const [command, ...args] = prologue.split(/\s+/u);
-  const parsed = parseSetArguments(args);
-  if (
-    command !== 'set' ||
-    parsed.stoppedBy !== undefined ||
-    parsed.changes.length === 0 ||
-    parsed.changes.some((change) => !change.enable)
-  ) {
-    throw new TypeError(
-      `sh/require-strict-mode: \`mode\` must be a \`set\` command that only enables options ` +
-        `(for example "${DEFAULT_PROLOGUE}") or a list of option names; got ${JSON.stringify(mode)}.`,
-    );
-  }
-  return { required: [...new Set(parsed.changes.map((change) => change.option))], prologue };
-}
-
-/**
- * Whether `stmt` is a plain, foreground, top-level `set` command, and if so
- * the option changes its arguments make (read through `sourceCode`, so a
- * non-static argument ends the reading).
- *
- * @internal
- */
-export function setStatementChanges(
-  stmt: ShellNodeOf<'Stmt'>,
-  sourceCode: ShellSourceCode,
-): readonly SetOptionChange[] {
-  if (stmt.background) return [];
-  const { cmd } = stmt;
-  if (cmd?.type !== 'CallExpr' || sourceCode.getCommandName(cmd) !== 'set') return [];
-  const args = cmd.args.slice(1);
-  return parseSetArguments(args.map((word) => sourceCode.resolveWordText(word))).changes;
-}
-
-/**
- * The options enabled after applying `seed`, then each statement's `set`
- * changes in order.
- */
-function enabledAfter(
-  seed: readonly SetOptionChange[],
-  statementChanges: readonly (readonly SetOptionChange[])[],
-): Set<string> {
-  const enabled = applySetOptionChanges(new Set(), seed);
-  for (const changes of statementChanges) applySetOptionChanges(enabled, changes);
-  return enabled;
-}
-
-/**
- * The options a file's prologue leaves enabled: the state after the first
- * `withinStatements` top-level statements of `file`, plus the shebang's
- * options when `allowShebangOnly` is set. This is the single definition of
- * "what the prologue enables", shared with other rules (such as
- * `no-unchecked-cd`) that need to know whether strict mode is in force.
- *
- * @internal
- */
-export function prologueEnabledOptions(
-  file: ShellFile,
-  sourceCode: ShellSourceCode,
-  config: { readonly allowShebangOnly?: boolean; readonly withinStatements?: number } = {},
-): ReadonlySet<string> {
-  const shebangChanges =
-    config.allowShebangOnly === true ? shebangOptionChanges(sourceCode.text) : [];
-  const statements = file.stmts.slice(0, config.withinStatements ?? DEFAULT_WITHIN_STATEMENTS);
-  return enabledAfter(
-    shebangChanges,
-    statements.map((stmt) => setStatementChanges(stmt, sourceCode)),
-  );
+function defaultRequiredOptions(dialect: ShellDialect): readonly string[] {
+  return dialect === 'posix' ? ['errexit', 'nounset'] : ['errexit', 'nounset', 'pipefail'];
 }
 
 /** Built-in rule `sh/require-strict-mode`. @internal */
@@ -205,32 +76,18 @@ export const requireStrictMode = createRule<[RequireStrictModeOptions], 'missing
       {
         type: 'object',
         properties: {
-          mode: {
-            oneOf: [
-              { type: 'string', minLength: 1 },
-              {
-                type: 'array',
-                items: { enum: [...SET_OPTION_NAMES] },
-                minItems: 1,
-                uniqueItems: true,
-              },
-            ],
+          requiredOptions: {
+            type: 'array',
+            items: { enum: [...SET_OPTION_NAMES] },
+            minItems: 1,
+            uniqueItems: true,
           },
-          allowShebangOnly: { type: 'boolean' },
-          withinStatements: { type: 'integer', minimum: 1 },
         },
         additionalProperties: false,
       },
     ],
-    // `mode` has no static default: an unconfigured `mode` resolves per file
-    // from the dialect (see `defaultPrologueFor`), so it must stay absent here
-    // for the rule to tell "not configured" apart from a configured value.
-    defaultOptions: [
-      {
-        allowShebangOnly: false,
-        withinStatements: DEFAULT_WITHIN_STATEMENTS,
-      },
-    ],
+    // Absence must survive defaulting so each file's dialect selects its policy.
+    defaultOptions: [{}],
     messages: {
       missingStrictMode:
         'Enable strict mode with `{{prologue}}` within {{window}}; not enabled: {{missing}}.',
@@ -239,15 +96,14 @@ export const requireStrictMode = createRule<[RequireStrictModeOptions], 'missing
   create(context) {
     const [options] = context.options;
     const { sourceCode } = context;
-    const { required, prologue } = resolveRequirement(
-      options.mode ?? defaultPrologueFor(sourceCode.dialect),
-    );
-    const withinStatements = options.withinStatements ?? DEFAULT_WITHIN_STATEMENTS;
+    const required = options.requiredOptions ?? defaultRequiredOptions(sourceCode.dialect);
+    const prologue = formatSetCommand(required);
+    const { allowShebangOnly, withinStatements } = resolveStrictModePrologue(context.settings);
 
     return {
       File(node) {
         const text = sourceCode.text;
-        const shebangChanges = options.allowShebangOnly === true ? shebangOptionChanges(text) : [];
+        const shebangChanges = allowShebangOnly ? shebangOptionChanges(text) : [];
         const statements = node.stmts.slice(0, withinStatements);
         const statementChanges = statements.map((stmt) => setStatementChanges(stmt, sourceCode));
 

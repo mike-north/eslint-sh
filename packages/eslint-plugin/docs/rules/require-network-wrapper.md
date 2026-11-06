@@ -72,15 +72,15 @@ It does not depend on `languageOptions`.
   `assignmentOperands`, as in `sh-ast/analyze`'s `WrapperSpec`.
 - `commands` (`string[]`, default `["curl", "wget", "nc", "ssh", "scp", "rsync", "git"]`): the
   network commands. Setting it replaces the default list. `git` keeps its subcommand restriction
-  wherever it is listed.
-- `alsoTreatAsNetwork` (`string[]`, default `[]`): more commands to check, added to `commands` (or
-  to its default).
+  wherever it is listed. An empty list removes all built-in commands.
+- `additionalCommands` (`string[]`, default `[]`): more commands to check, added to `commands` (or
+  to its default). An empty addition changes nothing; overlapping names report only once.
 
 ```js
 // eslint.config.js
 {
   rules: {
-    'sh/require-network-wrapper': ['error', { wrapper: 'retry', alsoTreatAsNetwork: ['aws'] }],
+    'sh/require-network-wrapper': ['error', { wrapper: 'retry', additionalCommands: ['aws'] }],
   },
 }
 ```
@@ -164,7 +164,7 @@ wget() { :; }; wget x                # a function the file defines, not the clie
 Leave the rule off if your project has no single wrapper for network calls, or if network
 resilience is handled outside your scripts (for example by a proxy or by the CI runner). For a
 policy about commands other than network clients, define your own rule with
-[`createWrapperRule`](../wrapper-rules.md) rather than overloading `alsoTreatAsNetwork`.
+[`createWrapperRule`](../wrapper-rules.md) rather than overloading `additionalCommands`.
 
 ## Relationship to shellcheck
 

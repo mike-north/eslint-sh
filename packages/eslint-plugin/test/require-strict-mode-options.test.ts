@@ -1,11 +1,11 @@
 /**
- * `sh/require-strict-mode`: how the rule reads its `mode` string, the shebang
+ * `sh/require-strict-mode`: how the rule reads the shebang
  * line under `allowShebangOnly`, and the statements in its window, and when it
  * offers the autofix. These cases complement `require-strict-mode.test.ts`
  * with the spellings at the edges of each of those readings.
  *
  * Every expected value is written by hand from the rule's documentation and
- * TSDoc: a string `mode` must be a `set` command that only enables options;
+ * TSDoc: required option names describe policy;
  * shebang options count only when the kernel (or `env -S`) hands them to the
  * shell as written; only plain top-level `set` commands change the state; and
  * the fix is offered when inserting the prologue as the new first statement
@@ -17,13 +17,14 @@
  * @see https://www.gnu.org/software/bash/manual/html_node/The-Set-Builtin.html
  * @see https://man7.org/linux/man-pages/man2/execve.2.html — "Interpreter scripts"
  */
-import { describe, expect, it } from 'vitest';
+import { describe } from 'vitest';
 import { noUncheckedCd } from '../src/rules/no-unchecked-cd.js';
 import { requireStrictMode } from '../src/rules/require-strict-mode.js';
-import { verifyShell } from './helpers.js';
 import { runShellRuleTests } from './rule-tester.js';
 
-const ERREXIT_AND_NOUNSET = [{ allowShebangOnly: true, mode: ['errexit', 'nounset'] }];
+const ERREXIT_AND_NOUNSET = [{ requiredOptions: ['errexit', 'nounset'] }];
+/** Interpreter flags are shared project facts for these fixtures. */
+const SHEBANG_SETTINGS = { sh: { strictModePrologue: { allowShebangOnly: true } } };
 
 /** The rule's single report, at line 1, column 1, for the default five-statement window. */
 function missing(missingOptions: string, prologue: string) {
@@ -37,51 +38,6 @@ function missing(missingOptions: string, prologue: string) {
   ];
 }
 
-describe('sh/require-strict-mode: reading the mode string', () => {
-  runShellRuleTests('require-strict-mode', requireStrictMode, {
-    valid: [
-      {
-        name: 'a mode with surrounding whitespace is still a set command',
-        code: 'set -eu\n',
-        options: [{ mode: '  set -eu\n' }],
-      },
-      {
-        name: 'a mode with several spaces between words is still a set command',
-        code: 'set -eu\n',
-        options: [{ mode: 'set  -eu' }],
-      },
-    ],
-    invalid: [],
-  });
-
-  /** Lints a one-line file with `mode` configured, so a bad `mode` throws. */
-  function lintWithMode(mode: string) {
-    return () =>
-      verifyShell('echo hi\n', { rules: { 'sh/require-strict-mode': ['error', { mode }] } });
-  }
-
-  it('rejects a command other than set, even when its arguments are option flags', () => {
-    expect(lintWithMode('echo -e')).toThrow(/`mode` must be a `set` command/u);
-  });
-
-  it('rejects a set command with positional parameters', () => {
-    expect(lintWithMode('set -e foo')).toThrow(/`mode` must be a `set` command/u);
-  });
-
-  it('rejects a set command that enables nothing', () => {
-    expect(lintWithMode('set')).toThrow(/`mode` must be a `set` command/u);
-  });
-
-  it('rejects a set command that disables one option among enabled ones', () => {
-    expect(lintWithMode('set -e +u')).toThrow(/`mode` must be a `set` command/u);
-  });
-
-  it('names an example prologue and the offending value in the error', () => {
-    expect(lintWithMode('set +e')).toThrow(/\(for example "set -euo pipefail"\)/u);
-    expect(lintWithMode('set +e')).toThrow(/got "set \+e"\./u);
-  });
-});
-
 describe('sh/require-strict-mode: reading the shebang under allowShebangOnly', () => {
   runShellRuleTests('require-strict-mode', requireStrictMode, {
     valid: [
@@ -89,21 +45,25 @@ describe('sh/require-strict-mode: reading the shebang under allowShebangOnly', (
         name: 'whitespace between #! and the interpreter is skipped',
         code: '#! /bin/bash -eu\necho hi\n',
         options: ERREXIT_AND_NOUNSET,
+        settings: SHEBANG_SETTINGS,
       },
       {
         name: 'trailing whitespace on the shebang line is not a second argument',
         code: '#!/bin/bash -eu \necho hi\n',
         options: ERREXIT_AND_NOUNSET,
+        settings: SHEBANG_SETTINGS,
       },
       {
         name: 'a run of spaces separates the interpreter from its one argument',
         code: '#!/bin/bash  -eu\necho hi\n',
         options: ERREXIT_AND_NOUNSET,
+        settings: SHEBANG_SETTINGS,
       },
       {
         name: 'a shebang-only file without a final newline reads its last flag letter',
         code: '#!/bin/bash -eu',
         options: ERREXIT_AND_NOUNSET,
+        settings: SHEBANG_SETTINGS,
       },
     ],
     invalid: [
@@ -111,6 +71,7 @@ describe('sh/require-strict-mode: reading the shebang under allowShebangOnly', (
         name: 'a first line that is not a shebang passes no options',
         code: '# x -eu\necho hi\n',
         options: ERREXIT_AND_NOUNSET,
+        settings: SHEBANG_SETTINGS,
         errors: missing('errexit, nounset', 'set -eu'),
         output: 'set -eu\n# x -eu\necho hi\n',
       },
@@ -118,6 +79,7 @@ describe('sh/require-strict-mode: reading the shebang under allowShebangOnly', (
         name: 'env without -S passes no options, however many words follow the shell',
         code: '#!/usr/bin/env bash -e -u\necho hi\n',
         options: ERREXIT_AND_NOUNSET,
+        settings: SHEBANG_SETTINGS,
         errors: missing('errexit, nounset', 'set -eu'),
         output: '#!/usr/bin/env bash -e -u\nset -eu\necho hi\n',
       },
@@ -157,7 +119,7 @@ describe('sh/require-strict-mode: which statements count', () => {
 });
 
 describe('sh/no-unchecked-cd: the prologue is read as require-strict-mode reads it by default', () => {
-  // `require-strict-mode`'s `allowShebangOnly` is off by default, so a `-e`
+  // The shared prologue's `allowShebangOnly` is off by default, so a `-e`
   // on the shebang line does not put the file under errexit.
   runShellRuleTests('no-unchecked-cd', noUncheckedCd, {
     valid: [],

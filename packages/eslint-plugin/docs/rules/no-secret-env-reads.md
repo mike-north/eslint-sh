@@ -69,14 +69,18 @@ The rule matches parameter expansions only. These reads are not reported:
 
 ## Options
 
-- `patterns` (`string[]`, at least one entry). Regular-expression sources tested against each
-  variable's name. They **replace** the default list. Sources use `u` (Unicode, case-sensitive):
+- `patterns` (`string[]`). Regular-expression sources tested against each
+  variable's name. They **replace** the default list; an empty list removes all defaults. Sources use `u` (Unicode, case-sensitive):
   `patterns: ['token']` does not catch `$GITHUB_TOKEN`, while `patterns: ['TOKEN']` does.
   Lowercase names such as `$sort_key` do not match the uppercase default patterns.
   See [regular-expression options](./README.md#regular-expression-options) for compilation and
   configuration errors, which name the rule, option index and source.
 
   Default: `["(_TOKEN|_SECRET|_PASSWORD|_KEY)$"]`.
+
+- `additionalPatterns` (`string[]`, default `[]`). Sources added to `patterns`, or to the
+  defaults when `patterns` is omitted. These also compile with `u` and match exact case.
+  An empty addition changes nothing; overlapping patterns report each read only once.
 
 - `allowedSinks` (`string[]`). Command names whose own arguments may read a secret-shaped variable. Wrapper-owned
   operands are not exempt.
@@ -89,11 +93,17 @@ The rule matches parameter expansions only. These reads are not reported:
   rules: {
     'sh/no-secret-env-reads': [
       'error',
-      { allowedSinks: ['vault', 'gh'], patterns: ['(_TOKEN|_SECRET|_PASSWORD|_KEY|_PAT)$'] },
+      { allowedSinks: ['vault', 'gh'], additionalPatterns: ['_PAT$'] },
     ],
   },
 }
 ```
+
+With this configuration, both `echo "$GITHUB_TOKEN"` and `echo "$ACCESS_PAT"` report;
+`echo "$access_pat"` stays clean. `{ patterns: ['^PIN$'], additionalPatterns: ['_PAT$'] }`
+reports `$PIN` and `$ACCESS_PAT`, and leaves `$GITHUB_TOKEN` alone. `{ patterns: [] }` checks no names;
+adding `additionalPatterns` to it checks only those added patterns. A lowercase addition
+`['token']` does not catch `$GITHUB_TOKEN`; flag patterns use different case semantics.
 
 Regex syntax errors fail when this rule first runs on a file, naming the rule, option and
 pattern. `--print-config` will not catch any regex syntax errors. See the

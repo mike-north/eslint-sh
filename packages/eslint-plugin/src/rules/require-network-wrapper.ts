@@ -105,7 +105,7 @@ const GIT_NETWORK_SUBCOMMANDS: WrapperRuleSubcommands = {
 /**
  * The subcommand restrictions this rule always applies: `git` counts only for
  * its network subcommands, whether it comes from the default `commands`, a
- * configured `commands`, or `alsoTreatAsNetwork`.
+ * configured `commands`, or `additionalCommands`.
  */
 const NETWORK_SUBCOMMANDS: Readonly<Record<string, WrapperRuleSubcommands>> = {
   git: GIT_NETWORK_SUBCOMMANDS,
@@ -213,7 +213,7 @@ export interface RequireNetworkWrapperOptions {
    */
   readonly wrapper?: string | WrapperSpec;
   /** Commands checked in addition to `commands` (or its default). */
-  readonly alsoTreatAsNetwork?: readonly string[];
+  readonly additionalCommands?: readonly string[];
 }
 
 /** A JSON-schema array of non-empty strings. */
@@ -278,9 +278,11 @@ function wrapperRuleConfig(
   const wrapper = shared ?? options?.wrapper;
   if (wrapper === undefined) return null;
   return {
+    // An explicit replacement (even []) selects the base; additions extend it.
+    // The factory normalizes names to a set, so overlap never multiplies reports.
     commands: [
       ...(options?.commands ?? DEFAULT_NETWORK_COMMANDS),
-      ...(options?.alsoTreatAsNetwork ?? []),
+      ...(options?.additionalCommands ?? []),
     ],
     wrapper,
     subcommands: NETWORK_SUBCOMMANDS,
@@ -309,7 +311,7 @@ export const requireNetworkWrapper = createRule<
         properties: {
           commands: STRING_LIST_SCHEMA,
           wrapper: { oneOf: [{ type: 'string', minLength: 1 }, WRAPPER_SPEC_SCHEMA] },
-          alsoTreatAsNetwork: STRING_LIST_SCHEMA,
+          additionalCommands: STRING_LIST_SCHEMA,
         },
         additionalProperties: false,
       },

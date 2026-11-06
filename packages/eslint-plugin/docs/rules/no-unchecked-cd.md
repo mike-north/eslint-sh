@@ -35,8 +35,21 @@ read as `cd`.
 by itself, so the rule is quiet there. "Prologue" is read exactly as
 [`require-strict-mode`](./require-strict-mode.md) reads it: the first five top-level statements,
 tracked in order, so a later `set +e` undoes an earlier `set -e`, and a `set -e` outside that
-window does not count. Only `set` statements count; shebang flags do not. Set
-`ignoreWhenErrexit` to `false` to report anyway.
+window does not count. Those are the defaults. Both rules read the shared project definition:
+
+```js
+{
+  settings: { sh: { strictModePrologue: { allowShebangOnly: true, withinStatements: 10 } } },
+  rules: { 'sh/no-unchecked-cd': 'error' },
+}
+```
+
+With this definition, `#!/bin/bash -e` counts and a `set -e` at statement six counts for both
+rules. The defaults are `allowShebangOnly: false` (shebang flags are bypassed by
+`bash script.sh`) and `withinStatements: 5`. Invalid explicit values throw a named shared-setting
+configuration error; the fields are not per-rule options. See
+[the shared prologue definition](./require-strict-mode.md#shared-prologue-definition).
+Set `ignoreWhenErrexit` to `false` to report anyway.
 
 **Files run by bats.** With `languageOptions.dialect` set to `"bats"`, a bare `cd` (or `pushd` or
 `popd`) written directly in the body of a `@test` block, or of a top-level `setup`, `teardown`,

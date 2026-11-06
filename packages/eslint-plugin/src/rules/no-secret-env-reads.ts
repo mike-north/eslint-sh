@@ -56,6 +56,8 @@ export interface NoSecretEnvReadsOptions {
    * {@link DEFAULT_PATTERNS} entirely.
    */
   readonly patterns?: readonly string[];
+  /** Regex sources added to `patterns`, or to the built-in defaults when it is omitted. */
+  readonly additionalPatterns?: readonly string[];
   /**
    * Command names whose own arguments may read a secret-shaped variable. Wrapper-owned operands are still checked normally. A command
    * run by path matches by basename.
@@ -98,12 +100,17 @@ export const noSecretEnvReads = createRule<[NoSecretEnvReadsOptions?], 'secretEn
       {
         type: 'object',
         properties: {
+          additionalPatterns: {
+            type: 'array',
+            // Validate with the rule's actual Unicode/case flags in create(),
+            // so syntax and safety errors identify the original option and source.
+            items: { type: 'string' },
+          },
           patterns: {
             type: 'array',
             // The shared compiler validates Unicode syntax and identifies
             // the option index and source; flagless schema checks cannot.
             items: { type: 'string' },
-            minItems: 1,
           },
           allowedSinks: {
             type: 'array',
@@ -121,9 +128,21 @@ export const noSecretEnvReads = createRule<[NoSecretEnvReadsOptions?], 'secretEn
   },
   create(context) {
     const options = context.options[0];
-    const patterns = (options?.patterns ?? DEFAULT_PATTERNS).map((source, index) =>
-      compileUserPattern('sh/no-secret-env-reads', `patterns[${String(index)}]`, source, 'u'),
-    );
+    // An explicit replacement, including [], owns the base policy. Additions
+    // extend that base per file; compile separately to retain each option's identity.
+    const patterns = [
+      ...(options?.patterns ?? DEFAULT_PATTERNS).map((source, index) =>
+        compileUserPattern('sh/no-secret-env-reads', `patterns[${String(index)}]`, source, 'u'),
+      ),
+      ...(options?.additionalPatterns ?? []).map((source, index) =>
+        compileUserPattern(
+          'sh/no-secret-env-reads',
+          `additionalPatterns[${String(index)}]`,
+          source,
+          'u',
+        ),
+      ),
+    ];
     const allowedSinks = new Set(options?.allowedSinks ?? []);
     const { sourceCode } = context;
     const transparentWrappers = resolveTransparentWrappers(context);

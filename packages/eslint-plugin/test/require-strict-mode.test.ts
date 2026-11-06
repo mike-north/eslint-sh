@@ -21,7 +21,6 @@ import { describe, expect, it } from 'vitest';
 import shPlugin from '../src/index.js';
 import { requireStrictMode } from '../src/rules/require-strict-mode.js';
 import { runShellRuleTests } from './rule-tester.js';
-import { verifyShell } from './helpers.js';
 
 const DEFAULT_PROLOGUE = 'set -euo pipefail';
 const ALL_DEFAULT_MISSING = 'errexit, nounset, pipefail';
@@ -82,60 +81,61 @@ describe('sh/require-strict-mode', () => {
 
       // AC3: options.
       {
-        name: 'AC3: mode as a string prologue',
+        name: 'AC3: required long option names',
         code: 'set -eu\n',
-        options: [{ mode: 'set -eu' }],
+        options: [{ requiredOptions: ['errexit', 'nounset'] }],
       },
       {
-        name: 'AC3: mode as a list of option names',
+        name: 'AC3: requiredOptions as a list of option names',
         code: 'set -o nounset\nset -e\n',
-        options: [{ mode: ['errexit', 'nounset'] }],
+        options: [{ requiredOptions: ['errexit', 'nounset'] }],
       },
       {
         name: 'AC3: withinStatements widens the window',
         code: 'echo 1\necho 2\necho 3\necho 4\necho 5\necho 6\nset -euo pipefail\n',
-        options: [{ withinStatements: 7 }],
+        settings: { sh: { strictModePrologue: { withinStatements: 7 } } },
       },
       {
         name: 'AC3: allowShebangOnly accepts env -S shell options',
         code: '#!/usr/bin/env -S bash -euo pipefail\necho hi\n',
-        options: [{ allowShebangOnly: true }],
+        settings: { sh: { strictModePrologue: { allowShebangOnly: true } } },
       },
       {
         name: 'AC3: allowShebangOnly accepts one flag word after the interpreter',
         code: '#!/bin/bash -eu\necho hi\n',
-        options: [{ allowShebangOnly: true, mode: ['errexit', 'nounset'] }],
+        options: [{ requiredOptions: ['errexit', 'nounset'] }],
+        settings: { sh: { strictModePrologue: { allowShebangOnly: true } } },
       },
       {
         name: 'AC3: allowShebangOnly combines shebang options with set statements',
         code: '#!/bin/bash -e\nset -uo pipefail\n',
-        options: [{ allowShebangOnly: true }],
+        settings: { sh: { strictModePrologue: { allowShebangOnly: true } } },
       },
 
       // AC5: the POSIX interaction.
       {
-        name: 'AC5: a POSIX file with set -eu is clean when mode omits pipefail',
+        name: 'AC5: a POSIX file with set -eu is clean when requiredOptions omits pipefail',
         code: '#!/bin/sh\nset -eu\necho hi\n',
-        options: [{ mode: ['errexit', 'nounset'] }],
+        options: [{ requiredOptions: ['errexit', 'nounset'] }],
         languageOptions: { dialect: 'posix' },
       },
 
       // #133: the dialect-dependent default, valid side.
       {
-        name: '#133 AC1: a POSIX file with set -eu is clean with no configured mode',
+        name: '#133 AC1: a POSIX file with set -eu is clean with no configured requiredOptions',
         code: '#!/bin/sh\nset -eu\necho hi\n',
         languageOptions: POSIX,
       },
       {
-        name: '#133 AC1: an empty options object leaves mode unconfigured',
+        name: '#133 AC1: an empty options object leaves requiredOptions unconfigured',
         code: '#!/bin/sh\nset -eu\necho hi\n',
         options: [{}],
         languageOptions: POSIX,
       },
       {
-        name: '#133 AC1: other options do not configure mode',
+        name: '#133 AC1: other options do not configure requiredOptions',
         code: '#!/bin/sh\necho 1\nset -eu\n',
-        options: [{ withinStatements: 2 }],
+        settings: { sh: { strictModePrologue: { withinStatements: 2 } } },
         languageOptions: POSIX,
       },
       {
@@ -144,9 +144,9 @@ describe('sh/require-strict-mode', () => {
         languageOptions: POSIX,
       },
       {
-        name: '#133 AC1: a configured mode with pipefail wins under posix',
+        name: '#133 AC1: a configured requiredOptions with pipefail wins under posix',
         code: '#!/bin/sh\nset -euo pipefail\necho hi\n',
-        options: [{ mode: 'set -euo pipefail' }],
+        options: [{ requiredOptions: ['errexit', 'nounset', 'pipefail'] }],
         languageOptions: POSIX,
       },
       {
@@ -222,44 +222,44 @@ describe('sh/require-strict-mode', () => {
       {
         name: 'AC3: withinStatements narrows the window',
         code: 'echo 1\necho 2\nset -euo pipefail\n',
-        options: [{ withinStatements: 2 }],
+        settings: { sh: { strictModePrologue: { withinStatements: 2 } } },
         errors: missing(ALL_DEFAULT_MISSING, { window: 'the first 2 statements' }),
         output: 'set -euo pipefail\necho 1\necho 2\nset -euo pipefail\n',
       },
       {
         name: 'AC3: withinStatements of 1 is worded in the singular',
         code: 'echo 1\nset -euo pipefail\n',
-        options: [{ withinStatements: 1 }],
+        settings: { sh: { strictModePrologue: { withinStatements: 1 } } },
         errors: missing(ALL_DEFAULT_MISSING, { window: 'the first statement' }),
         output: 'set -euo pipefail\necho 1\nset -euo pipefail\n',
       },
       {
-        name: 'AC3: a string mode is inserted verbatim',
+        name: 'AC3: required names use canonical short flags',
         code: 'echo hi\n',
-        options: [{ mode: 'set -o errexit -o nounset' }],
-        errors: missing('errexit, nounset', { prologue: 'set -o errexit -o nounset' }),
-        output: 'set -o errexit -o nounset\necho hi\n',
+        options: [{ requiredOptions: ['errexit', 'nounset'] }],
+        errors: missing('errexit, nounset', { prologue: 'set -eu' }),
+        output: 'set -eu\necho hi\n',
       },
       {
-        name: 'AC3: a list mode is spelled with short flags and a trailing -o',
+        name: 'AC3: a required option list is spelled with short flags and a trailing -o',
         code: 'echo hi\n',
-        options: [{ mode: ['errexit', 'nounset', 'pipefail'] }],
+        options: [{ requiredOptions: ['errexit', 'nounset', 'pipefail'] }],
         errors: missing('errexit, nounset, pipefail'),
         output: 'set -euo pipefail\necho hi\n',
       },
       {
-        name: 'AC3: a list mode keeps its order and spells extra long-only options as -o',
+        name: 'AC3: a required option list keeps its order and spells extra long-only options as -o',
         code: 'echo hi\n',
-        options: [{ mode: ['nounset', 'pipefail', 'errexit', 'posix'] }],
+        options: [{ requiredOptions: ['nounset', 'pipefail', 'errexit', 'posix'] }],
         errors: missing('nounset, pipefail, errexit, posix', {
           prologue: 'set -ueo pipefail -o posix',
         }),
         output: 'set -ueo pipefail -o posix\necho hi\n',
       },
       {
-        name: 'AC3: a list mode of only long-only options',
+        name: 'AC3: a required option list of only long-only options',
         code: 'echo hi\n',
-        options: [{ mode: ['pipefail'] }],
+        options: [{ requiredOptions: ['pipefail'] }],
         errors: missing('pipefail', { prologue: 'set -o pipefail' }),
         output: 'set -o pipefail\necho hi\n',
       },
@@ -272,14 +272,16 @@ describe('sh/require-strict-mode', () => {
       {
         name: 'AC3: allowShebangOnly ignores several words after a direct interpreter',
         code: '#!/bin/bash -e -u\necho hi\n',
-        options: [{ allowShebangOnly: true, mode: ['errexit', 'nounset'] }],
+        options: [{ requiredOptions: ['errexit', 'nounset'] }],
+        settings: { sh: { strictModePrologue: { allowShebangOnly: true } } },
         errors: missing('errexit, nounset', { prologue: 'set -eu' }),
         output: '#!/bin/bash -e -u\nset -eu\necho hi\n',
       },
       {
         name: 'AC3: allowShebangOnly ignores flags after env without -S',
         code: '#!/usr/bin/env bash -eu\necho hi\n',
-        options: [{ allowShebangOnly: true, mode: ['errexit', 'nounset'] }],
+        options: [{ requiredOptions: ['errexit', 'nounset'] }],
+        settings: { sh: { strictModePrologue: { allowShebangOnly: true } } },
         errors: missing('errexit, nounset', { prologue: 'set -eu' }),
         output: '#!/usr/bin/env bash -eu\nset -eu\necho hi\n',
       },
@@ -333,7 +335,7 @@ describe('sh/require-strict-mode', () => {
       {
         name: 'AC5: a POSIX file is fixed with set -eu, not forced to add pipefail',
         code: '#!/bin/sh\necho hi\n',
-        options: [{ mode: ['errexit', 'nounset'] }],
+        options: [{ requiredOptions: ['errexit', 'nounset'] }],
         languageOptions: { dialect: 'posix' },
         errors: missing('errexit, nounset', { prologue: 'set -eu' }),
         output: '#!/bin/sh\nset -eu\necho hi\n',
@@ -370,17 +372,17 @@ describe('sh/require-strict-mode', () => {
         output: '#!/bin/sh\nset -eu\necho hi\n',
       },
       {
-        name: '#133 AC1: a configured string mode with pipefail wins under posix',
+        name: '#133 AC1: a configured required options with pipefail wins under posix',
         code: '#!/bin/sh\necho hi\n',
-        options: [{ mode: 'set -euo pipefail' }],
+        options: [{ requiredOptions: ['errexit', 'nounset', 'pipefail'] }],
         languageOptions: POSIX,
         errors: missing(ALL_DEFAULT_MISSING),
         output: '#!/bin/sh\nset -euo pipefail\necho hi\n',
       },
       {
-        name: '#133 AC1: a configured list mode with pipefail wins under posix',
+        name: '#133 AC1: a configured option list with pipefail wins under posix',
         code: '#!/bin/sh\nset -eu\n',
-        options: [{ mode: ['errexit', 'nounset', 'pipefail'] }],
+        options: [{ requiredOptions: ['errexit', 'nounset', 'pipefail'] }],
         languageOptions: POSIX,
         errors: missing('pipefail'),
         output: '#!/bin/sh\nset -euo pipefail\nset -eu\n',
@@ -457,42 +459,6 @@ describe('sh/require-strict-mode', () => {
         output: null,
       },
     ],
-  });
-});
-
-describe('sh/require-strict-mode configuration errors (AC3)', () => {
-  it('rejects a string mode that is not a set command', () => {
-    expect(() =>
-      verifyShell('echo hi\n', {
-        rules: { 'sh/require-strict-mode': ['error', { mode: 'echo hi' }] },
-      }),
-    ).toThrow(/`mode` must be a `set` command/u);
-  });
-
-  it('rejects a string mode that disables an option', () => {
-    expect(() =>
-      verifyShell('echo hi\n', {
-        rules: { 'sh/require-strict-mode': ['error', { mode: 'set +e' }] },
-      }),
-    ).toThrow(/`mode` must be a `set` command/u);
-  });
-
-  it('rejects an option name set does not have', () => {
-    expect(() =>
-      verifyShell('echo hi\n', {
-        rules: { 'sh/require-strict-mode': ['error', { mode: ['errexitt'] }] },
-      }),
-    ).toThrow(
-      /Key "sh\/require-strict-mode"[\s\S]*"errexitt" should be equal to one of the allowed values/u,
-    );
-  });
-
-  it('rejects a withinStatements below 1', () => {
-    expect(() =>
-      verifyShell('echo hi\n', {
-        rules: { 'sh/require-strict-mode': ['error', { withinStatements: 0 }] },
-      }),
-    ).toThrow(/Key "sh\/require-strict-mode"[\s\S]*Value 0 should be >= 1/u);
   });
 });
 
