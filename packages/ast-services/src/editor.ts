@@ -260,7 +260,7 @@ function compareEdits(a: QueuedEdit, b: QueuedEdit): number {
  *
  * @public
  */
-export function createEditor(text: string, options: EditorOptions = {}): Editor {
+function createEditor(text: string, options: EditorOptions = {}): Editor {
   const parsed = parseWithPositionsSync(text, serviceParseOptions('createEditor', options));
   const byteToUtf16 = buildByteToUtf16(text);
   const heredocBodyEnds = findHeredocBodyEnds(parsed, text, byteToUtf16);
@@ -322,3 +322,5 @@ export function createEditor(text: string, options: EditorOptions = {}): Editor 
     },
   };
 }
+
+export { createEditor };

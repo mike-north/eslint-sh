@@ -13,7 +13,7 @@ The result is not re-parsed; a caller who needs to know it is still valid shell 
 **Signature:**
 
 ```typescript
-export declare function createEditor(text: string, options?: EditorOptions): Editor;
+declare function createEditor(text: string, options?: EditorOptions): Editor;
 ```
 
 ## Parameters

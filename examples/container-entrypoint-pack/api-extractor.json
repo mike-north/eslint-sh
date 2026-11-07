@@ -1,0 +1,33 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/api-extractor/v7/api-extractor.schema.json",
+  "mainEntryPointFilePath": "<projectFolder>/dist/index.d.ts",
+  "apiReport": {
+    "enabled": true,
+    "reportFolder": "<projectFolder>/api-report"
+  },
+  "docModel": {
+    "enabled": true,
+    "apiJsonFilePath": "<projectFolder>/temp/example-container-entrypoint-pack.api.json"
+  },
+  "dtsRollup": {
+    "enabled": false
+  },
+  "tsdocMetadata": {
+    "enabled": false
+  },
+  // ESLint imports plugin-kit from CJS, whose declaration points at types.cts source.
+  // Analyze the equivalent shipped ESM declarations and prefer types.d.ts over types.ts.
+  "compiler": {
+    "overrideTsconfig": {
+      "extends": "./tsconfig.json",
+      "compilerOptions": {
+        "moduleSuffixes": [".d", ""],
+        "paths": {
+          "@eslint/plugin-kit": [
+            "../../packages/eslint-plugin/node_modules/@eslint/plugin-kit/dist/esm/index.d.ts"
+          ]
+        }
+      }
+    }
+  }
+}

@@ -103,7 +103,7 @@ import { BUILTIN_WRAPPER } from './transparent-wrappers.js';
  *
  * @internal
  */
-export interface NoMaskedExitStatusOptions {
+interface NoMaskedExitStatusOptions {
   /** Report only where `errexit` is known to be on. Defaults to `false`. */
   readonly onlyWithErrexit?: boolean;
   /**
@@ -117,7 +117,7 @@ export interface NoMaskedExitStatusOptions {
 }
 
 /** Message ids this rule reports with. @internal */
-export type NoMaskedExitStatusMessageId =
+type NoMaskedExitStatusMessageId =
   'maskedExitStatus' | 'declareThenAssign' | 'assignThenExport' | 'assignThenReadonly';
 
 /** Every declaration builtin the rule can check; the default for `builtins`. */
@@ -638,10 +638,7 @@ function splitText(
 }
 
 /** Built-in rule `sh/no-masked-exit-status`. @internal */
-export const noMaskedExitStatus = createRule<
-  [NoMaskedExitStatusOptions],
-  NoMaskedExitStatusMessageId
->({
+const noMaskedExitStatus = createRule<[NoMaskedExitStatusOptions], NoMaskedExitStatusMessageId>({
   name: 'no-masked-exit-status',
   meta: {
     type: 'problem',
@@ -805,3 +802,5 @@ export const noMaskedExitStatus = createRule<
     };
   },
 });
+
+export { noMaskedExitStatus };

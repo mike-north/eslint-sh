@@ -9,3 +9,6 @@ pnpm-lock.yaml
 # Process artifacts from the spec-driven-development workflow; gitignored via
 # their own nested .superpowers/sdd/.gitignore, not part of the shipped repo.
 .superpowers/
+
+# The ecosystem responsibility map is copied verbatim from the owner.
+AGENTS.md

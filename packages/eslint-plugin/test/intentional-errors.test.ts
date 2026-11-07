@@ -233,7 +233,9 @@ describe('extension and shared policy failures through ESLint', () => {
   });
 
   it.each([
-    [() => undefined, 'settings.sh.declarationConvention.declaredCommands'],
+    // Keep the deliberately invalid result explicit; contextual inference through Linter
+    // would otherwise infer a recursive any return type before the runtime validation.
+    [(): undefined => undefined, 'settings.sh.declarationConvention.declaredCommands'],
     [
       () => [{ name: 'tool', kind: 'unknown' }],
       'settings.sh.declarationConvention.declaredCommands[0]',

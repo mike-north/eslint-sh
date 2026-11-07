@@ -27,6 +27,7 @@ function isWorldWritable(mode: string): boolean {
   return NUMERIC_WORLD_WRITABLE.test(mode) || SYMBOLIC_WORLD_WRITABLE.test(mode);
 }
 
+/** Reports chmod modes that grant write access to other users. @public */
 export const noWorldWritableChmod = defineShellRule({
   meta: {
     type: 'problem',

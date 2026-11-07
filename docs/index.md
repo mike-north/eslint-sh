@@ -102,5 +102,23 @@ It tracks the plugin's pinned `sh-ast` minor, so an `sh-ast` 0.x minor bump is a
 
 
 </td></tr>
+<tr><td>
+
+[example-container-entrypoint-pack](./example-container-entrypoint-pack.md)
+
+
+</td><td>
+
+
+</td></tr>
+<tr><td>
+
+[example-shell-rule-pack](./example-shell-rule-pack.md)
+
+
+</td><td>
+
+
+</td></tr>
 </tbody></table>
 
