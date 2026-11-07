@@ -54,7 +54,9 @@ the same PR.
   covers committed docs, so a new package or API change silently ships stale docs otherwise.
   Same applies when adding a package.
 - Changesets required for any published-package behavior or public-type change (not docs/CI).
-  Never a `major` bump without an issue explicitly authorizing it.
+  All packages stay in the 0.x series until the owner declares the shape stable.
+  `pnpm check:release-series` rejects major changesets and stable public versions
+  (including the next Changesets plan); there is no override flag.
 - Commit author: `Mike North <michael.l.north@gmail.com>` (`--author` on every commit).
   No AI-attribution trailers.
 - Never `prettier --write` the `design/` specs — they are curated prose whose tables prettier

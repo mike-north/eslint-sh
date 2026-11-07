@@ -2,8 +2,7 @@ name: CI
 on:
   push:
     branches: [main]
-  pull_request:
-    branches: [main]
+  pull_request: {}
 # Read-only by default. The job only checks out, installs, builds and tests.
 permissions:
   contents: read
@@ -34,6 +33,7 @@ jobs:
           tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP/actionlint" actionlint
           echo "$RUNNER_TEMP/actionlint" >> "$GITHUB_PATH"
       - run: pnpm install --frozen-lockfile
+      - run: pnpm check:release-series
       - run: pnpm build
       - run: pnpm check
       - run: pnpm test
