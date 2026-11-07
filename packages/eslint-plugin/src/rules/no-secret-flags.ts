@@ -26,7 +26,8 @@
  *   can still match; the `patterns` option replaces the list.
  */
 import { createRule } from './create-rule.js';
-import type { ShellNode } from '../language/syntax-view.js';
+import { compileUserPattern } from './user-pattern.js';
+import type { ShellNode, ShellNodeOf } from '../language/syntax-view.js';
 
 /**
  * The default flag-name patterns, as regex sources. A flag whose name matches
@@ -57,14 +58,11 @@ const DEFAULT_PATTERNS: readonly string[] = [
 ];
 
 /**
- * The flags every pattern is compiled with. Case-insensitive, matching the
- * default pattern's `/i`. No `u` flag: config validation checks each source
- * with ESLint's JSON-schema `regex` format, which compiles without flags, and
- * a few sources valid there are syntax errors under `u`. Adding `i` never
- * turns a valid source into an invalid one, so a pattern that passed
- * validation always compiles here.
+ * Unicode matching that ignores case for both default and custom sources.
+ * Keep the original flag name and pattern intact: lower-casing the subject
+ * would make a custom pattern containing capitals silently stop matching.
  */
-const PATTERN_FLAGS = 'i';
+const PATTERN_FLAGS = 'iu';
 
 /**
  * The rule's single options object.
@@ -74,9 +72,12 @@ const PATTERN_FLAGS = 'i';
 export interface NoSecretFlagsOptions {
   /**
    * Regex sources tested against each flag's name (the word up to, not
-   * including, its first `=`). Replaces {@link DEFAULT_PATTERNS} entirely.
+   * including, its first `=`), with Unicode case-insensitive matching.
+   * Replaces {@link DEFAULT_PATTERNS} entirely.
    */
   readonly patterns?: readonly string[];
+  /** Regex sources added to `patterns`, or to the built-in defaults when it is omitted. */
+  readonly additionalPatterns?: readonly string[];
 }
 
 /**
@@ -131,10 +132,17 @@ export const noSecretFlags = createRule<[NoSecretFlagsOptions?], 'secretFlag'>({
       {
         type: 'object',
         properties: {
+          additionalPatterns: {
+            type: 'array',
+            // Validate with the rule's actual Unicode/case flags in create(),
+            // so syntax and safety errors identify the original option and source.
+            items: { type: 'string' },
+          },
           patterns: {
             type: 'array',
-            items: { type: 'string', format: 'regex' },
-            minItems: 1,
+            // Syntax is checked with the actual flags by compileUserPattern,
+            // which also names the option index and source in errors.
+            items: { type: 'string' },
           },
         },
         additionalProperties: false,
@@ -146,13 +154,28 @@ export const noSecretFlags = createRule<[NoSecretFlagsOptions?], 'secretFlag'>({
     },
   },
   create(context) {
-    const sources = context.options[0]?.patterns ?? DEFAULT_PATTERNS;
-    const patterns = sources.map((source) => new RegExp(source, PATTERN_FLAGS));
+    const options = context.options[0];
+    // An explicit replacement, including [], owns the base policy. Additions
+    // extend that base per file; compile separately to retain each option's identity.
+    // Diagnostic rule paths follow the configured ID, including plugin registration aliases.
+    const patterns = [
+      ...(options?.patterns ?? DEFAULT_PATTERNS).map((source, index) =>
+        compileUserPattern(context.id, `patterns[${String(index)}]`, source, PATTERN_FLAGS),
+      ),
+      ...(options?.additionalPatterns ?? []).map((source, index) =>
+        compileUserPattern(
+          context.id,
+          `additionalPatterns[${String(index)}]`,
+          source,
+          PATTERN_FLAGS,
+        ),
+      ),
+    ];
     const isSecretFlag = (name: string): boolean => patterns.some((pattern) => pattern.test(name));
     const { sourceCode } = context;
 
     /** Finds every secret-shaped flag with a literal value among `args` (argv, command word first). */
-    function findSecretFlags(args: readonly ShellNode[]): SecretFlagFinding[] {
+    function findSecretFlags(args: readonly ShellNodeOf<'Word'>[]): SecretFlagFinding[] {
       const findings: SecretFlagFinding[] = [];
       // `args[0]` is the command word, not an argument.
       for (let i = 1; i < args.length; i++) {

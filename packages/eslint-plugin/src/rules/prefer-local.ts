@@ -49,6 +49,7 @@ import type { ShellNode, ShellNodeOf } from '../language/syntax-view.js';
 import { childNodes, walkShell } from '../language/syntax-view.js';
 import type { ShellSourceCode } from '../language/shell-source-code.js';
 import { createRule } from './create-rule.js';
+import { compileUserPattern } from './user-pattern.js';
 import { lineBreakOf } from '../language/line-breaks.js';
 
 /**
@@ -227,17 +228,6 @@ function scopeBindings(root: ShellNode, sourceCode: ShellSourceCode, lastpipe: b
   return found.sort((a, b) => a.node.range[0] - b.node.range[0]);
 }
 
-/** Compiles `allowPattern`, rejecting an invalid expression as a configuration error. */
-function compileAllowPattern(source: string): RegExp {
-  try {
-    return new RegExp(source, 'u');
-  } catch {
-    throw new TypeError(
-      `sh/prefer-local: \`allowPattern\` must be a valid regular expression; got ${JSON.stringify(source)}.`,
-    );
-  }
-}
-
 /** Built-in rule `sh/prefer-local`. @internal */
 export const preferLocal = createRule<[PreferLocalOptions], 'preferLocal'>({
   name: 'prefer-local',
@@ -266,12 +256,19 @@ export const preferLocal = createRule<[PreferLocalOptions], 'preferLocal'>({
   },
   create(context) {
     const { sourceCode } = context;
+    const [options] = context.options;
+    const allowed = new Set(options.allow ?? []);
+    // The configured ID owns option paths, independently of the rule's registry name.
+    const allowPattern = compileUserPattern(
+      context.id,
+      'allowPattern',
+      options.allowPattern ?? DEFAULT_ALLOW_PATTERN,
+      'u',
+    );
+    // Validate configuration in every dialect, even where the rule is inert.
     // `local` is not POSIX: under `posix` there is nothing to declare with.
     if (sourceCode.dialect === 'posix') return {};
 
-    const [options] = context.options;
-    const allowed = new Set(options.allow ?? []);
-    const allowPattern = compileAllowPattern(options.allowPattern ?? DEFAULT_ALLOW_PATTERN);
     const text = sourceCode.text;
     const lastpipe = enablesLastpipe(sourceCode.ast, sourceCode);
 

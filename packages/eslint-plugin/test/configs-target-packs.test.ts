@@ -4,11 +4,13 @@
  *
  * Every expected value is written by hand from the issue and the catalog:
  *
- * - criterion 1: `bash-3.2` is `languageOptions.shellVersion: '3.2'` plus
- *   every `compat/*` version gate (the seven rules in `docs/compat.md`);
- *   `posix-portable` is `dialect: 'posix'` plus the same gates, the
- *   shebang/dialect check, and `require-strict-mode` set to `set -eu`. The
- *   catalog-driven column check lives in `configs-rules-catalog.test.ts`.
+ * - criterion 1: `bash-3.2` is `languageOptions.minBashVersion: '3.2'` plus
+ *   twenty-one `compat/*` version gates; empty-array nounset checks require
+ *   an explicit opt-in because non-local safety contracts can cause noise.
+ *   `posix-portable` retains all twenty-two version gates, the POSIX-only
+ *   gates of issue #210, the shebang/dialect check, and `require-strict-mode`
+ *   set to `set -eu`. The catalog-driven column check lives in
+ *   `configs-rules-catalog.test.ts`.
  * - criterion 2: the posix pack and `require-strict-mode` do not fight. A
  *   `#!/bin/sh` script with `set -eu` is clean, and a script without it gets
  *   exactly one strict-mode error whose autofix (`set -eu`, no `pipefail`)
@@ -20,6 +22,7 @@
  * @see ../docs/compat.md
  * @see ../../../design/RULES.md — the `require-strict-mode` and compat pack entries
  */
+import { readFileSync } from 'node:fs';
 import { Linter } from 'eslint';
 import { defineConfig } from 'eslint/config';
 import { describe, expect, it } from 'vitest';
@@ -27,25 +30,43 @@ import sh from '../src/index.js';
 
 const text = String.raw;
 
+/** Hand-written membership shared by the target presets, excluding the Bash opt-in. */
 const COMPAT_GATES = [
+  'sh/compat/no-append-all-redirect',
   'sh/compat/no-associative-arrays',
+  'sh/compat/no-brace-sequence-padding-step',
+  'sh/compat/no-case-attributes',
+  'sh/compat/no-case-fallthrough',
   'sh/compat/no-case-modification',
   'sh/compat/no-coproc',
   'sh/compat/no-declare-g',
+  'sh/compat/no-epoch-variables',
+  'sh/compat/no-fd-variable',
+  'sh/compat/no-globstar',
   'sh/compat/no-lastpipe-semantics',
   'sh/compat/no-mapfile',
+  'sh/compat/no-nameref',
   'sh/compat/no-negative-array-index',
+  'sh/compat/no-parameter-transformation',
+  'sh/compat/no-pipe-all',
+  'sh/compat/no-printf-time-format',
+  'sh/compat/no-test-v',
+  'sh/compat/no-unicode-escape',
+  'sh/compat/no-wait-n',
 ];
+
+/** Gates every Bash satisfies, so only `posix-portable` has a use for them. */
+const POSIX_ONLY_GATES = ['sh/compat/no-double-bracket', 'sh/compat/no-let', 'sh/compat/no-source'];
 
 describe("sh.configs['bash-3.2'] membership and shape (criterion 1)", () => {
   const pack = sh.configs['bash-3.2'];
 
-  it('enables exactly the seven compat version gates, all at error', () => {
+  it('enables exactly twenty-one compat version gates, all at error', () => {
     expect(pack.rules).toEqual(Object.fromEntries(COMPAT_GATES.map((rule) => [rule, 'error'])));
   });
 
-  it('targets Bash 3.2 and nothing else through languageOptions', () => {
-    expect(pack.languageOptions).toEqual({ dialect: 'bash', shellVersion: '3.2' });
+  it('requires Bash 3.2 support through languageOptions', () => {
+    expect(pack.languageOptions).toEqual({ dialect: 'bash', minBashVersion: '3.2' });
   });
 
   it('is a files-less single object that registers this plugin and selects sh/sh', () => {
@@ -66,15 +87,14 @@ describe("sh.configs['bash-3.2'] membership and shape (criterion 1)", () => {
 describe("sh.configs['posix-portable'] membership and shape (criterion 1)", () => {
   const pack = sh.configs['posix-portable'];
 
-  it('enables the compat gates and shebang check at error, and strict mode as set -eu', () => {
+  it('enables only effective compat gates and the target/shebang consistency check', () => {
     expect(pack.rules).toEqual({
-      'sh/require-strict-mode': ['error', { mode: 'set -eu' }],
-      'sh/compat/shebang-matches-dialect': 'error',
-      ...Object.fromEntries(COMPAT_GATES.map((rule) => [rule, 'error'])),
+      'sh/shebang-matches-dialect': 'error',
+      ...Object.fromEntries([...COMPAT_GATES, ...POSIX_ONLY_GATES].map((rule) => [rule, 'error'])),
     });
   });
 
-  it('selects the posix dialect and sets no shellVersion', () => {
+  it('selects the posix dialect and sets no minBashVersion', () => {
     expect(pack.languageOptions).toEqual({ dialect: 'posix' });
   });
 
@@ -121,6 +141,39 @@ function summarize(messages: readonly Linter.LintMessage[]) {
 }
 
 describe('bash-3.2 end to end', () => {
+  /** An empty optional argument list is the old-Bash failure this opt-in checks. */
+  const emptyArraySource = [
+    '#!/usr/bin/env bash',
+    'set -euo pipefail',
+    'extra=()',
+    'run_tool "${extra[@]}"',
+    '',
+  ].join('\n');
+
+  it('does not enable the empty-array nounset rule implicitly', () => {
+    expect(sh.configs['bash-3.2'].rules).not.toHaveProperty('sh/compat/no-nounset-empty-array');
+    expect(lintWithPack('bash-3.2', emptyArraySource).messages).toEqual([]);
+  });
+
+  it.each([
+    { minBashVersion: '3.2', count: 1 },
+    { minBashVersion: '4.3', count: 1 },
+    { minBashVersion: '4.4', count: 0 },
+  ])('honors the explicit opt-in on Bash $minBashVersion', ({ minBashVersion, count }) => {
+    const config = defineConfig({
+      files: ['**/*.sh'],
+      extends: [sh.configs['bash-3.2']],
+      languageOptions: { minBashVersion },
+      rules: { 'sh/compat/no-nounset-empty-array': 'error' },
+    });
+    const messages = new Linter().verify(emptyArraySource, config, { filename: 'script.sh' });
+    expect(summarize(messages)).toEqual(
+      count === 1
+        ? [{ ruleId: 'sh/compat/no-nounset-empty-array', severity: 2, line: 4, column: 11 }]
+        : [],
+    );
+  });
+
   it('reports mapfile, an associative array and ${v,,} in a Bash 3.2 script', () => {
     const source = [
       '#!/usr/bin/env bash',
@@ -180,7 +233,47 @@ describe('posix-portable and require-strict-mode do not fight (criterion 2)', ()
   it('the pack still reports a bash shebang under the posix dialect', () => {
     const source = '#!/usr/bin/env bash\nset -eu\necho ok\n';
     expect(summarize(lintWithPack('posix-portable', source).messages).map((m) => m.ruleId)).toEqual(
-      ['sh/compat/shebang-matches-dialect'],
+      ['sh/shebang-matches-dialect'],
+    );
+  });
+});
+
+/**
+ * The sentence that introduces `posix-portable` in a markdown file: from its
+ * bullet to the first full stop followed by whitespace, with lines joined.
+ */
+function introducingSentence(relativePath: string): string {
+  const markdown = readFileSync(new URL(relativePath, import.meta.url), 'utf8');
+  const start = markdown.indexOf("- **`sh.configs['posix-portable']`**");
+  expect(start, relativePath).toBeGreaterThanOrEqual(0);
+  const sentence = /^.*?\.(?=\s)/su.exec(markdown.slice(start))?.[0] ?? '';
+  return sentence.replace(/\s+/gu, ' ');
+}
+
+describe('the sentence introducing posix-portable says what it does and does not check (issue #210)', () => {
+  it.each(['../docs/compat.md', '../../eslint-sh/README.md'])('%s', (relativePath) => {
+    const sentence = introducingSentence(relativePath);
+    expect(sentence).toContain('on dash');
+    expect(sentence).toContain('but not `local`, `echo -e`');
+    expect(sentence).toContain('does not prove a script runs under every POSIX `sh`');
+  });
+});
+
+/** The hand-written target contract excludes policy and inert compatibility checks. */
+describe('target presets contain only target-dependent findings', () => {
+  const allowed = new Set([...COMPAT_GATES, ...POSIX_ONLY_GATES, 'sh/shebang-matches-dialect']);
+  it.each(['bash-3.2', 'posix-portable'] as const)(
+    '%s stays within the target-rule allowlist',
+    (target) => {
+      for (const rule of Object.keys(sh.configs[target].rules ?? {})) {
+        expect(allowed.has(rule), rule).toBe(true);
+      }
+    },
+  );
+  it('posix-portable alone imposes no missing strict-mode policy', () => {
+    const config = defineConfig({ files: ['**/*.sh'], extends: [sh.configs['posix-portable']] });
+    expect(new Linter().verify('#!/bin/sh\necho ok\n', config, { filename: 'script.sh' })).toEqual(
+      [],
     );
   });
 });

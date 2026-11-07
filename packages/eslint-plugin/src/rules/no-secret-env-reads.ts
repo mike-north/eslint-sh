@@ -14,17 +14,26 @@
  * - Only reads are inspected: every parameter expansion (`$NAME`, `${NAME…}`)
  *   whose name matches a pattern. Assignments to such names (`API_KEY=…`)
  *   are not expansions, so they are never reported.
+ * - An expansion that never yields the value is not a read of the secret: a
+ *   length (`${#NAME}`) expands to a number, and an alternate value
+ *   (`${NAME:+word}`, `${NAME+word}`) expands to `word` or to nothing. Any
+ *   read nested in `word` is its own expansion and is judged on its own.
  * - A read that appears only inside the value of an assignment prefix of a
  *   command that runs (`TOKEN=$GITHUB_TOKEN tool`) is the recommended
  *   pattern and is clean. A read nested deeper (a command substitution in
  *   that value) belongs to the inner command and is judged there.
- * - A read in the arguments of an allow-listed sink command is clean. The
- *   command is the nearest enclosing `CallExpr`, resolved through
- *   transparent wrappers by `ShellSourceCode#resolveInvokedCommand`.
+ * - A read in an argument after the final allow-listed sink command is clean.
+ *   Wrapper-owned flags and operands receive no sink exemption. The nearest
+ *   enclosing `CallExpr` supplies argv ownership, and its resolved final
+ *   command index separates wrapper operands from the sink's arguments.
  * - Matching is a name pattern, not secret detection.
  */
+import { AlternateUnset, AlternateUnsetOrNull } from 'sh-ast/analyze';
+
+import { resolveTransparentWrappers } from './resolve-transparent-wrappers.js';
 import { createRule } from './create-rule.js';
-import type { ShellNode } from '../language/syntax-view.js';
+import { compileUserPattern } from './user-pattern.js';
+import type { ShellNode, ShellNodeOf } from '../language/syntax-view.js';
 
 /**
  * The default variable-name patterns, as regex sources. A variable whose name
@@ -42,15 +51,30 @@ const DEFAULT_PATTERNS: readonly string[] = ['(_TOKEN|_SECRET|_PASSWORD|_KEY)$']
  */
 export interface NoSecretEnvReadsOptions {
   /**
-   * Regex sources tested against each expanded variable's name. Replaces
+   * Case-sensitive Unicode regex sources tested against each expanded
+   * variable's name. Replaces
    * {@link DEFAULT_PATTERNS} entirely.
    */
   readonly patterns?: readonly string[];
+  /** Regex sources added to `patterns`, or to the built-in defaults when it is omitted. */
+  readonly additionalPatterns?: readonly string[];
   /**
-   * Command names whose arguments may read a secret-shaped variable. A
-   * command run by path matches by basename.
+   * Command names whose own arguments may read a secret-shaped variable. Wrapper-owned operands are still checked normally. A command
+   * run by path matches by basename.
    */
   readonly allowedSinks?: readonly string[];
+}
+
+/** The operators of `${NAME+word}` and `${NAME:+word}`, which expand `word`, never the value. */
+const ALTERNATE_OPERATORS: ReadonlySet<unknown> = new Set([AlternateUnset, AlternateUnsetOrNull]);
+
+/**
+ * Whether the expansion `node` can produce the variable's value. A length
+ * (`${#NAME}`) produces a number and an alternate value (`${NAME:+word}`)
+ * produces `word`, so neither exposes the secret in argv, logs or traces.
+ */
+function expandsValue(node: ShellNodeOf<'ParamExp'>): boolean {
+  return !node.length && !ALTERNATE_OPERATORS.has(node.exp?.op);
 }
 
 /** The final path segment of `command`, so `/usr/bin/vault` matches `vault`. */
@@ -76,10 +100,17 @@ export const noSecretEnvReads = createRule<[NoSecretEnvReadsOptions?], 'secretEn
       {
         type: 'object',
         properties: {
+          additionalPatterns: {
+            type: 'array',
+            // Validate with the rule's actual Unicode/case flags in create(),
+            // so syntax and safety errors identify the original option and source.
+            items: { type: 'string' },
+          },
           patterns: {
             type: 'array',
-            items: { type: 'string', format: 'regex' },
-            minItems: 1,
+            // The shared compiler validates Unicode syntax and identifies
+            // the option index and source; flagless schema checks cannot.
+            items: { type: 'string' },
           },
           allowedSinks: {
             type: 'array',
@@ -97,33 +128,65 @@ export const noSecretEnvReads = createRule<[NoSecretEnvReadsOptions?], 'secretEn
   },
   create(context) {
     const options = context.options[0];
-    const patterns = (options?.patterns ?? DEFAULT_PATTERNS).map((source) => new RegExp(source));
+    // An explicit replacement, including [], owns the base policy. Additions
+    // extend that base per file; compile separately to retain each option's identity.
+    // Diagnostic rule paths follow the configured ID, including plugin registration aliases.
+    const patterns = [
+      ...(options?.patterns ?? DEFAULT_PATTERNS).map((source, index) =>
+        compileUserPattern(context.id, `patterns[${String(index)}]`, source, 'u'),
+      ),
+      ...(options?.additionalPatterns ?? []).map((source, index) =>
+        compileUserPattern(context.id, `additionalPatterns[${String(index)}]`, source, 'u'),
+      ),
+    ];
     const allowedSinks = new Set(options?.allowedSinks ?? []);
     const { sourceCode } = context;
+    const transparentWrappers = resolveTransparentWrappers(context);
 
     const isSecretName = (name: string): boolean => patterns.some((pattern) => pattern.test(name));
 
-    /** Whether the command that `callExpr` runs, wrappers followed, is an allowed sink. */
-    function isAllowedSink(callExpr: ShellNode): boolean {
-      if (allowedSinks.size === 0) return false;
-      const effective = sourceCode.resolveInvokedCommand(callExpr)?.effective;
-      if (!effective?.static) return false;
+    /** Whether this direct argument word belongs to the final approved sink. */
+    function isAllowedSink(callExpr: ShellNodeOf<'CallExpr'>, argument: ShellNode): boolean {
+      if (allowedSinks.size === 0 || argument.type !== 'Word') {
+        return false;
+      }
+      // Sink policy names the program receiving these arguments. An interpreter's
+      // command-string selector does not change that recipient; judging its code
+      // belongs to no-dynamic-invocation rather than this explicit allowance.
+      const invoked = sourceCode.resolveInvokedCommand(callExpr, {
+        transparentWrappers,
+        embeddedCommandInterpreters: [],
+      });
+      if (!invoked?.effective.static) {
+        return false;
+      }
+      const effectiveIndex = invoked.chainIndices.at(-1);
+      if (effectiveIndex === undefined || callExpr.args.indexOf(argument) <= effectiveIndex) {
+        return false;
+      }
+      const { effective } = invoked;
       return allowedSinks.has(effective.text) || allowedSinks.has(basename(effective.text));
     }
 
     /**
-     * Whether the read at `node` is permitted: it sits in the arguments of an
-     * allowed sink, or directly in an assignment prefix of a command that runs.
+     * Whether the read at `node` is permitted: it sits in an actual argument of
+     * the final allowed sink, or in an assignment prefix of a command that runs.
      * The nearest enclosing `Assign` or `CallExpr` decides, so a read inside a
      * command substitution is judged by the inner command, not the outer one.
      */
     function isPermittedRead(node: ShellNode): boolean {
+      // Keep the direct child by identity: argument ownership needs no range
+      // arithmetic and nested commands retain their own nearest call boundary.
+      let child = node;
       for (let up = sourceCode.getParent(node); up !== undefined; up = sourceCode.getParent(up)) {
-        if (up.type === 'CallExpr') return isAllowedSink(up);
+        if (up.type === 'CallExpr') {
+          return isAllowedSink(up, child);
+        }
         if (up.type === 'Assign') {
           const owner = sourceCode.getParent(up);
           return owner?.type === 'CallExpr' && owner.args.length > 0;
         }
+        child = up;
       }
       return false;
     }
@@ -132,7 +195,7 @@ export const noSecretEnvReads = createRule<[NoSecretEnvReadsOptions?], 'secretEn
       ParamExp(node) {
         const name = node.param?.value;
         if (name === undefined || !isSecretName(name)) return;
-        if (isPermittedRead(node)) return;
+        if (!expandsValue(node) || isPermittedRead(node)) return;
         context.report({ node, messageId: 'secretEnvRead', data: { name } });
       },
     };

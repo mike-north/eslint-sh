@@ -11,7 +11,7 @@ import sh from '@eslint-sh/eslint-plugin';
  */
 export default sh;
 
-// Every named export of the plugin root (`resolveWord`, `ShellSourceCode`, the view types, …)
+// Every named export of the plugin root (rule helpers and instance/view types)
 // is re-exported unchanged, so a project that installs only `eslint-sh` can write custom rules
 // without depending on `@eslint-sh/eslint-plugin` being hoisted where it can import it.
 export * from '@eslint-sh/eslint-plugin';

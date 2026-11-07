@@ -6,7 +6,7 @@
 
 Returns an independent, editable deep copy of the sh-ast record `node` was parsed from: the first half of a printed fix. Edit the copy, then pass it to [ShellSourceCode.getPrintedReplacement()](./eslint-plugin.shellsourcecode.getprintedreplacement.md)<!-- -->.
 
-The copy is `structuredClone` of the record [ShellSourceCode.getSyntax()](./eslint-plugin.shellsourcecode.getsyntax.md) returns. sh-ast documents and tests ordinary `structuredClone` as the supported way to make an independent editable copy of a syntax subtree (sh-ast 0.7.0 README, "Editing and printing"), so no second parse is involved. The copy owns its records, arrays, positions and byte buffers. Editing it leaves this file's original syntax, its lint view, its cached traversal and the answers of view-aware helpers such as `resolveWord` and [ShellSourceCode.resolveWordText()](./eslint-plugin.shellsourcecode.resolvewordtext.md) unchanged. Each call returns a new copy.
+The copy is `structuredClone` of the record [ShellSourceCode.getSyntax()](./eslint-plugin.shellsourcecode.getsyntax.md) returns. sh-ast documents and tests ordinary `structuredClone` as the supported way to make an independent editable copy of a syntax subtree (sh-ast 0.7.0 README, "Editing and printing"), so no second parse is involved. The copy owns its records, arrays, positions and byte buffers. Editing it leaves this file's original syntax, its lint view, its cached traversal and the answers of view-aware helpers such as [ShellSourceCode.resolveWord()](./eslint-plugin.shellsourcecode.resolveword.md) and [ShellSourceCode.resolveWordText()](./eslint-plugin.shellsourcecode.resolvewordtext.md) unchanged. Each call returns a new copy.
 
 The copy's position fields keep their original values, and the copy has no view node: [ShellSourceCode.getViewNode()](./eslint-plugin.shellsourcecode.getviewnode.md)<!-- -->, [ShellSourceCode.getIndexFromSyntaxPos()](./eslint-plugin.shellsourcecode.getindexfromsyntaxpos.md) and the parse's position snapshot describe the original source, not the edit. Keep `node` to know which source range the fix replaces.
 
@@ -60,5 +60,5 @@ A deep copy of `node`<!-- -->'s original sh-ast record.
 
 ## Exceptions
 
-TypeError when `node` has no original record in this file: an auxiliary view (such as the `Slice` of `${x:1:2}`<!-- -->), a view node of another file, or an object that did not come from the parser.
+TypeError with `ESLINT_SH_FOREIGN_VIEW_NODE` when `node` has no original record in this file: an auxiliary view (such as the `Slice` of `${x:1:2}`<!-- -->), a view node of another file, or an object that did not come from the parser.
 

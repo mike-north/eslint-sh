@@ -19,13 +19,13 @@ import type { ShellCommandSite, ShellRuleContext } from '@eslint-sh/eslint-plugi
 /** The rule's one options object; `commands` defaults to `[]`. */
 type Options = [{ commands?: string[] }?];
 
-/** Reports `site` when the command it runs, after wrappers, is in `listed`. */
+/** Reports the program named by `site`, after wrappers, including interpreters running strings. */
 function reportIfListed(
   context: ShellRuleContext<Options, 'listed'>,
   site: ShellCommandSite,
   listed: ReadonlySet<string>,
 ): void {
-  const { effective } = site.resolveInvokedCommand();
+  const { effective } = site.resolveInvokedCommand({ embeddedCommandInterpreters: [] });
   if (effective.static && listed.has(effective.text)) {
     context.report({ node: site.node, messageId: 'listed', data: { name: effective.text } });
   }

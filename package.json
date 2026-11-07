@@ -6,7 +6,7 @@
   "devDependencies": {
     "@api-extractor-tools/eslint-plugin": "^0.1.1",
     "@changesets/changelog-github": "^1.0.0",
-    "@changesets/cli": "^2.31.1",
+    "@changesets/cli": "^3.0.3",
     "@microsoft/api-documenter": "^7.30.13",
     "@microsoft/api-extractor": "^7.59.0",
     "@types/node": "^26.1.1",
@@ -15,15 +15,17 @@
     "eslint-config-prettier": "^10.1.8",
     "husky": "^9.1.7",
     "knip": "^6.26.0",
-    "lint-staged": "^17.2.0",
-    "marked": "^18.1.2",
-    "nx": "^23.1.0",
+    "lint-staged": "^17.6.0",
+    "marked": "^18.1.3",
+    "nx": "^24.0.3",
     "prettier": "^3.9.5",
     "rimraf": "^6.1.3",
+    "sh-ast": "^0.10.0",
     "syncpack": "^15.3.3",
     "typescript": "6.0.3",
     "typescript-eslint": "^8.68.0",
-    "vitest": "^4.1.10"
+    "vitest": "^4.1.10",
+    "yaml": "^2.9.0"
   },
   "engines": {
     "node": ">=22.13.0"
@@ -34,7 +36,7 @@
     "shell"
   ],
   "license": "MIT",
-  "packageManager": "pnpm@11.12.0",
+  "packageManager": "pnpm@12.16.1",
   "private": true,
   "scripts": {
     "build": "NX_TUI=false nx run-many -t build --exclude=eslint-sh-workspace",
@@ -54,15 +56,21 @@
     "fix:syncpack": "syncpack fix && syncpack format",
     "prepare": "husky",
     "release": "pnpm build && changeset publish",
+    "fuzz": "node scripts/fuzz/fuzz.mjs",
     "soak:corpus": "node scripts/corpus-soak/soak.mjs",
-    "test": "NX_TUI=false nx run-many -t test --exclude=eslint-sh-workspace && pnpm run test:soak-compare && pnpm run test:soak-checks && pnpm run test:docs-drift && pnpm run test:release-configuration && pnpm run test:eslint-peer-range",
+    "soak:shellcheck-coverage": "node scripts/corpus-soak/shellcheck-coverage.mjs",
+    "test": "NX_TUI=false nx run-many -t test --exclude=eslint-sh-workspace && pnpm run test:soak-compare && pnpm run test:soak-checks && pnpm run test:soak-coverage && pnpm run test:fuzz && pnpm run test:docs-drift && pnpm run test:release-configuration && pnpm run test:eslint-peer-range && pnpm run test:compat-matrix && pnpm run test:declaration-rollups",
     "test:soak-compare": "node --test scripts/corpus-soak/compare.test.mjs",
+    "test:fuzz": "node --test scripts/fuzz/generator.test.mjs scripts/fuzz/properties.test.mjs scripts/fuzz/sandbox.test.mjs scripts/fuzz/fuzz-ci.test.mjs",
     "test:docs-drift": "bash scripts/check-docs-drift.test.sh",
     "version-packages": "changeset version",
     "test:candidate": "pnpm --filter @eslint-sh/eslint-plugin run test:candidate && pnpm --filter eslint-sh run test",
     "test:release-configuration": "node --test scripts/release-configuration.test.mjs",
     "test:eslint-peer-range": "node --test scripts/eslint-peer-range.test.mjs",
-    "test:soak-checks": "node --test scripts/corpus-soak/fix-checks.test.mjs"
+    "test:compat-matrix": "node --test scripts/compat-matrix/*.test.mjs",
+    "test:declaration-rollups": "node --test scripts/declaration-rollups.test.mjs",
+    "test:soak-checks": "node --test scripts/corpus-soak/fix-checks.test.mjs",
+    "test:soak-coverage": "node --test scripts/corpus-soak/shellcheck-coverage.test.mjs"
   },
   "type": "module"
 }

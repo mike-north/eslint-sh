@@ -13,7 +13,7 @@ The result is not re-parsed; a caller who needs to know it is still valid shell 
 **Signature:**
 
 ```typescript
-export declare function createEditor(text: string, options?: ParseOptions): Editor;
+export declare function createEditor(text: string, options?: EditorOptions): Editor;
 ```
 
 ## Parameters
@@ -57,12 +57,12 @@ options
 
 </td><td>
 
-ParseOptions
+[EditorOptions](./ast-services.editoroptions.md)
 
 
 </td><td>
 
-_(Optional)_ Parser options passed to `sh-ast`<!-- -->. Comments are kept unless `KeepComments`  says otherwise, so comment nodes can be edited.
+_(Optional)_ Project dialect and filename. Comments are always kept so they can be edited.
 
 
 </td></tr>
@@ -76,5 +76,7 @@ The editing session.
 
 ## Exceptions
 
-The `sh-ast` `ParseError`<!-- -->, `LangError` or `InputError` when `text` cannot be parsed.
+TypeError with `ESLINT_SH_SERVICE_OPTION` for invalid project options or removed names.
+
+The `sh-ast` `ParseError` (`SH_AST_SYNTAX_PARSE`<!-- -->), `LangError` (`SH_AST_SYNTAX_LANG`<!-- -->)  or `InputError` (`SH_AST_SYNTAX_INPUT`<!-- -->) when `text` cannot be parsed. These errors pass through  with their original objects and causes, rather than becoming configuration errors.  Native nesting refusals (`ShParseMaxDepthError`<!-- -->, `SH_AST_PARSE_MAX_DEPTH`<!-- -->) also propagate unchanged;  no editor or partial tree is returned. Unicode source characters are preserved.  Traversal/bridge failures (`SH_AST_WALK_PANIC`<!-- -->, `SH_AST_INTERNAL`<!-- -->) also pass through unchanged.
 

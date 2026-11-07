@@ -23,9 +23,12 @@ project's `"type"` field.
 
 ## 1. Pick a selector from the cookbook
 
-The cookbook's `:command` [launch class](./selectors.md#the-six-launch-classes) matches every
-`CallExpr` node — every shell command invocation. That's the selector this tutorial's rule listens
-on; `create()` then narrows further (is the command `rm`? does it pass recursive and force short
+The cookbook's `:command` [launch class](./selectors.md#the-six-launch-classes) matches
+`CallExpr` nodes with a command word, exactly the calls in `sourceCode.getCommandSites()`.
+An assignment-only statement such as `FOO=1` does not match; `FOO=1 jq .`, `true`, `:`, and
+dynamic invocations such as `"$tool" file` do. Select `CallExpr` directly to include
+assignment-only calls. This tutorial's rule listens on `:command`; `create()` then narrows further
+(is the command `rm`? does it pass recursive and force short
 flags, such as `-rf`, `-fr`, or `-r -f`?) the same way a hand-written rule narrows any other
 selector-first ESLint rule.
 
@@ -46,15 +49,15 @@ selector-first ESLint rule.
  * for it, so ESLint refuses to run the rule on a file of any other language.
  *
  * Built on the `:command` launch class from the selector cookbook
- * (`../selectors.md`) — `:command` matches every `CallExpr`, so `create()`
+ * (`../selectors.md`) — `:command` matches calls with a command word, so `create()`
  * narrows further by inspecting the command word and its flag arguments,
  * exactly the pattern the cookbook's intro describes ("writing a rule as a
  * selector string rather than a `create()` full of manual type checks" —
  * here the selector does the node-type narrowing, `create()` only does the
  * domain-specific check).
  *
- * Flag words are resolved with `@eslint-sh/eslint-plugin`'s view-aware
- * `resolveWord` (backed by `sh-ast/analyze`) rather than a
+ * Flag words are resolved with `context.sourceCode.resolveWord`
+ * (backed by `sh-ast/analyze`) rather than a
  * hand-rolled scan: a word is only treated as a short-option cluster
  * when it is *statically* that string (bare or
  * quoted literal concatenations). Recursive (`r`/`R`) and force (`f`)
@@ -64,16 +67,14 @@ selector-first ESLint rule.
  * A word containing a `ParamExp`/`CmdSubst`/`ArithmExp`/
  * `ProcSubst` resolves to `{ static: false, reason }` (`'expansion'`,
  * `'tilde'`, `'glob'`, …) rather than being silently erased into a static
- * match — see `resolveWord`'s API docs. Importing
- * it from the plugin package (rather than `sh-ast/analyze` directly) means
- * a project that installs only `@eslint-sh/eslint-plugin` has everything
- * this rule needs, with no separate `sh-ast` install or npm-hoisting
- * reliance.
+ * match — see `ShellSourceCode.resolveWord`'s API docs. The source instance
+ * comes from ESLint, so the rule needs no separate `sh-ast` install or
+ * dependency-hoisting reliance.
  *
  * @see ../custom-rule-tutorial.md — the tutorial this rule backs
  * @see ../selectors.md — the `:command` launch class
  */
-import { defineShellRule, resolveWord } from '@eslint-sh/eslint-plugin';
+import { defineShellRule } from '@eslint-sh/eslint-plugin';
 
 const noRmRf = defineShellRule({
   meta: {
@@ -91,7 +92,7 @@ const noRmRf = defineShellRule({
       ':command'(node) {
         const args = node.args ?? [];
         const words = args.map((arg) => {
-          const resolved = resolveWord(arg, { context: 'command-argument' });
+          const resolved = context.sourceCode.resolveWord(arg);
           return resolved.static ? resolved.text : null;
         });
 
@@ -138,14 +139,15 @@ compile error. Everything else in `meta`, including your own `docs.url`, is kept
 
 A few things worth calling out:
 
-- `defineShellRule` and `resolveWord` both come from `@eslint-sh/eslint-plugin` (or the umbrella
-  `eslint-sh`). A rule needs no other package: not `sh-ast`, and not `@eslint/core`.
+- `defineShellRule` comes from `@eslint-sh/eslint-plugin` (or the umbrella `eslint-sh`).
+  ESLint supplies `context.sourceCode`, including its word-resolution method. A rule needs no
+  separate `sh-ast` or `@eslint/core` dependency.
 - The listener key, `':command'`, is a selector string — one of the [six launch
   classes](./selectors.md#the-six-launch-classes) — not a bare node-type name. ESLint's
   `esquery`-based rule-listener matching (via `ShellLanguage.matchesSelectorClass`) treats it
   exactly like any other selector key such as `CallExpr` or `CallExpr[args.0.parts.0.value='jq']`.
-- `resolveWord(arg, { context: 'command-argument' })` — exported from `@eslint-sh/eslint-plugin`
-  (using the raw Word associated with the lint view) — is the correct way to ask "is this word statically the string X":
+- `context.sourceCode.resolveWord(arg)` uses the raw Word associated with the lint view and
+  defaults to command-argument context for `CallExpr.args`. It is the way to ask "is this word statically the string X":
   it returns `{ static: true, text }` for a bare or
   quoted literal (`rm`, `'r'm`, `"-rf"` all resolve), and `{ static: false, reason }` the moment any
   part of the word depends on a `ParamExp`/`CmdSubst`/`ArithmExp`/`ProcSubst` — never inventing a
@@ -421,6 +423,11 @@ with, so you don't install `sh-ast` and its version always matches the records `
 They track the plugin's pinned `sh-ast` minor: an `sh-ast` 0.x minor bump is a minor release of the
 plugin.
 
+The low-level `/syntax` export `printSync` retains upstream behavior: literal vertical tabs and
+form feeds can change during printing, including inside quotes. It does not apply the high-level
+content refusal used by `format` or `getPrintedReplacement`. For an ESLint printed fix, use
+`getPrintedReplacement`, which refuses these values with `TypeError`.
+
 ## 8. Printed fixes
 
 Some fixes are easier to describe as an edit to the syntax than as new text. Turning
@@ -431,13 +438,14 @@ into an ESLint fix:
 - `getEditableSyntax(node)` returns an independent copy of the sh-ast record `node` was parsed
   from. It is an ordinary `structuredClone` of that record, which sh-ast documents as the supported
   way to get an editable copy. Edit the copy freely: the original record that `getSyntax` returns,
-  the lint view, and helpers such as `resolveWord` keep seeing the original source. It throws a
+  the lint view, and helpers such as `context.sourceCode.resolveWord` keep seeing the original source. It throws a
   `TypeError` for a node that has no record of its own, such as one you built yourself.
 - `getPrintedReplacement(node, edited, options)` prints `edited` with sh-ast's `printSync` and
   returns `{ range, text }`, ready for `fixer.replaceTextRange(range, text)`. The range is
   `node.range`, or the whole file when `edited` is a `File`. `edited` must be a root `printSync`
   accepts (`File`, `Stmt`, `Word`, `Assign`, a `Command` or a `WordPart`), and output that is not
-  valid UTF-8 throws a `TypeError` instead of becoming a fix.
+  valid UTF-8 or edited syntax containing literal vertical tabs or form feeds throws a `TypeError`
+  instead of becoming a fix. A `File`'s `Name` is unprinted metadata and does not trigger that refusal.
 
 `docs/examples/no-backticks-rule.mjs` reports backtick command substitution and fixes it to `$(…)`:
 
@@ -714,13 +722,13 @@ import type { ShellCommandSite, ShellRuleContext } from '@eslint-sh/eslint-plugi
 /** The rule's one options object; `commands` defaults to `[]`. */
 type Options = [{ commands?: string[] }?];
 
-/** Reports `site` when the command it runs, after wrappers, is in `listed`. */
+/** Reports the program named by `site`, after wrappers, including interpreters running strings. */
 function reportIfListed(
   context: ShellRuleContext<Options, 'listed'>,
   site: ShellCommandSite,
   listed: ReadonlySet<string>,
 ): void {
-  const { effective } = site.resolveInvokedCommand();
+  const { effective } = site.resolveInvokedCommand({ embeddedCommandInterpreters: [] });
   if (effective.static && listed.has(effective.text)) {
     context.report({ node: site.node, messageId: 'listed', data: { name: effective.text } });
   }
@@ -924,3 +932,5 @@ TypeError: ESLint configuration in rule-tester is invalid: Key "language": Could
 
 Both appear when the test file runs, before any case is checked. A rule built with `defineShellRule`
 declares `meta.languages: ['sh/sh']`, so ESLint refuses to run it under any other language.
+
+See [error codes](error-codes.md) for stable failure identities, source-helper argument boundaries, and dependency pass-through behavior.

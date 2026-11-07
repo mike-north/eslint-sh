@@ -478,9 +478,8 @@ describe('entrypoint/no-root-commands', () => {
     const root = fromRule(run, 'docker/root/entrypoint.sh', 'entrypoint/no-root-commands');
 
     // Line → length of the command (the report ends one column after it). Not reported:
-    // line 6 `apt-get --version` and line 9 `apk info`, which have no listed subcommand, and
-    // line 12 `/usr/bin/env /usr/sbin/useradd bob`: `env` run by path is not recognised as a
-    // transparent wrapper, so the command it runs is not seen (a known gap, friction entry 9).
+    // line 6 `apt-get --version` and line 9 `apk info`, which have no listed subcommand.
+    // Absolute env follows its command; absolute sudo still requests privileges.
     expect(
       root.map(({ line, column, endColumn, message }) => [line, column, endColumn, message]),
     ).toEqual([
@@ -520,6 +519,8 @@ describe('entrypoint/no-root-commands', () => {
       [10, 1, 22, '`useradd` needs root; do it while building the image, not in the entrypoint.'],
       // `/usr/bin/sudo true` (18): a privilege wrapper run by path.
       [11, 1, 19, '`sudo` asks for root; the entrypoint should already run as the service user.'],
+      // `/usr/bin/env /usr/sbin/useradd bob` (34): the absolute wrapper follows useradd.
+      [12, 1, 35, '`useradd` needs root; do it while building the image, not in the entrypoint.'],
     ]);
   });
 
@@ -592,7 +593,7 @@ describe('the sidecar convention', () => {
         endLine: 2,
         endColumn: 24,
         message:
-          "'/usr/local/bin/app' is used but not declared. Declare it with the project's declaration convention so the script's dependencies are stated up front.",
+          "'/usr/local/bin/app' is used but not declared. Declare it with the project's declaration convention.",
       },
     ]);
   });

@@ -111,7 +111,8 @@ export interface ParsedSetArguments {
  * Changes found before processing stops are kept: `set -e "$x"` still enables
  * `errexit`, then stops (`unknown`) at `"$x"`, whose expansion could be
  * anything. A lone `-` turns off `xtrace` and `verbose` (POSIX) and ends option
- * processing, as `--` does.
+ * processing, as `--` does. A lone `+` changes nothing and does not end
+ * option processing: bash and dash both read `set + -e` as `set -e`.
  *
  * @param args - Each argument's static text, or `null` when it is not static.
  * @internal
@@ -128,6 +129,7 @@ export function parseSetArguments(args: readonly (string | null)[]): ParsedSetAr
       changes.push({ option: 'xtrace', enable: false }, { option: 'verbose', enable: false });
       return { changes, stoppedBy: undefined };
     }
+    if (arg === '+') continue;
     const sign = arg[0];
     if ((sign !== '-' && sign !== '+') || arg.length < 2) return { changes, stoppedBy: 'operand' };
     const enable = sign === '-';
@@ -193,4 +195,53 @@ export function formatSetCommand(options: readonly string[]): string {
   }
   for (const option of remaining) words.push('-o', option);
   return words.join(' ');
+}
+
+/**
+ * The option changes the shebang line passes to the shell (read by
+ * the shared prologue definition and by
+ * `compat/no-nounset-empty-array`). Only spellings the kernel hands to the shell as written
+ * are read:
+ *
+ * - `#!/path/to/shell <word>`: the kernel passes everything after the
+ *   interpreter as one argument, so exactly one flag word is read
+ *   (`#!/bin/bash -eu`); more than one word (`#!/bin/bash -e -u`) arrives as a
+ *   single argument the shell rejects, and counts as nothing.
+ * - `#!/usr/bin/env -S <shell> <words…>`: `env -S` splits the rest into words,
+ *   so every word after the shell name is read. GNU env's
+ *   `--split-string=<shell> <words…>` is read the same way; macOS env supports only `-S`.
+ *
+ * Plain `#!/usr/bin/env <shell> <flags>` counts as nothing: without `-S`,
+ * Linux passes `<shell> <flags>` to `env` as one command name.
+ *
+ * @internal
+ */
+export function shebangOptionChanges(text: string): readonly SetOptionChange[] {
+  if (!text.startsWith('#!')) return [];
+  const lineEnd = text.search(/\r?\n|\r/u);
+  const words = text
+    .slice(2, lineEnd === -1 ? undefined : lineEnd)
+    .trim()
+    .split(/\s+/u);
+  const [interpreter = '', ...rest] = words;
+  // Relative interpreters are resolved against the caller's directory, never through PATH.
+  if (!interpreter.startsWith('/')) return [];
+  const isEnv = interpreter.endsWith('/env');
+  let flagWords: readonly string[];
+  if (isEnv) {
+    const [split = '', , ...shellArgs] = rest;
+    // The kernel's single argument makes `--split-string bash -eu` an unknown long option.
+    if (split === '-S') {
+      flagWords = shellArgs;
+    } else if (split.startsWith('--split-string=')) {
+      // The first word carries the command when attached; an empty value puts it next.
+      flagWords = rest.slice(split === '--split-string=' ? 2 : 1);
+    } else {
+      return [];
+    }
+  } else {
+    if (rest.length !== 1) return [];
+    flagWords = rest;
+  }
+  return parseSetArguments(flagWords).changes;
 }

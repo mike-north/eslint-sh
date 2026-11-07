@@ -208,9 +208,8 @@ describe('criterion 3: surface drift gate (types)', () => {
 });
 
 describe('criterion 4: the package root keeps its view-aware surface', () => {
-  it('keeps the view-aware resolveWord, distinct from the raw sh-ast/analyze resolveWord', () => {
-    expect(root.resolveWord).toEqual(expect.any(Function));
-    expect(root.resolveWord).not.toBe(shAstAnalyze.resolveWord);
+  it('keeps raw resolveWord on syntax/analyze and view resolution on the source instance', () => {
+    expect(root).not.toHaveProperty('resolveWord');
     expect(syntaxAnalyzeSubpath.resolveWord).toBe(shAstAnalyze.resolveWord);
   });
 

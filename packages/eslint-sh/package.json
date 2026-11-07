@@ -1,7 +1,7 @@
 {
   "name": "eslint-sh",
   "description": "Shell script linting for ESLint, with built-in policy rules, shared presets, and custom rules over a typed shell AST",
-  "version": "0.5.0",
+  "version": "0.8.0",
   "author": "Mike North <michael.l.north@gmail.com>",
   "dependencies": {
     "@eslint-sh/eslint-plugin": "workspace:*"
@@ -11,6 +11,9 @@
   },
   "peerDependencies": {
     "eslint": "^10.2.0"
+  },
+  "engines": {
+    "node": "^22.13.0 || >=24"
   },
   "exports": {
     ".": {
@@ -27,7 +30,8 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "!dist/**/*.map"
   ],
   "license": "MIT",
   "main": "./dist/index.js",
@@ -36,10 +40,7 @@
       "check:api-report": {
         "outputs": [
           "{projectRoot}/api-report",
-          "{projectRoot}/temp",
-          "{projectRoot}/dist/eslint-sh.d.ts",
-          "{projectRoot}/dist/eslint-sh-syntax.d.ts",
-          "{projectRoot}/dist/eslint-sh-syntax-analyze.d.ts"
+          "{projectRoot}/temp"
         ]
       },
       "uplevel-api-reports": {
@@ -66,7 +67,7 @@
     "access": "public"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && node ../../scripts/rollup-declarations.mjs api-extractor.json syntax/api-extractor.json syntax/analyze/api-extractor.json",
     "check": "concurrently -n lint,types,api-report \"pnpm run check:lint-ts\" \"pnpm run check:typecheck\" \"pnpm run check:api-report\"",
     "check:api-report": "api-extractor run && api-extractor run --config syntax/api-extractor.json && api-extractor run --config syntax/analyze/api-extractor.json",
     "check:lint-ts": "eslint .",

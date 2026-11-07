@@ -24,7 +24,7 @@ Description
 
 </td><td>
 
-`ShellLanguage` — the `@eslint/core` `Language` implementation for shell scripts. Registered by the plugin as `languages.sh`<!-- -->, so consumers select it via `language: "sh/sh"`<!-- -->.
+`ShellLanguage` — the `@eslint/core` `Language` implementation for shell scripts. Registered by the plugin as `languages.sh`<!-- -->, so consumers select it via `language: "sh/sh"`<!-- -->. Its root export is type-only: `plugin.languages.sh` is the single runtime language handle, and the language pipeline owns source construction.
 
 Implements `matchesSelectorClass` (the six launch esquery selector classes — see `./selector-classes.js`<!-- -->), so rules and end users can write class-based selectors (`:command`<!-- -->, `:loop`<!-- -->, `:conditional`<!-- -->, `:expansion`<!-- -->, `:quoted`<!-- -->, `:function`<!-- -->) against shell trees. The `SourceCode` directive members (`getDisableDirectives`<!-- -->, `getInlineConfigNodes`<!-- -->, `applyInlineConfig`<!-- -->) are implemented on `ShellSourceCode` itself; see shell-source-code.ts.
 
@@ -43,7 +43,9 @@ Directive support (`getDisableDirectives`<!-- -->, `getInlineConfigNodes`<!-- --
 
 Selector-class support (`matchesSelectorClass`<!-- -->, the six launch esquery classes) is implemented on `ShellLanguage` — see `shell-language.ts` and `selector-classes.ts`<!-- -->.
 
-Rule-author helpers (`resolveWordText`<!-- -->, `getCommandName`<!-- -->, `resolveInvokedCommand`<!-- -->, `getCommandSites`<!-- -->) answer "is this word statically the string `jq`<!-- -->?", "which command does this invocation run?", and "which commands does this file run, and where?" by delegating to `sh-ast/analyze`<!-- -->. They never reinterpret words themselves, so every rule gets the same answer for the same syntax. `dialect` and `shellVersion` expose the file's normalized language options.
+Exported from the package root as a type only. Rules receive the instance from `context.sourceCode`<!-- -->; its constructor is internal language plumbing.
+
+Rule-author helpers (`resolveWord`<!-- -->, `resolveWordText`<!-- -->, `getCommandName`<!-- -->, `resolveInvokedCommand`<!-- -->, `getCommandSites`<!-- -->) answer "is this word statically the string `jq`<!-- -->?", "which command does this invocation run?", and "which commands does this file run, and where?" by delegating to `sh-ast/analyze`<!-- -->. They never reinterpret words themselves, so every rule gets the same answer for the same syntax. `dialect` and `minBashVersion` expose the file's normalized language options.
 
 Syntax access (`getSyntax`<!-- -->, `getViewNode`<!-- -->, `getIndexFromSyntaxPos`<!-- -->, `getLocFromSyntaxPos`<!-- -->) reaches behind the lint view to the sh-ast records this file was parsed into: from a view node to its record and back, and from a record's byte positions (such as `BinaryCmd.OpPos`<!-- -->, which the view leaves out) to ESLint coordinates in this file's text.
 
@@ -102,16 +104,14 @@ The language fields are written last, so a JavaScript caller that bypasses the t
 </td></tr>
 <tr><td>
 
-[readDeclaredCommands(convention, context)](./eslint-plugin.readdeclaredcommands.md)
+[getDeclaredCommands(context)](./eslint-plugin.getdeclaredcommands.md)
 
 
 </td><td>
 
-Returns the declarations `convention` makes for the file `context` is linting, after checking each one against its kind. Call it from a rule's listener with the convention `resolveDeclarationConvention` returned and the rule's own `context`<!-- -->.
+Returns validated declarations for the linted file, or `null` when the project has no bound convention. An empty array means a convention is bound and the file declares no commands; consumers must preserve that distinction.
 
-The convention receives a frozen [LintedFile](./eslint-plugin.lintedfile.md) holding only `filename`<!-- -->, `physicalFilename` and `cwd`<!-- -->, never the whole context, so it sees which file it is reading and nothing it could report through.
-
-Throws an `Error` that names the setting, starting `Invalid settings.sh.declarationConvention:`<!-- -->, and shows the offending value when `declaredCommands` does not return an array, or returns a declaration with a missing or unknown `kind`<!-- -->, without its kind's fields, or with a `range` outside the linted text.
+The convention receives only a frozen [LintedFile](./eslint-plugin.lintedfile.md)<!-- -->, never rule state. Invalid bindings, output arrays, declaration kinds, provenance or UTF-16 ranges throw an error naming the shared setting before a rule can trust the result.
 
 
 </td></tr>
@@ -122,22 +122,22 @@ Throws an `Error` that names the setting, starting `Invalid settings.sh.declarat
 
 </td><td>
 
-Resolves the declaration convention bound for the rule running in `context`<!-- -->: the rule's `declarationConvention` option, else `settings.sh.declarationConvention`<!-- -->, else `null` (the rule is inert).
+Returns the convention bound in `settings.sh.declarationConvention`<!-- -->, or `null` when absent. Present invalid values throw an error naming the shared setting.
 
-Throws an `Error` naming the offending setting when the configured value is present but does not implement `declaredCommands` (or has a non-function `removeDeclaration`<!-- -->). The message names where the value came from and what it was, for example one beginning `Invalid settings.sh.declarationConvention: expected a declaration convention` and ending `but got string "jq".` Call it from `create()`<!-- -->, so the error surfaces as ESLint's configuration message for the file being linted.
-
-A rule that receives `null` should register no listeners: with no convention bound, a convention consumer has nothing to check.
+Use [getDeclaredCommands()](./eslint-plugin.getdeclaredcommands.md) to read validated declarations. This narrow resolver exists for consumers that also need a convention hook, such as `removeDeclaration`<!-- -->; it never exposes rule-specific binding policy.
 
 
 </td></tr>
 <tr><td>
 
-[resolveWord(word, options)](./eslint-plugin.resolveword.md)
+[resolveTransparentWrappers(context, builtIns)](./eslint-plugin.resolvetransparentwrappers.md)
 
 
 </td><td>
 
-Resolves a parsed lint Word using the upstream-shaped syntax associated with it. The view supplies locations and selector fields; sh-ast/analyze owns the word interpretation. Fabricated or synthetic view nodes have no source syntax and are rejected instead of being treated as known or unknown shell values. A static word that ends a line of a CRLF file resolves without the line terminator's carriage return, as it would on LF input.
+Returns the shared project wrappers followed by `builtIns` (defaults when omitted). Entries accept command names or JSON-expressible `WrapperSpec`<!-- -->s in `settings: { sh: { transparentWrappers: [...] } }`<!-- -->. The shared network wrapper is also transparent; conflicting specs for the same project name throw rather than allowing policies to disagree. Shared specs compare effective grammars for overlapping names, normalizing matcher defaults and retaining expanded built-in flag patterns; an extra transparent alias does not acquire network approval. Explicit specs remain complete replacements. Duplicate project names are rejected so list order cannot silently choose their meaning.
+
+Utility wrappers match absolute and relative paths by basename. Path words remain unchanged in analysis results. `shellBuiltin: true` entries match exact names only: an executable path cannot acquire in-process semantics. An explicit path spec takes precedence over a basename fallback regardless of configuration order. Aliases are built even when only `builtIns` are supplied. Overridden names are removed from lower-priority entries, preserving their unrelated aliases and preventing a utility entry from undoing an exact-name builtin override. The input tables are never mutated.
 
 
 </td></tr>
@@ -172,28 +172,6 @@ Bind it through `settings`<!-- -->, not through a rule's options: ESLint copies 
 One convention object serves every file its config entry matches, so its answer must depend only on its arguments and on data it holds, never on which file it saw before. ESLint's `--cache` sees a convention's own enumerable data properties (they are part of the config it hashes) but not files the convention reads while linting.
 
 [commentPragma](./eslint-plugin.commentpragma.md) is the reference implementation.
-
-
-</td></tr>
-<tr><td>
-
-[DeclarationConventionBindingContext](./eslint-plugin.declarationconventionbindingcontext.md)
-
-
-</td><td>
-
-The slice of an ESLint rule context that binding resolution reads: the rule id (for error messages), its configured options, and the shared settings. Any rule `context` satisfies it, so a rule passes its own `context`<!-- -->.
-
-
-</td></tr>
-<tr><td>
-
-[DeclarationReadContext](./eslint-plugin.declarationreadcontext.md)
-
-
-</td><td>
-
-What [readDeclaredCommands()](./eslint-plugin.readdeclaredcommands.md) reads from a rule's context: the linted file and its source code. Any shell rule's `context` satisfies it.
 
 
 </td></tr>
@@ -278,7 +256,7 @@ Every rule linting a file sees the same sites, so each one is deeply frozen: the
 
 </td><td>
 
-`languageOptions` accepted by [ShellLanguage](./eslint-plugin.shelllanguage.md)<!-- -->: `dialect` selects mvdan/sh's `LangVariant` through a consumer-owned mapping (default `"bash"`<!-- -->); `shellVersion` is consumed by the rule layer (e.g. the bash-3.2 compatibility pack), never by the parser itself.
+`languageOptions` accepted by [ShellLanguage](./eslint-plugin.shelllanguage.md)<!-- -->: `dialect` selects mvdan/sh's `LangVariant` through a consumer-owned mapping (default `"bash"`<!-- -->); `minBashVersion` is consumed by the rule layer (e.g. the bash-3.2 compatibility pack), never by the parser itself.
 
 Extends `Record<string, unknown>` (rather than a bare interface) so this type satisfies the `@eslint/core` package's `LanguageOptions` bound (itself `Record<string, unknown>`<!-- -->) wherever it is used as a `Language`<!-- -->/`SourceCode` type parameter — ESLint's own contract for language options is that they are arbitrary user-supplied records, not a closed shape.
 
@@ -291,7 +269,7 @@ Extends `Record<string, unknown>` (rather than a bare interface) so this type sa
 
 </td><td>
 
-The plain-data shape [NormalizedShellLanguageOptions.toJSON()](./eslint-plugin.normalizedshelllanguageoptions.tojson.md) returns: `dialect` and `directivePrefix` always present (both defaulted), `shellVersion` present only when the caller supplied one. Keys are always emitted in this fixed order so that two logically-identical inputs serialize identically regardless of the key order the caller happened to use — the property this type exists to guarantee for cache-key stability (see [NormalizedShellLanguageOptions](./eslint-plugin.normalizedshelllanguageoptions.md)<!-- -->). `directivePrefix` is included unconditionally (like `dialect`<!-- -->, unlike `shellVersion`<!-- -->) because — like `dialect` and unlike `shellVersion` — it always has a concrete effect on linting results (which comments the `SourceCode` recognizes as directives) whether or not the caller supplied one, so two configs that differ only in an \*implicit\* default vs. an \*explicit\* `directivePrefix: "eslint"` must still cache-key identically.
+The plain-data shape [NormalizedShellLanguageOptions.toJSON()](./eslint-plugin.normalizedshelllanguageoptions.tojson.md) returns: `dialect` and `directivePrefix` always present (both defaulted), `minBashVersion` present only when the caller supplied one. Keys are always emitted in this fixed order so that two logically-identical inputs serialize identically regardless of the key order the caller happened to use — the property this type exists to guarantee for cache-key stability (see [NormalizedShellLanguageOptions](./eslint-plugin.normalizedshelllanguageoptions.md)<!-- -->). `directivePrefix` is included unconditionally (like `dialect`<!-- -->, unlike `minBashVersion`<!-- -->) because — like `dialect` and unlike `minBashVersion` — it always has a concrete effect on linting results (which comments the `SourceCode` recognizes as directives) whether or not the caller supplied one, so two configs that differ only in an \*implicit\* default vs. an \*explicit\* `directivePrefix: "eslint"` must still cache-key identically.
 
 
 </td></tr>
@@ -332,12 +310,47 @@ A key that is exactly a node type, with or without `:exit` (`CallExpr`<!-- -->, 
 </td></tr>
 <tr><td>
 
+[TransparentWrappersBindingContext](./eslint-plugin.transparentwrappersbindingcontext.md)
+
+
+</td><td>
+
+The rule-context fields needed to resolve shared wrappers and their path spellings.
+
+
+</td></tr>
+<tr><td>
+
 [WrapperRuleConfig](./eslint-plugin.wrapperruleconfig.md)
 
 
 </td><td>
 
 What a "must be run through a wrapper" rule enforces. Passed to [createWrapperRule()](./eslint-plugin.createwrapperrule.md)<!-- -->.
+
+
+</td></tr>
+<tr><td>
+
+[WrapperRuleLocalInvocation](./eslint-plugin.wrapperrulelocalinvocation.md)
+
+
+</td><td>
+
+Ways to invoke one listed command that only act locally, so the policy has nothing to guard. An invocation matching either field is not reported.
+
+
+</td></tr>
+<tr><td>
+
+[WrapperRuleLocalOperand](./eslint-plugin.wrapperrulelocaloperand.md)
+
+
+</td><td>
+
+Names the operand of a listed command whose value decides whether the invocation can leave the machine, such as the source of `git clone`<!-- -->.
+
+The flags describe the options that may precede the operand, with the same meaning as [WrapperRuleSubcommands](./eslint-plugin.wrapperrulesubcommands.md)<!-- -->'s: `noArgFlags` take no value and `argFlags` take one (as `--depth 1`<!-- -->, or `--depth=1` in one word). The operand is the first word after them, or after a `--`<!-- -->. A flag that is not declared leaves the operand unknown, and an unknown operand is never taken as local.
 
 
 </td></tr>
@@ -388,6 +401,8 @@ declares `jq`<!-- -->, `curl`<!-- -->, and `git`<!-- -->. The header is the run 
 
 Its `removeDeclaration` hook deletes one name and the whitespace that separated it, or the whole pragma line (with its `\n` or `\r\n`<!-- -->) when that name was the line's last.
 
+Its `declarationHint` hook tells a person exactly what to add: the line `# uses: curl`<!-- -->, on a line below the shebang, or as the first line of the file when there is no shebang. A name a pragma cannot express (one with whitespace, or starting with `#`<!-- -->) gets no hint.
+
 Bind it with `settings: { sh: { declarationConvention: commentPragma } }`<!-- -->.
 
 
@@ -403,7 +418,7 @@ The `@eslint-sh/eslint-plugin` plugin object, this package's default export (`im
 
 `rules` holds the plugin's built-in rules, each built with `defineShellRule` (so each declares `meta.languages: ["sh/sh"]`<!-- -->) and linking its docs page from `meta.docs.url`<!-- -->. Consumers can also supply their own rules, built with the same `defineShellRule`<!-- -->, while sharing parsing, selectors, source coordinates, and directive semantics.
 
-`configs.recommended` is the `sh/recommended` preset: a single config object carrying `plugins: { sh }` and `language: "sh/sh"` but no `files`<!-- -->, so it inherits the globs of the entry that extends it: `{ files: [...], extends: [sh.configs.recommended] }`<!-- -->. It enables the convention-free policy rules. The rules index at https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-plugin/docs/rules/README.md describes preset membership and available autofixes. `configs['agent-authored']` is the strict `sh/agent-authored` preset for machine-written, human-reviewed scripts: every `recommended` rule plus the contract rules, all at `error`<!-- -->. `configs['bash-3.2']` and `configs['posix-portable']` are deployment-target packs: the first sets `languageOptions.shellVersion: "3.2"` and enables every version-gated `compat/*` rule; the second sets `languageOptions.dialect: "posix"`<!-- -->, enables the `compat/*` rules and the shebang/dialect check, and requires `set -eu`<!-- -->. Every shipped config is a single object with no `files`<!-- -->; the two packs also carry `languageOptions`<!-- -->, because the target they name is their meaning.
+`configs.recommended` is the `sh/recommended` preset: a single config object carrying `plugins: { sh }` and `language: "sh/sh"` but no `files`<!-- -->, so it inherits the globs of the entry that extends it: `{ files: [...], extends: [sh.configs.recommended] }`<!-- -->. It enables the convention-free policy rules. The rules index at https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-plugin/docs/rules/README.md describes preset membership and available autofixes. `configs['agent-authored']` is the strict `sh/agent-authored` preset for machine-written, human-reviewed scripts: every `recommended` rule plus the contract rules, all at `error`<!-- -->. `configs['bash-3.2']` and `configs['posix-portable']` are deployment-target packs: the first sets `languageOptions.minBashVersion: "3.2"` and enables the version-gated `compat/*` rules except the opt-in `compat/no-nounset-empty-array`<!-- -->; the second sets `languageOptions.dialect: "posix"`<!-- -->, enables the effective `compat/*` rules and the shebang/dialect check; it reports named constructs that fail on dash, not every non-POSIX construct, and leaves `local`<!-- -->, `echo -e` and the rest of shellcheck's SC3xxx catalog to shellcheck. Every shipped config is a single object with no `files`<!-- -->; the two packs also carry `languageOptions`<!-- -->, because the target they name is their meaning. Beyond plugin registration and naming, target packs contain only language, languageOptions, and rules whose findings depend on that target. The shebang check belongs because it compares the declared interpreter with the target dialect. Error-handling policy comes from composing recommended, whose POSIX default is `set -eu`<!-- -->. The Bash-only empty-array nounset check cannot report under POSIX and is omitted from posix-portable.
 
 Re-exported, unchanged, as the default export of the `eslint-sh` umbrella package: importing this package or the umbrella package both yield the same plugin object.
 
@@ -453,7 +468,7 @@ Directive processing uses the comment text without its leading shell hash.
 
 </td><td>
 
-The dialect labels understood by ESLint configuration, mapped to upstream numeric variants when parsing.
+Project names for the five supported shell grammars.
 
 
 </td></tr>
@@ -470,12 +485,38 @@ The lint root has a statement collection even when upstream represents it as nil
 </td></tr>
 <tr><td>
 
+[ShellListener](./eslint-plugin.shelllistener.md)
+
+
+</td><td>
+
+A listener for a node of type `Node`<!-- -->. It is declared with method syntax on purpose: method parameters are checked bivariantly, which lets a listener for one node type sit alongside the union-typed listener every other selector key gets (see [ShellRuleVisitor](./eslint-plugin.shellrulevisitor.md)<!-- -->) without a type error.
+
+Exported so a helper that builds listeners for several rules can name the type it returns; `node` is the matched node and `parent` its parent (`undefined` for the root `File`<!-- -->).
+
+
+</td></tr>
+<tr><td>
+
 [ShellNode](./eslint-plugin.shellnode.md)
 
 
 </td><td>
 
 A node in the consumer's lint view: the union of every node type, so narrowing on `type` gives that node's fields with no cast. Scalar/child fields use lowercase upstream spellings; syntax fidelity belongs to the associated upstream tree. Auxiliary view nodes may have spans derived from children and are not upstream Nodes.
+
+
+</td></tr>
+<tr><td>
+
+[ShellNodeField](./eslint-plugin.shellnodefield.md)
+
+
+</td><td>
+
+The lint-view type of one upstream field value `Value`<!-- -->: a record becomes the node type of that record (a union of records, a union of node types), a slice becomes a read-only array of such nodes with its nil elements removed, a Go string becomes a JavaScript `string`<!-- -->, and booleans and operator values stay as they are. Upstream nil (`null`<!-- -->) and typed nils never reach a view, so neither appears in the result.
+
+It is the type of every field of every [ShellNodeMap](./eslint-plugin.shellnodemap.md) entry, exported so a helper that takes or returns a node's field value can name it.
 
 
 </td></tr>
@@ -534,7 +575,9 @@ A finished shell rule, as [defineShellRule()](./eslint-plugin.defineshellrule.md
 
 </td><td>
 
-The `context` a shell rule's `create()` receives: ESLint's rule context specialized to the shell language, so `context.sourceCode` is [ShellSourceCode](./eslint-plugin.shellsourcecode.md)<!-- -->, `context.languageOptions` is [ShellLanguageOptions](./eslint-plugin.shelllanguageoptions.md)<!-- -->, `context.options` is `RuleOptions`<!-- -->, and `context.report` takes [ShellNode](./eslint-plugin.shellnode.md)<!-- -->s and only the `MessageIds` the rule declares. Name it when a helper outside `create()` needs the context.
+The `context` a shell rule's `create()` receives: ESLint's rule context specialized to the shell language, so `context.sourceCode` is [ShellSourceCode](./eslint-plugin.shellsourcecode.md)<!-- -->, `context.languageOptions` is [NormalizedShellLanguageOptions](./eslint-plugin.normalizedshelllanguageoptions.md)<!-- -->, `context.options` is `RuleOptions`<!-- -->, and `context.report` takes [ShellNode](./eslint-plugin.shellnode.md)<!-- -->s and only the `MessageIds` the rule declares. Name it when a helper outside `create()` needs the context.
+
+`context.languageOptions` is the object `ShellLanguage.normalizeLanguageOptions` returned, not the user's config input, so `dialect` is always set (`"bash"` by default) and needs no fallback. `context.sourceCode.dialect` carries that same normalized value; read whichever is closer to hand.
 
 
 </td></tr>
@@ -546,6 +589,19 @@ The `context` a shell rule's `create()` receives: ESLint's rule context speciali
 </td><td>
 
 The `meta` a rule author writes: every field ESLint's rule `meta` accepts (`type`<!-- -->, `docs`<!-- -->, `schema`<!-- -->, `messages`<!-- -->, `fixable`<!-- -->, `defaultOptions`<!-- -->, …) except the language fields, which [defineShellRule()](./eslint-plugin.defineshellrule.md) owns. `languages` and its deprecated singular predecessor `language` are typed `never`<!-- -->, so writing either — in particular a language other than `sh/sh` — is a compile error rather than a value the helper silently replaces.
+
+
+</td></tr>
+<tr><td>
+
+[ShellTypedListeners](./eslint-plugin.shelltypedlisteners.md)
+
+
+</td><td>
+
+The listeners whose key names one node type, or that node type with the `:exit` suffix, each receiving exactly that node type. The key is unambiguous in both forms (`CallExpr`<!-- -->, `CallExpr:exit`<!-- -->), so a listener needs no `node.type` guard. Wildcard (`*`<!-- -->, `*:exit`<!-- -->) and attribute or class selectors name no single type and fall under the index signature.
+
+Exported because [ShellRuleVisitor](./eslint-plugin.shellrulevisitor.md) extends it.
 
 
 </td></tr>

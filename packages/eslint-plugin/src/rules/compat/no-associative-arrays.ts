@@ -38,11 +38,11 @@ export const noAssociativeArrays = createCompatRule<NoAssociativeArraysMessageId
     },
     messages: {
       associativeArray:
-        'Associative arrays (`{{command}} -A`) need {{required}}, but this file targets {{target}}. Consider moving the keyed lookup into `jq`, for example `jq -r --arg k "$key" \'.[$k]\' map.json`.',
+        'Associative arrays (`{{command}} -A`) need {{required}}, but this file must support {{target}}. Consider moving the keyed lookup into `jq`, for example `jq -r --arg k "$key" \'.[$k]\' map.json`.',
     },
   },
   create(context, gate) {
-    return declarationFlagVisitor(context.sourceCode, 'A', (node, command) => {
+    return declarationFlagVisitor(context, 'A', (node, command) => {
       context.report({ node, messageId: 'associativeArray', data: { ...gate, command } });
     });
   },

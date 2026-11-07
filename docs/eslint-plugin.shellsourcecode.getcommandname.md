@@ -11,7 +11,7 @@ Delegates to `sh-ast/analyze`<!-- -->: the answer is the `argv0` resolution of t
 **Signature:**
 
 ```typescript
-getCommandName(callExpr: ShNode): string | null;
+getCommandName(callExpr: ShellNodeOf<'CallExpr'>): string | null;
 ```
 
 ## Parameters
@@ -39,7 +39,7 @@ callExpr
 
 </td><td>
 
-[ShNode](./eslint-plugin.shellnode.md)
+[ShellNodeOf](./eslint-plugin.shellnodeof.md)<!-- -->&lt;'CallExpr'&gt;
 
 
 </td><td>
@@ -58,7 +58,7 @@ The command word's static text, or `null`<!-- -->.
 
 ## Exceptions
 
-TypeError when `callExpr` is not a parsed shell `CallExpr`<!-- -->.
+TypeError with `ESLINT_SH_CALL_NODE` when `callExpr` is not a parsed shell `CallExpr`<!-- -->.
 
-`ShAnalyzeMaxDepthError` (from `sh-ast/analyze`<!-- -->) when this file's nesting exceeds analysis's recursion guard; see [ShellSourceCode.resolveInvokedCommand()](./eslint-plugin.shellsourcecode.resolveinvokedcommand.md)<!-- -->.
+`ShAnalyzeMaxDepthError` (`SH_AST_ANALYZE_MAX_DEPTH`<!-- -->, from `sh-ast/analyze`<!-- -->) when this file's nesting exceeds analysis's recursion guard; see [ShellSourceCode.resolveInvokedCommand()](./eslint-plugin.shellsourcecode.resolveinvokedcommand.md)<!-- -->.
 

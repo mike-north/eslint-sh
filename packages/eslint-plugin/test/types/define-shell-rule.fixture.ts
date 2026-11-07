@@ -19,6 +19,10 @@ import type { ESLint } from 'eslint';
 import { defineShellRule, resolveDeclarationConvention } from '../../src/index.js';
 import type {
   DeclarationConvention,
+  ShellListener,
+  ShellNodeField,
+  ShellNodeOf,
+  ShellTypedListeners,
   ShellLanguageOptions,
   ShellNode,
   ShellRule,
@@ -181,6 +185,54 @@ export const conventionConsumer = defineShellRule({
 
 /** The resolver reads a rule context, not arbitrary values. @internal */
 export function resolveFromWrongValue(): DeclarationConvention | null {
-  // @ts-expect-error -- resolveDeclarationConvention needs a context with id, options and settings.
-  return resolveDeclarationConvention({ settings: {} });
+  // @ts-expect-error -- resolveDeclarationConvention requires shared settings.
+  return resolveDeclarationConvention({});
 }
+
+/*
+ * Issue #260: the listener type and the field type public types are built from
+ * are nameable from the entry point, so a helper shared by several rules can be
+ * written with named imports.
+ */
+export function onCommand(
+  report: (n: ShellNodeOf<'CallExpr'>) => void,
+): ShellListener<ShellNodeOf<'CallExpr'>> {
+  return (node) => {
+    report(node);
+  };
+}
+
+/** A helper's listener slots straight into a visitor key. */
+export const sharedVisitor: ShellRuleVisitor = { CallExpr: onCommand((n) => n.args) };
+
+/** The default node type is the whole `ShellNode` union, as for selector keys. */
+export const wildcardListener: ShellListener = (node: ShellNode) => {
+  node.type.length.toString();
+};
+
+/** The typed-key half of a visitor is nameable and assignable to a visitor. */
+export const typedOnly: ShellTypedListeners = {
+  'Word:exit': (node) => {
+    node.parts.length.toString();
+  },
+};
+export const asVisitor: ShellRuleVisitor = typedOnly;
+
+/** A node field's type is nameable: `Stmt.cmd` is optional, so `undefined` is allowed. */
+export const stmtCmd: ShellNodeField<ShellNodeOf<'Stmt'>['cmd']> | undefined = undefined;
+
+// --- context.languageOptions is the normalized shape rules receive ----------
+
+/** `dialect` and `directivePrefix` are always set, so no fallback is needed. @internal */
+export const normalizedLanguageOptions = defineShellRule({
+  meta: { schema: [], messages: { m: 'm' } },
+  create(context) {
+    const dialect: 'bash' | 'posix' | 'mksh' | 'bats' | 'zsh' = context.languageOptions.dialect;
+    const prefix: string = context.languageOptions.directivePrefix;
+    return {
+      Program() {
+        context.sourceCode.text.concat(dialect, prefix);
+      },
+    };
+  },
+});

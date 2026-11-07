@@ -1,6 +1,6 @@
 /**
  * The shared wrapper table for the command harvest: sh-ast's defaults, then
- * the dialect's own wrappers (bats' `run`), then the configured names.
+ * the dialect's own wrappers (bats' `run`). Project facts are resolved separately.
  *
  * Expected `run` behavior follows the bats-core manual's description of
  * `run`'s options (`-N`, `!`, `--keep-empty-lines`, `--separate-stderr`,
@@ -18,33 +18,31 @@ import { sourceCodeFor } from '../declaration-convention-harness.js';
 /** The harvested names of a `bats` file, using the bats wrapper table. */
 function batsNamesIn(code: string): string[] {
   const sourceCode = sourceCodeFor(code, { dialect: 'bats' });
-  const transparentWrappers = harvestWrapperTable('bats', []);
+  const transparentWrappers = harvestWrapperTable('bats');
   return [...harvestCommands(sourceCode, { transparentWrappers }).keys()];
 }
 
 describe('harvestWrapperTable', () => {
   it('is exactly the defaults when nothing is configured outside bats', () => {
-    expect(harvestWrapperTable('bash', [])).toEqual([...DEFAULT_TRANSPARENT_WRAPPERS]);
-    expect(harvestWrapperTable('posix', [])).toEqual([...DEFAULT_TRANSPARENT_WRAPPERS]);
+    expect(harvestWrapperTable('bash')).toEqual([...DEFAULT_TRANSPARENT_WRAPPERS]);
+    expect(harvestWrapperTable('posix')).toEqual([...DEFAULT_TRANSPARENT_WRAPPERS]);
   });
 
-  it('appends one name-only entry per configured name, after the defaults', () => {
-    expect(harvestWrapperTable('bash', ['with-retry', 'in-docker'])).toEqual([
-      ...DEFAULT_TRANSPARENT_WRAPPERS,
-      { names: ['with-retry'] },
-      { names: ['in-docker'] },
-    ]);
-  });
-
-  it('adds bats run between the defaults and the configured names for bats files', () => {
-    expect(harvestWrapperTable('bats', ['with-retry'])).toEqual([
+  it('adds bats run after the defaults for bats files', () => {
+    expect(harvestWrapperTable('bats')).toEqual([
       ...DEFAULT_TRANSPARENT_WRAPPERS,
       BATS_RUN_WRAPPER,
-      { names: ['with-retry'] },
     ]);
   });
 
   describe('bats run', () => {
+    it.each(['/tmp/run', './run', 'tools/run'])(
+      'keeps %s as an external dependency whose arguments are opaque',
+      (path) => {
+        expect(batsNamesIn(`${path} foo\n`)).toEqual([path]);
+      },
+    );
+
     it.each([
       ['no options', 'run curl x\n'],
       ['an expected status -N', 'run -1 curl x\n'],
@@ -61,7 +59,7 @@ describe('harvestWrapperTable', () => {
 
     it('is not a wrapper outside bats', () => {
       const sourceCode = sourceCodeFor('run curl x\n');
-      const transparentWrappers = harvestWrapperTable('bash', []);
+      const transparentWrappers = harvestWrapperTable('bash');
       expect([...harvestCommands(sourceCode, { transparentWrappers }).keys()]).toEqual(['run']);
     });
   });

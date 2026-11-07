@@ -18,7 +18,7 @@
  * outside a module` and `eslint` exits 2 — verified manually before adding
  * this test by packing a pre-fix build and running the same steps below,
  * reproducing that exact crash. After the fix (`.mjs` extension,
- * `resolveWord` re-exported from `@eslint-sh/eslint-plugin`), the rule
+ * word resolution supplied by `context.sourceCode`), the rule
  * loads, fires on `rm -rf`, and stays silent on a clean script.
  *
  * It also backs criterion 2 of https://github.com/mike-north/eslint-sh/issues/111: in the same
@@ -133,7 +133,7 @@ describe('packaged-install smoke test: the custom-rule tutorial in a real npm in
     execFileSync('npm', ['init', '-y'], { cwd: projectDir, encoding: 'utf8' });
 
     // Override the plugin's transitive dependency without adding a direct sh-ast
-    // dependency: the tutorial still proves resolveWord is reachable via the plugin.
+    // dependency: the tutorial still proves word resolution is supplied by the plugin.
     // The receipt has already verified these tarball bytes before npm consumes them.
     if (candidate) {
       writeFileSync(
@@ -150,8 +150,8 @@ describe('packaged-install smoke test: the custom-rule tutorial in a real npm in
     // Install eslint (the tutorial's peer dependency) and the real,
     // packed @eslint-sh/eslint-plugin tarball — nothing else. In
     // particular, `sh-ast` is never installed directly here: this is the
-    // reachability check for criterion 3 (resolveWord must be usable via
-    // the plugin's own re-export, not npm hoisting).
+    // reachability check: the plugin-supplied source instance resolves lint words
+    // without relying on npm hoisting.
     execFileSync('npm', ['install', '--no-audit', '--no-fund', 'eslint@^10', tarballAbsPath], {
       cwd: projectDir,
       encoding: 'utf8',

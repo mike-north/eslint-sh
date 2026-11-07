@@ -269,3 +269,47 @@ const _otherKey: Equal<
   Parameters<NonNullable<ShellRuleVisitor['Stmt > Word']>>,
   [node: ShellNode, parent: ShellNode | undefined]
 > = true;
+
+// --- Source-code helpers accept only the node type they resolve ----------------
+
+/**
+ * `getCommandName` and `resolveInvokedCommand` take a `CallExpr`; `resolveWordText`
+ * and `resolveWord` take a `Word`. Passing the other node type, the natural slip
+ * of handing a `CallExpr` where its first `Word` was meant, is a compile error.
+ */
+export const helperArgumentTypes = defineShellRule({
+  meta: { schema: [], messages: { m: 'm' } },
+  create(context) {
+    const { sourceCode } = context;
+    return {
+      CallExpr(call) {
+        sourceCode.getCommandName(call);
+        sourceCode.resolveInvokedCommand(call);
+        for (const arg of call.args) {
+          sourceCode.resolveWordText(arg);
+          sourceCode.resolveWord(arg);
+        }
+        // @ts-expect-error a CallExpr is not a Word
+        sourceCode.resolveWordText(call);
+        // @ts-expect-error a CallExpr is not a Word
+        sourceCode.resolveWord(call);
+      },
+      Word(word) {
+        sourceCode.resolveWordText(word);
+        sourceCode.resolveWord(word);
+        // @ts-expect-error a Word is not a CallExpr
+        sourceCode.getCommandName(word);
+        // @ts-expect-error a Word is not a CallExpr
+        sourceCode.resolveInvokedCommand(word);
+      },
+      '*'(node) {
+        // @ts-expect-error an unnarrowed ShellNode may be any node type
+        sourceCode.getCommandName(node);
+        // @ts-expect-error an unnarrowed ShellNode may be any node type
+        sourceCode.resolveWordText(node);
+        if (node.type === 'CallExpr') sourceCode.getCommandName(node);
+        if (node.type === 'Word') sourceCode.resolveWordText(node);
+      },
+    };
+  },
+});

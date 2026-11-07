@@ -5,6 +5,8 @@
  * analysis reports, maps a lint `CallExpr` to its raw syntax node, and maps
  * each site's raw `CallExpr` forward to its lint view node, so every rule gets
  * the analysis answer rather than a local reinterpretation.
+ *
+ * ESLINT_SH_FILE_NODE and ESLINT_SH_CALL_NODE reject missing syntax associations. ESLINT_SH_COMMAND_SITE_VIEW rejects a site from a different file; analysis resource and wrapper failures propagate unchanged.
  */
 import { enumerateCommands, resolveArgv0 } from 'sh-ast/analyze';
 import type {
@@ -89,7 +91,7 @@ export interface ShellCommandSite {
    * @returns A new result on every call. Its `chain` and `chainIndices`
    * arrays belong to the caller. `chainIndices` gives each chain entry's
    * position in this site's `argv`.
-   * @throws `ShAnalyzeInvalidWrapperSpecError` (from `sh-ast/analyze`) when
+   * @throws `ShAnalyzeInvalidWrapperSpecError` (`SH_AST_ANALYZE_INVALID_WRAPPER_SPEC`, from `sh-ast/analyze`) when
    * `options.transparentWrappers` contains a malformed entry.
    */
   resolveInvokedCommand(options?: ResolveArgv0Options): Argv0Resolution;
@@ -111,8 +113,8 @@ export interface ShellCommandSite {
  * sibling commands. So every site is frozen in place here, before any rule
  * can see it (see {@link freezeCommandSite}).
  *
- * @throws TypeError when `file` has no associated parsed syntax.
- * @throws `ShAnalyzeMaxDepthError` (from `sh-ast/analyze`) when the file's
+ * @throws TypeError with `ESLINT_SH_FILE_NODE` when `file` has no associated parsed syntax.
+ * @throws `ShAnalyzeMaxDepthError` (`SH_AST_ANALYZE_MAX_DEPTH`, from `sh-ast/analyze`) when the file's
  * nesting exceeds analysis's recursion guard. It propagates unchanged: a
  * partial index would silently omit real commands, so callers fail closed.
  * @internal
@@ -120,7 +122,9 @@ export interface ShellCommandSite {
 export function buildCommandSiteIndex(file: ShellFile): CommandSiteIndex {
   const syntax = syntaxForNode(file);
   if (syntax?.Type !== 'File') {
-    throw new TypeError('expected a parsed shell File from this language adapter');
+    throw Object.assign(new TypeError('expected a parsed shell File from this language adapter'), {
+      code: 'ESLINT_SH_FILE_NODE',
+    });
   }
   const sites = Object.freeze(
     enumerateCommands(syntax).map((site) => freezeCommandSite(withLfArgv(site))),
@@ -174,7 +178,7 @@ function freezeCommandSite(site: CommandSite): CommandSite {
  * when the index was built: the same array is shared by every rule linting
  * this file.
  *
- * @throws Error when a site's `CallExpr` has no view node in `file`. Analysis
+ * @throws Error with `ESLINT_SH_COMMAND_SITE_VIEW` when a site's `CallExpr` has no view node in `file`. Analysis
  * of the same parse only reports parser nodes the projection saw, so this
  * marks a broken invariant rather than a shell construct; failing loudly is
  * safer than silently dropping a command.
@@ -188,7 +192,10 @@ export function viewCommandSites(
     index.sites.map((site): ShellCommandSite => {
       const node = viewForSyntax(file, site.node);
       if (node?.type !== 'CallExpr') {
-        throw new Error('command site has no CallExpr in the lint view of this file');
+        throw Object.assign(
+          new Error('command site has no CallExpr in the lint view of this file'),
+          { code: 'ESLINT_SH_COMMAND_SITE_VIEW' },
+        );
       }
       return Object.freeze({
         node,
@@ -204,14 +211,17 @@ export function viewCommandSites(
 /**
  * Returns the parser's own `CallExpr` behind a lint `CallExpr`.
  *
- * @throws TypeError when `callExpr` is not a parsed `CallExpr` from this
+ * @throws TypeError with `ESLINT_SH_CALL_NODE` when `callExpr` is not a parsed `CallExpr` from this
  * language adapter (a fabricated or synthetic view node has no syntax).
  * @internal
  */
 export function rawCallExprFor(callExpr: ShellNode): CallExpr {
   const syntax = syntaxForNode(callExpr);
   if (syntax?.Type !== 'CallExpr') {
-    throw new TypeError('expected a parsed shell CallExpr from this language adapter');
+    throw Object.assign(
+      new TypeError('expected a parsed shell CallExpr from this language adapter'),
+      { code: 'ESLINT_SH_CALL_NODE' },
+    );
   }
   return syntax;
 }

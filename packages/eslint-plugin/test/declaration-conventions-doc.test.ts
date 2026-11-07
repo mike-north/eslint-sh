@@ -195,7 +195,7 @@ describe('a rule of your own reads the convention (issue #189)', () => {
 
   it('rejects a bound value that is not a convention with the built-in error text', () => {
     expect(() => lintSorted('echo hi\n', 'jq')).toThrow(
-      'Invalid settings.sh.declarationConvention: expected a declaration convention: an object with a `declaredCommands(sourceCode)` method, but got string "jq".',
+      'settings.sh.declarationConvention: expected a declaration convention: an object with a `declaredCommands(sourceCode)` method; received "jq".',
     );
   });
 });

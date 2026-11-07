@@ -7,6 +7,10 @@ of code a script runs can be reviewed before it runs.
 | ------- | ------------ | --------- |
 | `recommended`, `agent-authored` | not fixable | `sh/sh` |
 
+Project wrapper facts are shared through
+`settings: { sh: { transparentWrappers: ['with-retry'] } }`. This rule follows
+those wrappers and the shared network wrapper; see [shared transparent wrappers](../transparent-wrappers.md).
+
 ## Rule details
 
 A script you can review is a script whose code is all in front of you. Two constructs defeat
@@ -98,7 +102,8 @@ still report.
 eslint-sh is a convention and contract linter: a policy layer, where shellcheck is the gotcha
 layer. Run shellcheck beside it.
 
-This rule is one of eslint-sh's two deliberate overlaps with shellcheck. shellcheck flags
+This rule is one of eslint-sh's
+[deliberate overlaps with shellcheck](../shellcheck.md#deliberate-overlaps). shellcheck flags
 `eval` only in specific misuse patterns, such as SC2294 (`eval` on an array negates the benefit
 of arrays), and flags `source` of a non-constant path as SC1090 because shellcheck cannot follow
 it. Both treat these as hazards to work around. This rule treats them as a policy: code that

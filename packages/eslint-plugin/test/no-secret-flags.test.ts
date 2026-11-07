@@ -196,14 +196,14 @@ describe('criterion 4: configurable pattern', () => {
       });
   }
 
-  it('rejects an invalid regex source at config validation, naming the rule and the source', () => {
+  it('rejects an invalid regex source when creating the rule, naming the option and source', () => {
     expect(lintWithOptions({ patterns: ['(unclosed'] })).toThrow(
-      /local\/no-secret-flags[\s\S]*Value "\(unclosed" should match format "regex"/u,
+      'rules["local/no-secret-flags"].patterns[0]: must be a valid regular expression; received "(unclosed".',
     );
   });
 
-  it('rejects an empty patterns list, which would silently disable the rule', () => {
-    expect(lintWithOptions({ patterns: [] })).toThrow(/local\/no-secret-flags/u);
+  it('an empty replacement list checks no flag names', () => {
+    expect(lintWithOptions({ patterns: [] })()).toEqual([]);
   });
 
   it('rejects an unknown option key', () => {

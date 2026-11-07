@@ -8,13 +8,30 @@ This document defines the architecture of the eslint-sh language plugin: how she
 
 ## Faithful parser boundary
 
+The user's 2026-11-05 responsibility clarification governs new work and review;
+see [AGENTS.md](../AGENTS.md). The underlying Go syntax implementation owns
+parser/printer behavior and fixes. Any modifications to that library go into a
+maintained Go fork; `sh-ast` pins a revision containing our fixes and builds WASM
+from it without waiting for upstream merge. Fork upkeep includes observing and
+incorporating upstream changes, with a return to upstream when it contains the
+required behavior. `sh-ast` supplies the faithful synchronous TypeScript binding.
+Reusable word/command interpretation belongs in an independent analysis middle
+layer, while this plugin owns ESLint projections, diagnostics, policy, and fixes.
+The dependency descriptions below still describe current `sh-ast/analyze`
+imports; those are extraction work, not authority to expand the syntax binding.
+There are no users of the TypeScript library, so necessary changes may hard break
+without compatibility aliases or migration support. The selected analysis home
+is the independent private repository `mike-north/sh-analysis`, with npm package
+name `sh-analysis`. This identity
+decision does not claim extraction or publication is complete.
+
 The plugin consumes the standalone `sh-ast` 0.5 syntax API, including its public traversal and current-tree printing operations. The spike and historical bridge measurements below record earlier decisions; their typedjson and parser-owned normalization contract is superseded by this boundary.
 
 Parsing preserves upstream fields and positions. ESLint-specific lowercasing, UTF-16 ranges/locations, nil-slice normalization, child enumeration, and synthetic views for auxiliary structs belong to `src/language/syntax-view.ts` in this repository. Real view nodes retain their original syntax association without mutating the syntax tree. Bounds come from `parseWithPositionsSync`'s separate `PositionSnapshot`, observed in bulk during the original parse. Projection queries that snapshot once per real node and never invokes live `nodePos`/`nodeEnd` operations. The snapshot belongs to the original source and raw-node identities; missing observations are errors, not a reason to fall back to current-tree operations. Later raw edits do not update this source view. Public `nodePos` and `nodeEnd` continue to observe edited syntax independently. Empty source uses a whole-source fallback when upstream bounds are invalid. Auxiliary view spans cover their children, or inherit an enclosing span if they have none; they are not upstream Nodes. One adaptation is deliberate: the parser treats only `\n` as a line break, so on CRLF input a line-final unbraced `ParamExp` or word-final `Lit` includes the `\r` of the `\r\n` in its bounds and value (`ls $z\r\n` puts `$z` at `[3,6]`), which sh-ast passes through faithfully (mike-north/sh-ast#59). The view ends any real node whose observed end falls between that `\r` and its `\n` one character earlier, drops the `\r` from that node's text fields, and `resolveWord`, the command-site index and the `ShellSourceCode` word and command helpers drop it from a static resolution of such a word, so a CRLF file lints, reports and fixes exactly like its LF equivalent. The raw syntax records and their positions are untouched.
 
 `SourceCoordinates` maps UTF-8 boundaries to JavaScript UTF-16 indices and derives columns from source line starts, including CRLF and multibyte text. Off-boundary offsets are errors, never silently rounded. Parser diagnostics use the same conversion. `ShellLanguage` opts into comments and maps its string dialect labels to the parser's named numeric constants. Recovery stays disabled. `ShellSourceCode` walks the consumer's schema-derived visitor relationships for comments and selectors, with no assertion that this is upstream Walk ordering or control flow.
 
-The public `resolveWord` wrapper accepts a parsed lint Word, recovers its original syntax identity, and delegates to `sh-ast/analyze`. Synthetic or fabricated view nodes are rejected. A custom rule therefore keeps using lowercase lint fields and source spans while the parser remains independent of ESLint.
+The `ShellSourceCode.resolveWord` method accepts a parsed lint Word, recovers its original syntax identity, and delegates to `sh-ast/analyze`. Synthetic or fabricated view nodes are rejected. The method defaults to command-argument context for `CallExpr.args` and conservative analyzer defaults elsewhere; explicit options override that policy. `resolveWordText` is exactly its static text or `null`. Raw `resolveWord` in `./syntax/analyze` remains unchanged for syntax records. A custom rule therefore keeps using lowercase lint fields and source spans while the parser remains independent of ESLint.
 
 A rule that prints an edit works on an independent copy of the original syntax, never on the original records. `ShellSourceCode#getEditableSyntax(node)` returns `structuredClone` of the record `getSyntax(node)` returns. sh-ast 0.7.0 documents and tests ordinary `structuredClone` as the supported way to make an independent editable copy of a syntax subtree (sh-ast README, "Editing and printing"; mike-north/sh-ast#41), so the copy needs no second parse. The original lint tree, its parse-time position snapshot, its cached traversal and the view-aware helpers all stay tied to the original source. A copy's position fields keep their original values and the copy has no entry in the snapshot, so the original view node, not the copy, says which source range a fix replaces. `ShellSourceCode#getPrintedReplacement(node, edited, options)` prints the edited copy with `printSync` and pairs it with that range: `node.range` for every printable root, or the whole text for a `File` root, which allows whole-file regeneration. It rejects a non-printable root and non-UTF-8 printer output (`Uint8Array`) with `TypeError` rather than decoding bytes lossily. For a `Stmt` root it prints without the statement's own comments, which lie outside the statement's range, and restores the `;` terminator that the printer leaves to the enclosing list, so the text matches exactly what the range covers. Printed output starts at column 0 with upstream indentation, so replacing a multi-line nested root keeps shell meaning but may change formatting. `Word` and `WordPart` roots are the surgical choice. Re-indenting printed output to the original column is deliberately not attempted, because heredoc bodies make naive re-indentation unsafe. Printed output is reparsed and linted again before considering a fix stable. Neither the printer nor the language adapter gains a second normalization mode.
 
@@ -91,20 +108,26 @@ Initialization strategy: instantiate lazily-synchronously on first `parse()` in 
 
 Parse failures return `{ok: false, errors: [...]}` from `Language.parse()`; ESLint surfaces them as fatal messages. mvdan's errors carry precise positions (verified: `b.sh:1:10: `then` must be followed by a statement list` reported at the right location). `recoverErrors` (parser option for best-effort recovery) is deliberately off at launch — a convention/contract linter should not lint half-understood trees; revisit for editor scenarios.
 
+Unicode source characters, including U+0080 and U+0081, are preserved by the parser in words, quotes, comments and here-documents. `Language.parse()`, `format` and `createEditor` rely on the parser's complete tree; they do not substitute characters or compare alternate prints before parsing.
+
+The parser enforces a fixed native node-nesting budget of 128 units. A `ShParseMaxDepthError` returns no partial tree or positions. `Language.parse()` presents it as a fatal resource-limit diagnostic at 1:1, not as a parser runtime failure, and the same parser remains usable for later files. `format` and `createEditor` propagate that typed refusal unchanged. Flat comment runs are parsed iteratively without a comment-count limit. This is an empirical budget for ordinary caller stacks, not a guarantee for arbitrary process resource use or caller-constructed trees.
+
 `languageOptions.dialect` retains string labels (`"bash"`, `"posix"`, `"mksh"`, `"bats"`, `"zsh"`) and maps them to named constants exported by the pinned parser. The plugin never embeds numeric variant values. zsh is documented as experimental upstream and marked experimental in our schema.
 
-A verified nuance worth stating loudly: dialect selection changes grammar acceptance only where _syntax_ differs. `declare -A m` parses fine in **posix** mode — it's just a command named `declare` there. And bash mode happily parses `mapfile`, `declare -A`, and other bash-4+ features regardless of what bash version will run the script. **The parser enforces no version constraints whatsoever.** Version compatibility (the bash-3.2 pack) is entirely a rule-layer concern driven by `languageOptions.shellVersion`, exactly as the design brief predicted; the spike double-confirmed it.
+A verified nuance worth stating loudly: dialect selection changes grammar acceptance only where _syntax_ differs. `declare -A m` parses fine in **posix** mode — it's just a command named `declare` there. And bash mode happily parses `mapfile`, `declare -A`, and other bash-4+ features regardless of what bash version will run the script. **The parser enforces no version constraints whatsoever.** Version compatibility (the bash-3.2 pack) is entirely a rule-layer concern driven by `languageOptions.minBashVersion`, exactly as the design brief predicted; the spike double-confirmed it.
 
 `languageOptions` schema (validated in `validateLanguageOptions`, unknown keys silently ignored per ESLint contract):
 
 ```ts
 interface ShellLanguageOptions {
   dialect?: 'bash' | 'posix' | 'mksh' | 'bats' | 'zsh'; // default "bash"
-  shellVersion?: string; // e.g. "3.2", "4", "5.2" — consumed by rules, not the parser
+  minBashVersion?: string; // e.g. "3.2", "4", "5.2" — consumed by rules, not the parser
 }
 ```
 
 ## SourceCode and Language objects
+
+`ShellLanguage` and `ShellSourceCode` are type-only public exports. `plugin.languages.sh` is the single runtime language handle; ESLint constructs and supplies the per-file source instance to rules. Construction remains internal, with no factory or alternate public handle.
 
 `ShellSourceCode` extends `TextSourceCodeBase` from `@eslint/plugin-kit` (0.7.2). Note the base class does **not** implement `traverse()` — it throws `Not implemented` (verified) — so we implement it, yielding `VisitNodeStep` objects (phase 1 enter / 2 exit) exactly as `@eslint/json` does. We implement the recommended extras (`lines`, `getParent`, `getAncestors`, `getText`) and both strategic optional members:
 
@@ -114,7 +137,7 @@ interface ShellLanguageOptions {
 
 `ShellLanguage` declares `fileType: "text"`, `lineStart: 1`, `columnStart: 1`, `nodeTypeKey: "type"`, the generated `visitorKeys`, `validateLanguageOptions`, `parse`, and `createSourceCode`.
 
-`matchesSelectorClass` exposes selector classes so rules and end users can write esquery selectors against shell trees. Class set: `:command` (CallExpr), `:loop` (For/While — the AST's own node names are `ForClause`/`WhileClause`, not bare `For`/`While`; `CStyleLoop` is `ForClause.loop`'s nested arithmetic header, not itself a loop statement, so it is excluded), `:conditional` (If/Case, i.e. `IfClause`/`CaseClause`), `:expansion` (ParamExp/CmdSubst/ArithmExp/ProcSubst), `:quoted` (SglQuoted/DblQuoted), `:function` (FuncDecl). Selector-first rule authoring (`CallExpr[args.0.parts.0.value='jq']`-style) is a headline feature and has its own docs page with a cookbook (`packages/eslint-plugin/docs/selectors.md`).
+`matchesSelectorClass` exposes selector classes so rules and end users can write esquery selectors against shell trees. Class set: `:command` (`CallExpr` with nonempty `args`, exactly calls with command sites; `FOO=1` is excluded, while `FOO=1 jq .` and dynamic invocations match; select `CallExpr` directly for every call), `:loop` (For/While — the AST's own node names are `ForClause`/`WhileClause`, not bare `For`/`While`; `CStyleLoop` is `ForClause.loop`'s nested arithmetic header, not itself a loop statement, so it is excluded), `:conditional` (If/Case, i.e. `IfClause`/`CaseClause`), `:expansion` (ParamExp/CmdSubst/ArithmExp/ProcSubst), `:quoted` (SglQuoted/DblQuoted), `:function` (FuncDecl). Selector-first rule authoring (`CallExpr[args.0.parts.0.value='jq']`-style) is a headline feature and has its own docs page with a cookbook (`packages/eslint-plugin/docs/selectors.md`).
 
 ## Missing `language: 'sh/sh'` (verified 2026-11-02 against ESLint 10.7.0)
 

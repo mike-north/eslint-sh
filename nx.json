@@ -4,11 +4,23 @@
     "build": {
       "dependsOn": ["^build"],
       "cache": true,
+      "inputs": [
+        "default",
+        "^default",
+        "{workspaceRoot}/tsconfig.base.json",
+        "{workspaceRoot}/scripts/rollup-declarations.mjs",
+        {
+          "dependentTasksOutputFiles": "**/*.d.{ts,cts}",
+          "transitive": true
+        },
+        "{workspaceRoot}/shared/**",
+        "{workspaceRoot}/scripts/materialize-shared-source.mjs"
+      ],
       "outputs": [
-        "{projectRoot}/dist/index.js",
-        "{projectRoot}/dist/index.js.map",
-        "{projectRoot}/dist/index.d.ts",
-        "{projectRoot}/dist/index.d.ts.map"
+        "{projectRoot}/dist",
+        "{projectRoot}/tsconfig.tsbuildinfo",
+        "{projectRoot}/src/shell-dialect.ts",
+        "{projectRoot}/src/configuration-message.ts"
       ]
     },
     "check": {

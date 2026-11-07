@@ -29,7 +29,7 @@ The 0.4 line supplies faithful upstream-shaped records: `Type` discriminators, o
 
 The plugin owns the separate `ShellNode` / `ShellFile` / `ShellComment` / `ShellPosition` view types. They retain the existing `type`, lowercase fields, UTF-16 `range`, and one-based UTF-16 `loc` conventions. A WeakMap associates real view nodes with their unmodified parser records. Auxiliary records have explicit synthetic view nodes for selector reachability, but do not become upstream Nodes. The plugin derives its visitor relationships from the parser's complete `SYNTAX_SCHEMA`; this consumer traversal does not claim upstream Walk behavior. `ShellNode` is the union of per-record node types, `ShellNodeOf<'Stmt'>` and friends, computed at the type level from `sh-ast`'s generated record interfaces by the same rules the runtime projection applies to `SYNTAX_SCHEMA` (lowercase keys, positions dropped, a nilable single child optional, a slice always an array, a Go string a `string`); no field list is restated, and `lint-view-types-drift.test.ts` fails when types and schema disagree. `range` is typed as the mutable tuple ESLint's fixer methods take, so `node.range` needs no cast.
 
-The plugin uses `parseWithPositionsSync`, explicitly requests `KeepComments: true`, maps its string dialect configuration to exported upstream constants, and converts byte offsets against the original source. It consumes the returned `PositionSnapshot` once per real node, so deriving ESLint locations does not retransmit every descendant subtree. These immutable bounds are observations of the original parse; the source view is built before any raw edits, and missing node observations are rejected. `resolveWord` accepts parsed lint Word views and delegates to `sh-ast/analyze` using the associated raw Word. Fabricated views are rejected because they lack an authoritative syntax association.
+The plugin uses `parseWithPositionsSync`, explicitly requests `KeepComments: true`, maps its string dialect configuration to exported upstream constants, and converts byte offsets against the original source. It consumes the returned `PositionSnapshot` once per real node, so deriving ESLint locations does not retransmit every descendant subtree. These immutable bounds are observations of the original parse; the source view is built before any raw edits, and missing node observations are rejected. `ShellSourceCode.resolveWord` accepts parsed lint Word views and delegates to `sh-ast/analyze` using the associated raw Word. Fabricated views are rejected because they lack an authoritative syntax association.
 
 Versioning note: the parser's minor bumps identify changes to the pinned mvdan/sh version or syntax contract. The plugin's lint-view contract is independently public, so changes to it require a consumer changeset. Candidate acceptance verifies both local linking and an installed tarball against exact byte receipts; see `CANDIDATE-VALIDATION.md`.
 
@@ -43,7 +43,7 @@ import sh from '@eslint-sh/eslint-plugin'; // or the umbrella: import sh from "e
 export default defineConfig([
   {
     files: ['**/*.sh', '**/*.bash'],
-    languageOptions: { dialect: 'bash', shellVersion: '3.2' },
+    languageOptions: { dialect: 'bash', minBashVersion: '3.2' },
     extends: [sh.configs.recommended, sh.configs['bash-3.2']],
   },
 ]);
@@ -62,7 +62,7 @@ declare const plugin: {
     recommended: Config; // safe defaults, no project conventions assumed
     'agent-authored': Config; // strict pack for machine-written / human-reviewed scripts
     'bash-3.2': Config; // macOS stock bash compatibility
-    'posix-portable': Config; // strict POSIX subset
+    'posix-portable': Config; // target-dependent POSIX compatibility checks
   };
 };
 export default plugin;
@@ -70,7 +70,7 @@ export default plugin;
 
 ### Shared config shape (decided 2026-10-30)
 
-Every entry in `configs` is a **single config object with no `files` key** (also no `ignores`). `recommended` and `agent-authored` carry no `languageOptions`; the deployment-target packs `bash-3.2` (`dialect: 'bash'`, `shellVersion: '3.2'`) and `posix-portable` (`dialect: 'posix'`) do, because the target they name is their meaning. `recommended` ships as:
+Every entry in `configs` is a **single config object with no `files` key** (also no `ignores`). `recommended` and `agent-authored` carry no `languageOptions`; the deployment-target packs `bash-3.2` (`dialect: 'bash'`, `minBashVersion: '3.2'`) and `posix-portable` (`dialect: 'posix'`) do, because the target they name is their meaning. Apart from registration and naming, target presets contain only `language`, `languageOptions`, and rules whose findings depend on the target: effective `compat/*` gates and shebang/dialect consistency. The shebang check belongs because the file's declared interpreter must agree with the target. They impose no error-handling policy. `posix-portable` excludes `require-strict-mode` and the Bash-only `compat/no-nounset-empty-array`, which cannot report there. Compose `extends: [sh.configs.recommended, sh.configs['posix-portable']]` to require the dialect-aware POSIX `set -eu` policy. `recommended` ships as:
 
 ```js
 { name: 'sh/recommended', plugins: { sh }, language: 'sh/sh', rules: { /* rule membership */ } }
@@ -88,31 +88,35 @@ Why files-less:
 
 Used bare (`export default [sh.configs.recommended]`), a files-less preset applies the shell parser to every file ESLint lints, including JavaScript. That misuse is loud (every JS file reports a parse error), not silent.
 
+`ShellLanguage` and `ShellSourceCode` are type-only root exports. `plugin.languages.sh` is the single runtime language handle, selected through `language: "sh/sh"`; ESLint constructs the source instance and supplies it to rules as `context.sourceCode`. No public constructor or factory is provided.
+
 `ShellSourceCode` public surface for rule authors (beyond the SourceCode contract). `sh-ast/analyze` is the source of truth for every answer below: each helper maps the lint view node back to its original syntax and delegates, and none reinterprets words itself. "Is this word statically the string `jq`" is the question every command-level rule asks, and delegating is what makes it answered identically everywhere. A word is static **iff** `sh-ast/analyze` `resolveWord` reports `static: true`. Non-static reasons are `expansion`, `tilde`, `glob`, `brace`, `locale`, and `unsupported`; this package does not restate or narrow that definition.
 
 ```ts
-class ShellSourceCode {
+interface ShellSourceCode {
+  /** Full resolution using grammar-position defaults unless options are supplied. */
+  resolveWord(word: ShellNodeOf<'Word'>, options?: ResolveWordOptions): WordResolution;
   /** Literal text when `resolveWord` reports the word static, else null. */
-  resolveWordText(word: ShellNode, options?: ResolveWordOptions): string | null;
+  resolveWordText(word: ShellNodeOf<'Word'>, options?: ResolveWordOptions): string | null;
   /** Static argv0 text of the `enumerateCommands` site; wrappers are not followed. */
   getCommandName(callExpr: ShellNode): string | null;
   /** `resolveArgv0`'s full result; null for a CallExpr with no command site. */
   resolveInvokedCommand(callExpr: ShellNode, options?: ResolveArgv0Options): Argv0Resolution | null;
   /** Normalized `languageOptions.dialect` (default `"bash"`). */
   get dialect(): ShellDialect;
-  /** Configured `languageOptions.shellVersion`, or undefined. */
-  get shellVersion(): string | undefined;
+  /** Configured `languageOptions.minBashVersion`, or undefined. */
+  get minBashVersion(): string | undefined;
 }
 ```
 
-- `resolveWordText` forwards `options` to `resolveWord` unchanged. When `options` is omitted, a word in `CallExpr.args` resolves with `{ context: 'command-argument' }`, the context `enumerateCommands` uses for argv, so `resolveWordText(callExpr.args[0])` equals `getCommandName(callExpr)`. Every other word uses `resolveWord`'s conservative default, which also tilde-expands after an unquoted `:` as assignment values do.
+- `resolveWordText` is exactly the static text or `null` of `this.resolveWord(word, options)`. `resolveWord` forwards explicit `options` to the raw analyzer unchanged. When `options` is omitted, a word in `CallExpr.args` resolves with `{ context: 'command-argument' }`, the context `enumerateCommands` uses for argv, so `resolveWordText(callExpr.args[0])` equals `getCommandName(callExpr)`. Every other word uses `resolveWord`'s conservative default, which also tilde-expands after an unquoted `:` as assignment values do.
 - `getCommandName` and `resolveInvokedCommand` read one per-file index: `enumerateCommands(originalFile)`, keyed by the raw `CallExpr` object each `CommandSite.node` is, built lazily the first time either helper is called and at most once per file. An assignment-only statement (`FOO=1`) has no argv0 and no `CommandSite`, and yields `null` from both.
-- `resolveInvokedCommand` passes `options` to `resolveArgv0` unchanged and returns its `Argv0Resolution` (re-exported from this package), so rules can read `effective.reason` (for example `embedded-command` vs `expansion`) and the wrapper `chain`. Read the effective name as `res.effective.static ? res.effective.text : null`. `transparentWrappers` replaces `DEFAULT_TRANSPARENT_WRAPPERS`; spread the defaults to extend them.
-- Depth guard: if the file's nesting exceeds `enumerateCommands`'s recursion guard, its `ShAnalyzeMaxDepthError` propagates from the command helpers unchanged and ESLint reports the rule crash for that file. That fails closed rather than returning a fabricated resolution or a partial index. Files whose rules never call a command helper are never enumerated.
+- `resolveInvokedCommand` passes `options` to `resolveArgv0` unchanged and returns its `Argv0Resolution` (re-exported from this package), so rules can read `effective.reason` (for example `embedded-command` vs `expansion`) and the wrapper `chain`. Read the effective name as `res.effective.static ? res.effective.text : null`. A shell interpreter's `-c` operand has a non-static effective with reason `embedded-command`; the interpreter remains in `chain.at(-2)` and the final `chainIndices` entry locates the selector flag. Pass `embeddedCommandInterpreters: []` when a policy needs the interpreter's program identity instead. Absolute-path utility wrappers follow their basename while retaining the written path in `chain`. Shell builtin entries (`command`, `exec`, and specs with `shellBuiltin: true`) require exact names; an external path does not acquire builtin semantics. `transparentWrappers` replaces `DEFAULT_TRANSPARENT_WRAPPERS`; spread the defaults to extend them.
+- Depth guard: the parser's native nesting budget refuses deeply nested source before any command helper runs, with one fatal diagnostic and no partial tree. If enumeration itself reaches its separate recursion guard, `ShAnalyzeMaxDepthError` still propagates unchanged rather than returning a partial index. Files whose rules never call a command helper are never enumerated.
 - Non-view inputs (fabricated nodes, or a node of the wrong type) throw `TypeError`.
 - `getComments(node)` is planned and not yet implemented.
 
-The package-root `resolveWord` adapts a parsed lint Word to the original syntax before calling `sh-ast/analyze` (`import { resolveWord } from '@eslint-sh/eslint-plugin'`), so a project that installs only this package can resolve static shell words in custom rules without a separate `sh-ast` install. It returns the full `WordResolution` (including the `reason` for a dynamic word); `ShellSourceCode.resolveWordText` is the `string | null` convenience over the same analysis.
+`ShellSourceCode.resolveWord` adapts a parsed lint Word to its original syntax before calling `sh-ast/analyze`. It returns the full `WordResolution`, including the reason for a dynamic word; `resolveWordText` is its `string | null` projection with the same default policy. The root exports no free `resolveWord`. The `./syntax/analyze` function remains unchanged for raw syntax records and retains upstream defaults.
 
 ### Rule-authoring helper
 
@@ -150,7 +154,7 @@ Naming: names describe what the author holds. `defineShellRule` follows ESLint's
 
 ### Pluggable declaration-convention interface
 
-The generic extension point that downstream rule packs (including Toolsmith's) bind. eslint-sh defines the interface and ships one reference implementation, `commentPragma`, which reads `# uses: jq curl` header comments (a `#`-word ends a pragma's name list, so `# uses: jq # for json` declares only `jq`). Consumers supply their own convention through the shared setting `settings.sh.declarationConvention`:
+The generic extension point that downstream rule packs (including Toolsmith's) bind. eslint-sh defines the interface and ships one reference implementation, `commentPragma`, which reads `# uses: jq curl` header comments (a `#`-word ends a pragma's name list, so `# uses: jq # for json` declares only `jq`). Consumers supply their own convention through the shared setting `settings: { sh: { declarationConvention: commentPragma } }`:
 
 ```ts
 import type { RuleTextEdit, RuleTextEditor } from '@eslint/core';
@@ -184,11 +188,14 @@ export interface DescribedDeclaredCommand {
 }
 export type DeclaredCommand = ScriptDeclaredCommand | FileDeclaredCommand | DescribedDeclaredCommand;
 
-/** The one checked path every rule reads declarations through. */
-export function readDeclaredCommands(
-  convention: DeclarationConvention,
-  context: DeclarationReadContext, // LintedFile & { sourceCode }: any shell rule's context
-): DeclaredCommand[];
+/** null means unbound; an empty list means bound with no declarations. */
+export function getDeclaredCommands(
+  context: LintedFile & { sourceCode: ShellSourceCode; settings: SettingsConfig },
+): DeclaredCommand[] | null;
+/** For convention hooks such as removeDeclaration, not unchecked declaration reads. */
+export function resolveDeclarationConvention(
+  context: { settings: SettingsConfig },
+): DeclarationConvention | null;
 
 export interface DeclarationConvention {
   /** Every command the linted file declares, in source order. */
@@ -203,9 +210,9 @@ export interface DeclarationConvention {
 // settings: { sh: { declarationConvention: myConvention } }
 ```
 
-`settings.sh.declarationConvention` is the binding that works in practice. ESLint flat config copies every rule's options with `structuredClone`, which cannot copy functions: a convention passed as a rule option is rejected by ESLint ("could not be cloned"), and a class instance arrives with its methods stripped. The resolver consuming rules share, `resolveDeclarationConvention(context)`, is public so a rule pack can write its own consumer with the same precedence, validation and error text; it checks a rule's `declarationConvention` option before the setting, then returns `null`. A configured value without a `declaredCommands` method is a configuration error that names the offending setting. Conventions should be plain objects bound in one config entry, because ESLint merges `settings` from several matching entries property by property.
+`settings: { sh: { declarationConvention: commentPragma } }` is the only binding. ESLint flat config clones rule options, which cannot carry a convention's methods. `getDeclaredCommands(context)` resolves that setting and validates its declarations, returning `null` for no binding and `[]` when a bound convention declares nothing. A configured value without a `declaredCommands` method is a configuration error naming the setting. `resolveDeclarationConvention(context: { settings })` remains for consumers needing hooks such as `removeDeclaration`; no rule id or options participate in binding. Conventions should be plain objects bound in one config entry, because ESLint merges `settings` from several matching entries property by property.
 
-Rules `sh/no-undeclared-commands` and `sh/no-unused-declarations` consume it; they are inert unless a convention is configured (recommended config leaves them off). A pack's own consumer calls the same resolver and is inert on `null` the same way.
+Rules `sh/no-undeclared-commands` and `sh/no-unused-declarations` consume it; they are inert unless a convention is configured (recommended config leaves them off). A pack's consumer uses `getDeclaredCommands(context)` and is inert on `null` too.
 
 #### Where a declaration lives
 
@@ -227,7 +234,7 @@ A declaration is a statement, somewhere, that a script depends on a command. *Wh
 
 #### One checked read path
 
-Both built-in consumers read declarations through the public `readDeclaredCommands(convention, context)`, and a pack's rule does the same with the convention `resolveDeclarationConvention` returned. It passes the convention a frozen `LintedFile` and checks each declaration: a missing or unknown `kind`, a kind's missing fields, a `path` or `description` that is empty or spans lines, a `line` that is not a positive integer, or a `range` outside `0 <= start <= end <= text.length` stops linting with an error starting `Invalid settings.sh.declarationConvention:` that shows the declaration. Before this, an out-of-range `range` threw an unnamed "Index out of range" in one rule and was accepted silently by the other, and a pack rule calling `declaredCommands` directly got unchecked values.
+Both built-in consumers and pack rules read declarations through `getDeclaredCommands(context)`, which resolves the shared setting before reading. It passes the convention a frozen `LintedFile` and checks each declaration: a missing or unknown `kind`, a kind's missing fields, a `path` or `description` that is empty or spans lines, a `line` that is not a positive integer, or a `range` outside `0 <= start <= end <= text.length` stops linting with a configuration error naming the declaration-convention setting that shows the declaration. Before this, an out-of-range `range` threw an unnamed "Index out of range" in one rule and was accepted silently by the other, and a pack rule calling `declaredCommands` directly got unchecked values.
 
 #### Which file is being linted
 
@@ -260,7 +267,7 @@ On 0.x this is a minor bump with a type and runtime break for conventions, state
 
 - Every in-script declaration must carry `kind: 'script'`: `{ name, range }` becomes `{ kind: 'script', name, range }`. A declaration without `kind` now fails validation. `commentPragma` and every example return it.
 - `DeclaredCommand` names any declaration; code that reads `range` narrows on `kind === 'script'` first.
-- A rule that reads declarations calls `readDeclaredCommands(convention, context)` instead of `convention.declaredCommands(...)`.
+- A rule that reads declarations calls `getDeclaredCommands(context)` instead of `convention.declaredCommands(...)`.
 
 ### Wrapper-rule factory
 
@@ -281,11 +288,17 @@ interface WrapperRuleConfig {
 function createWrapperRule(config: WrapperRuleConfig): ShellRule<[], 'unwrappedCommand'>;
 ```
 
-The returned rule is built with `defineShellRule` (through the internal `createRule`, which adds its docs URL), so it declares `meta.languages: ["sh/sh"]`; it takes no options. Its return type is the public `ShellRule`, so a pack's emitted declarations name only this plugin, never `@eslint/core`. Its `meta.docs.url` defaults to `docs/wrapper-rules.md` and its `meta.docs.description` to a sentence naming the policy; a pack's `docs` overrides either, so the link in a lint report can lead to the pack's own documentation. A static command word containing a slash matches a configured name by its basename, for listed commands and for every wrapper followed (`/usr/bin/curl` is `curl`; `/usr/local/bin/retry curl x` is wrapped), so a path cannot bypass the policy. A wrapper run by path is followed by re-resolving the site with that path added to the wrapper table under the named wrapper's spec. It reports `unwrappedCommand` on a listed command whose `resolveArgv0` chain (default transparent wrappers, plus the bound wrapper, plus each subcommand-restricted command modeled as a wrapper whose "wrapped word" is its subcommand) has no wrapper name before it. Nothing unknowable is guessed: a chain that stops at a dynamic word or an undeclared flag before a listed command, or a non-static subcommand, does not report. `sh/require-network-wrapper` is the built-in instance: its options (`wrapper`, `commands`, `alsoTreatAsNetwork`) produce a factory config per file, and with no `wrapper` it registers no listeners. Its `wrapper` option also accepts the JSON-expressible `WrapperSpec` fields, so a wrapper's flag shape can be declared in config.
+The public `resolveTransparentWrappers(context, builtIns?)` composes a rule's built-in scope (defaulting to `DEFAULT_TRANSPARENT_WRAPPERS`) with project facts from `settings: { sh: { transparentWrappers: ['with-retry'] } }` and the shared network wrapper. Every wrapper-following rule and factory uses it. Explicit project specs remove overridden names from lower-priority entries while preserving unrelated aliases. Shared specs compare option shapes for overlapping names, treating omitted flag lists as empty, while network policy still compares its full approved name set. Duplicate names and contradictory shared shapes throw. Utility paths match by basename even with only built-ins; builtin specs require exact names. Its public `TransparentWrappersBindingContext` requires only `settings` and `sourceCode`, so pack rules can use the identical resolver. Tables are not mutated.
+
+The returned rule is built with `defineShellRule` (through the internal `createRule`, which adds its docs URL), so it declares `meta.languages: ["sh/sh"]`; it takes no options. Its return type is the public `ShellRule`, so a pack's emitted declarations name only this plugin, never `@eslint/core`. Its `meta.docs.url` defaults to `docs/wrapper-rules.md` and its `meta.docs.description` to a sentence naming the policy; a pack's `docs` overrides either, so the link in a lint report can lead to the pack's own documentation. A static command word containing a slash matches a configured name by its basename, for listed commands and for every wrapper followed (`/usr/bin/curl` is `curl`; `/usr/local/bin/retry curl x` is wrapped), so a path cannot bypass the policy. Utility wrappers run by path are followed under the named wrapper's spec; a spec with `shellBuiltin: true` instead requires an exact name and never gains a path spelling through basename matching. It reports `unwrappedCommand` on a listed command whose `resolveArgv0` chain (default transparent wrappers, plus the bound wrapper, plus each subcommand-restricted command modeled as a wrapper whose "wrapped word" is its subcommand) has no wrapper name before it. Nothing unknowable is guessed: a chain that stops at a dynamic word or an undeclared flag before a listed command, or a non-static subcommand, does not report. `sh/require-network-wrapper` is the built-in instance: its options (`wrapper`, `commands`, `additionalCommands`) produce a factory config per file, the wrapper coming from the shared `settings: { sh: { networkWrapper: 'with-retry' } }` or the local rule option (disagreeing values throw; see RULES.md), and with neither it registers no listeners. Its `wrapper` option also accepts the JSON-expressible `WrapperSpec` fields, so a wrapper's flag shape can be declared in config.
 
 ## `@eslint-sh/ast-services`
 
 Same `sh-ast` parser, non-lint jobs. ESLint's fix model is text-range patches; whole-file reprinting and harvest jobs fight that grain, so they live here.
+
+The project grammar vocabulary (`ShellDialect`, default `bash`) and its mapping to upstream numeric variants have one canonical source under `shared/`. Builds materialize that source into each consumer and compile package-local modules. The plugin and ast-services therefore share one maintained mapping without a runtime dependency on each other or on an unpublished workspace package. Ast-services depends only on `sh-ast`, with no ESLint dependency; the same module is available to the command harvest when that feature lands. `format` and `createEditor` accept `dialect` and `filename`, reject removed `Variant`/`Filename` names, and keep raw upstream vocabulary unchanged on `./syntax`.
+
+Deliberate runtime errors carry stable `ESLINT_SH_` codes. Plain failures retain native error prototypes; named classes carry structured data. Configuration messages identify the actual option/setting path and received value. Dependency errors are explicitly wrapped or passed through per entry point; syntax and resource diagnostics never become configuration errors. The canonical list lives in `packages/eslint-plugin/docs/error-codes.md`.
 
 ```ts
 // Formatting — thin wrapper over mvdan's printer, exposed through our shim (M3).
@@ -293,7 +306,7 @@ Same `sh-ast` parser, non-lint jobs. ESLint's fix model is text-range patches; w
 // we already ship the WASM, delegation would add a prettier dependency for no capability,
 // and print options then version-lock to our pinned mvdan/sh. Document parity/differences
 // with prettier-plugin-sh in the README instead.
-// FormatOptions = sh-ast's PrintOptions plus the parse `Variant` and `Filename`. A syntax error
+// FormatOptions = sh-ast's PrintOptions plus project `dialect?: ShellDialect` and `filename?: string`. A syntax error
 // throws FormatSyntaxError (UTF-16 offset/line/column); formatting never returns partial output.
 export function format(text: string, options?: FormatOptions): string;
 
@@ -321,7 +334,7 @@ export interface TextEdit {
 }
 export function createEditor(
   text: string,
-  options?: ParseOptions, // KeepComments defaults to true
+  options?: EditorOptions, // { dialect?: ShellDialect; filename?: string }, comments always kept
 ): {
   ast: ShFile;
   replaceNode(node: ShNode, newText: string): void;

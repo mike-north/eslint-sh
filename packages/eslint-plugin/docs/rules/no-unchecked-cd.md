@@ -6,6 +6,10 @@ Require the failure of `cd`, `pushd` and `popd` to be checked, so a script never
 | ------------------------------- | ---------------------------- | --------- |
 | `recommended`, `agent-authored` | suggestions (append `\|\| exit`) | `sh/sh`   |
 
+Project wrapper facts are shared through
+`settings: { sh: { transparentWrappers: ['with-retry'] } }`. This rule follows
+those wrappers and the shared network wrapper; see [shared transparent wrappers](../transparent-wrappers.md).
+
 ## Rule details
 
 When `cd` fails, the script keeps running in the directory it was already in, and every relative
@@ -31,7 +35,45 @@ read as `cd`.
 by itself, so the rule is quiet there. "Prologue" is read exactly as
 [`require-strict-mode`](./require-strict-mode.md) reads it: the first five top-level statements,
 tracked in order, so a later `set +e` undoes an earlier `set -e`, and a `set -e` outside that
-window does not count. Set `ignoreWhenErrexit` to `false` to report anyway.
+window does not count. Those are the defaults. Both rules read the shared project definition:
+
+```js
+{
+  settings: { sh: { strictModePrologue: { allowShebangOnly: true, withinStatements: 10 } } },
+  rules: { 'sh/no-unchecked-cd': 'error' },
+}
+```
+
+With this definition, `#!/bin/bash -e` counts and a `set -e` at statement six counts for both
+rules. The defaults are `allowShebangOnly: false` (shebang flags are bypassed by
+`bash script.sh`) and `withinStatements: 5`. Invalid explicit values throw a named shared-setting
+configuration error; the fields are not per-rule options. See
+[the shared prologue definition](./require-strict-mode.md#shared-prologue-definition).
+Set `ignoreWhenErrexit` to `false` to report anyway.
+
+**Files run by bats.** With `languageOptions.dialect` set to `"bats"`, a bare `cd` (or `pushd` or
+`popd`) written directly in the body of a `@test` block, or of a top-level `setup`, `teardown`,
+`setup_file` or `teardown_file` function, is not reported: bats runs those bodies with `errexit`
+on, so a failed `cd` fails the test. The same holds for a `cd` directly in a `( … )` subshell that
+is itself a statement of such a body (`( cd "$dir"; make )`), because the subshell inherits
+`errexit` and its failing status fails the test. A `$( … )` command substitution does not count: it
+is reported as before.
+
+The rule reads the body in order. After a plain `set +e` (or `set +o errexit`) in the same body,
+`errexit` is off, and a later `cd` is reported again, because the test carries on after the failed
+`cd`. A later plain `set -e` turns it back on, so `set +e; set -e; cd x` is not reported while
+`set +e; set -e; set +e; cd x` is. A `cd` written before the `set +e` is still covered.
+
+What the rule cannot tell: a `set +e` (or `shopt`, `eval 'set +e'`, `set "$flags"`) that is nested
+in an `if`, loop or function, that lives in a file the test `load`s or `source`s or in a helper it
+calls, or that ran in `setup` before the test starts. It reads each body on its own, assuming
+`errexit` starts on, so none of these are seen, and a `cd` after one of them is not reported.
+For example, bats runs `setup` in the same shell as the test, so after
+`setup() { set +e; }` a bare `cd` in a `@test` has no `errexit` either, yet it is not reported.
+Likewise a `cd` nested in an `if`, loop or `case` inside the body, a negated `! cd x`, a `cd` in
+any other function of the same file, and a `cd` in a file read under another dialect (a `.sh` file)
+are reported as usual. `run cd x` is not reported either, as before: `run` is not one of the
+wrappers this rule follows, so the command it sees is `run`.
 
 **Suggestion.** The editor suggestion appends ` || exit` after the command and its redirections.
 
@@ -46,7 +88,7 @@ cd "$build" > /dev/null || exit
 It is not offered where appending would change the meaning: when the `cd` is already part of an
 `&&`/`||` list or a pipeline, negated, in the background, or followed by a here-document.
 
-The rule does not depend on `languageOptions`.
+The rule reads `languageOptions.dialect` only for the bats exemption above; no other option affects it.
 
 ## Options
 
@@ -68,6 +110,7 @@ The rule does not depend on `languageOptions`.
 ### Incorrect
 
 <!-- example: {"findings": 5} -->
+
 ```sh
 cd "$build"                 # a failure goes unnoticed
 rm -rf ./*                  # ...and this runs in the wrong directory
@@ -118,4 +161,6 @@ shellcheck overlaps with SC2164 ("Use `cd ... || exit` in case `cd` fails"), and
 enforces the same practice. It exists anyway because it offers a suggestion, covers `pushd` and
 `popd`, can be turned off per file by `set -e` detection that follows the same prologue reading as
 `require-strict-mode`, and is part of the shipped presets, so the policy applies without running
-shellcheck. If you already run shellcheck with SC2164 enabled, the two agree on the common cases.
+shellcheck. The checks differ when errexit comes from a shebang such as `#!/bin/bash -e`:
+shellcheck treats it as `set -e` and suppresses SC2164, while `ignoreWhenErrexit` reads only
+`set` statements in the prologue, so this rule still reports an unchecked `cd`.

@@ -1,78 +1,478 @@
 /**
- * Publishing depends on the workflow identity and the package's repository identity.
- * These checks keep OIDC credentials available to the existing Changesets path and
- * keep publishing independent of long-lived credentials; they do not authenticate to npm.
+ * Release checks cover workflow authority, installed Changesets behavior, and package identity.
+ * Local Git and registry fixtures exercise versioning and read-only publish planning; no test
+ * runs a release, authenticates to GitHub/npm, or allows a registry write.
  */
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { parse } from 'yaml';
+import { releaseFixture } from './release-configuration.fixtures.mjs';
 
-/** Repository-relative reads keep these configuration checks independent of the caller's cwd. */
+/** Repository-relative reads keep these checks independent of the caller's cwd. */
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const workflow = read('.github/workflows/release.yml');
+const release = parse(workflow);
 
-/** Selects one uses action and stops at the next list entry, excluding later workflow steps. */
-function actionStep(source, action) {
-  return source.split(`- uses: ${action}@`)[1]?.split(/\n\s+- /)[0] ?? '';
+/** Finds an action in one job; later steps and other jobs cannot supply its inputs or environment. */
+function actionStep(job, action) {
+  return job?.steps?.find((step) => step.uses?.startsWith(`${action}@`));
 }
 
-/** The publish command and its credentials/provenance must belong to the Changesets step. */
-function assertChangesetsConfiguration(step) {
-  assert.match(step, /publish:\s*pnpm release/);
-  assert.match(step, /GITHUB_TOKEN:\s*\$\{\{ secrets\.GITHUB_TOKEN \}\}/);
-  assert.match(step, /NPM_CONFIG_PROVENANCE:\s*true/);
+/**
+ * Allowed inputs from each sub-action's action.yml at the pinned v2.1.2 commit. The sub-actions
+ * use `script`, unlike the combined action's `publish-script`/`version-script` inputs.
+ */
+const CHANGESETS_ACTION_INPUTS = {
+  'select-mode': ['cwd'],
+  version: [
+    'github-token',
+    'script',
+    'commit-message',
+    'pr-title',
+    'pr-draft',
+    'pr-base-branch',
+    'push-with-git-cli',
+    'cwd',
+  ],
+  publish: [
+    'github-token',
+    'script',
+    'pack-dir-artifact-id',
+    'create-github-releases',
+    'push-git-tags',
+    'cwd',
+  ],
+};
+
+/** Checks actual YAML keys, including those after comments, blank lines, or differently ordered inputs. */
+function assertChangesetsConfiguration(step, mode) {
+  assert.ok(step, `missing changesets/action/${mode}`);
+  for (const input of Object.keys(step.with ?? {})) {
+    assert.ok(CHANGESETS_ACTION_INPUTS[mode].includes(input), `${input} is not a ${mode} input`);
+  }
+  if (mode !== 'select-mode') {
+    assert.equal(step.with?.['github-token'], '${{ secrets.GITHUB_TOKEN }}');
+  }
+  assert.equal(step.env?.GITHUB_TOKEN, undefined, 'v2 authenticates through github-token');
+  if (mode === 'publish') {
+    assert.equal(step.with?.script, 'pnpm release');
+  }
 }
 
-const setupNode = actionStep(workflow, 'actions/setup-node');
-const changesets = actionStep(workflow, 'changesets/action');
+/**
+ * The mode selector owns routing only. Versioning can write the generated PR, while publishing
+ * alone can request OIDC and use the npm-publish environment. Exact grants reject privilege drift.
+ */
+function assertReleaseJobs(document) {
+  assert.deepEqual(document.permissions, {});
+  assert.deepEqual(Object.keys(document.jobs), ['select-mode', 'version', 'publish']);
+  const selection = document.jobs['select-mode'];
+  const selector = actionStep(selection, 'changesets/action/select-mode');
+  assert.equal(selector?.id, 'select-mode');
+  assert.deepEqual(selection.outputs, { mode: '${{ steps.select-mode.outputs.mode }}' });
+  assert.deepEqual(selection.permissions, { contents: 'read' });
+  assert.equal(selection.environment, undefined);
+  assertChangesetsConfiguration(selector, 'select-mode');
+  for (const mode of ['version', 'publish']) {
+    const job = document.jobs[mode];
+    assert.equal(job.needs, 'select-mode');
+    assert.equal(job.if, `needs.select-mode.outputs.mode == '${mode}'`);
+    assertChangesetsConfiguration(actionStep(job, `changesets/action/${mode}`), mode);
+  }
+  assert.deepEqual(document.jobs.version.permissions, {
+    contents: 'write',
+    'pull-requests': 'write',
+  });
+  assert.equal(document.jobs.version.environment, undefined);
+  assert.deepEqual(document.jobs.publish.permissions, { contents: 'write', 'id-token': 'write' });
+  assert.equal(document.jobs.publish.environment, 'npm-publish');
+}
 
-// Each required setting appears only in the following step for its adversarial case.
-for (const setting of [
-  'publish: pnpm release',
-  'GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}',
-  'NPM_CONFIG_PROVENANCE: true',
-]) {
-  test(`Changesets rejects ${setting.split(':')[0]} supplied only by a later step`, () => {
-    const fixture = `steps:
-      - uses: changesets/action@v1
-        with:
-          publish: pnpm release
-        env:
-          GITHUB_TOKEN: \${{ secrets.GITHUB_TOKEN }}
-          NPM_CONFIG_PROVENANCE: true
-      - uses: unrelated/action@v1
-        env:
-          ${setting}
-`;
-    const missingFromChangesets = fixture.replace(setting, 'unrelated: true');
+/** The selector and both writing jobs share one lock; publication must finish before another run starts. */
+function assertReleaseConcurrency(document) {
+  assert.deepEqual(document.concurrency, {
+    group: '${{ github.workflow }}-${{ github.ref }}',
+    'cancel-in-progress': false,
+    queue: 'max',
+  });
+}
+
+test('release concurrency serializes the entire workflow without cancelling publication', () => {
+  assertReleaseConcurrency(release);
+});
+
+test('release concurrency rejects a missing lock, cancellation, or a per-run lock', () => {
+  const fixture = {
+    concurrency: {
+      group: '${{ github.workflow }}-${{ github.ref }}',
+      'cancel-in-progress': false,
+      queue: 'max',
+    },
+  };
+  assert.doesNotThrow(() => assertReleaseConcurrency(fixture));
+  assert.throws(() => assertReleaseConcurrency({}));
+  for (const change of [
+    { 'cancel-in-progress': true },
+    { group: '${{ github.run_id }}' },
+    { queue: 'single' },
+  ]) {
     assert.throws(() =>
-      assertChangesetsConfiguration(actionStep(missingFromChangesets, 'changesets/action')),
+      assertReleaseConcurrency({ concurrency: { ...fixture.concurrency, ...change } }),
+    );
+  }
+});
+
+/** Every admitted event must inspect its own snapshot, even if a newer main commit exists. */
+function assertEventSelection(document) {
+  const selection = document.jobs['select-mode'];
+  assert.equal(selection.if, undefined, 'a queued event must reach selection');
+  assert.equal(actionStep(selection, 'actions/checkout').with?.ref, undefined);
+  assert.deepEqual(
+    selection.steps.map((step) => step.uses?.split('@')[0] ?? step.run),
+    [
+      'actions/checkout',
+      'pnpm/action-setup',
+      'actions/setup-node',
+      'pnpm install --frozen-lockfile',
+      'changesets/action/select-mode',
+    ],
+    'selection must use the upstream setup and selector without an event-suppression step',
+  );
+  for (const step of selection.steps) {
+    assert.equal(
+      step.if,
+      undefined,
+      'each admitted event must execute the selector setup and action',
+    );
+  }
+}
+
+test('every queued event selects from its triggering commit without a freshness guard', () => {
+  assertEventSelection(release);
+});
+
+test('event selection rejects branch-tip checkout or conditional suppression', () => {
+  assert.doesNotThrow(() => assertEventSelection(release));
+  for (const mutate of [
+    (document) => {
+      document.jobs['select-mode'].if = 'github.sha == vars.CURRENT_MAIN';
+    },
+    (document) => {
+      actionStep(document.jobs['select-mode'], 'actions/checkout').with.ref = '${{ github.ref }}';
+    },
+    (document) => {
+      actionStep(document.jobs['select-mode'], 'changesets/action/select-mode').if =
+        "steps.fresh.outputs.current == 'true'";
+    },
+    (document) => {
+      document.jobs['select-mode'].steps.unshift({ run: 'exit 0', id: 'freshness' });
+    },
+  ]) {
+    const changed = structuredClone(release);
+    mutate(changed);
+    assert.throws(() => assertEventSelection(changed));
+  }
+});
+
+for (const mode of ['version', 'publish']) {
+  test(`${mode} rejects token or command inputs supplied only by a later step`, () => {
+    const job = {
+      steps: [
+        { uses: `changesets/action/${mode}@v2`, with: {} },
+        {
+          uses: 'unrelated/action@v1',
+          with: { 'github-token': '${{ secrets.GITHUB_TOKEN }}', script: 'pnpm release' },
+        },
+      ],
+    };
+    assert.throws(() =>
+      assertChangesetsConfiguration(actionStep(job, `changesets/action/${mode}`), mode),
     );
   });
 }
 
-test('release pins its validated Node runtime independently of compatibility CI', () => {
-  const version = setupNode.match(/node-version:\s*['"]?(\d+)\.(\d+)\.(\d+)/);
-  assert.ok(version, 'release must pin its own Node version instead of the compatibility baseline');
-  const [major, minor] = version.slice(1).map(Number);
-  assert.ok(
-    major > 24 || (major === 24 && minor >= 14),
-    'release runtime must be Node 24.14 or newer',
+test('Changesets rejects unsupported inputs after comments and blank lines', () => {
+  const fixture = parse(`steps:
+  - uses: changesets/action/version@v2
+    with:
+      github-token: \${{ secrets.GITHUB_TOKEN }}
+      # Comments must not hide the following input.
+
+      unsupported-input: true
+`);
+  assert.throws(() =>
+    assertChangesetsConfiguration(actionStep(fixture, 'changesets/action/version'), 'version'),
   );
-  assert.doesNotMatch(setupNode, /node-version-file:/);
 });
 
-test('OIDC publishing retains its workflow identity without static token overrides', () => {
-  assert.match(workflow, /on:\s*\n\s+push:\s*\n\s+branches:\s*\[main\]/);
-  assert.match(workflow, /id-token:\s*write/);
-  assert.match(workflow, /environment:\s*npm-publish/);
-  assertChangesetsConfiguration(changesets);
+test('Changesets rejects combined-action inputs and ignored token variables on sub-actions', () => {
+  const valid = {
+    with: { 'github-token': '${{ secrets.GITHUB_TOKEN }}', script: 'pnpm release' },
+  };
+  assert.doesNotThrow(() => assertChangesetsConfiguration(valid, 'publish'));
+  for (const input of ['publish', 'publish-script', 'commitMode']) {
+    assert.throws(() =>
+      assertChangesetsConfiguration(
+        { ...valid, with: { ...valid.with, [input]: true } },
+        'publish',
+      ),
+    );
+  }
+  assert.throws(() =>
+    assertChangesetsConfiguration(
+      { ...valid, env: { ...valid.env, GITHUB_TOKEN: 'ignored' } },
+      'publish',
+    ),
+  );
+});
+
+/**
+ * Provenance belongs to the publishing job so its package-manager processes inherit one policy.
+ * Other scopes must not supply or override it. The key is intentionally not prescribed: the
+ * real pnpm reader below must recognize it instead of merely satisfying a spelling assertion.
+ */
+function provenanceSetting(document) {
+  const assignments = (env) =>
+    Object.entries(env ?? {}).filter(([key]) => /provenance$/i.test(key));
+  assert.deepEqual(assignments(document.env), [], 'provenance must not be workflow-wide');
+  for (const [name, job] of Object.entries(document.jobs)) {
+    if (name !== 'publish') {
+      assert.deepEqual(assignments(job.env), [], `${name} must not configure provenance`);
+    }
+    for (const step of job.steps) {
+      assert.deepEqual(assignments(step.env), [], 'steps must inherit the publishing job policy');
+    }
+  }
+  const settings = assignments(document.jobs.publish.env);
+  assert.equal(settings.length, 1, 'the publishing job must have one provenance assignment');
+  const [[name, value]] = settings;
+  return { name, value };
+}
+
+/**
+ * Query the installed package manager without publishing or authenticating. Clearing inherited
+ * provenance settings prevents a user's shell from masking a workflow key that pnpm ignores.
+ * JSON output distinguishes boolean false from an unset value or a truthy string "false".
+ * An unset value is empty output in pnpm 11 and JSON null in pnpm 12; both mean absence.
+ */
+function pnpmProvenance(name, value) {
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(([key]) => !/^(npm|pnpm)_config_provenance$/i.test(key)),
+  );
+  const result = spawnSync('pnpm', ['config', 'get', 'provenance', '--json'], {
+    cwd: fileURLToPath(new URL('..', import.meta.url)),
+    env: { ...env, [name]: value },
+    encoding: 'utf8',
+    timeout: 30_000,
+  });
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr);
+  return result.stdout.trim() ? (JSON.parse(result.stdout) ?? undefined) : undefined;
+}
+
+test('provenance is explicitly requested only for a public source repository', () => {
+  assert.equal(provenanceSetting(release).value, '${{ github.event.repository.private == false }}');
+});
+
+for (const [visibility, isPrivate] of [
+  ['private', true],
+  ['public', false],
+]) {
+  test(`pnpm reads the ${visibility}-repository provenance policy as a boolean`, () => {
+    const { name } = provenanceSetting(release);
+    assert.equal(pnpmProvenance(name, String(isPrivate === false)), !isPrivate);
+  });
+}
+
+test('the actual pnpm reader exposes the ignored legacy npm provenance variable', () => {
+  assert.equal(pnpmProvenance('NPM_CONFIG_PROVENANCE', 'true'), undefined);
+});
+
+test('provenance cannot be moved outside the publishing job or overridden by a step', () => {
+  const fixture = {
+    jobs: { version: { steps: [] }, publish: { env: { pnpm_config_provenance: true }, steps: [] } },
+  };
+  assert.doesNotThrow(() => provenanceSetting(fixture));
+  for (const mutate of [
+    (document) => {
+      document.env = { pnpm_config_provenance: true };
+    },
+    (document) => {
+      document.jobs.version.env = { pnpm_config_provenance: true };
+    },
+    (document) => {
+      document.jobs.publish.steps.push({ env: { pnpm_config_provenance: false } });
+    },
+    (document) => {
+      document.jobs.publish.env.NPM_CONFIG_PROVENANCE = true;
+    },
+    (document) => {
+      delete document.jobs.publish.env;
+    },
+  ]) {
+    const changed = structuredClone(fixture);
+    mutate(changed);
+    assert.throws(() => provenanceSetting(changed));
+  }
+});
+
+test('release routing separates version authority from publish-only OIDC', () => {
+  assertReleaseJobs(release);
+});
+
+test('release routing rejects a version-only publish, missing publish route, and widened OIDC', () => {
+  for (const mutate of [
+    (document) => {
+      document.jobs.publish.if = "needs.select-mode.outputs.mode == 'version'";
+    },
+    (document) => {
+      document.jobs.publish.if = "needs.select-mode.outputs.mode == 'none'";
+    },
+    (document) => {
+      document.jobs.version.permissions['id-token'] = 'write';
+    },
+    (document) => {
+      document.permissions = { 'id-token': 'write' };
+    },
+  ]) {
+    const changed = structuredClone(release);
+    // Baseline validation prevents an unrelated pre-existing defect from making mutations pass.
+    assert.doesNotThrow(() => assertReleaseJobs(changed));
+    mutate(changed);
+    assert.throws(() => assertReleaseJobs(changed));
+  }
+});
+
+test('release jobs retain their workflow identity, runtime, build, and uncached installs', () => {
+  assert.deepEqual(release.on, { push: { branches: ['main'] } });
+  for (const job of Object.values(release.jobs)) {
+    const checkout = actionStep(job, 'actions/checkout');
+    assert.equal(checkout?.with?.['persist-credentials'], false);
+    const setup = actionStep(job, 'actions/setup-node');
+    assert.equal(setup?.with?.['node-version'], '24.14.0');
+    assert.equal(setup?.with?.cache, undefined);
+    assert.ok(job.steps.some((step) => step.run === 'pnpm install --frozen-lockfile'));
+    assert.ok(job.steps.every((step) => !step.uses?.startsWith('actions/cache@')));
+  }
+  assert.ok(release.jobs.publish.steps.some((step) => step.run === 'pnpm build'));
   assert.doesNotMatch(workflow, /NPM_TOKEN|NODE_AUTH_TOKEN|_authToken/);
   assert.doesNotMatch(read('.npmrc'), /_authToken|_auth\s*=/);
-  const root = JSON.parse(read('package.json'));
-  assert.equal(root.scripts.release, 'pnpm build && changeset publish');
+  assert.equal(JSON.parse(read('package.json')).scripts.release, 'pnpm build && changeset publish');
+});
+
+test('versioning exposes unauthenticated shallow fetches and works with full or public history', async (t) => {
+  const fixture = await releaseFixture(t);
+  const shallow = await fixture.clone(1);
+  const failed = await fixture.version(shallow);
+  assert.notEqual(failed.status, 0, 'private shallow checkout must expose the missing credential');
+  assert.match(failed.stdout + failed.stderr, /could not read Username/);
+  assert.match(failed.stdout + failed.stderr, /deepenCloneBy/);
+  const publicClone = await fixture.clone(1, 'public');
+  const publicVersion = await fixture.version(publicClone);
+  assert.equal(publicVersion.status, 0, publicVersion.stdout + publicVersion.stderr);
+  assert.equal((await fixture.manifest(publicClone, 'plugin')).version, '1.0.1');
+  const requestCount = fixture.requests.length;
+  // Use the workflow's checkout depth so reverting to the default shallow checkout breaks this test.
+  const job = release.jobs.version ?? Object.values(release.jobs)[0];
+  const depth = actionStep(job, 'actions/checkout')?.with?.['fetch-depth'] ?? 1;
+  const checkout = await fixture.clone(depth);
+  const versioned = await fixture.version(checkout);
+  assert.equal(versioned.status, 0, versioned.stdout + versioned.stderr);
+  assert.equal((await fixture.manifest(checkout, 'plugin')).version, '1.0.1');
+  assert.equal((await fixture.manifest(checkout, 'private')).version, '1.0.1');
+  assert.ok(
+    readFileSync(`${checkout}/packages/plugin/CHANGELOG.md`, 'utf8').includes(
+      fixture.changesetCommit,
+    ),
+    'the changelog must identify the real changeset commit, not the shallow boundary',
+  );
+  assert.equal(
+    fixture.requests.length,
+    requestCount,
+    'full-history versioning must not fetch credentials',
+  );
+});
+
+test('a Version Packages merge leaves no changesets and selects unpublished public versions', async (t) => {
+  const fixture = await releaseFixture(t);
+  const checkout = await fixture.clone(0);
+  const pending = await fixture.changesets(checkout);
+  assert.ok(
+    pending.some((change) => change.releases.length > 0),
+    'pending work selects version mode',
+  );
+  assertReleaseJobs(release);
+  const versioned = await fixture.version(checkout);
+  assert.equal(versioned.status, 0, versioned.stdout + versioned.stderr);
+  assert.deepEqual(
+    await fixture.changesets(checkout),
+    [],
+    'merged version files select publish planning',
+  );
+  const plan = await fixture.publishPlan(checkout);
+  assert.deepEqual(
+    plan
+      .map(({ name, version, kind }) => ({ name, version, kind }))
+      .sort((a, b) => a.name.localeCompare(b.name)),
+    [
+      { name: '@eslint-sh/eslint-plugin', version: '1.0.1', kind: 'publish' },
+      { name: 'eslint-sh', version: '1.0.1', kind: 'publish' },
+    ],
+  );
+  for (const directory of ['plugin', 'facade']) {
+    const dryRun = await fixture.dryRun(checkout, directory);
+    assert.equal(dryRun.status, 0, dryRun.stdout + dryRun.stderr);
+  }
+  // A later serialized run queries the registry again rather than reusing the earlier publish plan.
+  fixture.published('1.0.1');
+  assert.deepEqual(await fixture.publishPlan(checkout), []);
+  assert.ok(
+    fixture.requests.every((request) => request.startsWith('GET ')),
+    'no registry writes are allowed',
+  );
+  assert.deepEqual(
+    [...new Set(fixture.requests.map((request) => decodeURIComponent(request)))].sort(),
+    ['GET /@eslint-sh/eslint-plugin', 'GET /eslint-sh'],
+    'release planning must query package metadata without bootstrapping a package manager',
+  );
+});
+
+/** Every action must use a full commit SHA and version comment so a moved tag cannot change execution. */
+function unpinnedUses(source) {
+  return source
+    .split('\n')
+    .filter((line) => /^\s*(-\s+)?uses:/.test(line))
+    .filter((line) => !/uses:\s*[\w.-]+\/[\w./-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+\s*$/.test(line));
+}
+
+for (const [file, source] of Object.entries({
+  'ci.yml': read('.github/workflows/ci.yml'),
+  'release.yml': workflow,
+})) {
+  test(`${file} pins every action to a commit SHA with its release version`, () => {
+    assert.ok(/uses:/.test(source));
+    assert.deepEqual(unpinnedUses(source), []);
+  });
+}
+
+test('the pin check rejects tag refs, short SHAs and missing version comments', () => {
+  const sha = 'a'.repeat(40);
+  const fixture = [
+    '      - uses: actions/checkout@v4',
+    `      - uses: actions/checkout@${sha.slice(0, 7)} # v4.4.0`,
+    `      - uses: actions/checkout@${sha}`,
+    `      - uses: actions/checkout@${sha} # v4`,
+    `      - uses: actions/checkout@${sha} # v4.4.0`,
+  ].join('\n');
+  assert.deepEqual(unpinnedUses(fixture), fixture.split('\n').slice(0, 4));
+});
+
+test('CI defaults its token to read-only contents', () => {
+  assert.deepEqual(parse(read('.github/workflows/ci.yml')).permissions, { contents: 'read' });
 });
 
 for (const directory of ['eslint-plugin', 'eslint-sh']) {
@@ -88,10 +488,9 @@ for (const directory of ['eslint-plugin', 'eslint-sh']) {
 }
 
 /**
- * Example packages under `examples/` are private demonstrations, never releases. A pack that
- * declares a real peer range on a package being bumped makes Changesets plan a major bump for
- * it, which would land in the Version Packages PR, so each example must be in the config's
- * `ignore` list.
+ * Example packages under `examples/` are private demonstrations, never releases. Their real
+ * peer ranges can cause unwanted version bumps in the Version Packages PR, so each example
+ * must be in the config's `ignore` list.
  */
 const examplePackageNames = readdirSync(new URL('../examples/', import.meta.url), {
   withFileTypes: true,
@@ -109,39 +508,173 @@ test('every examples/* package is ignored by Changesets', () => {
 });
 
 /**
- * The release plan is assembled from the pending changesets with Changesets' own libraries, loaded
- * through `@changesets/cli` (which depends on them) so no git base branch is needed. The pending
- * changesets bump the plugin, and the example pack depends on it through its peer range.
+ * Assembles supplied changesets with Changesets' own libraries, loaded through
+ * `@changesets/cli` (which depends on them) so no git base branch is needed. Reads the real
+ * workspace and `.changeset/config.json`. Callers supply either deliberate fixtures or real
+ * pending changesets; an empty set is valid and must not imply any particular package bump.
  */
-test('no examples/* package appears in the release plan with a version bump', async () => {
+async function releasePlanFor(changesets) {
   const fromCli = createRequire(
     createRequire(import.meta.url).resolve('@changesets/cli/package.json'),
   );
-  /** A package's callable export, whether it is ESM or a CommonJS `exports.default`. */
-  const load = async (name) => {
-    const { default: exported } = await import(pathToFileURL(fromCli.resolve(name)).href);
-    return exported?.default ?? exported;
-  };
+  /** A Changesets package's module namespace, resolved from where `@changesets/cli` is installed. */
+  const load = (name) => import(pathToFileURL(fromCli.resolve(name)).href);
   const repoRoot = fileURLToPath(new URL('..', import.meta.url));
 
-  const { getPackages } = await import(
-    pathToFileURL(fromCli.resolve('@manypkg/get-packages')).href
-  );
+  const { getPackages } = await load('@manypkg/get-packages');
   const packages = await getPackages(repoRoot);
-  const config = await (
-    await import(pathToFileURL(fromCli.resolve('@changesets/config')).href)
-  ).read(repoRoot, packages);
-  const changesets = await (await load('@changesets/read'))(repoRoot);
-  const plan = (await load('@changesets/assemble-release-plan'))(
+  const { config, errors } = await (
+    await load('@changesets/config')
+  ).readConfig(repoRoot, packages);
+  assert.equal(errors, undefined, `invalid .changeset/config.json: ${errors}`);
+  return (await load('@changesets/assemble-release-plan')).assembleReleasePlan(
     changesets,
     packages,
     config,
     undefined,
   );
+}
 
-  const bumped = plan.releases.filter(({ type }) => type !== 'none').map(({ name }) => name);
+/** Names the plan bumps, ignoring entries Changesets lists with `type: none`. */
+const bumpedBy = (plan) =>
+  plan.releases.filter(({ type }) => type !== 'none').map(({ name }) => name);
+
+/** A breaking plugin release exercises the examples' peer ranges even after real changesets are consumed. */
+test('no examples/* package appears in the release plan with a version bump', async () => {
+  const plan = await releasePlanFor([
+    {
+      id: 'example-peer-update',
+      summary: 'Exercise the ignored examples when their plugin peer changes.',
+      releases: [{ name: '@eslint-sh/eslint-plugin', type: 'major' }],
+    },
+  ]);
+
+  const bumped = bumpedBy(plan);
   assert.ok(bumped.includes('@eslint-sh/eslint-plugin'), 'expected the plugin in the plan');
   for (const name of examplePackageNames) {
     assert.ok(!bumped.includes(name), `${name} must not be released: planned bumps are ${bumped}`);
   }
+});
+
+/** Real inputs must satisfy the same configuration rules as fixture plans, without requiring a release. */
+test('repository pending changesets form a valid release plan, including an empty set', async () => {
+  const fromCli = createRequire(
+    createRequire(import.meta.url).resolve('@changesets/cli/package.json'),
+  );
+  const { readChangesets } = await import(pathToFileURL(fromCli.resolve('@changesets/read')).href);
+  const pending = await readChangesets(fileURLToPath(new URL('..', import.meta.url)));
+  await assert.doesNotReject(releasePlanFor(pending));
+});
+
+test('an already-versioned tree can have an empty release plan', async () => {
+  assert.deepEqual(bumpedBy(await releasePlanFor([])), []);
+});
+
+/**
+ * `@eslint-sh/ast-services` is private and shares the release plan: its changesets bump its
+ * version and changelog but it is never tagged or published. Changesets v3 stopped versioning
+ * private packages unless `privatePackages` opts in, so without that setting a changeset naming
+ * it would be silently dropped from the plan.
+ */
+test('a changeset for the private ast-services package still versions it', async () => {
+  const manifest = JSON.parse(read('packages/ast-services/package.json'));
+  assert.equal(manifest.private, true, 'this test is about a private workspace package');
+  const plan = await releasePlanFor([
+    {
+      id: 'probe',
+      summary: 'probe',
+      releases: [{ name: manifest.name, type: 'patch' }],
+    },
+  ]);
+
+  assert.deepEqual(bumpedBy(plan), [manifest.name]);
+});
+
+/**
+ * The Node range every published package promises in `engines.node`. Its floor is the version
+ * `.nvmrc` pins for CI, so the oldest supported Node is the one the suite runs on. It is no
+ * wider than what ESLint 10, the peer, declares (`^20.19.0 || ^22.13.0 || >=24`): Node 23 is
+ * left out as ESLint leaves it out, and Node 20 is left out because it is past end of life.
+ *
+ * @see https://docs.npmjs.com/cli/v11/configuring-npm/package-json#engines
+ */
+const SUPPORTED_NODE_RANGE = '^22.13.0 || >=24';
+
+/**
+ * Parses the one range shape `SUPPORTED_NODE_RANGE` uses, `^MAJOR.MINOR.PATCH || >=MAJOR`, into
+ * the floor of the caret part and the major the open part starts at. Any other shape throws, so
+ * a change of range style fails loudly instead of being checked with the wrong reading.
+ *
+ * @param {string} range
+ * @returns {{ floor: [number, number, number], openFrom: number }}
+ */
+function parseNodeRange(range) {
+  const match = /^\^(\d+)\.(\d+)\.(\d+) \|\| >=(\d+)$/.exec(range);
+  if (!match) throw new Error(`unsupported engines.node shape ${JSON.stringify(range)}`);
+  const [major, minor, patch, openFrom] = match.slice(1).map(Number);
+  if (openFrom <= major) throw new Error(`open bound must start above the caret major: ${range}`);
+  return { floor: [major, minor, patch], openFrom };
+}
+
+/** The `MAJOR.MINOR.PATCH` that `.nvmrc` pins (an optional leading `v` is allowed). */
+function parseNvmrc(text) {
+  const match = /^v?(\d+)\.(\d+)\.(\d+)\s*$/.exec(text);
+  if (!match) throw new Error(`.nvmrc must pin an exact version, got ${JSON.stringify(text)}`);
+  return match.slice(1).map(Number);
+}
+
+test('parseNodeRange reads the supported shape and rejects others', () => {
+  assert.deepEqual(parseNodeRange('^22.13.0 || >=24'), { floor: [22, 13, 0], openFrom: 24 });
+  assert.throws(() => parseNodeRange('>=22.13.0'), /unsupported engines.node shape/);
+  assert.throws(() => parseNodeRange('^22.13.0'), /unsupported engines.node shape/);
+  assert.throws(() => parseNodeRange('^22.13.0 || >=22'), /open bound must start above/);
+  assert.deepEqual(parseNvmrc('22.13.0\n'), [22, 13, 0]);
+  assert.throws(() => parseNvmrc('22\n'), /exact version/);
+});
+
+for (const directory of ['eslint-plugin', 'eslint-sh']) {
+  test(`${directory} declares the supported Node range in engines`, () => {
+    const manifest = JSON.parse(read(`packages/${directory}/package.json`));
+    assert.deepEqual(manifest.engines, { node: SUPPORTED_NODE_RANGE });
+  });
+}
+
+test('the engines floor is the Node version CI pins in .nvmrc', () => {
+  const { floor } = parseNodeRange(SUPPORTED_NODE_RANGE);
+  assert.deepEqual(parseNvmrc(read('.nvmrc')), floor);
+  // The workspace's own floor (which pnpm enforces with engine-strict) must match too.
+  const root = JSON.parse(read('package.json'));
+  assert.equal(root.engines.node, `>=${floor.join('.')}`);
+});
+
+test('the engines range is no wider than the ESLint peer supports', () => {
+  const { floor, openFrom } = parseNodeRange(SUPPORTED_NODE_RANGE);
+  const require = createRequire(new URL('../packages/eslint-plugin/package.json', import.meta.url));
+  const eslintEngines = JSON.parse(readFileSync(require.resolve('eslint/package.json'), 'utf8'))
+    .engines.node;
+  const eslintRanges = eslintEngines.split('||').map((part) => part.trim());
+  // Our caret part must lie inside ESLint's caret part for the same major…
+  const sameMajor = eslintRanges
+    .map((part) => /^\^(\d+)\.(\d+)\.(\d+)$/.exec(part)?.slice(1).map(Number))
+    .find((parsed) => parsed?.[0] === floor[0]);
+  assert.ok(sameMajor, `ESLint ${eslintEngines} has no ^${floor[0]} range`);
+  assert.ok(
+    floor[1] > sameMajor[1] || (floor[1] === sameMajor[1] && floor[2] >= sameMajor[2]),
+    `floor ${floor.join('.')} is below ESLint's ${sameMajor.join('.')}`,
+  );
+  // …and our open part must start no lower than ESLint's.
+  const eslintOpen = eslintRanges.map((part) => /^>=(\d+)$/.exec(part)?.[1]).find(Boolean);
+  assert.ok(
+    eslintOpen && openFrom >= Number(eslintOpen),
+    `open bound >=${openFrom} vs ${eslintEngines}`,
+  );
+});
+
+test('the eslint-sh README states the same Node range', () => {
+  const { floor, openFrom } = parseNodeRange(SUPPORTED_NODE_RANGE);
+  const readme = read('packages/eslint-sh/README.md');
+  const installation = readme.split('## Installation')[1]?.split('\n## ')[0] ?? '';
+  assert.ok(installation.includes(`\`${SUPPORTED_NODE_RANGE}\``), 'README must quote the range');
+  assert.match(installation, new RegExp(`Node\\.js ${floor[0]}\\.${floor[1]} or later`));
+  assert.match(installation, new RegExp(`Node\\.js ${openFrom} or later`));
 });

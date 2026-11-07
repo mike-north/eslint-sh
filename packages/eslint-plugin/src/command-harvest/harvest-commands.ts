@@ -70,12 +70,15 @@ export interface HarvestedCommand {
 
 /**
  * The names of every function the file defines, anywhere in it (top level,
- * nested in another function, inside a conditional, …). Position does not
- * matter: a call that precedes the definition, or that is only reached
- * through it, still runs the function and not an external command. zsh's
+ * nested in another function, inside a conditional, …). Position is not read,
+ * so this answers "could this name be a function", not "is it one at this
+ * call": a call in a function body usually runs after a later definition, but a
+ * top-level call before the definition does not run it. zsh's
  * `function a b { … }` defines every listed name.
+ *
+ * @internal
  */
-function definedFunctionNames(sourceCode: ShellSourceCode): ReadonlySet<string> {
+export function definedFunctionNames(sourceCode: ShellSourceCode): ReadonlySet<string> {
   const names = new Set<string>();
   walkShell(sourceCode.ast, (node) => {
     if (node.type !== 'FuncDecl') return;
@@ -105,10 +108,10 @@ function wordNodeAt(site: ShellCommandSite, index: number): ShellNode {
  * - builtins of the file's dialect (`sourceCode.dialect`);
  * - functions the file defines anywhere.
  *
- * @throws `ShAnalyzeMaxDepthError` (from `sh-ast/analyze`) when the file's
+ * @throws `ShAnalyzeMaxDepthError` (`SH_AST_ANALYZE_MAX_DEPTH`, from `sh-ast/analyze`) when the file's
  * nesting exceeds analysis's recursion guard: a partial harvest would miss
  * real commands.
- * @throws `ShAnalyzeInvalidWrapperSpecError` (from `sh-ast/analyze`) when
+ * @throws `ShAnalyzeInvalidWrapperSpecError` (`SH_AST_ANALYZE_INVALID_WRAPPER_SPEC`, from `sh-ast/analyze`) when
  * `options.transparentWrappers` contains a malformed entry.
  * @internal
  */

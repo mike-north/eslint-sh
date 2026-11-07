@@ -15,7 +15,7 @@
  *
  * Deliberately out of scope: whether a recognized shebang agrees with the
  * configured dialect (`#!/bin/sh` under `dialect: "bash"`). That mismatch is
- * owned by `compat/shebang-matches-dialect`; reporting it here as well would
+ * owned by `shebang-matches-dialect`; reporting it here as well would
  * double-report one problem under two rule names.
  *
  * The shebang is a comment as far as the shell grammar is concerned, so this
@@ -129,9 +129,7 @@ export const requireShebang = createRule<[RequireShebangOptions], RequireShebang
         const text = sourceCode.text.startsWith(BOM) ? sourceCode.text.slice(1) : sourceCode.text;
         const firstLine = sourceCode.lines[0] ?? '';
         // Line 1 in full. The shell language numbers lines and columns from 1
-        // (`ShellLanguage.lineStart`/`columnStart`). Built directly rather than
-        // through `getLocFromIndex`, which anchors on the root node's start and
-        // the root starts at the first statement, not necessarily at 1:1.
+        // (`ShellLanguage.lineStart`/`columnStart`).
         const loc = {
           start: { line: 1, column: 1 },
           end: { line: 1, column: firstLine.length + 1 },

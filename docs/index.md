@@ -46,7 +46,9 @@ The faithful shell syntax surface (`@eslint-sh/eslint-plugin/syntax`<!-- -->): t
 
 Use it when a custom rule edits or analyzes the parser's own records rather than the plugin's lint view: `walk`<!-- -->, `parseSync`<!-- -->, `printSync` and `PrintOptions`<!-- -->, the record types (`Node`<!-- -->, `Word`<!-- -->, `CallExpr`<!-- -->, `SyntaxPos`<!-- -->, `GoString`<!-- -->, …), and the operator and language constants. Importing them from here, instead of installing `sh-ast` separately, means a rule always gets the same `sh-ast` version and module instance as the language that produced its syntax. Under 0.x a different `sh-ast` minor is a breaking change, and records from one copy are not guaranteed to be accepted by another.
 
-This entry point tracks the plugin's pinned `sh-ast` minor, so an `sh-ast` 0.x minor bump is a minor release of this plugin. It never wraps or renames anything: every name has `sh-ast`<!-- -->'s own contract. The plugin root (`@eslint-sh/eslint-plugin`<!-- -->) keeps the view-aware helpers such as `resolveWord(ShellNode)`<!-- -->, which differ from the raw helpers of the same name in `@eslint-sh/eslint-plugin/syntax/analyze`<!-- -->. That is why these names live on their own subpath and are not merged into the root.
+This entry point tracks the plugin's pinned `sh-ast` minor, so an `sh-ast` 0.x minor bump is a minor release of this plugin. It never wraps or renames anything: every name has `sh-ast`<!-- -->'s own contract. Rules analyze lint-view words through `context.sourceCode.resolveWord(word)`<!-- -->, which supplies the word's grammar context. Raw syntax analysis lives in `@eslint-sh/eslint-plugin/syntax/analyze`<!-- -->, separate from the lint view.
+
+The low-level `printSync` keeps upstream behavior, including changes to literal vertical tabs and form feeds. It does not apply the high-level content refusal used by `format` and `ShellSourceCode.getPrintedReplacement`<!-- -->; callers printing directly must account for that loss.
 
 
 </td></tr>
@@ -59,7 +61,7 @@ This entry point tracks the plugin's pinned `sh-ast` minor, so an `sh-ast` 0.x m
 
 The faithful shell analysis surface (`@eslint-sh/eslint-plugin/syntax/analyze`<!-- -->): the complete public surface of `sh-ast/analyze`<!-- -->, re-exported unchanged from the very `sh-ast` instance this plugin's language parses with.
 
-It provides `enumerateCommands`<!-- -->, `resolveArgv0` (whose `chainIndices` locate a resolved command's arguments in its site's `argv`<!-- -->), `DEFAULT_TRANSPARENT_WRAPPERS`<!-- -->, `WrapperSpec`<!-- -->, the raw `resolveWord(Node)`<!-- -->, and the named operator constants with `rawOperator` for comparing and constructing the operator values those records carry. All of it works on the faithful records from `@eslint-sh/eslint-plugin/syntax`<!-- -->. The plugin root's `resolveWord` takes a lint-view `ShellNode` instead; the two share a name but not an input contract, so this subpath is kept separate from the root.
+It provides `enumerateCommands`<!-- -->, `resolveArgv0` (whose `chainIndices` locate a resolved command's arguments in its site's `argv`<!-- -->), `DEFAULT_TRANSPARENT_WRAPPERS`<!-- -->, `WrapperSpec`<!-- -->, the raw `resolveWord(Node)`<!-- -->, and the named operator constants with `rawOperator` for comparing and constructing the operator values those records carry. All of it works on the faithful records from `@eslint-sh/eslint-plugin/syntax`<!-- -->. For lint-view Word nodes, rules use `context.sourceCode.resolveWord(word)`<!-- -->, whose default policy comes from grammar position. This raw analyzer retains upstream defaults and never infers lint-view context.
 
 Like `@eslint-sh/eslint-plugin/syntax`<!-- -->, it tracks the plugin's pinned `sh-ast` minor and never wraps or renames anything.
 
@@ -94,7 +96,7 @@ It tracks the plugin's pinned `sh-ast` minor, so an `sh-ast` 0.x minor bump is a
 
 </td><td>
 
-The faithful shell analysis surface (`eslint-sh/syntax/analyze`<!-- -->): `@eslint-sh/eslint-plugin/syntax/analyze`<!-- -->, re-exported unchanged. It is the complete public surface of `sh-ast/analyze`<!-- -->, taken from the same `sh-ast` instance the plugin's language parses with. Its `resolveWord` takes a faithful `Node`<!-- -->, unlike the view-aware `resolveWord` exported from `eslint-sh` itself.
+The faithful shell analysis surface (`eslint-sh/syntax/analyze`<!-- -->): `@eslint-sh/eslint-plugin/syntax/analyze`<!-- -->, re-exported unchanged. It is the complete public surface of `sh-ast/analyze`<!-- -->, taken from the same `sh-ast` instance the plugin's language parses with. Its `resolveWord` takes a faithful syntax record and retains upstream defaults. Rules resolve lint-view words through `context.sourceCode.resolveWord(word)`<!-- -->, which supplies grammar-position defaults.
 
 It tracks the plugin's pinned `sh-ast` minor, so an `sh-ast` 0.x minor bump is a minor release of this package.
 

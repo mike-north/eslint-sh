@@ -94,8 +94,7 @@ describe('sh/no-unused-declarations', () => {
       {
         name: 'criterion 5: a command used only through a configured wrapper is used',
         code: '# uses: with-retry curl\nwith-retry curl x\n',
-        settings: withPragma,
-        options: [{ transparentWrappers: ['with-retry'] }],
+        settings: { sh: { ...withPragma.sh, transparentWrappers: ['with-retry'] } },
       },
       {
         name: 'criterion 5: a command used only through a default wrapper is used',
@@ -139,6 +138,11 @@ describe('sh/no-unused-declarations', () => {
         settings: withPragma,
       },
       {
+        name: 'incomplete usage: ksh93 command text cannot prove a declaration unused',
+        code: "# uses: jq\nksh93 -c 'jq . f'\n",
+        settings: withPragma,
+      },
+      {
         name: 'incomplete usage: bash -c runs an embedded command string, so nothing reports',
         code: "# uses: jq\nbash -c 'jq . f'\n",
         settings: withPragma,
@@ -161,8 +165,7 @@ describe('sh/no-unused-declarations', () => {
       {
         name: 'incomplete usage: an unknowable command behind a configured wrapper reports nothing',
         code: '# uses: jq\nwith-retry "$tool" x\n',
-        settings: withPragma,
-        options: [{ transparentWrappers: ['with-retry'] }],
+        settings: { sh: { ...withPragma.sh, transparentWrappers: ['with-retry'] } },
       },
       {
         name: 'incomplete usage: bats run of an unknowable command reports nothing in a bats file',
@@ -279,6 +282,28 @@ describe('sh/no-unused-declarations', () => {
         settings: withPragma,
         errors: [unused('curl', 1, 12, 16)],
         output: '# uses: jq\njq .\n',
+      },
+      {
+        // Found by the generator fuzzer (scripts/fuzz): reports were shifted by the indentation.
+        name: 'location: an indented pragma line reports at the name itself',
+        code: '\t# uses: jq curl\njq .\n',
+        settings: withPragma,
+        errors: [unused('curl', 1, 13, 17)],
+        output: '\t# uses: jq\njq .\n',
+      },
+      {
+        name: 'location: a pragma after a leading blank line reports on its own line',
+        code: '\n# uses: jq curl\njq .\n',
+        settings: withPragma,
+        errors: [unused('curl', 2, 12, 16)],
+        output: '\n# uses: jq\njq .\n',
+      },
+      {
+        name: 'location: an indented pragma line in a CRLF file',
+        code: '  # uses: jq curl\r\njq .\r\n',
+        settings: withPragma,
+        errors: [unused('curl', 1, 14, 18)],
+        output: '  # uses: jq\r\njq .\r\n',
       },
       {
         name: 'a print-only trap behind a multi-wrapper chain is not incomplete usage',
@@ -502,6 +527,9 @@ describe('sh/no-unused-declarations', () => {
     function fixWithPragma(
       code: string,
       rules: LinterNS.RulesRecord = { 'sh/no-unused-declarations': 'error' },
+      settings: {
+        sh: { declarationConvention: typeof commentPragma; transparentWrappers?: string[] };
+      } = withPragma,
     ): LinterNS.FixReport {
       return new Linter().verifyAndFix(
         code,
@@ -509,7 +537,7 @@ describe('sh/no-unused-declarations', () => {
           files: ['**/*.sh'],
           plugins: { sh: shPlugin },
           language: 'sh/sh',
-          settings: withPragma,
+          settings,
           rules,
         },
         { filename: 'script.sh' },
@@ -558,14 +586,14 @@ describe('sh/no-unused-declarations', () => {
     });
 
     it('agrees with sh/no-undeclared-commands: after --fix, neither rule reports', () => {
-      // with-retry is configured for both rules, so both see `curl` used through it.
-      const options = { transparentWrappers: ['with-retry'] };
+      // Both rules read the same project fact, so both see `curl` used through it.
       const result = fixWithPragma(
         '#!/usr/bin/env bash\n# uses: jq curl git with-retry sudo\n# uses: make\nwith-retry curl x | jq .\nsudo -u ops git pull\n',
         {
-          'sh/no-unused-declarations': ['error', options],
-          'sh/no-undeclared-commands': ['error', options],
+          'sh/no-unused-declarations': 'error',
+          'sh/no-undeclared-commands': 'error',
         },
+        { sh: { ...withPragma.sh, transparentWrappers: ['with-retry'] } },
       );
       expect(result.output).toBe(
         '#!/usr/bin/env bash\n# uses: jq curl git with-retry sudo\nwith-retry curl x | jq .\nsudo -u ops git pull\n',
@@ -587,7 +615,7 @@ describe('sh/no-unused-declarations', () => {
             'sh/no-unused-declarations': ['error', { declarationConvention: {} }],
           },
         }),
-      ).toThrow(/should NOT have additional properties|must NOT have additional properties/u);
+      ).toThrow(/should NOT have more than 0 items/u);
     });
 
     it('a settings value that is not a convention stops linting with a named error', () => {

@@ -36,6 +36,14 @@ describe('harvestCommands', () => {
     ]);
   });
 
+  it('harvests interpreter dependencies without harvesting command-string contents', () => {
+    expect(namesIn('bash -c "curl x"\nsh -c "jq ."\nsudo bash -c "wget x"\n')).toEqual([
+      'bash',
+      'sh',
+      'sudo',
+    ]);
+  });
+
   it('returns nothing for a file with only builtins and assignments', () => {
     expect(namesIn('X=1\necho "$X"\ncd /tmp\n')).toEqual([]);
   });

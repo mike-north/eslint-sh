@@ -20,8 +20,8 @@
  * resolution tests therefore read `tsc --explainFiles` and require each entry point to land on its
  * `eslint-plugin*.d.ts` rollup.
  *
- * `--ignore-scripts` skips `prepack`; the rollups are produced beforehand by `check:api-report`,
- * which the Nx `test` target depends on.
+ * `--ignore-scripts` skips `prepack`; the rollups are produced beforehand by `build`, which the
+ * Nx `test` target depends on.
  *
  * @see https://www.typescriptlang.org/tsconfig/#moduleResolution — `nodenext` honours `exports`
  * @see https://nodejs.org/api/packages.html#subpath-exports — how the subpaths resolve
@@ -43,11 +43,22 @@ const packageDir = join(dirname(fileURLToPath(import.meta.url)), '..');
  * rule at the end (issue #203) reads lint-view node fields by narrowing and passes `node.range` to
  * a fixer method, with no cast, under `strict`.
  */
-const CONSUMER_SOURCE = `import { defineShellRule } from '@eslint-sh/eslint-plugin';
-import type { ShellLanguageOptions, ShellNode, ShellNodeOf } from '@eslint-sh/eslint-plugin';
+const CONSUMER_SOURCE = `import sh, { defineShellRule, getDeclaredCommands } from '@eslint-sh/eslint-plugin';
+import type { ShellLanguage, ShellSourceCode, ShellLanguageOptions, ShellNode, ShellNodeOf, WordResolution } from '@eslint-sh/eslint-plugin';
+import * as root from '@eslint-sh/eslint-plugin';
 import { printSync, type PrintOptions } from '@eslint-sh/eslint-plugin/syntax';
 import { enumerateCommands, type CommandSite } from '@eslint-sh/eslint-plugin/syntax/analyze';
 
+// The public roots expose instance annotations, never constructor values.
+export const language: ShellLanguage = sh.languages.sh;
+export function cannotConstruct(source: ShellSourceCode): void {
+  // @ts-expect-error -- the constructor is not a public runtime export.
+  new root.ShellLanguage();
+  // @ts-expect-error -- a typed source instance comes from ESLint.
+  new root.ShellSourceCode({ text: '', ast: source.ast });
+  // @ts-expect-error -- a type-only root name is not an instanceof operand.
+  const isSource = source instanceof root.ShellSourceCode;
+}
 export const options: ShellLanguageOptions = { dialect: 'bash' };
 export const printOptions: PrintOptions = {};
 export function nodeType(node: ShellNode): string {
@@ -66,7 +77,13 @@ export function commandType(stmt: ShellNodeOf<'Stmt'>): string | undefined {
 export const firstLiteral = defineShellRule({
   meta: { type: 'problem', fixable: 'code', schema: [], messages: { found: 'found' } },
   create(context) {
+    const source: ShellSourceCode = context.sourceCode;
+    getDeclaredCommands(context);
     return {
+      Word(word) {
+        const resolution: WordResolution = source.resolveWord(word);
+        const text: string | null = source.resolveWordText(word);
+      },
       CallExpr(node) {
         if (node.type !== 'CallExpr') return;
         const first = node.args.at(0)?.parts.at(0);

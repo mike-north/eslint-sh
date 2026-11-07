@@ -25,6 +25,17 @@ function unguarded(command: string, line: number, column: number, output: string
   };
 }
 
+/** One `unguardedInteractive` report that offers no suggestion. */
+function withheld(command: string, line: number, column: number) {
+  return {
+    messageId: 'unguardedInteractive',
+    data: { command },
+    line,
+    column,
+    suggestions: [],
+  };
+}
+
 describe('sh/require-tty-guard', () => {
   runShellRuleTests('require-tty-guard', requireTtyGuard, {
     valid: [
@@ -148,6 +159,25 @@ describe('sh/require-tty-guard', () => {
         errors: [unguarded('read', 1, 19, 'if [ -t 1 ]; then if [ -t 0 ]; then read x; fi; fi\n')],
       },
       {
+        name: 'a pipe test of stdin is not a guard: stdin is often an open pipe where the read hangs',
+        code: 'if [ -p /dev/stdin ]; then read x; fi\n',
+        errors: [
+          unguarded('read', 1, 28, 'if [ -p /dev/stdin ]; then if [ -t 0 ]; then read x; fi; fi\n'),
+        ],
+      },
+      {
+        name: 'a negated pipe test of /dev/fd/0 is not a guard',
+        code: 'if [ ! -p /dev/fd/0 ]; then read x; fi\n',
+        errors: [
+          unguarded(
+            'read',
+            1,
+            29,
+            'if [ ! -p /dev/fd/0 ]; then if [ -t 0 ]; then read x; fi; fi\n',
+          ),
+        ],
+      },
+      {
         name: 'AC1: read on the left of a pipe reads the terminal',
         code: 'read x | cat\n',
         errors: [unguarded('read', 1, 1, 'if [ -t 0 ]; then read x; fi | cat\n')],
@@ -184,6 +214,83 @@ describe('sh/require-tty-guard', () => {
             1,
             'if [ -t 0 ]; then\nselect x in a b\ndo\n  echo "$x"\ndone\nfi\n',
           ),
+        ],
+      },
+      {
+        // Found by the generator fuzzer (scripts/fuzz): a line break after `then`
+        // started the pending here-document's body, so the result did not parse.
+        name: 'a multi-line statement after an open here-document on its line is wrapped in place',
+        code: "cat <<EOF; select x in 'a\nb'; do break; done\nbody\nEOF\n",
+        errors: [
+          unguarded(
+            'select',
+            1,
+            12,
+            "cat <<EOF; if [ -t 0 ]; then select x in 'a\nb'; do break; done; fi\nbody\nEOF\n",
+          ),
+        ],
+      },
+      {
+        name: 'a multi-line statement that does not start its line is wrapped in place',
+        code: ': ; select x in a b\ndo break; done\n',
+        errors: [
+          unguarded('select', 1, 5, ': ; if [ -t 0 ]; then select x in a b\ndo break; done; fi\n'),
+        ],
+      },
+      {
+        name: 'a statement ending in its own here-document keeps the terminator on its own line',
+        code: 'cat <<A; read x 3<<B\na\nA\nb\nB\n',
+        errors: [
+          unguarded('read', 1, 10, 'cat <<A; if [ -t 0 ]; then read x 3<<B\na\nA\nb\nB\nfi\n'),
+        ],
+      },
+      {
+        name: 'a here-document on fd 3 with nothing after the opener keeps its suggestion',
+        code: 'read x 3<<EOF\nbody\nEOF\n',
+        errors: [unguarded('read', 1, 1, 'if [ -t 0 ]; then\nread x 3<<EOF\nbody\nEOF\nfi\n')],
+      },
+      {
+        name: 'a bare `;` after the opener stays with the statement',
+        code: 'read x 3<<EOF;\nbody\nEOF\n',
+        errors: [unguarded('read', 1, 1, 'if [ -t 0 ]; then\nread x 3<<EOF;\nbody\nEOF\nfi\n')],
+      },
+      {
+        name: 'a further redirection after the opener belongs to the statement',
+        code: 'read x 3<<EOF 4<f\nbody\nEOF\n',
+        errors: [unguarded('read', 1, 1, 'if [ -t 0 ]; then\nread x 3<<EOF 4<f\nbody\nEOF\nfi\n')],
+      },
+      {
+        // #294: the range of the `read` runs to the terminator, so wrapping it
+        // put `echo hi` inside the guard, where it no longer ran without a terminal.
+        name: 'a command after `;` on the opener line withholds the suggestion',
+        code: 'read x 3<<EOF; echo hi\nbody\nEOF\n',
+        errors: [withheld('read', 1, 1)],
+      },
+      {
+        name: 'a backgrounded command after the opener withholds the suggestion',
+        code: 'read x 3<<EOF; echo hi &\nbody\nEOF\n',
+        errors: [withheld('read', 1, 1)],
+      },
+      {
+        name: 'a comment after the opener withholds the suggestion',
+        code: 'read x 3<<EOF # note\nbody\nEOF\n',
+        errors: [withheld('read', 1, 1)],
+      },
+      {
+        name: 'a command after `&&` on the opener line is reported without a suggestion',
+        code: 'read x 3<<EOF && echo hi\nbody\nEOF\n',
+        errors: [withheld('read', 1, 1)],
+      },
+      {
+        name: 'a backgrounded read before another command is reported without a suggestion',
+        code: 'read x 3<<EOF & echo hi\nbody\nEOF\n',
+        errors: [withheld('read', 1, 1)],
+      },
+      {
+        name: 'a command before the opener keeps the suggestion',
+        code: 'echo a; read x 3<<EOF\nbody\nEOF\n',
+        errors: [
+          unguarded('read', 1, 9, 'echo a; if [ -t 0 ]; then read x 3<<EOF\nbody\nEOF\nfi\n'),
         ],
       },
       {

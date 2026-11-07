@@ -29,6 +29,8 @@
  */
 import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
 import type { WrapperSpec } from 'sh-ast/analyze';
+
+import { resolveTransparentWrappers } from '../resolve-transparent-wrappers.js';
 import type { ShellSourceCode } from '../../language/shell-source-code.js';
 import type { ShellNodeOf } from '../../language/syntax-view.js';
 import { BUILTIN_WRAPPER } from '../transparent-wrappers.js';
@@ -103,18 +105,19 @@ export const noMapfile = createCompatRule<NoMapfileMessageId>({
     },
     messages: {
       mapfile:
-        '`{{command}}` needs {{required}}, but this file targets {{target}}. Read the lines with a `while IFS= read -r` loop instead.',
+        '`{{command}}` needs {{required}}, but this file must support {{target}}. Read the lines with a `while IFS= read -r` loop instead.',
       useReadLoop:
         'Replace with a `while IFS= read -r` loop that appends each line to `{{array}}` (the loop also sets `REPLY` to the empty string).',
     },
   },
   create(context, gate) {
     const { sourceCode } = context;
+    const transparentWrappers = resolveTransparentWrappers(context, TRANSPARENT_WRAPPERS);
     const arraysAvailable = sourceCode.dialect !== 'posix';
     return {
       CallExpr(node) {
         const invoked = sourceCode.resolveInvokedCommand(node, {
-          transparentWrappers: TRANSPARENT_WRAPPERS,
+          transparentWrappers,
         });
         if (invoked?.effective.static !== true) return;
         const command = invoked.effective.text;

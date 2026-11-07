@@ -76,7 +76,7 @@ string
 </td></tr>
 <tr><td>
 
-[shellVersion?](./eslint-plugin.normalizedshelllanguageoptions.shellversion.md)
+[minBashVersion?](./eslint-plugin.normalizedshelllanguageoptions.minbashversion.md)
 
 
 </td><td>

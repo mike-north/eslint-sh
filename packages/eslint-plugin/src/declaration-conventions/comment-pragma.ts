@@ -169,6 +169,26 @@ function removeDeclaration(
 }
 
 /**
+ * A name a pragma line can declare: one whitespace-free word that does not
+ * start a trailing remark (`#`).
+ */
+const DECLARABLE_NAME = /^[^\s#]\S*$/u;
+
+/**
+ * Where to write a new pragma line so that it is in the header: directly
+ * below the shebang when the file has one (above it, the shebang would stop
+ * being line 1), otherwise as the first line. Either place is always a header
+ * line, whatever the rest of the header holds.
+ */
+function declarationHint(command: string, sourceCode: ShellSourceCode): string | null {
+  if (!DECLARABLE_NAME.test(command)) return null;
+  const where = sourceCode.text.startsWith('#!')
+    ? 'on a line below the shebang'
+    : 'as the first line of the file';
+  return `Add \`# uses: ${command}\` ${where}.`;
+}
+
+/**
  * The reference {@link DeclarationConvention}: a script declares the external
  * commands it uses in `# uses:` comments in its header.
  *
@@ -190,6 +210,11 @@ function removeDeclaration(
  * separated it, or the whole pragma line (with its `\n` or `\r\n`) when that
  * name was the line's last.
  *
+ * Its `declarationHint` hook tells a person exactly what to add: the line
+ * `# uses: curl`, on a line below the shebang, or as the first line of the
+ * file when there is no shebang. A name a pragma cannot express (one with
+ * whitespace, or starting with `#`) gets no hint.
+ *
  * Bind it with `settings: { sh: { declarationConvention: commentPragma } }`.
  *
  * @public
@@ -197,4 +222,5 @@ function removeDeclaration(
 export const commentPragma: Readonly<Required<DeclarationConvention>> = Object.freeze({
   declaredCommands,
   removeDeclaration,
+  declarationHint,
 });

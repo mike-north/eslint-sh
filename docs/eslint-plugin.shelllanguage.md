@@ -4,7 +4,7 @@
 
 ## ShellLanguage class
 
-`ShellLanguage` — the `@eslint/core` `Language` implementation for shell scripts. Registered by the plugin as `languages.sh`<!-- -->, so consumers select it via `language: "sh/sh"`<!-- -->.
+`ShellLanguage` — the `@eslint/core` `Language` implementation for shell scripts. Registered by the plugin as `languages.sh`<!-- -->, so consumers select it via `language: "sh/sh"`<!-- -->. Its root export is type-only: `plugin.languages.sh` is the single runtime language handle, and the language pipeline owns source construction.
 
 Implements `matchesSelectorClass` (the six launch esquery selector classes — see `./selector-classes.js`<!-- -->), so rules and end users can write class-based selectors (`:command`<!-- -->, `:loop`<!-- -->, `:conditional`<!-- -->, `:expansion`<!-- -->, `:quoted`<!-- -->, `:function`<!-- -->) against shell trees. The `SourceCode` directive members (`getDisableDirectives`<!-- -->, `getInlineConfigNodes`<!-- -->, `applyInlineConfig`<!-- -->) are implemented on `ShellSourceCode` itself; see shell-source-code.ts.
 
@@ -182,7 +182,7 @@ Description
 
 </td><td>
 
-Creates the `ShellSourceCode` ESLint uses to run rules against `ast`<!-- -->. `context.languageOptions` is ESLint's already-normalized copy (see `packages/eslint-plugin/test/language-options.test.ts` and `eslint`<!-- -->'s `Config#finalize`<!-- -->, which replaces `languageOptions` with `normalizeLanguageOptions`<!-- -->'s return value before either `parse` or `createSourceCode` is called) — `directivePrefix` is therefore always present, but `?? 'eslint'` stays as an explicit, honest fallback for direct construction (e.g. tests that skip the `Language` normalization step), mirroring `parse()`<!-- -->'s `dialect` default above. `dialect` and `shellVersion` are forwarded so rules read the same normalized values through `sourceCode.dialect` / `sourceCode.shellVersion`<!-- -->.
+Creates the `ShellSourceCode` ESLint uses to run rules against `ast`<!-- -->. `context.languageOptions` is ESLint's already-normalized copy (see `packages/eslint-plugin/test/language-options.test.ts` and `eslint`<!-- -->'s `Config#finalize`<!-- -->, which replaces `languageOptions` with `normalizeLanguageOptions`<!-- -->'s return value before either `parse` or `createSourceCode` is called) — `directivePrefix` is therefore always present, but `?? 'eslint'` stays as an explicit, honest fallback for direct construction (e.g. tests that skip the `Language` normalization step), mirroring `parse()`<!-- -->'s `dialect` default above. `dialect` and `minBashVersion` are forwarded so rules read the same normalized values through `sourceCode.dialect` / `sourceCode.minBashVersion`<!-- -->.
 
 
 </td></tr>
@@ -226,7 +226,7 @@ Resolves `dialect` to its default (`"bash"`<!-- -->) when unset and attaches a `
 
 Parses `file.body` (guaranteed to be a `string`<!-- -->, since `fileType` is `"text"`<!-- -->) with one synchronous parse and its original-position snapshot, mapping the result to the `{ok: true, ast}` / `{ok: false, errors}` shape `Language.parse` is required to return. Never throws — parse failures are reported as fatal lint messages, per the `Language` contract.
 
-A file whose extension marks it as a known non-shell source type (for example `.js` or `.json`<!-- -->) is never shell-parsed: it fails with a single diagnostic explaining that a `language: 'sh/sh'` config entry without `files` reached it, and how to scope that entry.
+A file whose extension marks it as a known non-shell source type (for example `.js` or `.json`<!-- -->) is never shell-parsed: it fails with a single diagnostic explaining that a `language: 'sh/sh'` config entry without `files` reached it, and how to scope that entry. Unicode characters remain source text. A native nesting-budget refusal returns no partial tree and becomes a fatal resource diagnostic at 1:1.
 
 
 </td></tr>
@@ -240,7 +240,7 @@ A file whose extension marks it as a known non-shell source type (for example `.
 
 </td><td>
 
-Validates `languageOptions.dialect` (must be one of the five supported dialects, if present), `languageOptions.shellVersion` (must be a string matching the `MAJOR[.MINOR]` numeric shape, if present), and `languageOptions.directivePrefix` (must be a valid directive-comment label, if present). Unknown keys are silently ignored, per the `Language` contract. See `shell-language-options.ts`<!-- -->'s `validateShellLanguageOptions` for the full rationale.
+Validates `languageOptions.dialect` (must be one of the five supported dialects, if present), `languageOptions.minBashVersion` (must be a string matching the `MAJOR[.MINOR]` numeric shape, if present, and applies only to `bash` and `bats`<!-- -->), and `languageOptions.directivePrefix` (must be a valid directive-comment label, if present). The removed `shellVersion` key throws with migration guidance; other unknown keys are silently ignored. See `shell-language-options.ts`<!-- -->'s `validateShellLanguageOptions` for the full rationale.
 
 
 </td></tr>

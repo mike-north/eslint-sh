@@ -5,7 +5,7 @@ Require a script to turn on its strict-mode shell options (`set -euo pipefail` b
 
 | Configs | Fixable | Languages |
 | ------- | ------- | --------- |
-| `recommended`, `agent-authored`, `posix-portable` (with set -eu) | autofix | `sh/sh` |
+| `recommended`, `agent-authored` | autofix | `sh/sh` |
 
 ## Rule details
 
@@ -70,7 +70,7 @@ again. Decide what that `set +e` is for, then edit the file by hand.
 
 ### Dialects
 
-When `mode` is not configured, the required prologue depends on `languageOptions.dialect`:
+When `requiredOptions` is not configured, the required prologue depends on `languageOptions.dialect`:
 
 | `dialect`                                    | Default prologue    |
 | -------------------------------------------- | ------------------- |
@@ -82,32 +82,26 @@ still reject `set -o pipefail`. An autofix that inserted it would break a workin
 on those shells, so under `posix` the default requires and inserts only `set -eu`. A `posix` file
 may still turn `pipefail` on; the rule just doesn't require it.
 
-A configured `mode` always wins, whatever the dialect. To require `pipefail` in POSIX scripts too,
+Configured `requiredOptions` always win, whatever the dialect. To require `pipefail` in POSIX scripts too,
 configure it (see below).
 
 The dialect comes from `languageOptions`, not from the shebang. A `#!/bin/sh` file linted under the
 default `bash` dialect gets the `set -euo pipefail` default. That mismatch is reported at the
-shebang by [`sh/compat/shebang-matches-dialect`](./compat/shebang-matches-dialect.md); set
+shebang by [`sh/shebang-matches-dialect`](./shebang-matches-dialect.md); set
 `languageOptions.dialect` to `posix` for such files so the `pipefail` note above does not apply.
 
 ## Options
 
 This rule takes one options object:
 
-- `mode` (`string | string[]`, default `"set -euo pipefail"`, or `"set -eu"` under the `posix`
-  dialect): the required prologue.
-  - A **string** must be a `set` command that only turns options on, such as `"set -eu"` or
-    `"set -o errexit -o nounset"`. The options it turns on are what the rule requires, and the
-    string is the exact text the autofix inserts. A string that is not such a command (for example
-    `"set +e"` or `"echo hi"`) is a configuration error.
-  - A **list** names the required options by their long names (`errexit`, `nounset`, `pipefail`,
-    `noclobber`, …, any name `set -o` accepts). The autofix inserts a `set` command built from the
-    list. Options with a one-letter flag go into one cluster in list order. The first option with no
-    letter is attached to that cluster with `o`, and any others follow as `-o <name>`. So
-    `["errexit", "nounset", "pipefail"]` inserts `set -euo pipefail` and `["errexit", "nounset"]`
-    inserts `set -eu`.
+- `requiredOptions` (`string[]`, dialect-aware default above): a nonempty list of unique
+  long option names from the supported `set -o` domain (`errexit`, `nounset`, `pipefail`,
+  `noclobber`, …). ESLint rejects strings, empty lists, duplicates, unknown names and short
+  aliases as configuration errors. The autofix always builds a `set` command from this list:
+  options with a one-letter flag go into one cluster in list order, the first long-only option
+  follows that cluster with `o`, and any others follow as `-o <name>`.
 
-    <!-- transform: {"kind": "fix", "options": {"mode": ["errexit", "nounset", "pipefail"]}} -->
+    <!-- transform: {"kind": "fix", "options": {"requiredOptions": ["errexit", "nounset", "pipefail"]}} -->
 
     ```sh
     echo hi
@@ -116,7 +110,7 @@ This rule takes one options object:
     echo hi
     ```
 
-    <!-- transform: {"kind": "fix", "options": {"mode": ["errexit", "nounset"]}} -->
+    <!-- transform: {"kind": "fix", "options": {"requiredOptions": ["errexit", "nounset"]}} -->
 
     ```sh
     echo hi
@@ -124,6 +118,15 @@ This rule takes one options object:
     set -eu
     echo hi
     ```
+
+### Shared prologue definition
+
+Both this rule and [`sh/no-unchecked-cd`](./no-unchecked-cd.md) read
+`settings: { sh: { strictModePrologue: { allowShebangOnly: false, withinStatements: 5 } } }`.
+These fields are shared settings, not rule options. Only an absent value uses defaults;
+malformed objects, unknown fields, non-boolean flags and non-positive or non-integer windows
+throw a configuration error naming the shared binding when either rule loads for a file.
+
 - `withinStatements` (integer ≥ 1, default `5`): how many top-level statements from the top of the
   file the prologue may take to appear.
 - `allowShebangOnly` (`boolean`, default `false`): when `true`, options passed to the shell on the
@@ -142,14 +145,19 @@ This rule takes one options object:
   `bash script.sh`, so a `set` line is the only prologue that applies however the script is
   started.
 
+Relative interpreters such as `#!env -S bash -eu` receive no credit. Neither does
+`#!/usr/bin/env --split-string bash -eu`: GNU env rejects the space-separated long
+option when invoked through a kernel shebang. GNU's equals form
+`#!/usr/bin/env --split-string=bash -eu` receives credit; macOS env does not support that long
+option. Use an absolute env path and `-S` for both systems.
+
 ```js
 // eslint.config.js
 {
+  settings: { sh: { strictModePrologue: { allowShebangOnly: false, withinStatements: 5 } } },
   rules: {
     'sh/require-strict-mode': ['error', {
-      mode: 'set -euo pipefail',
-      withinStatements: 5,
-      allowShebangOnly: false,
+      requiredOptions: ['errexit', 'nounset', 'pipefail'],
     }],
   },
 }
@@ -163,7 +171,7 @@ For POSIX `sh` scripts that only run on shells with `pipefail` support, and shou
   files: ['**/*.sh'],
   languageOptions: { dialect: 'posix' },
   rules: {
-    'sh/require-strict-mode': ['error', { mode: ['errexit', 'nounset', 'pipefail'] }],
+    'sh/require-strict-mode': ['error', { requiredOptions: ['errexit', 'nounset', 'pipefail'] }],
   },
 }
 ```
@@ -230,7 +238,7 @@ set -e
 <!-- example: {"dialect": "posix"} -->
 ```sh
 #!/bin/sh
-# with languageOptions: { dialect: 'posix' } and no configured mode
+# with languageOptions: { dialect: 'posix' } and no configured requiredOptions
 set -eu
 ```
 

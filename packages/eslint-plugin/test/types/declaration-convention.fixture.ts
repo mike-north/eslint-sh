@@ -10,10 +10,9 @@
  * This file is never executed.
  */
 import type { RuleTextEdit, RuleTextEditor } from '@eslint/core';
-import { commentPragma, readDeclaredCommands } from '../../src/index.js';
+import { commentPragma, getDeclaredCommands } from '../../src/index.js';
 import type {
   DeclarationConvention,
-  DeclarationReadContext,
   DeclaredCommand,
   FileDeclaredCommand,
   LintedFile,
@@ -98,12 +97,8 @@ export function forgetsOther(declared: DeclaredCommand): string {
 }
 
 /** The public reader takes a rule's context and returns validated declarations. @internal */
-export function readerTakesContext(
-  convention: DeclarationConvention,
-  context: ShellRuleContext,
-): DeclaredCommand[] {
-  const readContext: DeclarationReadContext = context;
-  return readDeclaredCommands(convention, readContext);
+export function readerTakesContext(context: ShellRuleContext): DeclaredCommand[] | null {
+  return getDeclaredCommands(context);
 }
 
 /** A convention reads the linted file from its second argument. @internal */

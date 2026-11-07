@@ -70,3 +70,5 @@ void
 
 [InvalidNodeError](./ast-services.invalidnodeerror.md) when `node` is not a syntax node.
 
+RangeError with `ESLINT_SH_EDIT_RANGE` when parser bounds do not name character boundaries.
+

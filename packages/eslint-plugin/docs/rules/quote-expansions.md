@@ -36,11 +36,26 @@ positions, which the shell does not split or glob:
 - arithmetic: `$(( ))`, `(( ))`, `let`, and array indexes;
 - the special parameters that always expand to one word without glob characters (`$#`, `$?`,
   `$$`, `$!`, `$-`), and length expansions such as `${#name}`;
+- under `dialect: "bash"` and `dialect: "bats"`, the Bash variables that always hold an integer:
+  `$RANDOM`, `$SECONDS`, `$LINENO`, `$PPID`, `$OPTIND`, and `$BASH_SUBSHELL`;
 - here-document delimiters and bodies;
 - expansions already inside double quotes, and an expansion nested inside another parameter
   expansion (`${a:-$b}` is judged as the outer expansion).
 
-`"$@"` is clean. Unquoted `$@`, `$*`, and `${arr[@]}` report.
+`"$@"` is clean. Unquoted `$@`, `$*`, and `${arr[@]}` report. An indirect expansion such as
+`${!#}` (the last positional parameter) reports, because its value is arbitrary text.
+
+The Bash integer variables are exempt only as a bare reference (`$RANDOM`, `${RANDOM}`); an
+operator that substitutes other text (`${RANDOM/1/ }`) reports. Bash keeps each of them an integer
+however a script assigns it or the environment supplies it, and each exists in every Bash from 3.2.
+A digit in `IFS` splits these values, the same as `$?` and `$#`. They still report under
+`dialect: "posix"`, where a shell such as dash treats them as ordinary variables. `$BASHPID`,
+`$EPOCHSECONDS`, and `$SRANDOM` are not exempt: a Bash older than 4.0, 5.0, or 5.1 leaves them
+unset, and an unset unquoted variable expands to no word at all. A script that unsets one of these
+variables, or declares it `local`, removes its integer behavior; the rule does not detect that.
+`$UID` and `$EUID` are not exempt either: Bash imports them verbatim from the environment, so
+`env UID='a *' bash -c 'echo "[$UID]"'` prints `[a *]`, and an unquoted reference can split and
+glob.
 
 The rule decides from where the expansion is written, not from what it holds at run time. It does
 no dataflow analysis, so `n=3; seq $n` reports even though `$n` can never split.
@@ -113,6 +128,7 @@ for f in "${files[@]}"; do :; done
 x=$y                      # assignment values are not split
 case $x in $pat) ;; esac  # case words and patterns are not split
 echo $(( n + 1 )) $# $?   # arithmetic and single-word specials
+sleep $RANDOM             # a Bash integer variable (dialect: bash)
 cat <<EOF
 $x is not split inside a here-document body
 EOF
@@ -121,7 +137,8 @@ exec "$@"                 # "$@" keeps every argument intact
 
 ## When not to use it
 
-Disable the rule if you run shellcheck, which already reports the same problem as SC2086
+Disable the rule if you run shellcheck and want to avoid double reports. This also drops
+its checks in command-name position and `for … in` lists, which SC2086 does not report
 (see below). For one line that relies on splitting on purpose, such as passing `$CFLAGS` to a
 compiler, disable it on that line (`# eslint-disable-next-line sh/quote-expansions`) or rewrite
 the value as an array (`"${cflags[@]}"`).
@@ -131,11 +148,13 @@ the value as an array (`"${cflags[@]}"`).
 eslint-sh is a convention and contract linter: a policy layer, where shellcheck is the gotcha
 layer. Run shellcheck beside it.
 
-This rule is one of eslint-sh's two deliberate overlaps with shellcheck. It covers the same
+This rule is one of eslint-sh's
+[deliberate overlaps with shellcheck](../shellcheck.md#deliberate-overlaps). It covers the same
 problem as SC2086 (double quote to prevent globbing and word splitting), and SC2068 for unquoted
 `$@`. It exists for teams that run eslint-sh without shellcheck, so that this common mistake is
-still caught. **If you run shellcheck, disable this rule**, so the same line is not reported
-twice. The rule does not try to match SC2086's heuristics: shellcheck skips some expansions it
-can prove are safe, such as a variable it saw assigned a number, and this rule reports them
+still caught. **Disabling this rule when you run shellcheck avoids double reports**, but also
+drops checks in command-name position (`$cmd arg`) and `for … in` lists (`for x in $LIST`),
+which SC2086 never reports. The rule does not try to match SC2086's heuristics: shellcheck skips
+some expansions it can prove are safe, such as a variable it saw assigned a number, and this rule reports them
 because it does no dataflow analysis. That is why `recommended` enables it at `warn` instead of
 `error`.

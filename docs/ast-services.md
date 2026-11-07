@@ -50,9 +50,9 @@ A node's position is only meaningful against the text it was parsed from. Applyi
 
 </td><td>
 
-Thrown by `format` when the input is not valid shell for the selected dialect.
+Thrown by `format` when input is invalid shell or cannot be formatted without losing content.
 
-It exists so callers can tell "your script is malformed" from every other failure and can point at the problem, without depending on how `sh-ast` reports parse failures. Formatting never returns partial output: a syntax error always surfaces as this error, never as text.
+It exists so callers can distinguish input that cannot be safely formatted from other failures and can point at the problem, without depending on how `sh-ast` reports parse failures. Formatting never returns partial output: a syntax error always surfaces as this error, never as text.
 
 `offset`<!-- -->, `line` and `column` are measured in the input string the caller passed, using the same UTF-16 units as ESLint locations, so they index that string directly even when it holds multibyte characters. `byteOffset` is the parser's own UTF-8 offset, kept for tools that address the source as bytes.
 
@@ -142,6 +142,30 @@ The editing session over one parse of one text, returned by `createEditor`<!-- -
 </td></tr>
 <tr><td>
 
+[EditorOptions](./ast-services.editoroptions.md)
+
+
+</td><td>
+
+Grammar and diagnostic source name for one editing session.
+
+
+</td></tr>
+<tr><td>
+
+[FormatOptions](./ast-services.formatoptions.md)
+
+
+</td><td>
+
+Options for `format`<!-- -->: project dialect/filename vocabulary and the pinned parser's printer knobs. Numeric parser variants are private to the adapter.
+
+Only the parse options that cannot change what is printed are exposed. `RecoverErrors` would let malformed input through as a repaired tree, and `StopAt` would silently drop the rest of the file; both break the guarantee that formatting never loses or invents code. `KeepComments` is not exposed either: comments are always kept (except under `Minify`<!-- -->, which omits them by definition).
+
+
+</td></tr>
+<tr><td>
+
 [TextEdit](./ast-services.textedit.md)
 
 
@@ -168,14 +192,12 @@ Description
 </th></tr></thead>
 <tbody><tr><td>
 
-[FormatOptions](./ast-services.formatoptions.md)
+[ShellDialect](./ast-services.shelldialect.md)
 
 
 </td><td>
 
-Options for `format`<!-- -->: the printer's options and the parse dialect, taken from `sh-ast` so they cannot drift from the pinned mvdan/sh.
-
-Only the parse options that cannot change what is printed are exposed. `RecoverErrors` would let malformed input through as a repaired tree, and `StopAt` would silently drop the rest of the file; both break the guarantee that formatting never loses or invents code. `KeepComments` is not exposed either: comments are always kept (except under `Minify`<!-- -->, which omits them by definition).
+Project names for the five supported shell grammars.
 
 
 </td></tr>

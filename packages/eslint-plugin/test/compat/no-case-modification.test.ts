@@ -9,7 +9,7 @@ import { describe } from 'vitest';
 import { noCaseModification } from '../../src/rules/compat/no-case-modification.js';
 import { runShellRuleTests } from '../rule-tester.js';
 
-const BASH_3_2 = { dialect: 'bash', shellVersion: '3.2' } as const;
+const BASH_3_2 = { dialect: 'bash', minBashVersion: '3.2' } as const;
 
 /** One report on `line`, columns `column`..`endColumn`. */
 function reported(
@@ -36,9 +36,9 @@ const UPPER = "$(printf '%s' \"$v\" | tr '[:lower:]' '[:upper:]')";
 describe('sh/compat/no-case-modification', () => {
   runShellRuleTests('compat/no-case-modification', noCaseModification, {
     valid: [
-      { name: '(b) bash 4.0', code: 'x=${v,,}\n', languageOptions: { shellVersion: '4.0' } },
-      { name: '(b) bash 5.2', code: 'x=${v^^}\n', languageOptions: { shellVersion: '5.2' } },
-      { name: '(b) shellVersion unset', code: 'x=${v^}\n' },
+      { name: '(b) bash 4.0', code: 'x=${v,,}\n', languageOptions: { minBashVersion: '4.0' } },
+      { name: '(b) bash 5.2', code: 'x=${v^^}\n', languageOptions: { minBashVersion: '5.2' } },
+      { name: '(b) minBashVersion unset', code: 'x=${v^}\n' },
       {
         name: '(c) tr alternative',
         code: "x=$(printf '%s' \"$v\" | tr '[:upper:]' '[:lower:]')\n",
@@ -124,7 +124,7 @@ describe('sh/compat/no-case-modification', () => {
       {
         name: '(a) the example names the variable',
         code: 'x=${name,,}\n',
-        languageOptions: { shellVersion: '3' },
+        languageOptions: { minBashVersion: '3' },
         errors: [reported(',,', LOWER.replace('"$v"', '"$name"'), 'bash 3', 1, 3, 12)],
       },
       {

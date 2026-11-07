@@ -22,7 +22,7 @@
 import { Linter } from 'eslint';
 import type { Linter as LinterNS } from 'eslint';
 import { describe, expect, it } from 'vitest';
-import shPlugin, { resolveWord } from '../src/index.js';
+import shPlugin from '../src/index.js';
 import type { ShellNode, ShellSourceCode } from '../src/index.js';
 import * as syntax from '../src/syntax/index.js';
 import type { Node, PrintOptions } from '../src/syntax/index.js';
@@ -137,7 +137,7 @@ describe('criterion 1: getEditableSyntax returns an independent editable copy', 
         const originalJson = JSON.stringify(original);
         const viewJson = JSON.stringify(sourceCode.ast);
         const steps = [...sourceCode.traverse()];
-        const resolvedBefore = resolveWord(word);
+        const resolvedBefore = sourceCode.resolveWord(word);
 
         const copy = sourceCode.getEditableSyntax(word);
         expect(copy).toEqual(original);
@@ -154,7 +154,7 @@ describe('criterion 1: getEditableSyntax returns an independent editable copy', 
         expect([...sourceCode.traverse()]).toEqual(steps);
         expect([...sourceCode.traverse()][0]).toBe(steps[0]);
         expect(sourceCode.resolveWordText(word)).toBe('old 你好');
-        expect(resolveWord(word)).toEqual(resolvedBefore);
+        expect(sourceCode.resolveWord(word)).toEqual(resolvedBefore);
         expect(resolvedBefore).toMatchObject({ static: true, text: 'old 你好' });
         // The copy has no view node and no place in the original position snapshot.
         expect(sourceCode.getViewNode(copy)).toBeUndefined();
@@ -273,6 +273,31 @@ describe('criterion 2: getPrintedReplacement prints an edited copy into a fix', 
       ).output,
     ).toBe("echo 'new'\n");
   });
+
+  it.each(['script\v.sh', 'script\f.sh', new TextEncoder().encode('script\v\f.sh')])(
+    'allows unprinted filename metadata %j in a whole-file fix',
+    (filename) => {
+      const result = fix("echo 'old'\n", (context) => ({
+        Word(word) {
+          if (context.sourceCode.resolveWordText(word) !== 'old') return;
+          const file = context.sourceCode.getEditableSyntax(context.sourceCode.ast);
+          if (file.Type !== 'File') throw new Error('expected an editable File');
+          file.Name = filename;
+          syntax.walk(file, (node) => {
+            if (node?.Type === 'SglQuoted') node.Value = 'new';
+            return true;
+          });
+          const { range, text } = context.sourceCode.getPrintedReplacement(word, file);
+          context.report({
+            node: word,
+            message: 'regenerate',
+            fix: (fixer) => fixer.replaceTextRange(range, text),
+          });
+        },
+      }));
+      expect(result).toEqual({ fixed: true, messages: [], output: "echo 'new'\n" });
+    },
+  );
 
   it('replaces the whole text for a File root, whatever node is reported', () => {
     const source = "# keep\necho 'old'\n";

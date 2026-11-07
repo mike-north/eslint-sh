@@ -25,5 +25,5 @@ This file's command sites, in source order.
 
 ## Exceptions
 
-`ShAnalyzeMaxDepthError` (from `sh-ast/analyze`<!-- -->) when this file's nesting exceeds analysis's recursion guard.
+`ShAnalyzeMaxDepthError` (`SH_AST_ANALYZE_MAX_DEPTH`<!-- -->, from `sh-ast/analyze`<!-- -->) when this file's nesting exceeds analysis's recursion guard.
 

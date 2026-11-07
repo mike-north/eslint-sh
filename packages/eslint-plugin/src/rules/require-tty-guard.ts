@@ -25,7 +25,12 @@
  * so a dynamic command word is never matched.
  *
  * The suggestion wraps the offending statement in `if [ -t 0 ]; then … fi`.
+ * It is withheld when another command shares the line that opens the
+ * statement's here-document, because the statement's source range runs on to
+ * that here-document's terminator and would carry the other command into the
+ * guard.
  */
+import { DashHdoc, Hdoc } from 'sh-ast/analyze';
 import type { ShellNode, ShellNodeOf } from '../language/syntax-view.js';
 import type { ShellSourceCode } from '../language/shell-source-code.js';
 import { createRule } from './create-rule.js';
@@ -45,6 +50,8 @@ const DEFAULT_COMMANDS: readonly string[] = ['read', 'select'];
 export interface RequireTtyGuardOptions {
   /** Replaces the default interactive commands (`read`, `select`). */
   readonly commands?: readonly string[];
+  /** Commands added to the replacement list, or to `read` and `select` when it is omitted. */
+  readonly additionalCommands?: readonly string[];
 }
 
 /** Message ids of this rule. @internal */
@@ -78,7 +85,7 @@ const READ_ARG_FLAGS: ReadonlySet<string> = new Set(['a', 'd', 'i', 'n', 'N', 'p
 
 /** The static text of `node` if it is a `Word` with a known value. */
 function textOf(sourceCode: ShellSourceCode, node: ShellNode | undefined): string | null {
-  return node === undefined ? null : sourceCode.resolveWordText(node);
+  return node?.type === 'Word' ? sourceCode.resolveWordText(node) : null;
 }
 
 /**
@@ -163,6 +170,58 @@ function isControlFlowOperand(stmt: ShellNodeOf<'Stmt'>, sourceCode: ShellSource
   return false;
 }
 
+/** Redirection operators that open a here-document (`<<`, `<<-`), whose body follows the line. */
+const HEREDOC_OPERATORS: ReadonlySet<unknown> = new Set([Hdoc, DashHdoc]);
+
+/**
+ * Whether other source shares the line that opens one of `stmt`'s
+ * here-documents. A here-document's body follows that line, so the statement's
+ * range reaches the body's terminator and covers whatever else sits on the
+ * opener line (`read x 3<<EOF; echo hi`, a trailing comment): wrapping the
+ * range would put that source inside the guard, where it runs only on a
+ * terminal. A bare `;` after the opener belongs to the statement and does not
+ * count. The opener line is read from the end of the statement's inline
+ * tokens (its command, its redirections' operators and words), so the
+ * statement's own further redirections on that line are not foreign.
+ */
+function sharesHeredocOpenerLine(stmt: ShellNodeOf<'Stmt'>, text: string): boolean {
+  const heredocs = stmt.redirs.filter((redir) => HEREDOC_OPERATORS.has(redir.op));
+  if (heredocs.length === 0) return false;
+  const inlineEnd = Math.max(
+    ...(stmt.cmd === undefined ? [] : [stmt.cmd.range[1]]),
+    ...stmt.redirs.map((redir) =>
+      HEREDOC_OPERATORS.has(redir.op) ? (redir.word?.range[1] ?? redir.range[1]) : redir.range[1],
+    ),
+  );
+  const lineEnd = text.indexOf('\n', inlineEnd);
+  const tail = text.slice(inlineEnd, lineEnd === -1 ? text.length : lineEnd);
+  return !/^[ \t]*;?[ \t]*\r?$/u.test(tail);
+}
+
+/**
+ * The text that replaces `stmtText` (a statement starting at `start`) with
+ * the statement inside `if [ -t 0 ]; then … fi`.
+ *
+ * A statement that starts its own line and spans several is wrapped on lines
+ * of its own. Anywhere else no line break goes before the statement: an
+ * earlier command on the same line may have opened a here-document, whose
+ * body begins at the next line break, so one inserted there would make the
+ * rest of the wrapper part of that body. A line break goes before `fi` only
+ * when the statement ends with a here-document of its own, whose terminator
+ * must stay alone on its line.
+ */
+function wrapInGuard(
+  text: string,
+  start: number,
+  stmtText: string,
+  endsInHeredoc: boolean,
+): string {
+  const eol = lineBreakOf(text);
+  const startsLine = /^[ \t]*$/u.test(text.slice(text.lastIndexOf('\n', start - 1) + 1, start));
+  if (startsLine && stmtText.includes('\n')) return `if [ -t 0 ]; then${eol}${stmtText}${eol}fi`;
+  return `if [ -t 0 ]; then ${stmtText}${endsInHeredoc ? eol : '; '}fi`;
+}
+
 /** Built-in rule `sh/require-tty-guard`. @internal */
 export const requireTtyGuard = createRule<[RequireTtyGuardOptions?], RequireTtyGuardMessageId>({
   name: RULE_NAME,
@@ -177,6 +236,7 @@ export const requireTtyGuard = createRule<[RequireTtyGuardOptions?], RequireTtyG
         type: 'object',
         properties: {
           commands: { type: 'array', items: { type: 'string', minLength: 1 } },
+          additionalCommands: { type: 'array', items: { type: 'string', minLength: 1 } },
         },
         additionalProperties: false,
       },
@@ -189,7 +249,13 @@ export const requireTtyGuard = createRule<[RequireTtyGuardOptions?], RequireTtyG
   },
   create(context) {
     const { sourceCode } = context;
-    const commands = new Set(context.options[0]?.commands ?? DEFAULT_COMMANDS);
+    const options = context.options[0];
+    // Empty replacements intentionally remove defaults; a set makes overlapping
+    // base/additional names one policy without mutating either configured list.
+    const commands = new Set([
+      ...(options?.commands ?? DEFAULT_COMMANDS),
+      ...(options?.additionalCommands ?? []),
+    ]);
     // Interactive commands found in the file, checked once every guard is known.
     const candidates: { node: ShellNode; name: string }[] = [];
     const guards: ShellNode[] = [];
@@ -256,8 +322,13 @@ export const requireTtyGuard = createRule<[RequireTtyGuardOptions?], RequireTtyG
           const stmt = sourceCode.getParent(node);
           // A statement that runs in the background cannot be wrapped without
           // changing what is backgrounded, so it gets no suggestion.
+          // A statement sharing its here-document's opener line with another
+          // command gets none either (see `sharesHeredocOpenerLine`).
           const wrappable =
-            stmt?.type === 'Stmt' && !stmt.background && !isControlFlowOperand(stmt, sourceCode);
+            stmt?.type === 'Stmt' &&
+            !stmt.background &&
+            !isControlFlowOperand(stmt, sourceCode) &&
+            !sharesHeredocOpenerLine(stmt, sourceCode.text);
           context.report({
             node,
             messageId: 'unguardedInteractive',
@@ -274,13 +345,12 @@ export const requireTtyGuard = createRule<[RequireTtyGuardOptions?], RequireTtyG
                         ...(stmt.cmd === undefined ? [] : [stmt.cmd.range[1]]),
                         ...stmt.redirs.map((redir) => redir.range[1]),
                       );
-                      const text = sourceCode.text.slice(stmt.range[0], end);
-                      // A multi-line statement may end in a here-document
-                      // terminator, which must stay alone on its line.
-                      const eol = lineBreakOf(sourceCode.text);
-                      const body = text.includes('\n')
-                        ? `if [ -t 0 ]; then${eol}${text}${eol}fi`
-                        : `if [ -t 0 ]; then ${text}; fi`;
+                      const body = wrapInGuard(
+                        sourceCode.text,
+                        stmt.range[0],
+                        sourceCode.text.slice(stmt.range[0], end),
+                        stmt.redirs.some((redir) => HEREDOC_OPERATORS.has(redir.op)),
+                      );
                       return fixer.replaceTextRange([stmt.range[0], end], body);
                     },
                   },

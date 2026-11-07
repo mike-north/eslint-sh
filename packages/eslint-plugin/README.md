@@ -17,16 +17,17 @@ this package directly.
 [selector cookbook](./docs/selectors.md) (shipped with this package) for ready-made selector
 recipes. Four shared configs ship, each supplying `plugins: { sh }` and `language: 'sh/sh'`:
 `configs.recommended` enables the convention-free rules (`sh/require-strict-mode`,
-`sh/require-shebang`, `sh/no-eval`, `sh/no-unchecked-cd`, `sh/compat/shebang-matches-dialect` at `error`; `sh/no-secret-flags`, `sh/quote-expansions` at `warn`), and
+`sh/require-shebang`, `sh/no-eval`, `sh/no-unchecked-cd`, `sh/shebang-matches-dialect` at `error`; `sh/no-secret-flags`, `sh/quote-expansions` at `warn`), and
 `configs['agent-authored']` adds the contract rules (`sh/no-dynamic-invocation`,
 `sh/no-secret-env-reads`, `sh/no-undeclared-commands`, `sh/no-unused-declarations`,
-`sh/require-network-wrapper`, `sh/require-tty-guard`, `sh/prefer-local`) and
+`sh/require-network-wrapper`, `sh/require-tty-guard`, `sh/prefer-local`, `sh/no-masked-exit-status`) and
 `sh/max-script-complexity`, with every rule at `error`. Its convention and wrapper rules report nothing until you bind a declaration
-convention or a wrapper. The [rules index](./docs/rules/README.md) lists all twenty-two built-in rules,
+convention or a wrapper. The [rules index](./docs/rules/README.md) lists all forty built-in rules,
 their presets, and
-autofix availability. The version-gated rules `sh/compat/no-associative-arrays`, `sh/compat/no-case-modification`, `sh/compat/no-coproc`, `sh/compat/no-declare-g`, `sh/compat/no-lastpipe-semantics`, `sh/compat/no-mapfile` and `sh/compat/no-negative-array-index`, report features your target shell version
-lacks; `configs['bash-3.2']` (`shellVersion: '3.2'`) and `configs['posix-portable']` (`dialect: 'posix'`, with
-`sh/require-strict-mode` as `set -eu`) enable them for those targets; see [version compatibility](./docs/compat.md). Run shellcheck alongside eslint-sh: shellcheck catches shell correctness
+autofix availability. The version-gated rules `sh/compat/no-append-all-redirect`, `sh/compat/no-associative-arrays`, `sh/compat/no-brace-sequence-padding-step`, `sh/compat/no-case-attributes`, `sh/compat/no-case-fallthrough`, `sh/compat/no-case-modification`, `sh/compat/no-coproc`, `sh/compat/no-declare-g`, `sh/compat/no-epoch-variables`, `sh/compat/no-fd-variable`, `sh/compat/no-globstar`, `sh/compat/no-lastpipe-semantics`, `sh/compat/no-mapfile`, `sh/compat/no-nameref`, `sh/compat/no-negative-array-index`, `sh/compat/no-nounset-empty-array`, `sh/compat/no-parameter-transformation`, `sh/compat/no-pipe-all`, `sh/compat/no-printf-time-format`, `sh/compat/no-test-v`, `sh/compat/no-unicode-escape` and `sh/compat/no-wait-n`, report features the minimum Bash version your scripts must support lacks; `configs['bash-3.2']` (`minBashVersion: '3.2'`) and `configs['posix-portable']` (`dialect: 'posix'`, with
+`sh/require-strict-mode` as `set -eu`) enable them for those targets, except that
+`sh/compat/no-nounset-empty-array` is an explicit opt-in for `bash-3.2`. Enable it for scripts
+that use `set -u` on Bash below 4.4 and have arrays that can really be empty. `configs['posix-portable']` also reports `[[`, `let` and `source`, which fail on dash (`sh/compat/no-double-bracket`, `sh/compat/no-let`, `sh/compat/no-source`), but not `local`, `echo -e` or the other constructs it leaves to shellcheck, so a clean run does not prove a script runs under every POSIX `sh`; see [version compatibility](./docs/compat.md). Run shellcheck alongside eslint-sh: shellcheck catches shell correctness
 problems; eslint-sh enforces project policy. [Running eslint-sh beside shellcheck](./docs/shellcheck.md)
 covers who owns what and the rules that overlap it deliberately (see also the
 [design rationale](https://github.com/mike-north/eslint-sh/blob/main/design/README.md#eslint-sh-and-shellcheck)).
@@ -36,6 +37,11 @@ Disable directives / inline config are implemented and live: all four
 interplay work through ESLint's native machinery. The rule id below is illustrative; the
 directives suppress built-in rules and your own custom rules alike: for a rule you've configured as `sh/your-rule`,
 `# eslint-disable-next-line sh/your-rule -- justification` suppresses it on the following line.
+A script can therefore switch any rule off for itself. When the scripts you lint come from someone
+who doesn't own the policy, see [linting code you don't control](./docs/untrusted-code.md): a
+config that ignores those comments, and how to run ESLint from outside the checkout under review,
+so that it can't supply the config, ESLint, the plugin, or anything else ESLint looks for in the
+directory it runs in.
 
 ## CommonJS config
 
@@ -70,25 +76,30 @@ ShellLanguage }, rules, configs: { recommended, 'agent-authored', 'bash-3.2', 'p
   matches this package's `package.json`. Each config is a single config object with no `files`
   key (`bash-3.2` and `posix-portable` also set `languageOptions`); extend it under your own `files`:
   `defineConfig({ files: ['**/*.sh'], extends: [sh.configs.recommended] })`.
-- `ShellLanguage` — the `@eslint/core` `Language` implementation: `fileType: "text"`,
+- `ShellLanguage` — type-only annotation for `plugin.languages.sh`, the registered runtime
+  language. Select it through `language: 'sh/sh'`; construction is internal. The `@eslint/core`
+  `Language` implementation has `fileType: "text"`,
   `lineStart`/`columnStart: 1`, `nodeTypeKey: "type"`, the consumer's schema-derived `visitorKeys`,
   `validateLanguageOptions`/`normalizeLanguageOptions` for the
-  `{dialect, shellVersion, directivePrefix}` schema, `parse`/`createSourceCode`, and
+  `{dialect, minBashVersion, directivePrefix}` schema, `parse`/`createSourceCode`, and
   `matchesSelectorClass` for the six launch esquery selector classes (`:command`, `:loop`,
   `:conditional`, `:expansion`, `:quoted`, `:function` — see the
   [selector cookbook](./docs/selectors.md)).
-- `ShellSourceCode` — extends `@eslint/plugin-kit`'s `TextSourceCodeBase`; implements `traverse()`
+- `ShellSourceCode` — type-only annotation for the instance ESLint supplies as
+  `context.sourceCode`; construction belongs to the language pipeline. It extends `@eslint/plugin-kit`'s `TextSourceCodeBase`; implements `traverse()`
   (driven by the consumer's `visitorKeys`, yielding two-phase `VisitNodeStep`s), `getParent()`, and
   the disable-directive surface (`getDisableDirectives()`, `getInlineConfigNodes()`,
   `applyInlineConfig()`). Rule authors get helpers that delegate to `sh-ast/analyze`, so every rule
-  gets the same answer: `resolveWordText(word, options?)` (a word's literal text, or `null` if
-  `resolveWord` does not report it static), `getCommandName(callExpr)` (the static command word,
+  gets the same answer: `resolveWord(word, options?)` (the full `WordResolution`) and
+  `resolveWordText(word, options?)` (exactly its static text, or `null`). Both use grammar-position
+  defaults: command-argument context for `CallExpr.args`, conservative tilde handling elsewhere;
+  explicit options override those defaults. Helpers also include `getCommandName(callExpr)` (the static command word,
   without following wrappers), and `resolveInvokedCommand(callExpr, { transparentWrappers? })` (the
   full `Argv0Resolution` once wrappers such as `env`, `sudo`, and `exec` are followed, including the
   wrapper `chain` and the `effective` command or the reason it is unknowable). The `dialect` and
-  `shellVersion` accessors return the file's normalized language options.
+  `minBashVersion` accessors return the file's normalized language options.
 - `ShellLanguageOptions` / `NormalizedShellLanguageOptions` / `ShellLanguageOptionsJSON` — the
-  `languageOptions` types (`dialect`, `shellVersion`, `directivePrefix`). `directivePrefix` is the
+  `languageOptions` types (`dialect`, `minBashVersion`, `directivePrefix`). `directivePrefix` is the
   prefix directive/inline-config comments must start with — e.g. the default `"eslint"` recognizes
   `# eslint-disable-next-line ...`; consumers who already overload `# eslint-*` comments for
   something else can configure a different prefix (e.g. `directivePrefix: 'shellcheck-sh'`).
@@ -98,10 +109,11 @@ ShellLanguage }, rules, configs: { recommended, 'agent-authored', 'bash-3.2', 'p
   projecting the view does not run live bounds operations on every syntax subtree. `ShellNode` is
   the union of every node type, so narrowing on `node.type` gives that node's fields, typed, with
   no cast. See [Reading nodes](./docs/reading-nodes.md).
-- `ShellNodeOf` / `ShellNodeType` / `ShellNodeMap` — the types behind the union.
+- `ShellNodeOf` / `ShellNodeType` / `ShellNodeMap` / `ShellNodeField` — the types behind the union.
   `ShellNodeOf<'Stmt'>` is one node type by name, `ShellNodeType` is every name, and
   `ShellNodeMap` maps one to the other. They are computed from `sh-ast`'s generated typings, so
-  they follow the pinned mvdan/sh version.
+  they follow the pinned mvdan/sh version. `ShellNodeField<T>` is the type of one node field
+  (`ShellNodeField<ShellNodeOf<'Stmt'>['cmd']>`), for a helper that takes or returns field values.
 - `ShellCommandSite` / `CommandContext` / `ResolveArgv0Options` — one command in a file as `getCommandSites()` reports it:
   its `CallExpr` node (`node`), the `context` path of enclosing constructs from the file root
   (each frame a `CommandContext`, discriminated by `kind`: `and`, `or`, `pipeline`, `subshell`,
@@ -109,7 +121,7 @@ ShellLanguage }, rules, configs: { recommended, 'agent-authored', 'bash-3.2', 'p
   which follows wrappers. `ResolveArgv0Options` is that method's option bag (and
   `ShellSourceCode.resolveInvokedCommand`'s): `transparentWrappers` replaces the wrapper table
   followed.
-- `WordResolution` — what `resolveWord` and a site's `argv` words report: `{ static: true, text }`
+- `WordResolution` — what `ShellSourceCode.resolveWord` and a site's `argv` words report: `{ static: true, text }`
   when the word's value is known without running the script, or `{ static: false, reason }` when
   it is not (`reason` is `'expansion'`, `'tilde'`, `'glob'`, `'brace'`, `'locale'` or
   `'unsupported'`; a new reason can appear in a minor release, so keep a `default` branch). Check
@@ -118,10 +130,6 @@ ShellLanguage }, rules, configs: { recommended, 'agent-authored', 'bash-3.2', 'p
   `'bats'` and `'zsh'`.
 - `Argv0Resolution` — the type `ShellSourceCode.resolveInvokedCommand` returns, re-exported from
   `sh-ast/analyze`.
-- `resolveWord` — adapts a parsed lint Word to `sh-ast`'s word-resolution helper, so a project that installs only
-  this package can write custom rules that resolve static shell words (e.g. the `no-rm-rf` example
-  in the [custom-rule tutorial](./docs/custom-rule-tutorial.md)) without a separate `sh-ast`
-  install. Fabricated nodes are rejected because they have no original syntax association.
 - `DeclarationConvention` / `DeclaredCommand` / `commentPragma` — the extension point for how a
   project declares the external commands its scripts use, bound with
   `settings: { sh: { declarationConvention } }`. `commentPragma` is the reference convention,
@@ -133,26 +141,38 @@ ShellLanguage }, rules, configs: { recommended, 'agent-authored', 'bash-3.2', 'p
   snapshot), and the
   linted file a convention is told about so it can find a per-script sidecar. See [declarations
   outside the script](./docs/declaration-conventions.md#declarations-outside-the-script).
-- `readDeclaredCommands` / `DeclarationReadContext` — reads the bound convention's declarations
-  for the file a rule is linting, checked exactly as the built-in rules check them. See [reading
+- `getDeclaredCommands` — reads validated declarations for the linted file using
+  `settings.sh.declarationConvention` only. Returns `null` when no convention is bound and `[]`
+  when a bound convention declares nothing. See [reading
   the convention in your own
   rule](./docs/declaration-conventions.md#reading-the-convention-in-your-own-rule).
 - `defineShellRule` / `ShellRule` / `ShellRuleSpec` / `ShellRuleMeta` / `ShellRuleContext` /
-  `ShellRuleVisitor` — the rule-authoring helper and its types. `defineShellRule({ meta, create })`
+  `ShellRuleVisitor` / `ShellListener` / `ShellTypedListeners` — the rule-authoring helper and its types. `defineShellRule({ meta, create })`
   returns an ordinary ESLint rule with `meta.languages: ['sh/sh']` set, so ESLint refuses to run it
   on another language; `context.sourceCode` is typed `ShellSourceCode`, a listener keyed by a node
   type (`CallExpr`, `Word:exit`) receives that node type, and any other selector's listener receives
   `ShellNode`. Writing `meta.languages` yourself is a type error. The built-in rules are made with
-  it too. See [Writing your own rules](#writing-your-own-rules).
-- `resolveDeclarationConvention` / `DeclarationConventionBindingContext` — resolves the declaration
-  convention bound for a rule (its `declarationConvention` option, else
-  `settings.sh.declarationConvention`, else `null`) with the validation and error messages the
-  built-in consumers use, so a rule of your own can read the convention. See [declaration
+  it too. `ShellListener<Node>` is the type of one listener, so a helper that builds listeners for
+  several rules can name its return type; `ShellTypedListeners` is the node-type-keyed half of
+  `ShellRuleVisitor`. See [Writing your own rules](#writing-your-own-rules).
+- `resolveDeclarationConvention` — resolves the convention in
+  `settings.sh.declarationConvention`, or `null` when absent. It accepts `{ settings }` and checks
+  the convention's hooks for rules that need `removeDeclaration` or another hook. Read
+  declarations through `getDeclaredCommands` so their output is validated too. See [declaration
   conventions](./docs/declaration-conventions.md#reading-the-convention-in-your-own-rule).
+- `resolveTransparentWrappers` / `TransparentWrappersBindingContext` — resolves project wrapper
+  facts from `settings: { sh: { transparentWrappers: ['with-retry'] } }` and the shared network
+  wrapper, composed with a rule's built-in scope. Every wrapper-following built-in uses it;
+  rule packs can use the same validation, precedence and path matching. See
+  [shared transparent wrappers](./docs/transparent-wrappers.md).
 - `createWrapperRule` / `WrapperRuleConfig` / `WrapperRuleSubcommands` / `WrapperSpec` — the
   factory for "command X must be run through wrapper Y" rules a rule pack
   binds to its own commands and wrapper. `sh/require-network-wrapper` is the built-in rule made
   with it. See [wrapper rules](./docs/wrapper-rules.md).
+- `WrapperRuleLocalInvocation` / `WrapperRuleLocalOperand` — the `localInvocations` entry of a
+  `createWrapperRule` config: invocations of a listed command that only act locally and are not
+  reported, such as `curl --version` or `git clone ./x`. See
+  [wrapper rules](./docs/wrapper-rules.md#local-only-invocations).
 
 ## Faithful syntax: `@eslint-sh/eslint-plugin/syntax`
 
@@ -162,8 +182,8 @@ the record types (`Node`, `Word`, `CallExpr`, `SyntaxPos`, `GoString`, …), and
 helpers. Import them from this package's subpaths, not from `sh-ast`:
 
 ```js
-// View-aware helpers: take lint-view nodes.
-import { resolveWord } from '@eslint-sh/eslint-plugin';
+// Rules use context.sourceCode.resolveWord(word) for lint-view Word nodes.
+import { defineShellRule } from '@eslint-sh/eslint-plugin';
 // sh-ast's root entry point: parse, walk, and print faithful records.
 import { parseSync, printSync, walk } from '@eslint-sh/eslint-plugin/syntax';
 // sh-ast/analyze: command enumeration and wrapper resolution over faithful records.
@@ -178,16 +198,40 @@ import {
   `sh-ast` this plugin depends on, the same module instance its language parses with, so you
   don't install `sh-ast` yourself and records always match the parser that made them. Nothing is
   wrapped or renamed; each name keeps `sh-ast`'s own contract and docs.
-- The two `resolveWord`s differ. The root's takes a lint-view `ShellNode`; the one in
-  `…/syntax/analyze` takes a faithful `Node`. That is why the subpaths are kept apart from the
-  root.
+- `context.sourceCode.resolveWord(word)` accepts a lint-view Word and uses grammar-position
+  defaults. `resolveWord` in `…/syntax/analyze` accepts a faithful syntax record and retains
+  upstream defaults. The root exports no free word-resolution function.
 - **Versioning.** `…/syntax` and `…/syntax/analyze` track this plugin's pinned `sh-ast` minor
-  (currently `sh-ast@^0.7.0`). Under 0.x, a different `sh-ast` minor is a breaking change, so
+  (currently `sh-ast@^0.10.0`). Under 0.x, a different `sh-ast` minor is a breaking change, so
   an `sh-ast` 0.x minor bump is a minor bump of this plugin, and the changelog entry names the
   new `sh-ast` version.
 
 Syntax failures surface as fatal lint messages at mvdan/sh's reported byte offset, converted to
-the source's UTF-16 location. Failures without a valid syntax position use a 1:1 fallback.
+the source's UTF-16 location. Failures without a valid syntax position use a 1:1 fallback. A
+failure of the parser runtime itself (an abort, or a failure of the bridge to it) is not a
+syntax error, and the file may be perfectly valid. It is reported at 1:1 as
+`Parsing error: eslint-sh parser runtime failure (not a syntax error in this file): <detail>`.
+ESLint adds the `Parsing error: ` prefix to every message a language returns from `parse`, and a
+language cannot remove it, so look for the marker text `eslint-sh parser runtime failure` to tell
+this apart from a real syntax error, which has no marker and sits at the offending position. Linting
+the file again, or in a fresh process, usually gets past a runtime failure.
+
+### Known parser gaps
+
+The parser is the upstream `sh-ast`, and it rejects two valid Bash forms. Each is reported as a
+syntax error. Until the parser accepts them, write the workaround in the right-hand column.
+
+| Valid Bash form          | Workaround                 |
+| ------------------------ | -------------------------- |
+| `x=$((a \|\| b) \| c)`   | `x=$( (a \|\| b) \| c )`   |
+| `declare -A m=([a.b]=1)` | `declare -A m=(["a.b"]=1)` |
+
+- `x=$((a || b) | c)`: the parser reads `$((` as the start of arithmetic. A space after `$(` makes
+  it a command substitution containing a subshell.
+- An associative-array subscript containing a `.` that is not quoted: the parser reads the
+  subscript as arithmetic and rejects the dot ("floating point arithmetic is a zsh feature"). The
+  gap is wider than the `declare` form above. It also rejects `m[a.b]=1` and `${m[a.b]}`, which
+  parse once quoted: `m["a.b"]=1` and `${m["a.b"]}`.
 
 ## Writing your own rules
 
@@ -231,3 +275,5 @@ fixes (and when a printed fix reflows code, so a position-based text edit is the
 and a TypeScript rule. `docs/` ships with this package (see `package.json#files`), so the
 tutorial and its example files (`docs/examples/`) are available in every installed copy — not just
 on GitHub.
+
+See the [error-code reference](docs/error-codes.md) for stable failure identities and dependency boundaries.

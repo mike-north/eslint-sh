@@ -10,15 +10,15 @@
  * for it, so ESLint refuses to run the rule on a file of any other language.
  *
  * Built on the `:command` launch class from the selector cookbook
- * (`../selectors.md`) — `:command` matches every `CallExpr`, so `create()`
+ * (`../selectors.md`) — `:command` matches calls with a command word, so `create()`
  * narrows further by inspecting the command word and its flag arguments,
  * exactly the pattern the cookbook's intro describes ("writing a rule as a
  * selector string rather than a `create()` full of manual type checks" —
  * here the selector does the node-type narrowing, `create()` only does the
  * domain-specific check).
  *
- * Flag words are resolved with `@eslint-sh/eslint-plugin`'s view-aware
- * `resolveWord` (backed by `sh-ast/analyze`) rather than a
+ * Flag words are resolved with `context.sourceCode.resolveWord`
+ * (backed by `sh-ast/analyze`) rather than a
  * hand-rolled scan: a word is only treated as a short-option cluster
  * when it is *statically* that string (bare or
  * quoted literal concatenations). Recursive (`r`/`R`) and force (`f`)
@@ -28,16 +28,14 @@
  * A word containing a `ParamExp`/`CmdSubst`/`ArithmExp`/
  * `ProcSubst` resolves to `{ static: false, reason }` (`'expansion'`,
  * `'tilde'`, `'glob'`, …) rather than being silently erased into a static
- * match — see `resolveWord`'s API docs. Importing
- * it from the plugin package (rather than `sh-ast/analyze` directly) means
- * a project that installs only `@eslint-sh/eslint-plugin` has everything
- * this rule needs, with no separate `sh-ast` install or npm-hoisting
- * reliance.
+ * match — see `ShellSourceCode.resolveWord`'s API docs. The source instance
+ * comes from ESLint, so the rule needs no separate `sh-ast` install or
+ * dependency-hoisting reliance.
  *
  * @see ../custom-rule-tutorial.md — the tutorial this rule backs
  * @see ../selectors.md — the `:command` launch class
  */
-import { defineShellRule, resolveWord } from '@eslint-sh/eslint-plugin';
+import { defineShellRule } from '@eslint-sh/eslint-plugin';
 
 const noRmRf = defineShellRule({
   meta: {
@@ -55,7 +53,7 @@ const noRmRf = defineShellRule({
       ':command'(node) {
         const args = node.args ?? [];
         const words = args.map((arg) => {
-          const resolved = resolveWord(arg, { context: 'command-argument' });
+          const resolved = context.sourceCode.resolveWord(arg);
           return resolved.static ? resolved.text : null;
         });
 

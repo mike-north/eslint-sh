@@ -22,7 +22,10 @@ for who owns what, and the
 
 ## Installation
 
-Requires `eslint@^10.2.0` (ESLint 10.2 or any later 10.x release) as a peer dependency (already
+Requires Node.js 22.13 or later on the 22 line, or Node.js 24 or later (`engines.node` is
+`^22.13.0 || >=24`, the range ESLint 10 itself supports, without the end-of-life Node 20 line).
+
+Also requires `eslint@^10.2.0` (ESLint 10.2 or any later 10.x release) as a peer dependency (already
 listed as a peer in `eslint-sh`'s `package.json`, so a compatible `eslint` install satisfies it
 automatically):
 
@@ -74,7 +77,7 @@ file lintable on its own, and ESLint skips the file without a warning. See
 `languageOptions` reference table below). This README's own [custom-rule tutorial](https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-plugin/docs/custom-rule-tutorial.md)
 config omits `languageOptions` for exactly that reason — it targets bash, the default, so
 there's nothing to override. Add `languageOptions: { dialect: 'posix' }` to your config entry
-when targeting POSIX shell, or set a `shellVersion` hint or custom `directivePrefix` as needed.
+when targeting POSIX shell, or set a `minBashVersion` hint or custom `directivePrefix` as needed.
 
 ### CommonJS config
 
@@ -115,7 +118,7 @@ export default defineConfig([{ files: ['**/*.sh', 'bin/?*'], extends: [sh.config
 
 - **`sh.configs.recommended`** enables the rules that assume no project conventions:
   `sh/require-strict-mode`, `sh/require-shebang`, `sh/no-eval`, `sh/no-unchecked-cd` and
-  `sh/compat/shebang-matches-dialect` at `error`, and
+  `sh/shebang-matches-dialect` at `error`, and
   `sh/no-secret-flags` and `sh/quote-expansions` at `warn`.
 - **`sh.configs['agent-authored']`** is for scripts that are machine-written and human-reviewed.
   It enables every `recommended` rule plus the contract rules, all at `error`:
@@ -124,18 +127,26 @@ export default defineConfig([{ files: ['**/*.sh', 'bin/?*'], extends: [sh.config
   (which caps function count, nesting depth and statement count).
   `sh/no-secret-flags` and `sh/quote-expansions` are `error` here too.
 - **`sh.configs['bash-3.2']`** is for scripts that must run on the Bash 3.2 macOS ships as
-  `/bin/bash`. It sets `languageOptions: { dialect: 'bash', shellVersion: '3.2' }` and enables every
+  `/bin/bash`. It sets `languageOptions: { dialect: 'bash', minBashVersion: '3.2' }` and enables every
   version-gated `compat/*` rule at `error`.
-- **`sh.configs['posix-portable']`** is for scripts that must run under any POSIX `sh`. It sets
+- **`sh.configs['posix-portable']`** reports Bash-only constructs that fail on dash, including
+  `[[`, `let` and `source`, but not `local`, `echo -e` or the others it leaves to shellcheck, so a
+  clean run does not prove a script runs under every POSIX `sh`. It sets
   `languageOptions: { dialect: 'posix' }` and enables the `compat/*` rules and
-  `sh/compat/shebang-matches-dialect` at `error`, and `sh/require-strict-mode` with `set -eu`.
+  `sh/shebang-matches-dialect` at `error`. It excludes the Bash-only empty-array nounset check,
+  which cannot fire under POSIX. The shebang check verifies the declared interpreter against the
+  target dialect. Strict-mode policy comes from `recommended`, using its POSIX `set -eu` default.
   Compose them after `recommended`:
   `extends: [sh.configs.recommended, sh.configs['posix-portable']]`. See
   [version compatibility](https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-plugin/docs/compat.md).
 
 Three `agent-authored` rules report nothing until you configure them. `sh/no-undeclared-commands`
 and `sh/no-unused-declarations` need a declaration convention bound in
-`settings.sh.declarationConvention`, and `sh/require-network-wrapper` needs a `wrapper` option:
+`settings: { sh: { declarationConvention: commentPragma } }`, and `sh/require-network-wrapper` needs the wrapper your
+network commands must run through, set once in `settings: { sh: { networkWrapper: 'with-retry' } }`. The declaration rules
+read that setting too, so they count `curl` in `with-retry curl …` as used. Every wrapper-following
+rule also reads project facts from `settings: { sh: { transparentWrappers: ['with-lock'] } }`;
+see [shared transparent wrappers](https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-plugin/docs/transparent-wrappers.md):
 
 ```js
 import { defineConfig } from 'eslint/config';
@@ -145,19 +156,18 @@ export default defineConfig([
   {
     files: ['**/*.sh', 'bin/?*'],
     extends: [sh.configs['agent-authored']],
-    settings: { sh: { declarationConvention: commentPragma } },
-    rules: { 'sh/require-network-wrapper': ['error', { wrapper: 'with-retry' }] },
+    settings: { sh: { declarationConvention: commentPragma, networkWrapper: 'with-retry' } },
   },
 ]);
 ```
 
 ## `languageOptions` reference
 
-| Option            | Allowed values                                                          | Default    | Effect                                                                                                                                                                                                                                                                                                                                                                     |
-| ----------------- | ----------------------------------------------------------------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `dialect`         | `"bash"`, `"posix"`, `"mksh"`, `"bats"`, `"zsh"`                        | `"bash"`   | Selects which shell grammar the parser accepts. Enforcement is partial: some non-dialect constructs are rejected (e.g. bash array literals under `posix`), but others (e.g. `[[ ... ]]`, `let`) are accepted as ordinary commands — see the [per-dialect enforcement table](https://github.com/mike-north/sh-ast/blob/main/packages/sh-ast/README.md#dialect-enforcement). |
-| `shellVersion`    | A numeric `MAJOR` or `MAJOR.MINOR` string, e.g. `"5"` or `"3.2"`        | unset      | The Bash version your scripts must run on. It has no effect on parsing; the `compat/*` rules read it to report features that version lacks. Unset means the newest version. See [version compatibility](https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-plugin/docs/compat.md).                                                                          |
-| `directivePrefix` | Lowercase, hyphen-separated words, e.g. `"eslint"` or `"shellcheck-sh"` | `"eslint"` | The prefix directive/inline-config comments must start with — e.g. the default recognizes `# eslint-disable-next-line ...`.                                                                                                                                                                                                                                                |
+| Option            | Allowed values                                                          | Default    | Effect                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ----------------- | ----------------------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `dialect`         | `"bash"`, `"posix"`, `"mksh"`, `"bats"`, `"zsh"`                        | `"bash"`   | Selects which shell grammar the parser accepts. Enforcement is partial: some non-dialect constructs are rejected (e.g. bash array literals under `posix`), but others (e.g. `[[ ... ]]`, `let`) are accepted as ordinary commands — see the [per-dialect enforcement table](https://github.com/mike-north/sh-ast/blob/main/packages/sh-ast/README.md#dialect-enforcement).                                   |
+| `minBashVersion`  | A numeric `MAJOR` or `MAJOR.MINOR` string, e.g. `"5"` or `"3.2"`        | unset      | The minimum Bash version your scripts must support, including every newer Bash; no upper limit is checked. Accepted only for `bash` (the default) or `bats`. The parser ignores it; `compat/*` rules report features unavailable at the floor. Unset means no Bash version constraint. See [version compatibility](https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-plugin/docs/compat.md). |
+| `directivePrefix` | Lowercase, hyphen-separated words, e.g. `"eslint"` or `"shellcheck-sh"` | `"eslint"` | The prefix directive/inline-config comments must start with — e.g. the default recognizes `# eslint-disable-next-line ...`.                                                                                                                                                                                                                                                                                  |
 
 ## Continuous integration
 
@@ -173,6 +183,8 @@ on:
   push:
     branches: [main]
   pull_request:
+permissions:
+  contents: read
 jobs:
   lint-shell:
     runs-on: ubuntu-latest
@@ -193,7 +205,12 @@ jobs:
 
 It assumes `eslint` and `eslint-sh` are in your `devDependencies` with a committed
 `package-lock.json`; use your package manager's frozen install (`pnpm install --frozen-lockfile`)
-otherwise. `ubuntu-latest` runners ship with shellcheck. The step is separate because shellcheck
+otherwise. `permissions: contents: read` keeps the job's `GITHUB_TOKEN` read-only:
+linting needs nothing more. The `uses:` lines name each action's major version for readability;
+to guard against a moved tag, pin each one to a full commit SHA with the version as a trailing
+comment (`actions/checkout@<40-character SHA> # v4.4.0`), as
+[this repository's workflows](https://github.com/mike-north/eslint-sh/tree/main/.github/workflows)
+do, and let Dependabot's `github-actions` updates bump them. `ubuntu-latest` runners ship with shellcheck. The step is separate because shellcheck
 is a different tool with its own exit code; see
 [running eslint-sh beside shellcheck](https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-plugin/docs/shellcheck.md).
 
@@ -228,6 +245,13 @@ The pathspec `'bin/*'` selects extensionless scripts that a `*.sh` pattern would
 to the `files` patterns in your config. `--no-warn-ignored` keeps a staged file that your config
 does not cover from failing the hook as an "ignored file" warning. File names are passed
 NUL-separated, so names with spaces work, and the hook does nothing when no shell file is staged.
+
+**Linting code you don't control.** The job above runs the checkout's own config and install,
+which is right for your own repository. When CI lints contributions from people who don't own the
+policy, a script can switch rules off with `# eslint-disable` comments, and the checkout's
+`eslint.config.mjs` is code the contributor wrote. See
+[linting code you don't control](https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-plugin/docs/untrusted-code.md)
+for a config that ignores those comments and a command that runs ESLint from outside the checkout.
 
 ## Editor setup
 
@@ -397,7 +421,9 @@ from what the plugin actually does.
   Set `languageOptions.dialect` to match the shell the script is actually written for. Note that
   dialect enforcement is partial by design: some bash-isms — notably `[[ ... ]]` and `let` — are
   not parse errors under `dialect: 'posix'`; they silently parse as ordinary commands instead, so
-  a clean `posix` run does not by itself prove a script is POSIX-compliant. See the
+  a clean `posix` run does not by itself prove a script is POSIX-compliant. The `posix-portable`
+  preset reports `[[`, `let` and `source`, and
+  [names what it does not report](https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-plugin/docs/compat.md#what-posix-portable-does-not-report). See the
   [per-dialect construct enforcement audit](https://github.com/mike-north/sh-ast/blob/main/packages/sh-ast/README.md#dialect-enforcement)
   in `sh-ast` for the full accept/reject matrix and rationale.
 
@@ -432,8 +458,8 @@ from what the plugin actually does.
   export default defineConfig([{ files: ['**/*.sh'], extends: [sh.configs.recommended] }]);
   ```
 
-- **Setting `shellVersion` doesn't change anything.** `shellVersion` has no effect on parsing,
-  and only the version-gated `compat/*` rules read it (`sh/compat/no-associative-arrays`, `sh/compat/no-case-modification`, `sh/compat/no-coproc`, `sh/compat/no-declare-g`, `sh/compat/no-lastpipe-semantics`, `sh/compat/no-mapfile` and `sh/compat/no-negative-array-index`). The `bash-3.2` and `posix-portable` presets enable them; to pick rules yourself,
+- **Setting `minBashVersion` doesn't change anything.** `minBashVersion` has no effect on parsing,
+  and only the version-gated `compat/*` rules read it (`sh/compat/no-append-all-redirect`, `sh/compat/no-associative-arrays`, `sh/compat/no-brace-sequence-padding-step`, `sh/compat/no-case-attributes`, `sh/compat/no-case-fallthrough`, `sh/compat/no-case-modification`, `sh/compat/no-coproc`, `sh/compat/no-declare-g`, `sh/compat/no-epoch-variables`, `sh/compat/no-fd-variable`, `sh/compat/no-globstar`, `sh/compat/no-lastpipe-semantics`, `sh/compat/no-mapfile`, `sh/compat/no-nameref`, `sh/compat/no-negative-array-index`, `sh/compat/no-nounset-empty-array`, `sh/compat/no-parameter-transformation`, `sh/compat/no-pipe-all`, `sh/compat/no-printf-time-format`, `sh/compat/no-test-v`, `sh/compat/no-unicode-escape` and `sh/compat/no-wait-n`). The `bash-3.2` and `posix-portable` presets enable the effective target gates, except that `sh/compat/no-nounset-empty-array` requires explicit opt-in for Bash and cannot fire under POSIX. Enable that rule when a script uses `set -u` on Bash below 4.4 and its arrays can really be empty; to pick rules yourself,
   enable the ones you want, for example `'sh/compat/no-mapfile': 'error'`. See
   [version compatibility](https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-plugin/docs/compat.md).
 - **`# eslint-disable-next-line ...` comments don't seem to do anything.** First check that the
@@ -460,9 +486,8 @@ from what the plugin actually does.
 `eslint-sh` needs no other package, even under pnpm's strict `node_modules` layout:
 
 ```js
-// The plugin's named exports: the rule helper defineShellRule, view-aware helpers such as
-// resolveWord, and the view and rule types.
-import { defineShellRule, resolveWord } from 'eslint-sh';
+// The plugin's rule helper; ESLint supplies context.sourceCode.resolveWord(word).
+import { defineShellRule } from 'eslint-sh';
 // sh-ast's root entry point: parse, walk, and print faithful records.
 import { parseSync, printSync, walk } from 'eslint-sh/syntax';
 // sh-ast/analyze: command enumeration and wrapper resolution over faithful records.
@@ -475,8 +500,16 @@ import { DEFAULT_TRANSPARENT_WRAPPERS, enumerateCommands } from 'eslint-sh/synta
 plugin's own `sh-ast` dependency, the same module instance its language parses with. Don't import
 `sh-ast` directly.
 
+`ShellLanguage` and `ShellSourceCode` are type-only exports. The runtime language handle is
+`sh.languages.sh`, selected with `language: 'sh/sh'`; rules receive `context.sourceCode` from
+ESLint. Its `resolveWord(word, options?)` uses grammar-position defaults and returns a
+`WordResolution`; `resolveWordText` returns exactly its static text, or `null`. Raw syntax
+records use `resolveWord` from `eslint-sh/syntax/analyze` with upstream defaults.
+`getDeclaredCommands(context)` reads validated declarations from the shared
+`settings.sh.declarationConvention`, returning `null` if unbound and `[]` if bound but empty.
+
 **Versioning.** `eslint-sh/syntax` and `eslint-sh/syntax/analyze` track the plugin's pinned
-`sh-ast` minor (currently `sh-ast@^0.7.0`). Under 0.x, a different `sh-ast` minor is a breaking
+`sh-ast` minor (currently `sh-ast@^0.10.0`). Under 0.x, a different `sh-ast` minor is a breaking
 change, so an `sh-ast` 0.x minor bump is a minor bump of this package, and the changelog entry
 names the new `sh-ast` version.
 

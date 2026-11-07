@@ -4,7 +4,7 @@
 
 ## ShellDialect type
 
-The dialect labels understood by ESLint configuration, mapped to upstream numeric variants when parsing.
+Project names for the five supported shell grammars.
 
 **Signature:**
 

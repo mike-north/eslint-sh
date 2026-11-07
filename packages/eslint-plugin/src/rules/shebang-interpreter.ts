@@ -27,7 +27,8 @@ function basename(path: string): string {
 /**
  * The command an `env` shebang runs, given the words after `env`, or
  * `undefined` when there is none. Options, their arguments, and `NAME=value`
- * assignments are skipped. `-S` (split string) is transparent here because
+ * assignments are skipped; `--` ends the options, but assignments after it
+ * still apply (GNU `env -- FOO=1 sh` runs `sh`). `-S` (split string) is transparent here because
  * the shebang's words are already split on whitespace, so `env -S bash -e`
  * runs `bash`.
  */
@@ -35,11 +36,11 @@ function envCommand(words: readonly string[]): string | undefined {
   for (let index = 0; index < words.length; index++) {
     const word = words[index];
     if (word === '--') {
-      return words[index + 1];
+      return words.slice(index + 1).find((operand) => !ENV_ASSIGNMENT.test(operand));
     }
-    if (word === '-S' || word === '--split-string') {
-      continue;
-    }
+    // GNU env sees the whole kernel argument as an option name unless the long form uses '='.
+    if (word === '--split-string') return undefined;
+    if (word === '-S') continue;
     if (word.startsWith('--split-string=')) {
       return word.slice('--split-string='.length) || words[index + 1];
     }

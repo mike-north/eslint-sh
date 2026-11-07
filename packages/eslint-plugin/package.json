@@ -1,18 +1,21 @@
 {
   "name": "@eslint-sh/eslint-plugin",
   "description": "Shell script linting for ESLint, with built-in policy rules, shared presets, and custom rules over a typed shell AST",
-  "version": "0.5.0",
+  "version": "0.8.0",
   "author": "Mike North <michael.l.north@gmail.com>",
   "dependencies": {
     "@eslint/core": "^1.2.1",
     "@eslint/plugin-kit": "^0.7.2",
-    "sh-ast": "^0.7.0"
+    "sh-ast": "^0.10.0"
   },
   "devDependencies": {
     "eslint": "^10.7.0"
   },
   "peerDependencies": {
     "eslint": "^10.2.0"
+  },
+  "engines": {
+    "node": "^22.13.0 || >=24"
   },
   "exports": {
     ".": {
@@ -30,30 +33,17 @@
   },
   "files": [
     "dist",
+    "!dist/**/*.map",
     "docs"
   ],
   "license": "MIT",
   "main": "./dist/index.js",
   "nx": {
     "targets": {
-      "build": {
-        "outputs": [
-          "{projectRoot}/dist/**/*.js",
-          "{projectRoot}/dist/**/*.js.map",
-          "{projectRoot}/dist/**/*.d.ts",
-          "{projectRoot}/dist/**/*.d.ts.map",
-          "!{projectRoot}/dist/eslint-plugin.d.ts",
-          "!{projectRoot}/dist/eslint-plugin-syntax.d.ts",
-          "!{projectRoot}/dist/eslint-plugin-syntax-analyze.d.ts"
-        ]
-      },
       "check:api-report": {
         "outputs": [
           "{projectRoot}/api-report",
-          "{projectRoot}/temp",
-          "{projectRoot}/dist/eslint-plugin.d.ts",
-          "{projectRoot}/dist/eslint-plugin-syntax.d.ts",
-          "{projectRoot}/dist/eslint-plugin-syntax-analyze.d.ts"
+          "{projectRoot}/temp"
         ]
       },
       "uplevel-api-reports": {
@@ -80,7 +70,7 @@
     "access": "public"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "node ../../scripts/materialize-shared-source.mjs && tsc -p tsconfig.json && node ../../scripts/rollup-declarations.mjs api-extractor.json syntax/api-extractor.json syntax/analyze/api-extractor.json",
     "check": "concurrently -n lint,types,api-report \"pnpm run check:lint-ts\" \"pnpm run check:typecheck\" \"pnpm run check:api-report\"",
     "check:api-report": "api-extractor run && api-extractor run --config syntax/api-extractor.json && api-extractor run --config syntax/analyze/api-extractor.json",
     "check:lint-ts": "eslint .",

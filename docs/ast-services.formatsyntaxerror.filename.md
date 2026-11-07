@@ -4,7 +4,7 @@
 
 ## FormatSyntaxError.filename property
 
-The `Filename` option the caller passed to `format`<!-- -->, if any.
+The project `filename` option, if any.
 
 **Signature:**
 

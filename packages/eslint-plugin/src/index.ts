@@ -1,4 +1,8 @@
-/** Exposes the ESLint language, source view, and rule-author helpers as one plugin boundary. */
+/**
+ * The plugin boundary: registered runtime language, instance types and rule helpers.
+ * Language/source classes are type-only here; ESLint owns their construction and
+ * supplies validated source instances to rules through the registered language.
+ */
 import type { ConfigObject, Plugin } from '@eslint/core';
 import { createAgentAuthoredConfig } from './configs/agent-authored.js';
 import { createBash32Config } from './configs/bash-3-2.js';
@@ -8,15 +12,14 @@ import { ShellLanguage } from './language/shell-language.js';
 import { rules } from './rules/index.js';
 import { readPackageVersion } from './version.js';
 
-export { ShellLanguage } from './language/shell-language.js';
-export { ShellSourceCode } from './language/shell-source-code.js';
+export type { ShellLanguage } from './language/shell-language.js';
+export type { ShellSourceCode } from './language/shell-source-code.js';
 export type {
   NormalizedShellLanguageOptions,
   ShellLanguageOptions,
   ShellLanguageOptionsJSON,
 } from './language/shell-language-options.js';
 
-export { resolveWord } from './language/word-resolution.js';
 export type { Argv0Resolution } from 'sh-ast/analyze';
 export type { CommandContext, ResolveArgv0Options, WordResolution } from 'sh-ast/analyze';
 export type { ShellCommandSite } from './language/command-resolution.js';
@@ -24,6 +27,7 @@ export type {
   ShellComment,
   ShellFile,
   ShellNode,
+  ShellNodeField,
   ShellNodeMap,
   ShellNodeOf,
   ShellNodeType,
@@ -38,21 +42,28 @@ export type {
   DescribedDeclaredCommand,
   ScriptDeclaredCommand,
 } from './declaration-conventions/declaration-convention.js';
-export { readDeclaredCommands } from './declaration-conventions/read-declared-commands.js';
-export type { DeclarationReadContext } from './declaration-conventions/read-declared-commands.js';
+export { getDeclaredCommands } from './declaration-conventions/get-declared-commands.js';
 export { commentPragma } from './declaration-conventions/comment-pragma.js';
+export { resolveTransparentWrappers } from './rules/resolve-transparent-wrappers.js';
+export type { TransparentWrappersBindingContext } from './rules/resolve-transparent-wrappers.js';
 export { resolveDeclarationConvention } from './rules/resolve-declaration-convention.js';
-export type { DeclarationConventionBindingContext } from './rules/resolve-declaration-convention.js';
 export { defineShellRule } from './rules/define-shell-rule.js';
 export type {
+  ShellListener,
   ShellRule,
   ShellRuleContext,
   ShellRuleMeta,
   ShellRuleSpec,
   ShellRuleVisitor,
+  ShellTypedListeners,
 } from './rules/define-shell-rule.js';
 export { createWrapperRule } from './rules/create-wrapper-rule.js';
-export type { WrapperRuleConfig, WrapperRuleSubcommands } from './rules/create-wrapper-rule.js';
+export type {
+  WrapperRuleConfig,
+  WrapperRuleLocalInvocation,
+  WrapperRuleLocalOperand,
+  WrapperRuleSubcommands,
+} from './rules/create-wrapper-rule.js';
 export type { WrapperSpec } from 'sh-ast/analyze';
 
 /* eslint-disable @api-extractor-tools/public-on-non-exported -- `plugin` is exported below as
@@ -82,12 +93,22 @@ export type { WrapperSpec } from 'sh-ast/analyze';
  * machine-written, human-reviewed scripts:
  * every `recommended` rule plus the contract rules, all at `error`.
  * `configs['bash-3.2']` and `configs['posix-portable']` are deployment-target
- * packs: the first sets `languageOptions.shellVersion: "3.2"` and enables
- * every version-gated `compat/*` rule; the second sets
- * `languageOptions.dialect: "posix"`, enables the `compat/*` rules and the
- * shebang/dialect check, and requires `set -eu`. Every shipped config is a
+ * packs: the first sets `languageOptions.minBashVersion: "3.2"` and enables
+ * the version-gated `compat/*` rules except the opt-in
+ * `compat/no-nounset-empty-array`; the second sets
+ * `languageOptions.dialect: "posix"`, enables the effective `compat/*` rules and the
+ * shebang/dialect check; it reports named constructs
+ * that fail on dash, not every non-POSIX construct, and leaves `local`,
+ * `echo -e` and the rest of shellcheck's SC3xxx catalog to shellcheck. Every
+ * shipped config is a
  * single object with no `files`; the two packs also carry `languageOptions`,
- * because the target they name is their meaning.
+ * because the target they name is their meaning. Beyond plugin registration
+ * and naming, target packs contain only language, languageOptions, and rules
+ * whose findings depend on that target. The shebang check belongs because it
+ * compares the declared interpreter with the target dialect. Error-handling
+ * policy comes from composing recommended, whose POSIX default is `set -eu`.
+ * The Bash-only empty-array nounset check cannot report under POSIX and is
+ * omitted from posix-portable.
  *
  * Re-exported, unchanged, as the default export of the `eslint-sh` umbrella
  * package: importing this package or the umbrella package both yield the

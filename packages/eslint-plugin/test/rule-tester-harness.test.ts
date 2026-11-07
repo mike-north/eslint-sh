@@ -1,7 +1,7 @@
 /**
  * The shared shell `RuleTester` harness (`./rule-tester.ts`) runs a rule built
  * with `createRule` against `sh/sh`: valid cases pass, invalid cases report,
- * and per-case `languageOptions` (`dialect`, `shellVersion`) reach the rule.
+ * and per-case `languageOptions` (`dialect`, `minBashVersion`) reach the rule.
  *
  * The in-test rules below are deliberately trivial; what is under test is the
  * harness wiring, not rule logic. Expected reports are derived by hand from
@@ -38,16 +38,16 @@ const reportLanguageOptions = createRule<[], 'seen'>({
     type: 'suggestion',
     docs: { description: 'harness probe: echo the effective language options' },
     schema: [],
-    messages: { seen: 'dialect={{dialect}} shellVersion={{shellVersion}}' },
+    messages: { seen: 'dialect={{dialect}} minBashVersion={{minBashVersion}}' },
   },
   create(context) {
-    const { dialect, shellVersion } = context.languageOptions;
+    const { dialect, minBashVersion } = context.languageOptions;
     return {
       File(node) {
         context.report({
           node,
           messageId: 'seen',
-          data: { dialect: String(dialect), shellVersion: String(shellVersion) },
+          data: { dialect, minBashVersion: String(minBashVersion) },
         });
       },
     };
@@ -77,17 +77,17 @@ describe('shell RuleTester harness (issue #89 criterion 4)', () => {
         // No per-case options: the language's default dialect is `bash` and
         // no shell version is assumed.
         code: 'echo default\n',
-        errors: [{ message: 'dialect=bash shellVersion=undefined' }],
+        errors: [{ message: 'dialect=bash minBashVersion=undefined' }],
       },
       {
         code: 'echo posix\n',
         languageOptions: { dialect: 'posix' },
-        errors: [{ message: 'dialect=posix shellVersion=undefined' }],
+        errors: [{ message: 'dialect=posix minBashVersion=undefined' }],
       },
       {
         code: 'echo old bash\n',
-        languageOptions: { dialect: 'bash', shellVersion: '3.2' },
-        errors: [{ message: 'dialect=bash shellVersion=3.2' }],
+        languageOptions: { dialect: 'bash', minBashVersion: '3.2' },
+        errors: [{ message: 'dialect=bash minBashVersion=3.2' }],
       },
     ],
   });

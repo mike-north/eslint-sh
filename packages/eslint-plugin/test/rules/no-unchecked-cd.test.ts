@@ -43,6 +43,61 @@ function withSuggestion(
 describe('sh/no-unchecked-cd', () => {
   runShellRuleTests('no-unchecked-cd', noUncheckedCd, {
     valid: [
+      {
+        name: '#195 criterion 1: a set +e in setup is not tracked into the tests (documented limit)',
+        code: 'setup() {\n  set +e\n}\n@test "t" {\n  cd /tmp\n}\n',
+        languageOptions: { dialect: 'bats' },
+      },
+      {
+        name: '#195 criterion 1: set +e then set -e turns errexit back on before the cd',
+        code: '@test "t" {\n  set +e\n  set -e\n  cd /tmp\n}\n',
+        languageOptions: { dialect: 'bats' },
+      },
+      {
+        name: '#195 criterion 1: a cd before the set +e is still under errexit',
+        code: '@test "t" {\n  cd /tmp\n  set +e\n}\n',
+        languageOptions: { dialect: 'bats' },
+      },
+      {
+        name: '#195 criterion 1: a subshell statement of a test body fails the test',
+        code: '@test "t" {\n  ( cd /tmp; ls )\n}\n',
+        languageOptions: { dialect: 'bats' },
+      },
+      {
+        name: '#195 criterion 1: a subshell in a hook',
+        code: 'setup() {\n  ( cd /tmp; ls )\n}\n',
+        languageOptions: { dialect: 'bats' },
+      },
+      // Issue #195 criterion 1: bats runs these bodies under errexit.
+      {
+        name: '#195 criterion 1: bare cd directly in a @test body',
+        code: '@test "enters the dir" {\n  cd /tmp\n  ls\n}\n',
+        languageOptions: { dialect: 'bats' },
+      },
+      ...['setup', 'teardown', 'setup_file', 'teardown_file'].map((hook) => ({
+        name: `#195 criterion 1: bare cd directly in ${hook}()`,
+        code: `${hook}() {\n  cd /tmp\n}\n`,
+        languageOptions: { dialect: 'bats' as const },
+      })),
+      {
+        name: '#195 criterion 1: the function keyword form of a hook',
+        code: 'function setup {\n  cd /tmp\n}\n',
+        languageOptions: { dialect: 'bats' },
+      },
+      {
+        name: '#195 criterion 1: pushd and popd directly in a hook',
+        code: 'teardown() {\n  pushd /tmp\n  popd\n}\n',
+        languageOptions: { dialect: 'bats' },
+      },
+      {
+        name: '#195 criterion 1: run cd x is not read as a cd, in a test',
+        code: '@test "run" {\n  run cd /tmp\n}\n',
+        languageOptions: { dialect: 'bats' },
+      },
+      {
+        name: '#195 criterion 1: run cd x is not read as a cd, outside bats',
+        code: 'run cd /tmp\n',
+      },
       { name: 'criterion 1: left side of && is checked', code: 'cd /tmp && ls\n' },
       { name: 'criterion 1: left side of || is checked', code: 'cd /tmp || echo no\n' },
       { name: 'criterion 1: cd x || exit is checked', code: 'cd /tmp || exit 1\n' },
@@ -279,6 +334,286 @@ describe('sh/no-unchecked-cd', () => {
             column: 1,
             endLine: 1,
             endColumn: 8,
+            suggestions: [],
+          },
+        ],
+      },
+      {
+        name: '#195 criterion 1: cd in an ordinary function of a bats file still reports',
+        code: 'helper() {\n  cd /tmp\n}\n',
+        languageOptions: { dialect: 'bats' },
+        errors: [
+          {
+            messageId: 'uncheckedCd',
+            data: { command: 'cd' },
+            line: 2,
+            column: 3,
+            endLine: 2,
+            endColumn: 10,
+            suggestions: [
+              {
+                messageId: 'appendExit',
+                data: { command: 'cd' },
+                output: 'helper() {\n  cd /tmp || exit\n}\n',
+              },
+            ],
+          },
+        ],
+      },
+      {
+        name: '#195 criterion 1: cd nested in an if inside a test body is not directly in the body',
+        code: '@test "t" {\n  if true; then\n    cd /tmp\n  fi\n}\n',
+        languageOptions: { dialect: 'bats' },
+        errors: [
+          {
+            messageId: 'uncheckedCd',
+            data: { command: 'cd' },
+            line: 3,
+            column: 5,
+            endLine: 3,
+            endColumn: 12,
+            suggestions: [
+              {
+                messageId: 'appendExit',
+                data: { command: 'cd' },
+                output: '@test "t" {\n  if true; then\n    cd /tmp || exit\n  fi\n}\n',
+              },
+            ],
+          },
+        ],
+      },
+      {
+        name: '#195 criterion 1: a function named setup nested in another function is not a hook',
+        code: 'outer() {\n  setup() {\n    cd /tmp\n  }\n}\n',
+        languageOptions: { dialect: 'bats' },
+        errors: [
+          {
+            messageId: 'uncheckedCd',
+            data: { command: 'cd' },
+            line: 3,
+            column: 5,
+            endLine: 3,
+            endColumn: 12,
+            suggestions: [
+              {
+                messageId: 'appendExit',
+                data: { command: 'cd' },
+                output: 'outer() {\n  setup() {\n    cd /tmp || exit\n  }\n}\n',
+              },
+            ],
+          },
+        ],
+      },
+      {
+        name: '#195 criterion 1: a function named setup in a bash (.sh) file still reports',
+        code: 'setup() {\n  cd /tmp\n}\n',
+        languageOptions: { dialect: 'bash' },
+        errors: [
+          {
+            messageId: 'uncheckedCd',
+            data: { command: 'cd' },
+            line: 2,
+            column: 3,
+            endLine: 2,
+            endColumn: 10,
+            suggestions: [
+              {
+                messageId: 'appendExit',
+                data: { command: 'cd' },
+                output: 'setup() {\n  cd /tmp || exit\n}\n',
+              },
+            ],
+          },
+        ],
+      },
+      {
+        name: '#195 criterion 1: a function named setup in a posix file still reports',
+        code: 'setup() {\n  cd /tmp\n}\n',
+        languageOptions: { dialect: 'posix' },
+        errors: [
+          {
+            messageId: 'uncheckedCd',
+            data: { command: 'cd' },
+            line: 2,
+            column: 3,
+            endLine: 2,
+            endColumn: 10,
+            suggestions: [
+              {
+                messageId: 'appendExit',
+                data: { command: 'cd' },
+                output: 'setup() {\n  cd /tmp || exit\n}\n',
+              },
+            ],
+          },
+        ],
+      },
+      {
+        name: '#195 criterion 1: set +e before the cd turns errexit off',
+        code: '@test "a" {\n  set +e\n  cd /nonexistent\n  echo after\n}\n',
+        languageOptions: { dialect: 'bats' },
+        errors: [
+          {
+            messageId: 'uncheckedCd',
+            data: { command: 'cd' },
+            line: 3,
+            column: 3,
+            endLine: 3,
+            endColumn: 18,
+            suggestions: [
+              {
+                messageId: 'appendExit',
+                data: { command: 'cd' },
+                output: '@test "a" {\n  set +e\n  cd /nonexistent || exit\n  echo after\n}\n',
+              },
+            ],
+          },
+        ],
+      },
+      {
+        name: '#195 criterion 1: set +o errexit before the cd also turns it off',
+        code: '@test "a" {\n  set +o errexit\n  cd /tmp\n}\n',
+        languageOptions: { dialect: 'bats' },
+        errors: [
+          {
+            messageId: 'uncheckedCd',
+            data: { command: 'cd' },
+            line: 3,
+            column: 3,
+            endLine: 3,
+            endColumn: 10,
+            suggestions: [
+              {
+                messageId: 'appendExit',
+                data: { command: 'cd' },
+                output: '@test "a" {\n  set +o errexit\n  cd /tmp || exit\n}\n',
+              },
+            ],
+          },
+        ],
+      },
+      {
+        name: '#195 criterion 1: set +e in a hook before the cd',
+        code: 'setup() {\n  set +e\n  cd /tmp\n}\n',
+        languageOptions: { dialect: 'bats' },
+        errors: [
+          {
+            messageId: 'uncheckedCd',
+            data: { command: 'cd' },
+            line: 3,
+            column: 3,
+            endLine: 3,
+            endColumn: 10,
+            suggestions: [
+              {
+                messageId: 'appendExit',
+                data: { command: 'cd' },
+                output: 'setup() {\n  set +e\n  cd /tmp || exit\n}\n',
+              },
+            ],
+          },
+        ],
+      },
+      {
+        name: '#195 criterion 1: set +e, set -e, set +e leaves errexit off',
+        code: '@test "t" {\n  set +e\n  set -e\n  set +e\n  cd /tmp\n}\n',
+        languageOptions: { dialect: 'bats' },
+        errors: [
+          {
+            messageId: 'uncheckedCd',
+            data: { command: 'cd' },
+            line: 5,
+            column: 3,
+            endLine: 5,
+            endColumn: 10,
+            suggestions: [
+              {
+                messageId: 'appendExit',
+                data: { command: 'cd' },
+                output: '@test "t" {\n  set +e\n  set -e\n  set +e\n  cd /tmp || exit\n}\n',
+              },
+            ],
+          },
+        ],
+      },
+      {
+        name: '#195 criterion 1: a subshell after set +e does not inherit errexit',
+        code: '@test "t" {\n  set +e\n  ( cd /tmp; ls )\n}\n',
+        languageOptions: { dialect: 'bats' },
+        errors: [
+          {
+            messageId: 'uncheckedCd',
+            data: { command: 'cd' },
+            line: 3,
+            column: 5,
+            endLine: 3,
+            endColumn: 12,
+            suggestions: [
+              {
+                messageId: 'appendExit',
+                data: { command: 'cd' },
+                output: '@test "t" {\n  set +e\n  ( cd /tmp || exit; ls )\n}\n',
+              },
+            ],
+          },
+        ],
+      },
+      {
+        name: '#195 criterion 1: set +e inside the subshell, before the cd',
+        code: '@test "t" {\n  ( set +e; cd /tmp )\n}\n',
+        languageOptions: { dialect: 'bats' },
+        errors: [
+          {
+            messageId: 'uncheckedCd',
+            data: { command: 'cd' },
+            line: 2,
+            column: 13,
+            endLine: 2,
+            endColumn: 20,
+            suggestions: [
+              {
+                messageId: 'appendExit',
+                data: { command: 'cd' },
+                output: '@test "t" {\n  ( set +e; cd /tmp || exit )\n}\n',
+              },
+            ],
+          },
+        ],
+      },
+      {
+        name: '#195 criterion 1: a command substitution does not inherit the failing status',
+        code: '@test "t" {\n  x=$( cd /tmp; ls )\n}\n',
+        languageOptions: { dialect: 'bats' },
+        errors: [
+          {
+            messageId: 'uncheckedCd',
+            data: { command: 'cd' },
+            line: 2,
+            column: 8,
+            endLine: 2,
+            endColumn: 15,
+            suggestions: [
+              {
+                messageId: 'appendExit',
+                data: { command: 'cd' },
+                output: '@test "t" {\n  x=$( cd /tmp || exit; ls )\n}\n',
+              },
+            ],
+          },
+        ],
+      },
+      {
+        name: '#195 criterion 1: a negated cd is ignored by errexit',
+        code: '@test "t" {\n  ! cd /tmp\n}\n',
+        languageOptions: { dialect: 'bats' },
+        errors: [
+          {
+            messageId: 'uncheckedCd',
+            data: { command: 'cd' },
+            line: 2,
+            column: 5,
+            endLine: 2,
+            endColumn: 12,
             suggestions: [],
           },
         ],

@@ -1,3 +1,11 @@
+/**
+ * ESLint's per-file shell view: source coordinates, grammar-aware analysis and
+ * checked syntax edits for rules. The language pipeline owns construction;
+ * consumers receive this instance through their rule context.
+ * Guard codes distinguish malformed argument shapes, foreign views, inexact
+ * ranges and printer content loss. Dependency analysis/printing errors retain
+ * their classes, codes and causes.
+ */
 import {
   ConfigCommentParser,
   Directive,
@@ -13,7 +21,13 @@ import {
   viewForSyntax,
   walkShell,
 } from './syntax-view.js';
-import type { ShellFile as ShFile, ShellNode as ShNode, ShellComment } from './syntax-view.js';
+import type {
+  ShellFile as ShFile,
+  ShellNode as ShNode,
+  ShellNodeOf,
+  ShellComment,
+} from './syntax-view.js';
+import { SourceCoordinates } from './source-coordinates.js';
 import type {
   Directive as IDirective,
   DirectiveType,
@@ -29,12 +43,52 @@ import type {
   CommandSite,
   ResolveArgv0Options,
   ResolveWordOptions,
+  WordResolution,
 } from 'sh-ast/analyze';
 import { resolveArgv0 } from 'sh-ast/analyze';
 import type { ShellDialect, ShellLanguageOptions } from './shell-language-options.js';
 import { buildCommandSiteIndex, rawCallExprFor, viewCommandSites } from './command-resolution.js';
 import type { CommandSiteIndex, ShellCommandSite } from './command-resolution.js';
 import { resolveWord } from './word-resolution.js';
+
+/**
+ * Refuses edited syntax whose string or byte values the upstream printer treats as layout.
+ * Checking the edited tree also catches controls introduced by a rule, without refusing ordinary
+ * text edits elsewhere in a file. The input filename is metadata, never printer output.
+ * Iteration tolerates shared/cyclic records; sh-ast still validates
+ * the printable syntax itself.
+ */
+// format.ts's refusePrinterControlCharacters independently guards the formatter's source text.
+function refusePrinterControlCharacters(root: SyntaxNode): void {
+  const pending: unknown[] = [root.Type === 'File' ? { ...root, Name: '' } : root];
+  const seen = new Set<object>();
+  while (pending.length > 0) {
+    const current = pending.pop();
+    const unsafe =
+      (typeof current === 'string' && /[\v\f]/u.test(current)) ||
+      (current instanceof Uint8Array && current.some((byte) => byte === 0x0b || byte === 0x0c));
+    if (unsafe) {
+      throw Object.assign(
+        new TypeError(
+          'cannot print a text fix containing literal vertical tabs and form feeds: ' +
+            'the printer changes their value',
+        ),
+        { code: 'ESLINT_SH_PRINT_UNSAFE_TEXT' },
+      );
+    }
+    // A checked byte-valued string is a leaf; its individual numbers are not syntax children.
+    if (current instanceof Uint8Array) {
+      continue;
+    }
+    if (current !== null && typeof current === 'object' && !seen.has(current)) {
+      seen.add(current);
+      const children: unknown[] = Object.values(current);
+      for (const child of children) {
+        pending.push(child);
+      }
+    }
+  }
+}
 
 /**
  * Shared instance — `ConfigCommentParser` is stateless (see
@@ -230,8 +284,8 @@ function computeUnusedDirectiveFixRange(comment: ShNode, text: string): [number,
  * converting them would place a report or fix somewhere the parser never
  * pointed. They are rejected rather than rounded to a nearby boundary.
  *
- * @throws TypeError when `pos` is not shaped like an sh-ast `SyntaxPos`.
- * @throws RangeError when `pos` is invalid, recovered, or overflowed.
+ * @throws TypeError with `ESLINT_SH_SYNTAX_POSITION` when `pos` is not shaped like an sh-ast `SyntaxPos`.
+ * @throws RangeError with `ESLINT_SH_SOURCE_RANGE` when `pos` is invalid, recovered, or overflowed.
  */
 function exactByteOffset(pos: SyntaxPos): number {
   const candidate: unknown = pos;
@@ -243,12 +297,17 @@ function exactByteOffset(pos: SyntaxPos): number {
     typeof pos.IsRecovered !== 'boolean' ||
     typeof pos.OffsetOverflow !== 'boolean'
   ) {
-    throw new TypeError('expected an sh-ast SyntaxPos');
+    throw Object.assign(new TypeError('expected an sh-ast SyntaxPos'), {
+      code: 'ESLINT_SH_SYNTAX_POSITION',
+    });
   }
   if (!pos.IsValid || pos.IsRecovered || pos.OffsetOverflow) {
-    throw new RangeError(
-      `syntax position has no exact source offset (IsValid: ${String(pos.IsValid)}, ` +
-        `IsRecovered: ${String(pos.IsRecovered)}, OffsetOverflow: ${String(pos.OffsetOverflow)})`,
+    throw Object.assign(
+      new RangeError(
+        `syntax position has no exact source offset (IsValid: ${String(pos.IsValid)}, ` +
+          `IsRecovered: ${String(pos.IsRecovered)}, OffsetOverflow: ${String(pos.OffsetOverflow)})`,
+      ),
+      { code: 'ESLINT_SH_SOURCE_RANGE' },
     );
   }
   return pos.Offset;
@@ -283,12 +342,17 @@ function printableRootType(edited: SyntaxNode): string {
     !('Type' in candidate) ||
     typeof candidate.Type !== 'string'
   ) {
-    throw new TypeError('expected an sh-ast syntax record to print');
+    throw Object.assign(new TypeError('expected an sh-ast syntax record to print'), {
+      code: 'ESLINT_SH_PRINT_ROOT',
+    });
   }
   if (!printableRootTypes.has(candidate.Type)) {
-    throw new TypeError(
-      `cannot print a ${candidate.Type} as a fix: printSync accepts File, Stmt, Word, Assign, ` +
-        'Command and WordPart roots',
+    throw Object.assign(
+      new TypeError(
+        `cannot print a ${candidate.Type} as a fix: printSync accepts File, Stmt, Word, Assign, ` +
+          'Command and WordPart roots',
+      ),
+      { code: 'ESLINT_SH_PRINT_ROOT' },
     );
   }
   return candidate.Type;
@@ -346,12 +410,15 @@ function withUnusedDirectiveFixRange(comment: ShNode, text: string): ShNode {
  * classes) is implemented on `ShellLanguage` — see `shell-language.ts` and
  * `selector-classes.ts`.
  *
- * Rule-author helpers (`resolveWordText`, `getCommandName`,
+ * Exported from the package root as a type only. Rules receive the instance
+ * from `context.sourceCode`; its constructor is internal language plumbing.
+ *
+ * Rule-author helpers (`resolveWord`, `resolveWordText`, `getCommandName`,
  * `resolveInvokedCommand`, `getCommandSites`) answer "is this word statically
  * the string `jq`?", "which command does this invocation run?", and "which
  * commands does this file run, and where?" by delegating to
  * `sh-ast/analyze`. They never reinterpret words themselves, so every rule
- * gets the same answer for the same syntax. `dialect` and `shellVersion`
+ * gets the same answer for the same syntax. `dialect` and `minBashVersion`
  * expose the file's normalized language options.
  *
  * Syntax access (`getSyntax`, `getViewNode`, `getIndexFromSyntaxPos`,
@@ -424,8 +491,11 @@ export class ShellSourceCode extends TextSourceCodeBase<{
   /** The normalized `languageOptions.dialect` this file was parsed with. */
   readonly #dialect: ShellDialect;
 
-  /** The configured `languageOptions.shellVersion`, if the config supplied one. */
-  readonly #shellVersion: string | undefined;
+  /** The configured `languageOptions.minBashVersion`, if the config supplied one. */
+  readonly #minBashVersion: string | undefined;
+
+  /** This file's coordinate index; see `#textCoordinates`. */
+  #ownCoordinates: SourceCoordinates | undefined;
 
   /**
    * Every command site in this file, from one `enumerateCommands` call over
@@ -447,7 +517,7 @@ export class ShellSourceCode extends TextSourceCodeBase<{
     ast: ShFile;
     directivePrefix?: string;
     dialect?: ShellDialect;
-    shellVersion?: string;
+    minBashVersion?: string;
   }) {
     super(options);
     // Defensive defaults for direct construction outside the `ShellLanguage`
@@ -455,7 +525,7 @@ export class ShellSourceCode extends TextSourceCodeBase<{
     // supplies the already-normalized, defaulted values.
     this.#directivePrefix = options.directivePrefix ?? 'eslint';
     this.#dialect = options.dialect ?? 'bash';
-    this.#shellVersion = options.shellVersion;
+    this.#minBashVersion = options.minBashVersion;
     this.#directiveLabels = buildDirectiveLabels(this.#directivePrefix);
     this.#inlineConfigPattern = buildInlineConfigPattern(this.#directivePrefix);
   }
@@ -470,39 +540,109 @@ export class ShellSourceCode extends TextSourceCodeBase<{
   }
 
   /**
-   * The configured `languageOptions.shellVersion` (a `MAJOR[.MINOR]` string
+   * The configured `languageOptions.minBashVersion` (a `MAJOR[.MINOR]` string
    * such as `"3.2"`), or `undefined` when the config does not set one. The
-   * parser never reads it; it exists for rules that gate on shell version.
+   * script must support this Bash and every newer release. The parser never
+   * reads it; compatibility rules use it as a floor with no upper limit.
    */
-  get shellVersion(): string | undefined {
-    return this.#shellVersion;
+  get minBashVersion(): string | undefined {
+    return this.#minBashVersion;
   }
 
   /**
-   * Returns the literal text of `word` when `sh-ast/analyze`'s `resolveWord`
-   * reports it static, or `null` otherwise.
+   * The one-based location of a UTF-16 `index` in this file's text, where
+   * `index` may be anywhere from 0 to `text.length`. CRLF counts as one line
+   * break.
    *
-   * Delegates to `resolveWord` (through this package's `resolveWord` export),
-   * which alone defines what "static" means: a word is static iff
-   * `resolveWord` reports `static: true`. Its non-static reasons are
-   * `expansion`, `tilde`, `glob`, `brace`, `locale`, and `unsupported`.
-   * Call the root `resolveWord` export instead when the reason matters.
+   * Overrides the base class, which measures every index from the root
+   * node's own start and so assumes the root spans the whole text. A shell
+   * file's root starts at its first statement or comment, so the base answer
+   * was shifted by any leading blank lines or indentation.
    *
-   * `options` is forwarded to `resolveWord` unchanged. When it is omitted, the
-   * word's grammar position picks the tilde context: a word in a `CallExpr`'s
-   * `args` uses `{ context: 'command-argument' }`, the context
-   * `enumerateCommands` uses for argv, so `resolveWordText(callExpr.args[0])`
-   * equals `getCommandName(callExpr)`. Any other word uses `resolveWord`'s
-   * conservative default, which also treats a `~` after an unquoted `:` as a
-   * tilde expansion, as assignment values do.
-   *
-   * @param word - A parsed `Word` node from this file's lint tree.
-   * @param options - Forwarded to `resolveWord` unchanged when supplied.
-   * @returns The resolved text, or `null` when the word is not static.
-   * @throws TypeError when `word` is not a parsed shell `Word`.
+   * @throws TypeError with `ESLINT_SH_SOURCE_INDEX` when `index` is not a number.
+   * @throws RangeError with `ESLINT_SH_SOURCE_RANGE` when `index` is not an integer from 0 to `text.length`.
    */
-  resolveWordText(word: ShNode, options?: ResolveWordOptions): string | null {
-    const resolution = resolveWord(word, options ?? this.#defaultWordOptions(word));
+  override getLocFromIndex(index: number): { line: number; column: number } {
+    if (typeof index !== 'number') {
+      throw Object.assign(new TypeError('Expected `index` to be a number.'), {
+        code: 'ESLINT_SH_SOURCE_INDEX',
+      });
+    }
+    const { line, column } = this.#textCoordinates().atIndex(index);
+    return { line, column };
+  }
+
+  /**
+   * The UTF-16 index of a one-based `loc` in this file's text: the inverse of
+   * {@link ShellSourceCode.getLocFromIndex}. The column may name any position
+   * on its line up to and including the line break.
+   *
+   * Overrides the base class for the same reason as `getLocFromIndex`.
+   *
+   * @throws TypeError with `ESLINT_SH_SOURCE_LOCATION` when `loc` is not an object with numeric `line` and `column`.
+   * @throws RangeError with `ESLINT_SH_SOURCE_RANGE` when `loc` is not inside the text.
+   */
+  override getIndexFromLoc(loc: { line: number; column: number }): number {
+    if (
+      typeof loc !== 'object' ||
+      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- callers may be untyped JavaScript
+      loc === null ||
+      typeof loc.line !== 'number' ||
+      typeof loc.column !== 'number'
+    ) {
+      throw Object.assign(
+        new TypeError(
+          'Expected `loc` to be an object with numeric `line` and `column` properties.',
+        ),
+        { code: 'ESLINT_SH_SOURCE_LOCATION' },
+      );
+    }
+    return this.#textCoordinates().indexAt(loc.line, loc.column);
+  }
+
+  /**
+   * The coordinate index of this file's text: the one the language built while
+   * parsing, or, for a source code constructed directly, one built from the
+   * text on first use.
+   */
+  #textCoordinates(): SourceCoordinates {
+    this.#ownCoordinates ??= projectedCoordinates(this.ast) ?? new SourceCoordinates(this.text);
+    return this.#ownCoordinates;
+  }
+
+  /**
+   * Resolves a lint-view word using its original syntax and grammar position.
+   * `sh-ast/analyze` owns static-word interpretation and dynamic reasons; this
+   * method supplies the lint tree's position-based policy, without executing shell.
+   *
+   * Without explicit options, `CallExpr.args` use command-argument context, so
+   * `PATH=a:~/bin` is literal there. Other positions retain the analyzer's
+   * conservative default, including tilde expansion after an unquoted colon.
+   * Explicit options are forwarded unchanged, even when empty.
+   *
+   * @param word - A parsed Word from the lint view.
+   * @param options - Explicit analysis policy overriding grammar defaults.
+   * @returns Static text or the analyzer's reason the word is dynamic.
+   * @throws TypeError with `ESLINT_SH_WORD_NODE` when the word has no associated parsed shell syntax.
+   * @public
+   */
+  resolveWord(word: ShellNodeOf<'Word'>, options?: ResolveWordOptions): WordResolution {
+    return resolveWord(word, options ?? this.#defaultWordOptions(word));
+  }
+
+  /**
+   * The text-only form of {@link ShellSourceCode.resolveWord}: returns its text
+   * exactly when static, otherwise `null`. Both methods share one policy path
+   * through `sh-ast/analyze`.
+   *
+   * @param word - A parsed Word from the lint view.
+   * @param options - Explicit analysis policy overriding grammar defaults.
+   * @returns The resolved text, or `null` when the word is not static.
+   * @throws TypeError with `ESLINT_SH_WORD_NODE` when `word` is not a parsed shell `Word`.
+   * @public
+   */
+  resolveWordText(word: ShellNodeOf<'Word'>, options?: ResolveWordOptions): string | null {
+    const resolution = this.resolveWord(word, options);
     return resolution.static ? resolution.text : null;
   }
 
@@ -511,7 +651,7 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    * caller supplies none: command-argument context for a `CallExpr` argument,
    * otherwise `resolveWord`'s own conservative default.
    */
-  #defaultWordOptions(word: ShNode): ResolveWordOptions | undefined {
+  #defaultWordOptions(word: ShellNodeOf<'Word'>): ResolveWordOptions | undefined {
     const parent = this.getParent(word);
     const isCommandArgument =
       parent?.type === 'CallExpr' && Array.isArray(parent.args) && parent.args.includes(word);
@@ -533,12 +673,12 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    *
    * @param callExpr - A parsed `CallExpr` node from this file's lint tree.
    * @returns The command word's static text, or `null`.
-   * @throws TypeError when `callExpr` is not a parsed shell `CallExpr`.
-   * @throws `ShAnalyzeMaxDepthError` (from `sh-ast/analyze`) when this file's
+   * @throws TypeError with `ESLINT_SH_CALL_NODE` when `callExpr` is not a parsed shell `CallExpr`.
+   * @throws `ShAnalyzeMaxDepthError` (`SH_AST_ANALYZE_MAX_DEPTH`, from `sh-ast/analyze`) when this file's
    * nesting exceeds analysis's recursion guard; see
    * {@link ShellSourceCode.resolveInvokedCommand}.
    */
-  getCommandName(callExpr: ShNode): string | null {
+  getCommandName(callExpr: ShellNodeOf<'CallExpr'>): string | null {
     const argv0 = this.#commandSiteFor(callExpr)?.argv0;
     return argv0?.static ? argv0.text : null;
   }
@@ -555,13 +695,19 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    * effective command's name as
    * `res.effective.static ? res.effective.text : null`.
    * `sudo -u x "$prog"` and `exec "$@"` have a non-static `effective` with
-   * reason `expansion`; `env -S '…'` has reason `embedded-command`; `chain`
+   * reason `expansion`; `env -S '…'` and `bash -c '…'` have reason
+   * `embedded-command`; `chain`
    * lists every word resolved along the way, outermost wrapper first, and
    * `chainIndices` gives each entry's position in the command's `argv` (as
    * {@link ShellSourceCode.getCommandSites} reports it). When `effective` is
    * static, the effective command's arguments are
    * `argv.slice(chainIndices.at(-1)! + 1)`: every entry after the effective
-   * command's own index.
+   * command's own index. For an interpreter command string the final chain
+   * index instead locates the selector flag; the interpreter is in `chain.at(-2)`.
+   * `embeddedCommandInterpreters: []` retains the interpreter as the static
+   * effective command when a policy needs program identity. Utility wrappers
+   * can match absolute-path basenames; `shellBuiltin: true` entries require
+   * exact names, so external paths do not acquire in-process semantics.
    *
    * Enumeration runs once per file, the first time any command helper is
    * called. If the file's nesting exceeds `enumerateCommands`'s recursion
@@ -575,13 +721,16 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    * `DEFAULT_TRANSPARENT_WRAPPERS`; spread the defaults into the array to
    * extend them instead.
    * @returns The resolution, or `null` when `callExpr` invokes no command.
-   * @throws TypeError when `callExpr` is not a parsed shell `CallExpr`.
-   * @throws `ShAnalyzeMaxDepthError` (from `sh-ast/analyze`) when this file's
+   * @throws TypeError with `ESLINT_SH_CALL_NODE` when `callExpr` is not a parsed shell `CallExpr`.
+   * @throws `ShAnalyzeMaxDepthError` (`SH_AST_ANALYZE_MAX_DEPTH`, from `sh-ast/analyze`) when this file's
    * nesting exceeds analysis's recursion guard.
-   * @throws `ShAnalyzeInvalidWrapperSpecError` (from `sh-ast/analyze`) when
+   * @throws `ShAnalyzeInvalidWrapperSpecError` (`SH_AST_ANALYZE_INVALID_WRAPPER_SPEC`, from `sh-ast/analyze`) when
    * `options.transparentWrappers` contains a malformed entry.
    */
-  resolveInvokedCommand(callExpr: ShNode, options?: ResolveArgv0Options): Argv0Resolution | null {
+  resolveInvokedCommand(
+    callExpr: ShellNodeOf<'CallExpr'>,
+    options?: ResolveArgv0Options,
+  ): Argv0Resolution | null {
     const site = this.#commandSiteFor(callExpr);
     return site ? resolveArgv0(site, options) : null;
   }
@@ -614,7 +763,7 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    * does for those helpers: a partial list would silently omit real commands.
    *
    * @returns This file's command sites, in source order.
-   * @throws `ShAnalyzeMaxDepthError` (from `sh-ast/analyze`) when this file's
+   * @throws `ShAnalyzeMaxDepthError` (`SH_AST_ANALYZE_MAX_DEPTH`, from `sh-ast/analyze`) when this file's
    * nesting exceeds analysis's recursion guard.
    */
   getCommandSites(): readonly ShellCommandSite[] {
@@ -685,7 +834,7 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    * printing"), so no second parse is involved. The copy owns its records,
    * arrays, positions and byte buffers. Editing it leaves this file's original
    * syntax, its lint view, its cached traversal and the answers of view-aware
-   * helpers such as `resolveWord` and
+   * helpers such as {@link ShellSourceCode.resolveWord} and
    * {@link ShellSourceCode.resolveWordText} unchanged. Each call returns a new
    * copy.
    *
@@ -697,7 +846,7 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    *
    * @param node - A view node from this file's lint tree.
    * @returns A deep copy of `node`'s original sh-ast record.
-   * @throws TypeError when `node` has no original record in this file: an
+   * @throws TypeError with `ESLINT_SH_FOREIGN_VIEW_NODE` when `node` has no original record in this file: an
    * auxiliary view (such as the `Slice` of `${x:1:2}`), a view node of another
    * file, or an object that did not come from the parser.
    */
@@ -738,12 +887,14 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    * `Command` or `WordPart`.
    * @param options - Forwarded to `printSync` unchanged.
    * @returns The range to replace and the printed text to put there.
-   * @throws TypeError when `node` has no original record in this file (see
+   * @throws TypeError with `ESLINT_SH_FOREIGN_VIEW_NODE` when `node` has no original record in this file (see
    * {@link ShellSourceCode.getEditableSyntax}), when `edited` is not a
-   * printable root (the message names its type), or when the printer's output
-   * is not valid UTF-8. Non-UTF-8 output comes back from `printSync` as a
-   * `Uint8Array` and is never decoded lossily into a fix.
-   * @throws `PrintError` or `PrintPanicError` (from sh-ast) when upstream's
+   * printable root (`ESLINT_SH_PRINT_ROOT`; the message names its type), or when the printer's output
+   * is not valid UTF-8 (`ESLINT_SH_PRINT_ENCODING`), or the edited syntax contains literal vertical tabs or
+   * form feeds that the printer cannot preserve (`ESLINT_SH_PRINT_UNSAFE_TEXT`). Non-UTF-8 output comes back
+   * from `printSync` as a `Uint8Array` and is never decoded lossily into a fix.
+   * @throws `PrintError` (`SH_AST_SYNTAX_PRINT`), `PrintPanicError` (`SH_AST_SYNTAX_PRINT_PANIC`),
+   * or `InputError` (`SH_AST_SYNTAX_INPUT`), passed through unchanged from sh-ast, when upstream's
    * printer fails for `edited` or `options`.
    */
   getPrintedReplacement(
@@ -754,11 +905,15 @@ export class ShellSourceCode extends TextSourceCodeBase<{
     const original = this.#originalSyntaxFor(node);
     const rootType = printableRootType(edited);
     const root = edited.Type === 'Stmt' ? { ...edited, Comments: null } : edited;
+    refusePrinterControlCharacters(root);
     const printed = printSync(root, options);
     if (typeof printed !== 'string') {
-      throw new TypeError(
-        'printSync produced output that is not valid UTF-8; a text fix cannot hold it without ' +
-          'lossy decoding',
+      throw Object.assign(
+        new TypeError(
+          'printSync produced output that is not valid UTF-8; a text fix cannot hold it without ' +
+            'lossy decoding',
+        ),
+        { code: 'ESLINT_SH_PRINT_ENCODING' },
       );
     }
     if (rootType === 'File') {
@@ -783,9 +938,12 @@ export class ShellSourceCode extends TextSourceCodeBase<{
   #originalSyntaxFor(node: ShNode): SyntaxNode {
     const syntax = this.getSyntax(node);
     if (syntax === undefined) {
-      throw new TypeError(
-        'expected a view node parsed from this file; auxiliary views, view nodes of other ' +
-          'files and objects that did not come from the parser have no original syntax',
+      throw Object.assign(
+        new TypeError(
+          'expected a view node parsed from this file; auxiliary views, view nodes of other ' +
+            'files and objects that did not come from the parser have no original syntax',
+        ),
+        { code: 'ESLINT_SH_FOREIGN_VIEW_NODE' },
       );
     }
     return syntax;
@@ -805,12 +963,12 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    *
    * @param pos - A `SyntaxPos` from one of this file's original records.
    * @returns The UTF-16 index of `pos` in this file's text.
-   * @throws RangeError when `pos` is invalid (`IsValid === false`), recovered
+   * @throws RangeError with `ESLINT_SH_SOURCE_RANGE` when `pos` is invalid (`IsValid === false`), recovered
    * (`IsRecovered === true`), or overflowed (`OffsetOverflow === true`), or
    * when its offset is not a UTF-8 character boundary of this source. Such a
    * position is never rounded to a nearby boundary.
-   * @throws TypeError when `pos` is not a `SyntaxPos`, or when this source
-   * code's tree was not built by this language's parser.
+   * @throws TypeError with `ESLINT_SH_SYNTAX_POSITION` when `pos` is not a `SyntaxPos`, or when this source
+   * code's tree was not built by this language's parser (`ESLINT_SH_FILE_NODE`).
    */
   getIndexFromSyntaxPos(pos: SyntaxPos): number {
     return this.#coordinateAt(pos).index;
@@ -824,10 +982,10 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    *
    * @param pos - A `SyntaxPos` from one of this file's original records.
    * @returns The one-based line and UTF-16 column of `pos`.
-   * @throws RangeError when `pos` is invalid, recovered, or overflowed, or
+   * @throws RangeError with `ESLINT_SH_SOURCE_RANGE` when `pos` is invalid, recovered, or overflowed, or
    * when its offset is not a UTF-8 character boundary of this source.
-   * @throws TypeError when `pos` is not a `SyntaxPos`, or when this source
-   * code's tree was not built by this language's parser.
+   * @throws TypeError with `ESLINT_SH_SYNTAX_POSITION` when `pos` is not a `SyntaxPos`, or when this source
+   * code's tree was not built by this language's parser (`ESLINT_SH_FILE_NODE`).
    */
   getLocFromSyntaxPos(pos: SyntaxPos): { line: number; column: number } {
     const { line, column } = this.#coordinateAt(pos);
@@ -842,7 +1000,10 @@ export class ShellSourceCode extends TextSourceCodeBase<{
   #coordinateAt(pos: SyntaxPos): { index: number; line: number; column: number } {
     const coordinates = projectedCoordinates(this.ast);
     if (coordinates === undefined) {
-      throw new TypeError('expected a parsed shell File from this language adapter');
+      throw Object.assign(
+        new TypeError('expected a parsed shell File from this language adapter'),
+        { code: 'ESLINT_SH_FILE_NODE' },
+      );
     }
     return coordinates.fromByteOffset(exactByteOffset(pos));
   }

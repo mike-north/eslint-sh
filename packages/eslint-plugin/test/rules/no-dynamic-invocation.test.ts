@@ -26,8 +26,8 @@ import { runShellRuleTests } from '../rule-tester.js';
 /** The options object for a dispatcher function named `dispatch`. */
 const DISPATCH = [{ allowInFunctions: ['dispatch'] }];
 
-/** The options object adding the project wrapper `with-retry`. */
-const WITH_RETRY = [{ allowWrappers: ['with-retry'] }];
+/** Shared project fact that `with-retry` runs its command operand. */
+const WITH_RETRY = { sh: { transparentWrappers: ['with-retry'] } };
 
 describe('sh/no-dynamic-invocation', () => {
   runShellRuleTests('no-dynamic-invocation', noDynamicInvocation, {
@@ -91,17 +91,17 @@ describe('sh/no-dynamic-invocation', () => {
       {
         name: 'criterion 5: an added wrapper is followed to its static command',
         code: 'with-retry curl https://example.com\n',
-        options: WITH_RETRY,
+        settings: WITH_RETRY,
       },
       {
         name: 'criterion 5: an added wrapper chains with the default wrappers',
         code: 'with-retry sudo -u deploy curl x\n',
-        options: WITH_RETRY,
+        settings: WITH_RETRY,
       },
       {
         name: 'criterion 5: adding a wrapper keeps the defaults (time is still transparent)',
         code: 'time ls\n',
-        options: WITH_RETRY,
+        settings: WITH_RETRY,
       },
       {
         name: 'criterion 6: a static command nested in a command substitution is clean',
@@ -233,19 +233,19 @@ describe('sh/no-dynamic-invocation', () => {
       {
         name: 'criterion 5: an added wrapper with a dynamic target reports',
         code: 'with-retry "$c"\n',
-        options: WITH_RETRY,
+        settings: WITH_RETRY,
         errors: [{ messageId: 'dynamicInvocation', line: 1, column: 1, endLine: 1, endColumn: 16 }],
       },
       {
         name: 'criterion 5: adding a wrapper keeps the defaults (sudo still follows its target)',
         code: 'sudo "$c"\n',
-        options: WITH_RETRY,
+        settings: WITH_RETRY,
         errors: [{ messageId: 'dynamicInvocation', line: 1, column: 1 }],
       },
       {
         name: 'criterion 5: an added wrapper has no known flags, so a flag after it is unknown',
         code: 'with-retry -n 3 curl x\n',
-        options: WITH_RETRY,
+        settings: WITH_RETRY,
         errors: [{ messageId: 'dynamicInvocation', line: 1, column: 1 }],
       },
       {
@@ -311,16 +311,21 @@ describe('sh/no-dynamic-invocation through the plugin', () => {
     }
   });
 
-  it('criteria 4 and 5: accepts both options together', () => {
-    const messages = lint('dispatch() { "$@"; }\nwith-retry make\n"$x"\n', {
-      allowInFunctions: ['dispatch'],
-      allowWrappers: ['with-retry'],
+  it('criteria 4 and 5: combines dispatcher allowances with shared wrapper facts', () => {
+    const messages = verifyShell('dispatch() { "$@"; }\nwith-retry make\n"$x"\n', {
+      settings: WITH_RETRY,
+      rules: { 'sh/no-dynamic-invocation': ['error', { allowInFunctions: ['dispatch'] }] },
     });
     expect(messages.map((m) => m.line)).toEqual([3]);
   });
 
   it('rejects an empty wrapper name', () => {
-    expect(() => lint('ls\n', { allowWrappers: [''] })).toThrow(/Key "sh\/no-dynamic-invocation"/u);
+    expect(() =>
+      verifyShell('ls\n', {
+        settings: { sh: { transparentWrappers: [''] } },
+        rules: { 'sh/no-dynamic-invocation': 'error' },
+      }),
+    ).toThrow(/transparentWrappers/u);
   });
 
   it('rejects an option that is not a list of names', () => {

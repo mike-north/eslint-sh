@@ -414,6 +414,10 @@ curl -fsSL https://example.com
     ]);
   });
 
+  it.each(['bash', 'sh', 'sudo bash'])('does not reinterpret curl embedded in %s', (shell) => {
+    expect(verifyEveryCommand(`f() { ${shell} -c "curl x"; }`)).toEqual([]);
+  });
+
   it('does not report a dynamic command word that might be curl', () => {
     const messages = verifyEveryCommand(sh`f() { "$tool" -s x; }
 `);
@@ -636,7 +640,7 @@ describe('every example is a defineShellRule rule (step 2)', () => {
 
   it.each(examples)('%s imports defineShellRule from the package entry point', (file) => {
     expect(readFileSync(join(examplesDir, file), 'utf8')).toMatch(
-      /^import \{ defineShellRule(, resolveWord)? \} from '@eslint-sh\/eslint-plugin';$/mu,
+      /^import \{ defineShellRule \} from '@eslint-sh\/eslint-plugin';$/mu,
     );
   });
 
@@ -776,6 +780,20 @@ describe('the TypeScript example (step 10)', () => {
     );
     expect(messages.map((m) => [m.line, m.column, m.message])).toEqual([
       [1, 1, '`telnet` is not allowed in this project.'],
+    ]);
+  });
+
+  it('keeps listing the interpreter when it runs a command string', () => {
+    const messages = new Linter().verify(
+      'sudo bash -c "echo x"\n',
+      registered('no-listed-commands', noListedCommandsModule.default, [
+        'error',
+        { commands: ['bash'] },
+      ]),
+      { filename: 'test.sh' },
+    );
+    expect(messages.map((message) => message.message)).toEqual([
+      '`bash` is not allowed in this project.',
     ]);
   });
 

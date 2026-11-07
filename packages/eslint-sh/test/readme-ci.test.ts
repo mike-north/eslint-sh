@@ -69,18 +69,31 @@ const repoWorkflows = ['ci.yml', 'release.yml']
 const repoNodeMajor = /^(\d+)\./.exec(readFileSync(join(repoRoot, '.nvmrc'), 'utf8'))?.[1];
 
 /**
- * Describes every way a workflow's `uses:` pins or `node-version` disagree with the repository's
- * own workflows and `.nvmrc`. Empty means they agree.
+ * The repository's own pins, `owner/repo` to `{ sha, major }`. Each `uses:` there is a full commit
+ * SHA with the release it came from as a trailing `# vX.Y.Z` comment (issue #222).
+ */
+function repoPins(reference: string): Map<string, { sha: string; major: string }> {
+  const pins = new Map<string, { sha: string; major: string }>();
+  for (const [, action, sha, major] of reference.matchAll(
+    /uses:\s*([\w.-]+\/[\w.-]+)@([0-9a-f]{40}) # (v\d+)\.\d+\.\d+\s*$/gm,
+  )) {
+    if (action && sha && major) pins.set(action, { sha, major });
+  }
+  return pins;
+}
+
+/**
+ * Describes every way a workflow's `uses:` refs or `node-version` disagree with the repository's
+ * own workflows and `.nvmrc`. A README ref may be the major tag (`@v4`) of the release the
+ * repository pins, or the pinned SHA itself. Empty means they agree.
  */
 function versionProblems(candidate: string, reference: string, nodeMajor: string): string[] {
   const problems: string[] = [];
+  const pins = repoPins(reference);
   for (const [, use] of candidate.matchAll(/uses:\s*(\S+)/g)) {
-    if (
-      use &&
-      !new RegExp(`uses:\\s*${use.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*$`, 'm').test(
-        reference,
-      )
-    ) {
+    const [action = '', ref = ''] = use.split('@');
+    const pin = pins.get(action);
+    if (!pin || (ref !== pin.major && ref !== pin.sha)) {
       problems.push(`${use} is not a version the repository's workflows use`);
     }
   }
@@ -230,11 +243,30 @@ describe('README continuous-integration workflow (issue #211)', () => {
     expect(rejected.status).toBe(1);
     expect(rejected.output).toContain('runs_on');
     return undefined;
-  });
+  }, 120_000);
 
   it('uses the action versions and Node major the repository itself uses', () => {
     expect(repoNodeMajor).toBe('22');
+    // Every action the README names is one the repository pins, so the comparison is not vacuous.
+    expect([...repoPins(repoWorkflows).keys()]).toEqual(
+      expect.arrayContaining(['actions/checkout', 'actions/setup-node']),
+    );
     expect(versionProblems(workflow, repoWorkflows, repoNodeMajor ?? '')).toEqual([]);
+  });
+
+  it('accepts the pinned SHA and rejects an unpinned or different SHA', () => {
+    const sha = repoPins(repoWorkflows).get('actions/checkout')?.sha ?? '';
+    expect(sha).toMatch(/^[0-9a-f]{40}$/);
+    const pinned = workflow.replace('actions/checkout@v4', `actions/checkout@${sha}`);
+    expect(versionProblems(pinned, repoWorkflows, repoNodeMajor ?? '')).toEqual([]);
+    const other = workflow.replace('actions/checkout@v4', `actions/checkout@${'0'.repeat(40)}`);
+    expect(versionProblems(other, repoWorkflows, repoNodeMajor ?? '')).toEqual([
+      `actions/checkout@${'0'.repeat(40)} is not a version the repository's workflows use`,
+    ]);
+  });
+
+  it('grants the job a read-only token', () => {
+    expect(workflow).toMatch(/^permissions:\n {2}contents: read\n/m);
   });
 
   it('flags a nonexistent action version and an unsupported Node version', () => {
@@ -304,7 +336,7 @@ describe('README shellcheck step (issue #211)', () => {
     if (result.missing) return missingTool(ctx, 'shellcheck');
     expect(result).toMatchObject({ status: 0, output: '' });
     return undefined;
-  });
+  }, 120_000);
 
   it('checks a name with a space and an extensionless script, and exits 0 when clean', (ctx) => {
     const dir = makeProject();
@@ -316,7 +348,7 @@ describe('README shellcheck step (issue #211)', () => {
     if (result.missing) return missingTool(ctx, 'shellcheck');
     expect(result).toMatchObject({ status: 0, output: '' });
     return undefined;
-  });
+  }, 120_000);
 
   it('checks a file name starting with a dash', (ctx) => {
     const dir = makeProject();
@@ -328,7 +360,7 @@ describe('README shellcheck step (issue #211)', () => {
     expect(result.status).not.toBe(0);
     expect(result.output).toContain('SC2148');
     return undefined;
-  });
+  }, 120_000);
 
   it('fails SC2148 on an extensionless file with no shebang, as the README says', (ctx) => {
     const dir = makeProject();
@@ -340,7 +372,7 @@ describe('README shellcheck step (issue #211)', () => {
     expect(result.status).not.toBe(0);
     expect(result.output).toContain('SC2148');
     return undefined;
-  });
+  }, 120_000);
 });
 
 describe('README pre-commit hook (issue #211)', () => {

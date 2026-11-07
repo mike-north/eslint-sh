@@ -4,6 +4,8 @@
  * are consumer conventions; the original syntax remains untouched and associated
  * by identity. Bounds are observations of the original parse, tied to this exact
  * source. This is neither upstream Walk nor a replacement syntax model.
+ *
+ * ESLINT_SH_SYNTAX_VIEW identifies a record/snapshot invariant that prevents a faithful lint view; it never denotes invalid shell grammar.
  */
 import { SYNTAX_INTERFACES, SYNTAX_SCHEMA } from 'sh-ast';
 import type { File, Node as SyntaxNode, PositionSnapshot, SyntaxPos } from 'sh-ast';
@@ -17,7 +19,13 @@ import type { ISourceCoordinate } from './source-coordinates.js';
  * (see `lint-view-types.ts`); this module builds the values and owns the
  * runtime projection those types describe.
  */
-export type { ShellNodeMap, ShellNodeOf, ShellNodeType, ShellPosition } from './lint-view-types.js';
+export type {
+  ShellNodeField,
+  ShellNodeMap,
+  ShellNodeOf,
+  ShellNodeType,
+  ShellPosition,
+} from './lint-view-types.js';
 
 /**
  * A node in the consumer's lint view: the union of every node type, so
@@ -189,7 +197,9 @@ function sourceText(value: unknown): string {
   if (value instanceof Uint8Array) {
     return textDecoder.decode(value);
   }
-  throw new TypeError('shell text view expected a Go string');
+  throw Object.assign(new TypeError('shell text view expected a Go string'), {
+    code: 'ESLINT_SH_SYNTAX_VIEW',
+  });
 }
 
 /**
@@ -261,7 +271,9 @@ export function adaptSyntaxFile(
   positions: PositionSnapshot,
 ): ShellFile {
   if (!isRecord(positions) || typeof positions.get !== 'function') {
-    throw new TypeError('shell view requires a source position snapshot');
+    throw Object.assign(new TypeError('shell view requires a source position snapshot'), {
+      code: 'ESLINT_SH_SYNTAX_VIEW',
+    });
   }
   const coordinates = new SourceCoordinates(source);
   const views = new WeakMap<SyntaxNode, ShellNode>();
@@ -277,11 +289,15 @@ export function adaptSyntaxFile(
   /** Each projected record owns its derived fields, while real syntax nodes retain their original identity. */
   const project = (raw: unknown, fallback: IViewSpan): ShellNode => {
     if (!isRecord(raw) || typeof raw.Type !== 'string') {
-      throw new TypeError('shell view expected a known upstream syntax record');
+      throw Object.assign(new TypeError('shell view expected a known upstream syntax record'), {
+        code: 'ESLINT_SH_SYNTAX_VIEW',
+      });
     }
     const plan = projectionPlans.get(raw.Type);
     if (plan === undefined) {
-      throw new TypeError('shell view expected a known upstream syntax record');
+      throw Object.assign(new TypeError('shell view expected a known upstream syntax record'), {
+        code: 'ESLINT_SH_SYNTAX_VIEW',
+      });
     }
     const realNode = isSyntaxNode(raw);
     // eslint-disable-next-line @api-extractor-tools/forgotten-export -- This span belongs only to the private projection closure, not the exported signature.
@@ -291,7 +307,10 @@ export function adaptSyntaxFile(
     if (realNode) {
       const observed = positions.get(raw);
       if (observed === undefined) {
-        throw new TypeError(`shell position snapshot has no observation for ${raw.Type}`);
+        throw Object.assign(
+          new TypeError(`shell position snapshot has no observation for ${raw.Type}`),
+          { code: 'ESLINT_SH_SYNTAX_VIEW' },
+        );
       }
       span = {
         start: position(observed.Pos, fallback.start),
@@ -323,7 +342,10 @@ export function adaptSyntaxFile(
         if (field.slice) {
           const items: unknown = value === null ? [] : value;
           if (!Array.isArray(items)) {
-            throw new TypeError(`shell view expected ${raw.Type}.${field.name} to be a slice`);
+            throw Object.assign(
+              new TypeError(`shell view expected ${raw.Type}.${field.name} to be a slice`),
+              { code: 'ESLINT_SH_SYNTAX_VIEW' },
+            );
           }
           const projected: ShellNode[] = [];
           for (const item of items as readonly unknown[]) {
@@ -365,7 +387,9 @@ export function adaptSyntaxFile(
 
   const root = project(file, wholeSource);
   if (!isShellFile(root)) {
-    throw new TypeError('shell view expected a File with statements');
+    throw Object.assign(new TypeError('shell view expected a File with statements'), {
+      code: 'ESLINT_SH_SYNTAX_VIEW',
+    });
   }
   projectedViews.set(root, views);
   projectedCommentsByRoot.set(root, comments);
