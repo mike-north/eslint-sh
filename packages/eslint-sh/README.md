@@ -260,14 +260,12 @@ the `eslint` installed in your project. They read the same `eslint.config.mjs` a
 line, so the plugin and the `files` patterns from [Usage](#usage) apply with no editor-specific
 configuration of eslint-sh. Install `eslint` and `eslint-sh` in the project, not globally.
 
-**VS Code.** What the
-[ESLint extension's documentation](https://github.com/microsoft/vscode-eslint#readme) says, which
-has not been tried against eslint-sh in an editor (see "What was and was not verified" below):
+**VS Code.** In the tested setup below, `eslint.validate: ["shellscript"]` was required
+for diagnostics. Without it, shell files had no diagnostics even though the extension and
+ESLint server were running; with it, they received eslint-sh diagnostics.
 
-- The extension only activates for the language ids in its `eslint.probe` list by default
-  (JavaScript, TypeScript, HTML, Markdown, JSON and similar, but not `shellscript`). Enforce
-  validation of shell files by listing the language id in `eslint.validate`.
-- Fix on save is the `source.fixAll.eslint` code action.
+Put these settings in `.vscode/settings.json` to share them with your team. The
+`source.fixAll.eslint` action enables fix on save, confirmed by the manual check below.
 
 ```json
 {
@@ -278,34 +276,32 @@ has not been tried against eslint-sh in an editor (see "What was and was not ver
 }
 ```
 
-Put it in `.vscode/settings.json` to share it with your team. Two things are expected but not
-confirmed, so check them (items 3 and 4 below) rather than assuming: that fix on save applies
-eslint-sh's autofixes, such as inserting a missing shebang and strict mode, and that the
-`shellscript` language id is what VS Code assigns to your scripts, including extensionless ones.
-The extension's documentation says ESLint v9 and later use flat config files, which is what
-`eslint.config.mjs` is, so `eslint.useFlatConfig` should not be needed; that is also unconfirmed.
-
 **What was and was not verified.**
 
 - Verified: the command-line behavior this section relies on (the `files` patterns, extensionless
   scripts, and the exit codes above), by running it from packed tarballs of both packages in a
   separate project, and by a test in this repository that runs the documented commands.
-- Not verified: everything about VS Code. No editor session was driven, and the ESLint extension
-  was not installed. The settings above come from the extension's documentation only, and the
-  extension version tested is therefore none.
+- An editor session on 2026-11-07 used Microsoft VS Code 1.145.0, dbaeumer.vscode-eslint
+  3.0.34, published eslint-sh 0.7.0, ESLint 10.14.0, and an ESLint server running on
+  Node v24.22.1. These editor observations apply to that setup; unreleased/main package
+  behavior was not tested in the editor.
+- With validation enabled, `.sh` files and an extensionless file with a shebang (`bin/deploy`)
+  showed **Shell Script** (`shellscript`) and received diagnostics. No plugin or config
+  loading error was observed in the ESLint output channel in either profile. On first open,
+  some files showed no diagnostics until reopened a few seconds later as the server loaded.
+- An extensionless file without a shebang (`bin/no-shebang`) showed **Plain Text** in one
+  profile and **Shell Script** in the other; the cause was not confirmed. Recognition and
+  diagnostics are not guaranteed for extensionless files without a shebang. With the setting
+  above, diagnostics apply when VS Code recognizes the file as **Shell Script** and the
+  config's `files` patterns cover it.
 
-Before relying on this setup, check by hand in VS Code with the ESLint extension:
+**Fix on save confirmed by manual check.** In the setup above with validation enabled,
+Mike edited and saved both `scripts/without-shebang.sh` (initially without a shebang) and
+`scripts/with-shebang.sh` (shebang removed in the editor). Both saved as exactly three lines:
+`#!/usr/bin/env bash`, `set -euo pipefail`, and `echo ready`, in that order, each followed by LF.
 
-1. Open a `.sh` file and a shebang-less `bin/` script in a project with `eslint-sh` installed.
-   Do diagnostics from eslint-sh rules (for example `sh/require-shebang`) appear in the Problems
-   panel with and without `eslint.validate`? If they appear without it, the setting is not needed.
-2. Does the extension's output channel ("ESLint") report any error loading the plugin or config?
-3. Remove the shebang from a `.sh` file and save. Is it inserted along with strict mode, once
-   `source.fixAll.eslint` is enabled?
-4. Does an extensionless script with a shebang, such as `bin/deploy`, get diagnostics? What does
-   VS Code show as its language in the status bar, with and without the shebang? If it is not
-   `shellscript` (shown as "Shell Script"), the extension will not validate it under
-   `eslint.validate: ["shellscript"]`.
+**Still unobserved.** Removing a shebang from an open extensionless file and observing its
+resulting language classification and save behavior has not been checked.
 
 ## Troubleshooting
 
