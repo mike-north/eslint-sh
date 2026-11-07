@@ -55,7 +55,9 @@ function entryNames(section: string): Set<string> {
   for (const bullet of section.split(/\n(?=- )/u).filter((text) => text.startsWith('- '))) {
     const head = bullet.split(' — ')[0];
     for (const span of head.matchAll(/`([^`]+)`/gu)) {
-      for (const identifier of span[1].matchAll(/[A-Za-z_$][\w$]*/gu)) names.add(identifier[0]);
+      // Dotted string export names (Node’s module.exports) are one public name.
+      for (const identifier of span[1].matchAll(/[A-Za-z_$][\w$]*(?:\.[\w$]+)*/gu))
+        names.add(identifier[0]);
     }
   }
   return names;

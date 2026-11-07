@@ -462,7 +462,12 @@ test('the real standards check executes implicit-any diagnostics across projects
     console.log(clean.output);
     assert.equal(clean.status, 0, clean.output);
     const authoredCount = files.filter((file) => /\.(?:[cm]?ts|tsx)$/.test(file)).length;
-    assert.match(clean.output, new RegExp(`${authoredCount} authored files in 12 projects`));
+    assert.match(clean.output, new RegExp(`${authoredCount} authored files in 13 projects`));
+    // The published interop declaration has its own strict authored-types project.
+    assert.match(
+      clean.output,
+      /^packages\/eslint-plugin\/types\/tsconfig\.json: checked 1 authored files$/m,
+    );
 
     const controlFile = 'packages/ast-services/test/format.test.ts';
     writeFileSync(

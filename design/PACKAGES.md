@@ -68,6 +68,18 @@ declare const plugin: {
 export default plugin;
 ```
 
+### CommonJS package entry
+
+Both package roots return the plugin directly from Node's synchronous `require(ESM)`.
+The same object is the ESM default, `require(pkg).default`, and each preset's
+`plugins.sh`. Named runtime helpers and `default` are non-enumerable, read-only,
+non-configurable properties, preserving the enumerable `meta`, `languages`, `rules`,
+`configs` shape. There is no separate CommonJS build. The scoped package's handwritten published type
+entry re-exports its API Extractor rollup and declares the quoted `module.exports`
+export separately; the umbrella forwards that entry unchanged. Packed installed-consumer tests cover what the API report cannot.
+TypeScript supports `node20`/`node16` and `nodenext`/`nodenext` module/resolution pairs;
+`module: node16` cannot model requiring ESM.
+
 ### Shared config shape (decided 2026-10-30)
 
 Every entry in `configs` is a **single config object with no `files` key** (also no `ignores`). `recommended` and `agent-authored` carry no `languageOptions`; the deployment-target packs `bash-3.2` (`dialect: 'bash'`, `minBashVersion: '3.2'`) and `posix-portable` (`dialect: 'posix'`) do, because the target they name is their meaning. Apart from registration and naming, target presets contain only `language`, `languageOptions`, and rules whose findings depend on the target: effective `compat/*` gates and shebang/dialect consistency. The shebang check belongs because the file's declared interpreter must agree with the target. They impose no error-handling policy. `posix-portable` excludes `require-strict-mode` and the Bash-only `compat/no-nounset-empty-array`, which cannot report there. Compose `extends: [sh.configs.recommended, sh.configs['posix-portable']]` to require the dialect-aware POSIX `set -eu` policy. `recommended` ships as:

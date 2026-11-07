@@ -1,0 +1,13 @@
+{
+  // Handwritten published declarations also participate in typed linting.
+  // Installed consumers separately validate the copied entry with skipLibCheck false.
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "composite": false,
+    "declaration": false,
+    "declarationMap": false,
+    "skipLibCheck": false
+  },
+  "include": ["*.d.ts"]
+}

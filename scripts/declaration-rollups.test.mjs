@@ -19,8 +19,8 @@ const workspaceRoot = fileURLToPath(new URL('..', import.meta.url));
 
 /**
  * Every declaration file a workspace package's `types` conditions name, with text it must
- * contain, written out by hand. `rollup: true` marks the api-extractor rollups, which `build`
- * writes after `tsc`; the others are `tsc`'s own output for the entry module.
+ * contain, written out by hand. `rollup: true` marks declarations written after `tsc` (generated rollups or
+ * handwritten interop entries); the others are `tsc`'s own output for the entry module.
  */
 const DECLARATIONS = [
   {
@@ -41,7 +41,7 @@ const DECLARATIONS = [
     dir: 'packages/eslint-plugin',
     file: 'dist/eslint-plugin.d.ts',
     rollup: true,
-    contains: "export declare type ShellFile = ShellNodeOf<'File'>;",
+    contains: "export { commonJsModule as 'module.exports' };",
   },
   {
     dir: 'packages/eslint-plugin',
