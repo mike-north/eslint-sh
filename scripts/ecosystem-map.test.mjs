@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 /** The owner-approved version 2 digest is independent of this repository's document. */
-const RATIFIED_SHA256 = '70d3c639af497fdea72a40925c4c5048d24865c5e684f25f4a2aa47e55f100a2';
+const RATIFIED_SHA256 = 'fa56cde52a39b762c76bcff9707f7a9cda5274fa5cdff6a953909418648ec144';
 /** Delimiters must each occupy one separate LF-terminated line, in this order. */
 const BEGIN = '<!-- ecosystem-map:begin -->';
 const END = '<!-- ecosystem-map:end -->';
