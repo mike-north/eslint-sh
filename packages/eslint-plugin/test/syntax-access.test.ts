@@ -247,10 +247,10 @@ describe('criterion 3: the original record is shared and read-only by contract',
   });
 
   it("states the read-only contract in getSyntax's shipped TSDoc", () => {
-    // The rollup `.d.ts` is what a consumer's editor shows; read the
-    // TSDoc block immediately preceding the `getSyntax` declaration.
+    // The published interop entry re-exports this shipped rollup's types and
+    // TSDoc. Read the block immediately preceding the `getSyntax` declaration.
     const rollup = readFileSync(
-      join(dirname(fileURLToPath(import.meta.url)), '..', 'dist', 'eslint-plugin.d.ts'),
+      join(dirname(fileURLToPath(import.meta.url)), '..', 'dist', 'eslint-plugin-api.d.ts'),
       'utf8',
     );
     const match = /\/\*\*((?:(?!\*\/)[\s\S])*)\*\/\s*getSyntax\(/u.exec(rollup);

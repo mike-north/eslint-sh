@@ -1,6 +1,8 @@
 {
   "$schema": "https://developer.microsoft.com/json-schemas/api-extractor/v7/api-extractor.schema.json",
-  "mainEntryPointFilePath": "<projectFolder>/dist/index.d.ts",
+  // The ordinary API excludes Node's quoted interop export, which Extractor
+  // cannot emit. The handwritten published entry and installed tests cover it.
+  "mainEntryPointFilePath": "<projectFolder>/dist/api.d.ts",
   "apiReport": {
     "enabled": true,
     "reportFolder": "<projectFolder>/api-report"
@@ -14,7 +16,7 @@
   // `prepack` from writing into `dist`.
   "dtsRollup": {
     "enabled": false,
-    "untrimmedFilePath": "<projectFolder>/dist/eslint-plugin.d.ts"
+    "untrimmedFilePath": "<projectFolder>/dist/eslint-plugin-api.d.ts"
   },
   "tsdocMetadata": {
     "enabled": false

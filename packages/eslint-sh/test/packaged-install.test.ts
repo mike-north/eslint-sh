@@ -245,9 +245,9 @@ describe('packaged install: only eslint-sh, under pnpm strict layout (issue #111
 
 /**
  * Issue #209: a CommonJS project (no `"type": "module"`, the ESLint default) that keeps its
- * `eslint.config.js` must be able to adopt the plugin. Both packages are ESM-only, so
- * `require()` returns the module namespace and the plugin object is its `.default`; the READMEs
- * document that form and this suite runs it against the packed tarballs.
+ * `eslint.config.js` must be able to adopt the plugin. Both packages are ESM-only, and use
+ * Node’s synchronous require(ESM) support. The READMEs lead with the plugin directly;
+ * this suite runs those snippets against packed tarballs.
  */
 describe('packaged install: CommonJS flat config (issue #209)', () => {
   const PACKAGES = ['eslint-sh', '@eslint-sh/eslint-plugin'] as const;
@@ -317,7 +317,7 @@ describe('packaged install: CommonJS flat config (issue #209)', () => {
 
   describe.each(PACKAGES)('%s', (pkg) => {
     it.each(['js', 'cjs'])(
-      'require(...).default.configs.recommended works in a discovered eslint.config.%s',
+      'require(...).configs.recommended works in a discovered eslint.config.%s',
       (ext) => {
         const dir = caseDir(cjsProject, pkg, ext);
         const messages = lintIn(cjsProject, dir, 'no-strict.sh');
@@ -335,7 +335,7 @@ describe('packaged install: CommonJS flat config (issue #209)', () => {
       },
     );
 
-    it('require() without .default yields no plugin object, so the documented form is .default', () => {
+    it('plain require and .default both expose plugin configs', () => {
       const probe = execFileSync(
         process.execPath,
         [
@@ -345,7 +345,7 @@ describe('packaged install: CommonJS flat config (issue #209)', () => {
         ],
         { cwd: cjsProject, encoding: 'utf8' },
       );
-      expect(JSON.parse(probe)).toEqual({ configs: 'undefined', defaultConfigs: 'object' });
+      expect(JSON.parse(probe)).toEqual({ configs: 'object', defaultConfigs: 'object' });
     });
   });
 });
