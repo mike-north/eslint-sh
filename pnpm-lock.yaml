@@ -254,12 +254,6 @@ importers:
         specifier: ^10.7.0
         version: 10.7.0(jiti@2.7.0)(supports-color@10.2.2)
 
-  packages/ast-services:
-    dependencies:
-      sh-ast:
-        specifier: ^0.10.0
-        version: 0.10.0
-
   packages/eslint-plugin:
     dependencies:
       '@eslint/core':

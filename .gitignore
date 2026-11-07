@@ -164,7 +164,5 @@ scratch/
 .DS_Store
 
 # Canonical shared modules are materialized as package-local compiler inputs.
-packages/ast-services/src/shell-dialect.ts
-packages/ast-services/src/configuration-message.ts
 packages/eslint-plugin/src/shell-dialect.ts
 packages/eslint-plugin/src/configuration-message.ts

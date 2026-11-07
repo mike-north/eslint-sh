@@ -3,9 +3,6 @@
   "files": [],
   "references": [
     {
-      "path": "packages/ast-services"
-    },
-    {
       "path": "packages/eslint-plugin"
     },
     {

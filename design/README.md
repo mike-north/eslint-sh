@@ -42,11 +42,11 @@ In short: shellcheck is hygiene, eslint-sh is governance — and the governance 
 
 ## What else it is not
 
-It is not primarily a formatter; canonical shfmt-style formatting lives in the companion `@eslint-sh/ast-services` library, alongside dependency harvesting and AST-aware codemod primitives.
+It is not primarily a formatter; canonical shfmt-style formatting and AST-aware codemod primitives live in the independent [sh-codemod](https://github.com/mike-north/sh-codemod) project. Command/dependency harvesting belongs to sh-analysis.
 
 ## Packages
 
-`@eslint-sh/eslint-plugin` — the ESLint plugin: the `sh` language plus rules and shared configs (`recommended`, `agent-authored`, `bash-3.2`, `posix-portable`). `eslint-sh` — the unscoped umbrella, a thin re-export of the plugin for the short import. `sh-ast` — the parser as a standalone library (synchronous parse, normalized AST, no ESLint dependency), published from its own repository and consumed as a registry dependency. `@eslint-sh/ast-services` — formatting, command harvest, codemods.
+`@eslint-sh/eslint-plugin` — the ESLint plugin: the `sh` language plus rules and shared configs (`recommended`, `agent-authored`, `bash-3.2`, `posix-portable`). `eslint-sh` — the unscoped umbrella, a thin re-export of the plugin for the short import. `sh-ast` — the parser as a standalone library (synchronous parse, normalized AST, no ESLint dependency), published from its own repository and consumed as a registry dependency. [sh-codemod](https://github.com/mike-north/sh-codemod) independently owns formatting and codemods; sh-analysis owns command harvesting. Neither is an in-repo package.
 
 ## Versioning commitment
 
@@ -56,4 +56,4 @@ Some consumers pin linter and ruleset versions as part of cryptographic attestat
 
 M3 shipped: eight built-in rules, the `recommended` and `agent-authored` presets, declaration conventions, and the wrapper-rule factory. The launch stays on the 0.x line with a minor release; no 1.0.0 release is authorized. See the [canonical quickstart](../packages/eslint-sh/README.md) and [shipped rules index](../packages/eslint-plugin/docs/rules/README.md).
 
-The language core includes autofix, disable directives, and custom-rule authoring over the standalone `sh-ast` parser. The `bash-3.2` and `posix-portable` packs ship; `@eslint-sh/ast-services` described above remains planned work. See `design/ARCHITECTURE.md` (bridge contract), `design/PACKAGES.md` (APIs), `design/RULES.md` (full rule catalog), and `design/MILESTONES.md` (plan).
+The language core includes autofix, disable directives, and custom-rule authoring over the standalone `sh-ast` parser. The `bash-3.2` and `posix-portable` packs ship. Formatting and editing have moved to sh-codemod; that repository merge does not claim npm availability. See `design/ARCHITECTURE.md` (bridge contract), `design/PACKAGES.md` (APIs), `design/RULES.md` (full rule catalog), and `design/MILESTONES.md` (plan).

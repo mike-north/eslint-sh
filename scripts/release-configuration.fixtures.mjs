@@ -124,7 +124,7 @@ exports.getDependencyReleaseLine = () => '';
   for (const [directory, name, isPrivate] of [
     ['plugin', '@eslint-sh/eslint-plugin', false],
     ['facade', 'eslint-sh', false],
-    ['private', '@eslint-sh/ast-services', true],
+    ['private', '@release-fixture/private-package', true],
   ]) {
     await mkdir(join(source, 'packages', directory), { recursive: true });
     await writeFile(
@@ -148,7 +148,7 @@ exports.getDependencyReleaseLine = () => '';
     `---
 '@eslint-sh/eslint-plugin': patch
 'eslint-sh': patch
-'@eslint-sh/ast-services': patch
+'@release-fixture/private-package': patch
 ---
 
 Preserve release history.

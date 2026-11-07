@@ -1,6 +1,6 @@
 # eslint-sh Milestone Plan
 
-Status: M3 and M4 shipped, on the 0.x line (the `1.1.0` target in M4 is historical). M5 is partly shipped: `@eslint-sh/ast-services` has `format` and `createEditor`, while `harvestCommands` is still open (#181) and the package is still private and unpublished. M6 is under way: the corpus soak and its compare mode, and the parser upgrade playbook (`PARSER-UPGRADE-PLAYBOOK.md`), have landed. The rest of M6 remains planned. The launch release is a 0.x minor, not 1.0.0. Historical 1.x targets below do not authorize a major release. Ordering principle: the bridge contract hardens first because everything downstream (rules, ast-services, third-party packs, attestation consumers) depends on it; rules land in value order (contract rules before hygiene before compat); performance and packaging polish come after correctness is locked by tests. The riskiest work — sync WASM parse, typedjson contract, multibyte ranges, disable directives, ESLint integration — is **already de-risked by the spike in `spike/`**, which is why M1 is scoped as productization rather than research.
+Status: M3 and M4 shipped, on the 0.x line (the `1.1.0` target in M4 is historical). M5 formatting and editing are maintained independently in [sh-codemod](https://github.com/mike-north/sh-codemod); this does not claim npm publication. Command harvesting belongs to sh-analysis; #181 records the earlier request. M6 is under way: the corpus soak and its compare mode, and the parser upgrade playbook (`PARSER-UPGRADE-PLAYBOOK.md`), have landed. The rest of M6 remains planned. The launch release is a 0.x minor, not 1.0.0. Historical 1.x targets below do not authorize a major release. Ordering principle: the bridge contract hardens first because everything downstream (rules, formatting/editing consumers, third-party packs, attestation consumers) depends on it; rules land in value order (contract rules before hygiene before compat); performance and packaging polish come after correctness is locked by tests. The riskiest work — sync WASM parse, typedjson contract, multibyte ranges, disable directives, ESLint integration — is **already de-risked by the spike in `spike/`**, which is why M1 is scoped as productization rather than research.
 
 ## M0 — Repo bootstrap (small)
 
@@ -22,9 +22,13 @@ The generator (`tools/gen-visitor-keys`): Go program reading the `syntax` packag
 
 `quote-expansions`, `require-tty-guard`, `no-unchecked-cd`, `prefer-local`, `max-script-complexity`; the data-driven compat gate table and the bash-3.2 + posix-portable packs with `compat/shebang-matches-dialect`. shellcheck-complementarity doc (run both; who owns what). Exit: 1.1.0.
 
-## M5 — ast-services 1.0 — partly shipped
+## M5 — Formatting, editing and harvesting ownership
 
-`format` via the shim-exposed printer (decision recorded in PACKAGES.md: re-expose, don't delegate to prettier-plugin-sh), `harvestCommands` extracted from the rule internals into the public library, codemod editor primitives. Exit: `@eslint-sh/ast-services@1.0.0`; harvest output schema documented as stable.
+`format` and `createEditor` are preserved in the independently maintained
+[sh-codemod](https://github.com/mike-north/sh-codemod) project, consuming sh-ast's
+public parser and printer. Command/dependency harvesting belongs to sh-analysis.
+The former in-repo ast-services package and its historical 1.0 target are retired;
+no publication or major release follows from this ownership change.
 
 ## M6 — Ecosystem hardening (ongoing; the soak and the parser upgrade playbook have shipped)
 
