@@ -67,7 +67,7 @@ export type ShellTypedListeners = {
 };
 
 /* An interface, not a `Record`: it must extend the typed listeners above so those keys keep their own node types. */
-/* eslint-disable @typescript-eslint/consistent-indexed-object-style */
+/* eslint-disable @typescript-eslint/consistent-indexed-object-style -- An interface preserves the node-specific listener keys inherited from ShellTypedListeners. */
 /**
  * The listener map a shell rule's `create()` returns. Keys are node types or
  * esquery selectors written against the lint view's spelling (for example
@@ -225,7 +225,7 @@ export function defineShellRule<
   // The type requires `meta`, but ESLint accepts a rule without one, so an
   // untyped (JavaScript) caller's missing `meta` is read as empty rather than
   // crashing. The types cannot see that caller, hence the suppression.
-  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- Untyped JavaScript callers may omit the required metadata.
   const meta: ShellRuleMeta<RuleOptions, MessageIds> = spec.meta ?? {};
   // Drop the deprecated singular key an untyped caller may have supplied, so
   // the only language declaration ESLint sees is the one set here.

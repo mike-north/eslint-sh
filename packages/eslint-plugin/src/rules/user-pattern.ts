@@ -32,7 +32,7 @@ import { configurationMessage } from '../configuration-message.js';
  *
  * @internal
  */
-export interface NestedRepetition {
+interface NestedRepetition {
   /** The outer repeating quantifier as written, such as `*` or `{2,}`. */
   readonly outer: string;
   /** The text of the group the outer quantifier repeats, such as `([A-Z]+_?)`. */
@@ -128,7 +128,7 @@ function skipClass(source: string, i: number): number {
  *
  * @internal
  */
-export function findNestedRepetition(source: string): NestedRepetition | undefined {
+function findNestedRepetition(source: string): NestedRepetition | undefined {
   const stack: Frame[] = [{ start: 0, containsRepetition: false }];
 
   let i = 0;
@@ -231,3 +231,5 @@ export function compileUserPattern(
   }
   return pattern;
 }
+
+export { findNestedRepetition };

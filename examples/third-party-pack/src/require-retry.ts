@@ -5,7 +5,7 @@
  */
 import { createWrapperRule } from '@eslint-sh/eslint-plugin';
 
-/** Reports `curl`/`wget` not run through `with-retry`, which takes `--attempts <n>`. */
+/** Reports `curl`/`wget` not run through `with-retry`, which takes `--attempts <n>`. @public */
 export const requireRetry = createWrapperRule({
   commands: ['curl', 'wget'],
   wrapper: { names: ['with-retry'], argFlags: ['--attempts'] },

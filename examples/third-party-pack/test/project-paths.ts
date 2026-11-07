@@ -8,7 +8,7 @@
 import { mkdtempSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 
-/** Creates a fresh directory under `parent` and returns its symlink-free absolute path. */
+/** Creates a fresh directory under `parent` and returns its symlink-free absolute path. @internal */
 export function createRealTempDir(parent: string, prefix: string): string {
   return realpathSync(mkdtempSync(join(parent, prefix)));
 }

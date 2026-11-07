@@ -57,7 +57,7 @@ import { lineBreakOf } from '../language/line-breaks.js';
  *
  * @internal
  */
-export interface PreferLocalOptions {
+interface PreferLocalOptions {
   /** Variable names that may be assigned in a function without `local`. */
   readonly allow?: readonly string[];
   /**
@@ -229,7 +229,7 @@ function scopeBindings(root: ShellNode, sourceCode: ShellSourceCode, lastpipe: b
 }
 
 /** Built-in rule `sh/prefer-local`. @internal */
-export const preferLocal = createRule<[PreferLocalOptions], 'preferLocal'>({
+const preferLocal = createRule<[PreferLocalOptions], 'preferLocal'>({
   name: 'prefer-local',
   meta: {
     type: 'suggestion',
@@ -360,3 +360,5 @@ export const preferLocal = createRule<[PreferLocalOptions], 'preferLocal'>({
     };
   },
 });
+
+export { preferLocal };
