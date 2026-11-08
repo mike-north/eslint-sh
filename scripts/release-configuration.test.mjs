@@ -569,31 +569,12 @@ test('repository pending changesets form a valid release plan, including an empt
   );
   const { readChangesets } = await import(pathToFileURL(fromCli.resolve('@changesets/read')).href);
   const pending = await readChangesets(fileURLToPath(new URL('..', import.meta.url)));
+  assert.ok(!readdirSync(new URL('../packages', import.meta.url)).includes('ast-services'));
   await assert.doesNotReject(releasePlanFor(pending));
 });
 
 test('an already-versioned tree can have an empty release plan', async () => {
   assert.deepEqual(bumpedBy(await releasePlanFor([])), []);
-});
-
-/**
- * `@eslint-sh/ast-services` is private and shares the release plan: its changesets bump its
- * version and changelog but it is never tagged or published. Changesets v3 stopped versioning
- * private packages unless `privatePackages` opts in, so without that setting a changeset naming
- * it would be silently dropped from the plan.
- */
-test('a changeset for the private ast-services package still versions it', async () => {
-  const manifest = JSON.parse(read('packages/ast-services/package.json'));
-  assert.equal(manifest.private, true, 'this test is about a private workspace package');
-  const plan = await releasePlanFor([
-    {
-      id: 'probe',
-      summary: 'probe',
-      releases: [{ name: manifest.name, type: 'patch' }],
-    },
-  ]);
-
-  assert.deepEqual(bumpedBy(plan), [manifest.name]);
 });
 
 /**

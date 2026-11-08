@@ -104,4 +104,4 @@ Spec discipline for every compat rule: the fixture set includes (a) the feature 
 
 ## Explicitly rejected for the generic layer
 
-`require-contract-header`, `with-timeout` enforcement, vault/credential-manager integration: these are downstream conventions; the extension points above are their landing zone. Formatting rules: `ast-services`/shfmt territory. Re-implementations of shellcheck diagnostics beyond the two justified overlaps above.
+`require-contract-header`, `with-timeout` enforcement, vault/credential-manager integration: these are downstream conventions; the extension points above are their landing zone. Formatting rules: [sh-codemod](https://github.com/mike-north/sh-codemod)/shfmt territory. Re-implementations of shellcheck diagnostics beyond the two justified overlaps above.

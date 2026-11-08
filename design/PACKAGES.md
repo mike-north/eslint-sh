@@ -4,7 +4,7 @@ Status: draft v0.1 · 2026-07-15
 
 ## Layout decision
 
-The brief proposed three packages (`@eslint-sh/language`, `@eslint-sh/rules`, `@eslint-sh/ast-services`). After studying the ecosystem precedents (`@eslint/json`, `@eslint/markdown`, `@eslint/css`, `@html-eslint/eslint-plugin` all ship **language + rules in one plugin package**), the layout is amended: users configure one plugin object carrying both `languages` and `rules`; splitting them forces every consumer to install and version-match two packages for zero benefit, and ESLint's `meta.namespace` machinery assumes plugin-granularity anyway. The parser, however, _was_ worth its own package: `ast-services` needs it without any ESLint dependency, and attestation-minded consumers want to pin the parser contract independently of rule findings. That parser now ships as its own standalone project — **`sh-ast`** (github.com/mike-north/sh-ast, published to npm as `sh-ast`) — rather than an in-repo package here, so other consumers outside the eslint-sh ecosystem can depend on it directly.
+The brief proposed three packages (`@eslint-sh/language`, `@eslint-sh/rules`, `@eslint-sh/ast-services`). After studying the ecosystem precedents (`@eslint/json`, `@eslint/markdown`, `@eslint/css`, `@html-eslint/eslint-plugin` all ship **language + rules in one plugin package**), the layout is amended: users configure one plugin object carrying both `languages` and `rules`; splitting them forces every consumer to install and version-match two packages for zero benefit, and ESLint's `meta.namespace` machinery assumes plugin-granularity anyway. The parser, however, _was_ worth its own package: non-lint formatting and editing need it without any ESLint dependency, and attestation-minded consumers want to pin the parser contract independently of rule findings. That parser now ships as its own standalone project — **`sh-ast`** (github.com/mike-north/sh-ast, published to npm as `sh-ast`) — rather than an in-repo package here, so other consumers outside the eslint-sh ecosystem can depend on it directly.
 
 ```
 eslint-sh/                        # monorepo (pnpm workspaces + changesets)
@@ -13,7 +13,7 @@ eslint-sh/                        # monorepo (pnpm workspaces + changesets)
 │   │   ├── src/language/         #   ShellLanguage, ShellSourceCode, directives, selectors
 │   │   ├── src/rules/            #   one file per rule + colocated fixtures
 │   │   └── src/configs/          #   recommended, agent-authored, bash-3.2, posix-portable
-│   └── ast-services/             # @eslint-sh/ast-services — format, harvest, codemod
+│   └── eslint-sh/                # eslint-sh — thin plugin facade
 └── docs/
 ```
 
@@ -304,56 +304,17 @@ The public `resolveTransparentWrappers(context, builtIns?)` composes a rule's bu
 
 The returned rule is built with `defineShellRule` (through the internal `createRule`, which adds its docs URL), so it declares `meta.languages: ["sh/sh"]`; it takes no options. Its return type is the public `ShellRule`, so a pack's emitted declarations name only this plugin, never `@eslint/core`. Its `meta.docs.url` defaults to `docs/wrapper-rules.md` and its `meta.docs.description` to a sentence naming the policy; a pack's `docs` overrides either, so the link in a lint report can lead to the pack's own documentation. A static command word containing a slash matches a configured name by its basename, for listed commands and for every wrapper followed (`/usr/bin/curl` is `curl`; `/usr/local/bin/retry curl x` is wrapped), so a path cannot bypass the policy. Utility wrappers run by path are followed under the named wrapper's spec; a spec with `shellBuiltin: true` instead requires an exact name and never gains a path spelling through basename matching. It reports `unwrappedCommand` on a listed command whose `resolveArgv0` chain (default transparent wrappers, plus the bound wrapper, plus each subcommand-restricted command modeled as a wrapper whose "wrapped word" is its subcommand) has no wrapper name before it. Nothing unknowable is guessed: a chain that stops at a dynamic word or an undeclared flag before a listed command, or a non-static subcommand, does not report. `sh/require-network-wrapper` is the built-in instance: its options (`wrapper`, `commands`, `additionalCommands`) produce a factory config per file, the wrapper coming from the shared `settings: { sh: { networkWrapper: 'with-retry' } }` or the local rule option (disagreeing values throw; see RULES.md), and with neither it registers no listeners. Its `wrapper` option also accepts the JSON-expressible `WrapperSpec` fields, so a wrapper's flag shape can be declared in config.
 
-## `@eslint-sh/ast-services`
+## Formatting and source-preserving editing
 
-Same `sh-ast` parser, non-lint jobs. ESLint's fix model is text-range patches; whole-file reprinting and harvest jobs fight that grain, so they live here.
+[`sh-codemod`](https://github.com/mike-north/sh-codemod) independently owns `format`
+and `createEditor`, built on sh-ast's public parser and printer. Whole-file formatting
+and edits outside a lint pass do not belong to this workspace. Its README and API
+report define its options, errors, source-preservation guarantees and ESM/CommonJS
+entries. Its `dialect` uses sh-ast's numeric `LangVariant`; the plugin retains its
+string `ShellDialect` configuration. The repository merge does not claim npm availability.
 
-The project grammar vocabulary (`ShellDialect`, default `bash`) and its mapping to upstream numeric variants have one canonical source under `shared/`. Builds materialize that source into each consumer and compile package-local modules. The plugin and ast-services therefore share one maintained mapping without a runtime dependency on each other or on an unpublished workspace package. Ast-services depends only on `sh-ast`, with no ESLint dependency; the same module is available to the command harvest when that feature lands. `format` and `createEditor` accept `dialect` and `filename`, reject removed `Variant`/`Filename` names, and keep raw upstream vocabulary unchanged on `./syntax`.
-
-Deliberate runtime errors carry stable `ESLINT_SH_` codes. Plain failures retain native error prototypes; named classes carry structured data. Configuration messages identify the actual option/setting path and received value. Dependency errors are explicitly wrapped or passed through per entry point; syntax and resource diagnostics never become configuration errors. The canonical list lives in `packages/eslint-plugin/docs/error-codes.md`.
-
-```ts
-// Formatting — thin wrapper over mvdan's printer, exposed through our shim (M3).
-// Decision: re-expose the printer ourselves rather than delegate to prettier-plugin-sh;
-// we already ship the WASM, delegation would add a prettier dependency for no capability,
-// and print options then version-lock to our pinned mvdan/sh. Document parity/differences
-// with prettier-plugin-sh in the README instead.
-// FormatOptions = sh-ast's PrintOptions plus project `dialect?: ShellDialect` and `filename?: string`. A syntax error
-// throws FormatSyntaxError (UTF-16 offset/line/column); formatting never returns partial output.
-export function format(text: string, options?: FormatOptions): string;
-
-// Command/dependency harvest — the library behind command-usage rules, exposed directly
-// because CI systems want the inventory itself, not lint findings about it.
-export interface CommandUsage {
-  name: string;
-  node: ShNode;
-  dynamic: boolean;
-  viaWrapper?: string;
-  argv0Chain: string[];
-}
-export function harvestCommands(text: string, options?: ParseOptions): CommandUsage[];
-
-// Codemod primitives — AST-aware edits applied as text patches (never reprints).
-// Node ranges are UTF-16 (byte offsets are converted against the input text). Edits are placed by
-// position, not call order: adjacent edits both apply; inserts at one position keep call order;
-// an insert at a replaced node's start precedes the replacement. Overlaps throw EditOverlapError
-// from apply(); a node from another parse (or a structuredClone) throws ForeignNodeError at the
-// call. The result is not re-parsed. A word ending a CRLF line is edited without its "\r", and a here-document body without its
-// closing delimiter. A non-node argument throws InvalidNodeError.
-export interface TextEdit {
-  range: [number, number];
-  text: string;
-}
-export function createEditor(
-  text: string,
-  options?: EditorOptions, // { dialect?: ShellDialect; filename?: string }, comments always kept
-): {
-  ast: ShFile;
-  replaceNode(node: ShNode, newText: string): void;
-  insertBefore(node: ShNode, text: string): void;
-  apply(): string; // applies accumulated non-overlapping edits
-};
-```
+Command/dependency harvesting belongs to sh-analysis. It is not a sh-codemod API.
+The plugin continues to own ESLint diagnostics and printed text-range fixes.
 
 ## Shared engineering conventions
 

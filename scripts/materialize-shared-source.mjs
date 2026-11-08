@@ -9,7 +9,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /** Only these runtime packages consume project language/diagnostic vocabulary. */
-const consumers = ['packages/ast-services', 'packages/eslint-plugin'].map((path) =>
+const consumers = ['packages/eslint-plugin'].map((path) =>
   fileURLToPath(new URL(`../${path}`, import.meta.url)),
 );
 if (!consumers.includes(process.cwd())) {

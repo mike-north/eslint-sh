@@ -38,7 +38,6 @@ function createStandardsFixture() {
   }
   for (const folder of [
     '',
-    'packages/ast-services',
     'packages/eslint-plugin',
     'packages/eslint-sh',
     'examples/third-party-pack',
@@ -47,7 +46,7 @@ function createStandardsFixture() {
     symlinkSync(join(root, folder, 'node_modules'), join(fixture, folder, 'node_modules'));
     if (folder) symlinkSync(join(root, folder, 'dist'), join(fixture, folder, 'dist'));
   }
-  for (const folder of ['packages/ast-services', 'packages/eslint-plugin']) {
+  for (const folder of ['packages/eslint-plugin']) {
     for (const name of ['configuration-message.ts', 'shell-dialect.ts']) {
       cpSync(join(root, folder, 'src', name), join(fixture, folder, 'src', name));
     }
@@ -117,8 +116,8 @@ function compilerOracle(fixture, file, addedAfter = 0) {
 
 test('focused policy preserves intentional semantic errors and rejects invalid configuration', async (context) => {
   const fixture = createStandardsFixture();
-  const configFile = 'packages/ast-services/test/tsconfig.json';
-  const formatFile = 'packages/ast-services/test/format.test.ts';
+  const configFile = 'packages/eslint-plugin/test/tsconfig.json';
+  const formatFile = 'packages/eslint-plugin/test/language-options.test.ts';
   const intentionalFile = 'packages/eslint-plugin/test/intentional-errors.test.ts';
   const config = readFileSync(join(fixture, configFile), 'utf8');
   const format = readFileSync(join(fixture, formatFile), 'utf8');
@@ -425,7 +424,6 @@ test('the real standards check executes implicit-any diagnostics across projects
     // The checkout's built dependencies are read-only inputs, matching the real check ordering.
     for (const folder of [
       '',
-      'packages/ast-services',
       'packages/eslint-plugin',
       'packages/eslint-sh',
       'examples/third-party-pack',
@@ -436,7 +434,7 @@ test('the real standards check executes implicit-any diagnostics across projects
         symlinkSync(join(root, folder, 'dist'), join(fixture, folder, 'dist'));
       }
     }
-    for (const folder of ['packages/ast-services', 'packages/eslint-plugin']) {
+    for (const folder of ['packages/eslint-plugin']) {
       for (const name of ['configuration-message.ts', 'shell-dialect.ts']) {
         cpSync(join(root, folder, 'src', name), join(fixture, folder, 'src', name));
       }
@@ -462,14 +460,14 @@ test('the real standards check executes implicit-any diagnostics across projects
     console.log(clean.output);
     assert.equal(clean.status, 0, clean.output);
     const authoredCount = files.filter((file) => /\.(?:[cm]?ts|tsx)$/.test(file)).length;
-    assert.match(clean.output, new RegExp(`${authoredCount} authored files in 13 projects`));
+    assert.match(clean.output, new RegExp(`${authoredCount} authored files in 11 projects`));
     // The published interop declaration has its own strict authored-types project.
     assert.match(
       clean.output,
       /^packages\/eslint-plugin\/types\/tsconfig\.json: checked 1 authored files$/m,
     );
 
-    const controlFile = 'packages/ast-services/test/format.test.ts';
+    const controlFile = 'packages/eslint-plugin/test/language-options.test.ts';
     writeFileSync(
       join(fixture, controlFile),
       `${readFileSync(join(fixture, controlFile), 'utf8')}\n/** @internal */\nexport function implicitAnyControl(_input): number { return 1; }\n`,
@@ -480,7 +478,6 @@ test('the real standards check executes implicit-any diagnostics across projects
       'examples/container-entrypoint-pack/test/public-api-only.test.ts',
       'examples/third-party-pack/src/index.ts',
       'examples/third-party-pack/test/public-api-only.test.ts',
-      'packages/ast-services/src/index.ts',
       controlFile,
       'packages/eslint-plugin/docs/examples/no-listed-commands-rule.ts',
       'packages/eslint-plugin/src/index.ts',
@@ -498,7 +495,7 @@ test('the real standards check executes implicit-any diagnostics across projects
     // Distinct basenames prevent TypeScript's extension priority from hiding TSX members.
     for (const extension of ['ts', 'tsx', 'mts', 'cts']) {
       writeFileSync(
-        join(fixture, 'packages/ast-services/test', `implicit-control-${extension}.${extension}`),
+        join(fixture, 'packages/eslint-plugin/test', `implicit-control-${extension}.${extension}`),
         '/** @internal */\nexport function extensionControl(_input): number { return 1; }\n',
       );
     }
@@ -506,7 +503,7 @@ test('the real standards check executes implicit-any diagnostics across projects
     console.log(`implicit-any control check exit=${status}`);
     console.log(output);
     assert.notEqual(status, 0, output);
-    assert.match(output, /format\.test\.ts.*TS7006/s, output);
+    assert.match(output, /language-options\.test\.ts.*TS7006/s, output);
     assert.match(output, /Parameter '_input' implicitly has an 'any' type\./, output);
     for (const file of projectControls) {
       assert.ok(
@@ -608,7 +605,6 @@ test('every workspace API has committed reports and markdown generation wired in
   for (const folder of [
     'packages/eslint-plugin',
     'packages/eslint-sh',
-    'packages/ast-services',
     'examples/third-party-pack',
     'examples/container-entrypoint-pack',
   ]) {
