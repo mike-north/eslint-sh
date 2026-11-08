@@ -257,9 +257,9 @@ describe('README continuous-integration workflow (issue #211)', () => {
   it('accepts the pinned SHA and rejects an unpinned or different SHA', () => {
     const sha = repoPins(repoWorkflows).get('actions/checkout')?.sha ?? '';
     expect(sha).toMatch(/^[0-9a-f]{40}$/);
-    const pinned = workflow.replace('actions/checkout@v4', `actions/checkout@${sha}`);
+    const pinned = workflow.replace('actions/checkout@v7', `actions/checkout@${sha}`);
     expect(versionProblems(pinned, repoWorkflows, repoNodeMajor ?? '')).toEqual([]);
-    const other = workflow.replace('actions/checkout@v4', `actions/checkout@${'0'.repeat(40)}`);
+    const other = workflow.replace('actions/checkout@v7', `actions/checkout@${'0'.repeat(40)}`);
     expect(versionProblems(other, repoWorkflows, repoNodeMajor ?? '')).toEqual([
       `actions/checkout@${'0'.repeat(40)} is not a version the repository's workflows use`,
     ]);
@@ -271,7 +271,7 @@ describe('README continuous-integration workflow (issue #211)', () => {
 
   it('flags a nonexistent action version and an unsupported Node version', () => {
     const stale = workflow
-      .replace('actions/checkout@v4', 'actions/checkout@v999')
+      .replace('actions/checkout@v7', 'actions/checkout@v999')
       .replace('node-version: 22', 'node-version: 8');
     expect(versionProblems(stale, repoWorkflows, repoNodeMajor ?? '')).toEqual([
       "actions/checkout@v999 is not a version the repository's workflows use",
