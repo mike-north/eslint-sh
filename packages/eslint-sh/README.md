@@ -196,7 +196,7 @@ jobs:
   lint-shell:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: 22
@@ -215,7 +215,7 @@ It assumes `eslint` and `eslint-sh` are in your `devDependencies` with a committ
 otherwise. `permissions: contents: read` keeps the job's `GITHUB_TOKEN` read-only:
 linting needs nothing more. The `uses:` lines name each action's major version for readability;
 to guard against a moved tag, pin each one to a full commit SHA with the version as a trailing
-comment (`actions/checkout@<40-character SHA> # v4.4.0`), as
+comment (`actions/checkout@<40-character SHA> # v7.0.1`), as
 [this repository's workflows](https://github.com/mike-north/eslint-sh/tree/main/.github/workflows)
 do, and let Dependabot's `github-actions` updates bump them. `ubuntu-latest` runners ship with shellcheck. The step is separate because shellcheck
 is a different tool with its own exit code; see
