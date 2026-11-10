@@ -11,6 +11,7 @@
  */
 import { defineShellRule } from '@eslint-sh/eslint-plugin';
 
+/** Offers the POSIX spelling for function declarations. @public */
 export const preferPosixFunctionSyntax = defineShellRule({
   meta: {
     type: 'suggestion',

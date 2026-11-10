@@ -25,7 +25,7 @@ import { defineShellRule } from '@eslint-sh/eslint-plugin';
 import type { ShellCommandSite, WrapperSpec } from '@eslint-sh/eslint-plugin';
 import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-analysis';
 
-/** The options of the rule's one options object; every field has a default. */
+/** The options of the rule's one options object; every field has a default. @public */
 export interface NoRootCommandsOptions {
   /** Commands that need root whenever they run. Replaces the default list. */
   readonly commands?: readonly string[];

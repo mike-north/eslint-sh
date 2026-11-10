@@ -8,17 +8,10 @@ This document defines the architecture of the eslint-sh language plugin: how she
 
 ## Faithful parser boundary
 
-The user's 2026-11-05 responsibility clarification governs new work and review;
-see [AGENTS.md](../AGENTS.md). The underlying Go syntax implementation owns
-parser/printer behavior and fixes. Any modifications to that library go into a
-maintained Go fork; `sh-ast` pins a revision containing our fixes and builds WASM
-from it without waiting for upstream merge. Fork upkeep includes observing and
-incorporating upstream changes, with a return to upstream when it contains the
-required behavior. `sh-ast` supplies the faithful synchronous TypeScript binding.
-Reusable word/command interpretation belongs in an independent analysis middle
-layer, while this plugin owns ESLint projections, diagnostics, policy, and fixes.
-ESLint consumes syntax directly from `sh-ast` and interpretation directly from
-`sh-analysis`; neither plugin package forwards those public surfaces.
+The [fenced ecosystem map in AGENTS.md](../AGENTS.md#ecosystem-map) governs
+layer responsibilities and dependency direction. ESLint consumes syntax directly
+from `sh-ast` and interpretation directly from `sh-analysis`; neither plugin
+package forwards those public surfaces.
 There are no users of the TypeScript library, so necessary changes may hard break
 without compatibility aliases or migration support. The selected analysis home
 is the independent private repository `mike-north/sh-analysis`, with npm package
@@ -108,9 +101,9 @@ Initialization strategy: instantiate lazily-synchronously on first `parse()` in 
 
 Parse failures return `{ok: false, errors: [...]}` from `Language.parse()`; ESLint surfaces them as fatal messages. mvdan's errors carry precise positions (verified: `b.sh:1:10: `then` must be followed by a statement list` reported at the right location). `recoverErrors` (parser option for best-effort recovery) is deliberately off at launch — a convention/contract linter should not lint half-understood trees; revisit for editor scenarios.
 
-Unicode source characters, including U+0080 and U+0081, are preserved by the parser in words, quotes, comments and here-documents. `Language.parse()`, `format` and `createEditor` rely on the parser's complete tree; they do not substitute characters or compare alternate prints before parsing.
+Unicode source characters, including U+0080 and U+0081, are preserved by the parser in words, quotes, comments and here-documents. `Language.parse()` and sh-codemod's independently maintained `format` and `createEditor` rely on the parser's complete tree; they do not substitute characters or compare alternate prints before parsing.
 
-The parser enforces a fixed native node-nesting budget of 128 units. A `ShParseMaxDepthError` returns no partial tree or positions. `Language.parse()` presents it as a fatal resource-limit diagnostic at 1:1, not as a parser runtime failure, and the same parser remains usable for later files. `format` and `createEditor` propagate that typed refusal unchanged. Flat comment runs are parsed iteratively without a comment-count limit. This is an empirical budget for ordinary caller stacks, not a guarantee for arbitrary process resource use or caller-constructed trees.
+The parser enforces a fixed native node-nesting budget of 128 units. A `ShParseMaxDepthError` returns no partial tree or positions. `Language.parse()` presents it as a fatal resource-limit diagnostic at 1:1, not as a parser runtime failure, and the same parser remains usable for later files. sh-codemod's `format` and `createEditor` propagate that typed refusal unchanged. Flat comment runs are parsed iteratively without a comment-count limit. This is an empirical budget for ordinary caller stacks, not a guarantee for arbitrary process resource use or caller-constructed trees.
 
 `languageOptions.dialect` retains string labels (`"bash"`, `"posix"`, `"mksh"`, `"bats"`, `"zsh"`) and maps them to named constants exported by the pinned parser. The plugin never embeds numeric variant values. zsh is documented as experimental upstream and marked experimental in our schema.
 

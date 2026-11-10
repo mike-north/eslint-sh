@@ -46,7 +46,7 @@ function readDepLines(text: string): DepLine[] {
   return lines;
 }
 
-/** Declares `# @dep <name>` header lines, and removes a stale one by deleting its whole line. */
+/** Declares `# @dep <name>` header lines, and removes a stale one by deleting its whole line. @public */
 export const depLinesConvention: DeclarationConvention = {
   declaredCommands(sourceCode) {
     return readDepLines(sourceCode.text).map((line) => ({

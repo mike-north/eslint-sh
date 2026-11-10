@@ -16,7 +16,7 @@ Messages are diagnostics, not a serialization format.
 
 ```js
 try {
-  // Configure or call a shell service.
+  // Configure the shell language or call a source helper.
 } catch (error) {
   if (error instanceof Error && 'code' in error) {
     console.error(error.code, error.message);
@@ -31,7 +31,6 @@ try {
 | Code | Base/class | Meaning and boundary |
 | --- | --- | --- |
 | `ESLINT_SH_LANGUAGE_OPTION` | `TypeError` | A `languageOptions` value or combination cannot be honored. |
-| `ESLINT_SH_SERVICE_OPTION` | `TypeError` | A `format options` or `createEditor options` value cannot be honored, including removed option names. |
 | `ESLINT_SH_STRICT_MODE_SETTING` | `Error` | The shared `settings.sh.strictModePrologue` fact or one of its fields is malformed. |
 | `ESLINT_SH_WRAPPER_CONFIG` | `TypeError` | A `createWrapperRule config` binding is malformed. |
 | `ESLINT_SH_WRAPPER_SETTING` | `Error` | A shared wrapper binding or spec field is malformed. |
@@ -55,11 +54,10 @@ try {
 | `ESLINT_SH_PRINT_ENCODING` | `TypeError` | Printed bytes cannot become a UTF-8 text fix without loss. |
 | `ESLINT_SH_PRINT_UNSAFE_TEXT` | `TypeError` | Edited syntax contains literal vertical tabs or form feeds the printer changes. |
 | `ESLINT_SH_PACKAGE_METADATA` | `Error` | The plugin package lacks a string version. Filesystem/JSON errors keep their native identity. |
-| `ESLINT_SH_FORMAT_SYNTAX` | `FormatSyntaxError` | Source is invalid for the selected dialect or cannot be formatted without known content loss. Fields: UTF-16 `offset`, `line`, `column`, UTF-8 `byteOffset`, `filename`, and original `cause`. |
-| `ESLINT_SH_EDIT_INVALID_NODE` | `InvalidNodeError` | An editor argument is not a syntax node. `received` is the original value. |
-| `ESLINT_SH_EDIT_FOREIGN_NODE` | `ForeignNodeError` | A node belongs to another parse. `node` is the rejected object. |
-| `ESLINT_SH_EDIT_RANGE` | `RangeError` | An editor's parser snapshot supplies bounds that are not source character boundaries. No edit is queued. |
-| `ESLINT_SH_EDIT_OVERLAP` | `EditOverlapError` | Two queued edits claim the same text. `first` and `second` describe the conflicting edits; no output is returned. |
+
+Formatting/editor failures are documented by the independently maintained
+[sh-codemod](https://github.com/mike-north/sh-codemod#readme) project and use its
+`SH_CODEMOD_` namespace. They are not plugin errors.
 
 ## Dependency boundaries
 
@@ -70,7 +68,7 @@ command inventory on a depth refusal would silently omit real commands.
 
 | Dependency code | Meaning |
 | --- | --- |
-| `SH_AST_SYNTAX_PARSE` | Invalid shell source. `format` wraps it in `FormatSyntaxError`; `createEditor` passes it through. |
+| `SH_AST_SYNTAX_PARSE` | Invalid shell source. The language presents fatal diagnostics; raw syntax calls retain the error. |
 | `SH_AST_SYNTAX_LANG` | Source is invalid in the selected dialect. Same boundary as parse errors. |
 | `SH_AST_SYNTAX_INPUT` | The raw parser/printer rejects an input value. High-level project option validation happens before parsing; non-option input errors pass through. |
 | `SH_AST_SYNTAX_PRINT` | Printer request cannot be honored. |

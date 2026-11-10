@@ -3,11 +3,10 @@
   "description": "A private, unpublished rule pack for container entrypoint scripts, built from the documentation of @eslint-sh/eslint-plugin alone to pressure-test its extension points",
   "version": "0.0.0",
   "author": "Mike North <michael.l.north@gmail.com>",
-  "devDependencies": {
-    "@eslint-sh/eslint-plugin": "workspace:*",
-    "eslint": "^10.7.0",
-    "sh-analysis": "^0.1.0"
-  },
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -17,32 +16,50 @@
   "files": [
     "dist"
   ],
+  "devDependencies": {
+    "@eslint-sh/eslint-plugin": "workspace:*",
+    "eslint": "^10.7.0",
+    "sh-analysis": "^0.1.0"
+  },
+  "peerDependencies": {
+    "@eslint-sh/eslint-plugin": "^0.9.0",
+    "eslint": "^10.2.0",
+    "sh-analysis": "^0.1.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "check": "concurrently -n lint,types,api-report \"pnpm run check:lint-ts\" \"pnpm run check:typecheck\" \"pnpm run check:api-report\"",
+    "check:lint-ts": "eslint .",
+    "check:typecheck": "tsc --noEmit",
+    "clean": "rimraf --glob dist \"temp/*\" \"*.tsbuildinfo\"",
+    "fix:lint-ts": "eslint . --fix",
+    "test": "vitest run",
+    "check:api-report": "api-extractor run",
+    "fix:api-report": "api-extractor run --local",
+    "uplevel-api-reports": "mkdir -p ../../api-report-combined ../../api-docs-temp && cp api-report/example-container-entrypoint-pack.api.md ../../api-report-combined/ && cp temp/example-container-entrypoint-pack.api.json ../../api-docs-temp/"
+  },
   "license": "MIT",
-  "main": "./dist/index.js",
   "nx": {
     "targets": {
       "test": {
         "dependsOn": [
           "build"
         ]
+      },
+      "uplevel-api-reports": {
+        "dependsOn": [
+          "check:api-report"
+        ],
+        "cache": true,
+        "inputs": [
+          "{projectRoot}/api-report/**",
+          "{projectRoot}/temp/**"
+        ],
+        "outputs": [
+          "{workspaceRoot}/api-report-combined/example-container-entrypoint-pack.api.md",
+          "{workspaceRoot}/api-docs-temp/example-container-entrypoint-pack.api.json"
+        ]
       }
     }
-  },
-  "peerDependencies": {
-    "@eslint-sh/eslint-plugin": "^0.8.0",
-    "eslint": "^10.2.0",
-    "sh-analysis": "^0.1.0"
-  },
-  "private": true,
-  "scripts": {
-    "build": "tsc -p tsconfig.json",
-    "check": "concurrently -n lint,types \"pnpm run check:lint-ts\" \"pnpm run check:typecheck\"",
-    "check:lint-ts": "eslint .",
-    "check:typecheck": "tsc --noEmit",
-    "clean": "rimraf --glob dist \"temp/*\" \"*.tsbuildinfo\"",
-    "fix:lint-ts": "eslint . --fix",
-    "test": "vitest run"
-  },
-  "type": "module",
-  "types": "./dist/index.d.ts"
+  }
 }

@@ -57,7 +57,7 @@ function isExecWithCommand(sourceCode: ShellSourceCode, call: ShellNodeOf<'CallE
   );
 }
 
-/** The decision procedure for one script; create it once per file. */
+/** The decision procedure for one script; create it once per file. @internal */
 export class HandoffAnalysis {
   readonly #sourceCode: ShellSourceCode;
   readonly #functions: ReadonlyMap<string, ShellNodeOf<'FuncDecl'>>;

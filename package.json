@@ -7,6 +7,7 @@
     "@api-extractor-tools/eslint-plugin": "^0.1.1",
     "@changesets/changelog-github": "^1.0.0",
     "@changesets/cli": "^3.0.3",
+    "@eslint-community/eslint-plugin-eslint-comments": "4.8.1",
     "@microsoft/api-documenter": "^7.30.13",
     "@microsoft/api-extractor": "^7.59.0",
     "@types/node": "^26.1.1",
@@ -28,7 +29,7 @@
     "yaml": "^2.9.0"
   },
   "engines": {
-    "node": ">=22.13.0"
+    "node": ">=22.14.0"
   },
   "keywords": [
     "bash",
@@ -48,29 +49,33 @@
     "check:knip": "knip",
     "check:packages": "NX_TUI=false nx run-many -t check --exclude=eslint-sh-workspace",
     "check:syncpack": "syncpack lint",
-    "check:workspace": "concurrently -n format,knip,syncpack --prefix \"[{name}]\" \"pnpm run check:format\" \"pnpm run check:knip\" \"pnpm run check:syncpack\"",
+    "check:workspace": "concurrently -n format,knip,syncpack,release-series --prefix \"[{name}]\" \"pnpm run check:format\" \"pnpm run check:knip\" \"pnpm run check:syncpack\" \"pnpm run check:release-series\" && pnpm run check:lint-ts",
     "clean": "rimraf --glob \"packages/*/dist\" \"packages/*/temp/*\" \"packages/*/*.tsbuildinfo\" \"api-report-combined\" \"api-docs-temp\" \".nx\"",
     "fix": "concurrently -n packages,format,syncpack \"pnpm run fix:packages\" \"pnpm run fix:format\" \"pnpm run fix:syncpack\"",
     "fix:format": "prettier --write .",
     "fix:packages": "NX_TUI=false nx run-many -t fix --exclude=eslint-sh-workspace",
     "fix:syncpack": "syncpack fix && syncpack format",
-    "fuzz": "node scripts/fuzz/fuzz.mjs",
     "prepare": "husky",
-    "release": "pnpm build && changeset publish",
+    "release": "pnpm check:release-series && pnpm build && changeset publish",
+    "fuzz": "node scripts/fuzz/fuzz.mjs",
     "soak:corpus": "node scripts/corpus-soak/soak.mjs",
     "soak:shellcheck-coverage": "node scripts/corpus-soak/shellcheck-coverage.mjs",
-    "test": "NX_TUI=false nx run-many -t test --exclude=eslint-sh-workspace && pnpm run test:soak-compare && pnpm run test:soak-checks && pnpm run test:soak-coverage && pnpm run test:fuzz && pnpm run test:docs-drift && pnpm run test:release-configuration && pnpm run test:eslint-peer-range && pnpm run test:compat-matrix && pnpm run test:declaration-rollups",
+    "test": "NX_TUI=false nx run-many -t test --exclude=eslint-sh-workspace && pnpm run test:soak-compare && pnpm run test:soak-checks && pnpm run test:soak-coverage && pnpm run test:fuzz && pnpm run test:docs-drift && pnpm run test:release-configuration && pnpm run test:eslint-peer-range && pnpm run test:compat-matrix && pnpm run test:declaration-rollups && pnpm run test:typescript-standards && pnpm run test:ecosystem-map",
+    "test:soak-compare": "node --test scripts/corpus-soak/compare.test.mjs",
+    "test:fuzz": "node --test scripts/fuzz/generator.test.mjs scripts/fuzz/properties.test.mjs scripts/fuzz/sandbox.test.mjs scripts/fuzz/fuzz-ci.test.mjs",
+    "test:docs-drift": "bash scripts/check-docs-drift.test.sh",
+    "version-packages": "pnpm check:release-series && changeset version",
     "test:candidate": "pnpm --filter @eslint-sh/eslint-plugin run test:candidate && pnpm --filter eslint-sh run test",
+    "test:release-configuration": "node --test scripts/release-configuration.test.mjs",
+    "test:eslint-peer-range": "node --test scripts/eslint-peer-range.test.mjs",
     "test:compat-matrix": "node --test scripts/compat-matrix/*.test.mjs",
     "test:declaration-rollups": "node --test scripts/declaration-rollups.test.mjs",
-    "test:docs-drift": "bash scripts/check-docs-drift.test.sh",
-    "test:eslint-peer-range": "node --test scripts/eslint-peer-range.test.mjs",
-    "test:fuzz": "node --test scripts/fuzz/generator.test.mjs scripts/fuzz/properties.test.mjs scripts/fuzz/sandbox.test.mjs scripts/fuzz/fuzz-ci.test.mjs",
-    "test:release-configuration": "node --test scripts/release-configuration.test.mjs",
     "test:soak-checks": "node --test scripts/corpus-soak/fix-checks.test.mjs",
-    "test:soak-compare": "node --test scripts/corpus-soak/compare.test.mjs",
     "test:soak-coverage": "node --test scripts/corpus-soak/shellcheck-coverage.test.mjs",
-    "version-packages": "changeset version"
+    "check:release-series": "node scripts/check-release-series.mjs changesets && node scripts/check-release-series.mjs versions",
+    "check:lint-ts": "eslint . && node scripts/check-no-implicit-any.mjs",
+    "test:typescript-standards": "node --test scripts/typescript-standards.test.mjs",
+    "test:ecosystem-map": "node --test scripts/ecosystem-map.test.mjs"
   },
   "type": "module"
 }

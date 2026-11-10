@@ -1,27 +1,17 @@
 # Independent analysis integration work record
 
-Base: eslint-sh c1cb0ebc673029085715d15aa6c151c147fe32ee.
-Worktree: /Users/mnorth/.codex/worktrees/use-sh-analysis/eslint-sh.
+Base: eslint-sh c1cb0ebc673029085715d15aa6c151c147fe32ee, later merged with main.
 Scope: consume syntax from sh-ast and observations from sh-analysis, remove
 forwarding syntax subpaths, and retain ESLint view/UTF-16 adapters and lint policy.
 
-## Current artifact identities
+## Package identities
 
-The complete hashes and provenance are in prospective-composition.json. The
-core artifact comes from source 15797e7f2193d5628d81c2fee0da27913195b0e6,
-with selected Go fork bbc7c4ace575d5de375726fdaa2a5c001c46564c and canonical
-WASM 50f0e4434fba8255bf60f74cfe5f6f550defb75352e31523102c01aca54001c7.
-Only its isolated package manifest is rewritten from 0.10.0 to prospective 0.11.0.
-Core main 279d062723f793a8ff466bbd32bc18306a59f320 was read back from the
-remote; root independently verified that its entire tree equals the artifact source.
-
-Analysis source b74d3b24942daa8f1055354e5bba15d5ce4eb700 is an ordinary
-source version 0.1.0 pack with no metadata rewrite. Its reviewed PR head is
-dfeaf1369c194733d5a0811f311efb22c6fd3e23; the later commit adds evidence only.
-Every packaged member of both tarballs was independently compared with the
-producer receipt before installation. Installed code and declarations are
-checked again from actual consuming modules. All earlier packages are historical
-candidates and do not establish final package identity by a shared WASM hash.
+The plugin consumes the published `sh-ast@0.11.0` and `sh-analysis@0.1.0`. Their
+registry integrity values are recorded in published-packages.json and resolved by
+pnpm-lock.yaml. The published sh-ast tarball packages the same WASM
+(sha256 50f0e443...01c7) that earlier local candidates were validated against.
+sh-analysis requires Node 22.14 or later, so the supported Node range and the CI
+Node pin moved from 22.13 to 22.14.
 
 ## Outcomes and ownership
 
@@ -56,21 +46,10 @@ analysis error through both SourceCode and command-site helpers. Omitted/undefin
 defaults, explicit empty and frozen tables, and repeated aliases keep their meaning.
 No ESLint policy or public compatibility alias is added for this correction.
 
-## Validation and release boundary
+## Validation
 
-Full Node 22 build, check and test gates pass against the final core and analysis
-packages, with caches disabled and Nx/Vitest capped at 2. Node 24 receives focused
-installed plugin/umbrella CJS/ESM, strict declarations, wrapper and resource checks.
-Cold probes use Node's real ESM resolver with the actual parent URL; a nested
-package test guards against cwd/hoisting assumptions. No WASM instance exists
-through module imports. The first real lint creates one and its inventory helper
-finishes before a queued microtask. Syntax-copy printing and independent output
-reparsing establish stable fixes with unchanged original views.
-
-Process-local pnpm_config_verify_deps_before_run=false retains verified installed
-artifacts after temporary installation overrides are removed. The committed
-manifest ranges, workspace configuration and lockfile contain no local paths or
-invented registry integrity. Actual releases, ordinary lock refresh and hosted
-exact-head CI remain separate acceptance gates. The user approved independent
-Codex review for this correction batch; the provider monthly cap prevents further
-provider requests. No merge or publication is performed by this integration task.
+Cold parsing stays synchronous through the whole ESLint call path: no WASM instance
+exists through module imports, and the first real lint creates one whose inventory
+helper finishes before a queued microtask. Syntax-copy printing and independent
+output reparsing establish stable fixes with unchanged original views. No merge or
+publication is performed by this integration task.

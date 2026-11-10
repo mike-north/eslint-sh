@@ -22,8 +22,8 @@ for who owns what, and the
 
 ## Installation
 
-Requires Node.js 22.13 or later on the 22 line, or Node.js 24 or later (`engines.node` is
-`^22.13.0 || >=24`, the range ESLint 10 itself supports, without the end-of-life Node 20 line).
+Requires Node.js 22.14 or later on the 22 line, or Node.js 24 or later (`engines.node` is
+`^22.14.0 || >=24`, the range ESLint 10 itself supports, without the end-of-life Node 20 line).
 
 Also requires `eslint@^10.2.0` (ESLint 10.2 or any later 10.x release) as a peer dependency (already
 listed as a peer in `eslint-sh`'s `package.json`, so a compatible `eslint` install satisfies it
@@ -82,15 +82,22 @@ when targeting POSIX shell, or set a `minBashVersion` hint or custom `directiveP
 ### CommonJS config
 
 In a package without `"type": "module"` (the ESLint default), `eslint.config.js` is CommonJS, as
-is `eslint.config.cjs` in any package. `eslint-sh` is ESM-only, so `require('eslint-sh')` returns
-the module namespace and the plugin object is its `.default`. Named exports such as
-`commentPragma` are ordinary properties of the `require` result. Without `.default`, `sh.configs`
-is `undefined` and ESLint fails with `Cannot read properties of undefined (reading 'recommended')`.
+is `eslint.config.cjs` in any package. `require('eslint-sh')` returns the plugin object
+directly. Named helpers such as `commentPragma` are properties of that same object;
+`require('eslint-sh').default` also returns it. These helper/default properties are
+non-enumerable, so they do not change ESLint's plugin or config serialization.
+Both packages remain ESM-only and use Node's synchronous `require(ESM)` support
+(Node 22.14+ on the 22.x line, or Node 24+). ESM default and named imports are unchanged.
+
+For TypeScript CommonJS consumers, use `import sh = require('eslint-sh')` with
+`module: "node20"` and `moduleResolution: "node16"`, or `module: "nodenext"` and
+`moduleResolution: "nodenext"`. `module: "node16"` models Node without `require(ESM)`
+and rejects this ESM-only package; `skipLibCheck` is not a remedy.
 
 ```js
 // eslint.config.js (CommonJS package) or eslint.config.cjs
 const { defineConfig } = require('eslint/config');
-const sh = require('eslint-sh').default;
+const sh = require('eslint-sh');
 // Named exports need no `.default`.
 const { commentPragma } = require('eslint-sh');
 
@@ -189,7 +196,7 @@ jobs:
   lint-shell:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: 22
@@ -208,7 +215,7 @@ It assumes `eslint` and `eslint-sh` are in your `devDependencies` with a committ
 otherwise. `permissions: contents: read` keeps the job's `GITHUB_TOKEN` read-only:
 linting needs nothing more. The `uses:` lines name each action's major version for readability;
 to guard against a moved tag, pin each one to a full commit SHA with the version as a trailing
-comment (`actions/checkout@<40-character SHA> # v4.4.0`), as
+comment (`actions/checkout@<40-character SHA> # v7.0.1`), as
 [this repository's workflows](https://github.com/mike-north/eslint-sh/tree/main/.github/workflows)
 do, and let Dependabot's `github-actions` updates bump them. `ubuntu-latest` runners ship with shellcheck. The step is separate because shellcheck
 is a different tool with its own exit code; see
@@ -260,14 +267,12 @@ the `eslint` installed in your project. They read the same `eslint.config.mjs` a
 line, so the plugin and the `files` patterns from [Usage](#usage) apply with no editor-specific
 configuration of eslint-sh. Install `eslint` and `eslint-sh` in the project, not globally.
 
-**VS Code.** What the
-[ESLint extension's documentation](https://github.com/microsoft/vscode-eslint#readme) says, which
-has not been tried against eslint-sh in an editor (see "What was and was not verified" below):
+**VS Code.** In the tested setup below, `eslint.validate: ["shellscript"]` was required
+for diagnostics. Without it, shell files had no diagnostics even though the extension and
+ESLint server were running; with it, they received eslint-sh diagnostics.
 
-- The extension only activates for the language ids in its `eslint.probe` list by default
-  (JavaScript, TypeScript, HTML, Markdown, JSON and similar, but not `shellscript`). Enforce
-  validation of shell files by listing the language id in `eslint.validate`.
-- Fix on save is the `source.fixAll.eslint` code action.
+Put these settings in `.vscode/settings.json` to share them with your team. The
+`source.fixAll.eslint` action enables fix on save, confirmed by the manual check below.
 
 ```json
 {
@@ -278,34 +283,32 @@ has not been tried against eslint-sh in an editor (see "What was and was not ver
 }
 ```
 
-Put it in `.vscode/settings.json` to share it with your team. Two things are expected but not
-confirmed, so check them (items 3 and 4 below) rather than assuming: that fix on save applies
-eslint-sh's autofixes, such as inserting a missing shebang and strict mode, and that the
-`shellscript` language id is what VS Code assigns to your scripts, including extensionless ones.
-The extension's documentation says ESLint v9 and later use flat config files, which is what
-`eslint.config.mjs` is, so `eslint.useFlatConfig` should not be needed; that is also unconfirmed.
-
 **What was and was not verified.**
 
 - Verified: the command-line behavior this section relies on (the `files` patterns, extensionless
   scripts, and the exit codes above), by running it from packed tarballs of both packages in a
   separate project, and by a test in this repository that runs the documented commands.
-- Not verified: everything about VS Code. No editor session was driven, and the ESLint extension
-  was not installed. The settings above come from the extension's documentation only, and the
-  extension version tested is therefore none.
+- An editor session on 2026-11-07 used Microsoft VS Code 1.145.0, dbaeumer.vscode-eslint
+  3.0.34, published eslint-sh 0.7.0, ESLint 10.14.0, and an ESLint server running on
+  Node v24.22.1. These editor observations apply to that setup; unreleased/main package
+  behavior was not tested in the editor.
+- With validation enabled, `.sh` files and an extensionless file with a shebang (`bin/deploy`)
+  showed **Shell Script** (`shellscript`) and received diagnostics. No plugin or config
+  loading error was observed in the ESLint output channel in either profile. On first open,
+  some files showed no diagnostics until reopened a few seconds later as the server loaded.
+- An extensionless file without a shebang (`bin/no-shebang`) showed **Plain Text** in one
+  profile and **Shell Script** in the other; the cause was not confirmed. Recognition and
+  diagnostics are not guaranteed for extensionless files without a shebang. With the setting
+  above, diagnostics apply when VS Code recognizes the file as **Shell Script** and the
+  config's `files` patterns cover it.
 
-Before relying on this setup, check by hand in VS Code with the ESLint extension:
+**Fix on save confirmed by manual check.** In the setup above with validation enabled,
+Mike edited and saved both `scripts/without-shebang.sh` (initially without a shebang) and
+`scripts/with-shebang.sh` (shebang removed in the editor). Both saved as exactly three lines:
+`#!/usr/bin/env bash`, `set -euo pipefail`, and `echo ready`, in that order, each followed by LF.
 
-1. Open a `.sh` file and a shebang-less `bin/` script in a project with `eslint-sh` installed.
-   Do diagnostics from eslint-sh rules (for example `sh/require-shebang`) appear in the Problems
-   panel with and without `eslint.validate`? If they appear without it, the setting is not needed.
-2. Does the extension's output channel ("ESLint") report any error loading the plugin or config?
-3. Remove the shebang from a `.sh` file and save. Is it inserted along with strict mode, once
-   `source.fixAll.eslint` is enabled?
-4. Does an extensionless script with a shebang, such as `bin/deploy`, get diagnostics? What does
-   VS Code show as its language in the status bar, with and without the shebang? If it is not
-   `shellscript` (shown as "Shell Script"), the extension will not validate it under
-   `eslint.validate: ["shellscript"]`.
+**Still unobserved.** Removing a shebang from an open extensionless file and observing its
+resulting language classification and save behavior has not been checked.
 
 ## Troubleshooting
 

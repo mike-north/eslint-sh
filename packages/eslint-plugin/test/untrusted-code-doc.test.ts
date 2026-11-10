@@ -293,7 +293,7 @@ function lint(
  * own reads while loading a module show up as the module load.
  *
  * Module loads come from `registerHooks` where Node has it (22.15 and later). This package supports
- * 22.13, which has only the off-thread `register` for `import` and needs `Module._load` for
+ * 22.14, which has only the off-thread `register` for `import` and needs `Module._load` for
  * `require`. A Node with neither throws, so the trace can't pass by seeing no modules at all.
  */
 function fileTracer(log: string, dir: string): string {

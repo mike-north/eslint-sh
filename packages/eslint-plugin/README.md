@@ -46,16 +46,22 @@ directory it runs in.
 ## CommonJS config
 
 In a package without `"type": "module"` (the ESLint default), `eslint.config.js` is CommonJS, as
-is `eslint.config.cjs` in any package. `@eslint-sh/eslint-plugin` is ESM-only, so
-`require('@eslint-sh/eslint-plugin')` returns the module namespace and the plugin object is its
-`.default`. Named exports such as `commentPragma` are ordinary properties of the `require` result.
-Without `.default`, `sh.configs` is `undefined` and ESLint fails with
-`Cannot read properties of undefined (reading 'recommended')`.
+is `eslint.config.cjs` in any package. `require('@eslint-sh/eslint-plugin')` returns the plugin object
+directly. Named helpers such as `commentPragma` are properties of that same object;
+`require('@eslint-sh/eslint-plugin').default` also returns it. These helper/default properties are
+non-enumerable, so they do not change ESLint's plugin or config serialization.
+Both packages remain ESM-only and use Node's synchronous `require(ESM)` support
+(Node 22.14+ on the 22.x line, or Node 24+). ESM default and named imports are unchanged.
+
+For TypeScript CommonJS consumers, use `import sh = require('@eslint-sh/eslint-plugin')` with
+`module: "node20"` and `moduleResolution: "node16"`, or `module: "nodenext"` and
+`moduleResolution: "nodenext"`. `module: "node16"` models Node without `require(ESM)`
+and rejects this ESM-only package; `skipLibCheck` is not a remedy.
 
 ```js
 // eslint.config.js (CommonJS package) or eslint.config.cjs
 const { defineConfig } = require('eslint/config');
-const sh = require('@eslint-sh/eslint-plugin').default;
+const sh = require('@eslint-sh/eslint-plugin');
 // Named exports need no `.default`.
 const { commentPragma } = require('@eslint-sh/eslint-plugin');
 
@@ -70,6 +76,9 @@ module.exports = defineConfig([
 ```
 
 ## Public API
+
+- `module.exports` — Node's quoted interop export makes plain `require()` return the plugin
+  with its hidden default and named helpers. ESM consumers use the ordinary exports below.
 
 - `plugin` (default export) — `{ meta: { name, version, namespace: "sh" }, languages: { sh:
 ShellLanguage }, rules, configs: { recommended, 'agent-authored', 'bash-3.2', 'posix-portable' } }`. `meta.version` always

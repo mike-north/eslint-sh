@@ -14,7 +14,7 @@ import { requireRetry } from './require-retry.js';
 
 export { depLinesConvention } from './dep-lines-convention.js';
 
-/** The pack's plugin: its rules under the namespace its users register it as (`pack`). */
+/** The pack's plugin: its rules under the namespace its users register it as (`pack`). @public */
 const pack = {
   meta: { name: 'example-shell-rule-pack', namespace: 'pack' },
   rules: {
@@ -39,4 +39,4 @@ pack.configs.recommended = {
   },
 };
 
-export default pack;
+export { pack as default };

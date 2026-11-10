@@ -19,15 +19,6 @@ Description
 </th></tr></thead>
 <tbody><tr><td>
 
-[@eslint-sh/ast-services](./ast-services.md)
-
-
-</td><td>
-
-
-</td></tr>
-<tr><td>
-
 [@eslint-sh/eslint-plugin](./eslint-plugin.md)
 
 
@@ -38,6 +29,24 @@ Description
 <tr><td>
 
 [eslint-sh](./eslint-sh.md)
+
+
+</td><td>
+
+
+</td></tr>
+<tr><td>
+
+[example-container-entrypoint-pack](./example-container-entrypoint-pack.md)
+
+
+</td><td>
+
+
+</td></tr>
+<tr><td>
+
+[example-shell-rule-pack](./example-shell-rule-pack.md)
 
 
 </td><td>

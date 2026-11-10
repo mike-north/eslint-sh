@@ -1,5 +1,27 @@
 # eslint-sh
 
+## 0.9.0
+
+### Minor Changes
+
+- [#324](https://github.com/mike-north/eslint-sh/pull/324) [`b29add6`](https://github.com/mike-north/eslint-sh/commit/b29add6e7abb2054d109760b69c2d3ccfb2ee61f) Thanks [@mike-north](https://github.com/mike-north)! - Add consistent replacement and additive list options for secret, TTY, and network policies.
+
+- [#326](https://github.com/mike-north/eslint-sh/pull/326) [`57ce0bc`](https://github.com/mike-north/eslint-sh/commit/57ce0bc21abbdacd7b60e6f8877bbe93133ba3a3) Thanks [@mike-north](https://github.com/mike-north)! - Make `:command` match invocation sites, excluding assignment-only calls such as `FOO=1`; use `CallExpr` to select every call.
+
+- [#328](https://github.com/mike-north/eslint-sh/pull/328) [`6e6fc23`](https://github.com/mike-north/eslint-sh/commit/6e6fc235b31af171d5c90ed97e4886320aed4889) Thanks [@mike-north](https://github.com/mike-north)! - Unify shared declaration reading, add position-aware source-code word resolution, and expose language classes as types only.
+
+- [#331](https://github.com/mike-north/eslint-sh/pull/331) [`82f074a`](https://github.com/mike-north/eslint-sh/commit/82f074a128d42520034e4e74f98e68715a12491d) Thanks [@mike-north](https://github.com/mike-north)! - Add stable intentional error codes for plugin configuration, source helpers, and printed fixes.
+
+- [#325](https://github.com/mike-north/eslint-sh/pull/325) [`1271719`](https://github.com/mike-north/eslint-sh/commit/1271719e239cb4bb6f422fb77446c1b4869a5dc2) Thanks [@mike-north](https://github.com/mike-north)! - Validate requiredOptions, share strictModePrologue settings, and keep target presets limited to target-dependent rules.
+
+- [#330](https://github.com/mike-north/eslint-sh/pull/330) [`b777800`](https://github.com/mike-north/eslint-sh/commit/b777800def2067cd2b4b415fb35b6071a80706bf) Thanks [@mike-north](https://github.com/mike-north)! - Use sh-ast 0.10.0 for corrected here-document data, quoted backtick arguments, and bracket words in arrays, while preserving reverse-subscript command visibility and native resource refusals.
+
+### Patch Changes
+
+- [#251](https://github.com/mike-north/eslint-sh/pull/251) [`28a4edb`](https://github.com/mike-north/eslint-sh/commit/28a4edb851fdb94e8f53d7dde38f58ca4df82c0d) Thanks [@mike-north](https://github.com/mike-north)! - Return the plugin directly from plain CommonJS `require()`, retaining default and named helper identities with matching published types for modern Node TypeScript modes.
+- Updated dependencies [[`b29add6`](https://github.com/mike-north/eslint-sh/commit/b29add6e7abb2054d109760b69c2d3ccfb2ee61f), [`57ce0bc`](https://github.com/mike-north/eslint-sh/commit/57ce0bc21abbdacd7b60e6f8877bbe93133ba3a3), [`28a4edb`](https://github.com/mike-north/eslint-sh/commit/28a4edb851fdb94e8f53d7dde38f58ca4df82c0d), [`6e6fc23`](https://github.com/mike-north/eslint-sh/commit/6e6fc235b31af171d5c90ed97e4886320aed4889), [`82f074a`](https://github.com/mike-north/eslint-sh/commit/82f074a128d42520034e4e74f98e68715a12491d), [`1271719`](https://github.com/mike-north/eslint-sh/commit/1271719e239cb4bb6f422fb77446c1b4869a5dc2), [`b777800`](https://github.com/mike-north/eslint-sh/commit/b777800def2067cd2b4b415fb35b6071a80706bf)]:
+  - @eslint-sh/eslint-plugin@0.9.0
+
 ## 0.8.0
 
 ### Minor Changes

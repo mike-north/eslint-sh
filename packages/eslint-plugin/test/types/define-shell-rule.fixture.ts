@@ -42,7 +42,7 @@ import type {
  */
 type Equal<A, B> =
   // The check needs generic function types whose parameter appears only in the return type.
-  // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters -- Generic function identity distinguishes any from other types.
   (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
 
 // --- A rule written with the helper sees shell types without casts ----------
@@ -189,10 +189,11 @@ export function resolveFromWrongValue(): DeclarationConvention | null {
   return resolveDeclarationConvention({});
 }
 
-/*
+/**
  * Issue #260: the listener type and the field type public types are built from
  * are nameable from the entry point, so a helper shared by several rules can be
  * written with named imports.
+ * @internal
  */
 export function onCommand(
   report: (n: ShellNodeOf<'CallExpr'>) => void,
@@ -202,23 +203,24 @@ export function onCommand(
   };
 }
 
-/** A helper's listener slots straight into a visitor key. */
+/** A helper's listener slots straight into a visitor key. @internal */
 export const sharedVisitor: ShellRuleVisitor = { CallExpr: onCommand((n) => n.args) };
 
-/** The default node type is the whole `ShellNode` union, as for selector keys. */
+/** The default node type is the whole `ShellNode` union, as for selector keys. @internal */
 export const wildcardListener: ShellListener = (node: ShellNode) => {
   node.type.length.toString();
 };
 
-/** The typed-key half of a visitor is nameable and assignable to a visitor. */
+/** The typed-key half of a visitor is nameable and assignable to a visitor. @internal */
 export const typedOnly: ShellTypedListeners = {
   'Word:exit': (node) => {
     node.parts.length.toString();
   },
 };
+/** Verifies the named public helper type contract. @internal */
 export const asVisitor: ShellRuleVisitor = typedOnly;
 
-/** A node field's type is nameable: `Stmt.cmd` is optional, so `undefined` is allowed. */
+/** A node field's type is nameable: `Stmt.cmd` is optional, so `undefined` is allowed. @internal */
 export const stmtCmd: ShellNodeField<ShellNodeOf<'Stmt'>['cmd']> | undefined = undefined;
 
 // --- context.languageOptions is the normalized shape rules receive ----------

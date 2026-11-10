@@ -28,7 +28,7 @@ import type {
  */
 type Equal<A, B> =
   // The check needs generic function types whose parameter appears only in the return type.
-  // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters -- Generic function identity distinguishes any from other types.
   (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
 
 /** `true` when `T` is exactly `any`. */
@@ -172,16 +172,16 @@ export const fixesWithNodeRange = defineShellRule({
 
 // --- Any-safe: a value typed `any` flows through without widening the types -----
 
-/* eslint-disable @typescript-eslint/no-explicit-any -- `any` input is the case under test */
 /** An `any` argument is accepted, and what is read after narrowing is still exactly typed. @internal */
-export function fromAny(anything: any): string | undefined {
+export function fromAny(
+  anything: any, // eslint-disable-line @typescript-eslint/no-explicit-any -- any is the required adversarial input for this type-preservation contract.
+): string | undefined {
   // The point of this case is that `any` is accepted where a ShellNode is wanted.
   // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- same: assigning `any` to a ShellNode
   const node: ShellNode = anything;
   if (node.type !== 'Lit') return undefined;
   return node.value;
 }
-/* eslint-enable @typescript-eslint/no-explicit-any */
 
 /** Narrowing a node that came from `any` does not make the result `any`. */
 const _fromAnyIsNotAny: IsAny<ReturnType<typeof fromAny>> = false;
@@ -193,7 +193,7 @@ const _fromAnyIsExact: Equal<ReturnType<typeof fromAny>, string | undefined> = t
 declare function use(...values: unknown[]): void;
 
 /** Keys that are exactly a node type, or that type with `:exit`, type the listener's node. @internal */
-export const keyedListeners = defineShellRule({
+const keyedListeners = defineShellRule({
   meta: { type: 'problem', schema: [], messages: { found: 'found' } },
   create() {
     return {
@@ -226,7 +226,7 @@ export const keyedListeners = defineShellRule({
 });
 
 /** An arbitrary selector string still receives the whole union, to be narrowed on `type`. @internal */
-export const selectorListeners = defineShellRule({
+const selectorListeners = defineShellRule({
   meta: { type: 'problem', schema: [], messages: { found: 'found' } },
   create() {
     return {
@@ -276,6 +276,7 @@ const _otherKey: Equal<
  * `getCommandName` and `resolveInvokedCommand` take a `CallExpr`; `resolveWordText`
  * and `resolveWord` take a `Word`. Passing the other node type, the natural slip
  * of handing a `CallExpr` where its first `Word` was meant, is a compile error.
+ * @internal
  */
 export const helperArgumentTypes = defineShellRule({
   meta: { schema: [], messages: { m: 'm' } },
@@ -313,3 +314,7 @@ export const helperArgumentTypes = defineShellRule({
     };
   },
 });
+
+export { keyedListeners };
+
+export { selectorListeners };

@@ -111,3 +111,12 @@ if ! grep -q "pnpm build:docs" <<<"$OUTPUT"; then
 fi
 
 echo "PASS: stale docs -> check-docs-drift.sh exits nonzero with actionable message"
+
+# Freshly regenerated docs must also be checkable before their commit: the staged
+# review content is the baseline locally, and CI's index is the checked-out commit.
+git add docs/example.md
+if ! bash scripts/check-docs-drift.sh >"$TMP_DIR/staged.log" 2>&1; then
+  cat "$TMP_DIR/staged.log" >&2
+  fail "expected exit 0 for regenerated docs staged for commit"
+fi
+echo "PASS: regenerated staged docs -> check-docs-drift.sh exits 0"

@@ -14,34 +14,21 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import './workspace-boundary.test.mjs';
 
 const workspaceRoot = fileURLToPath(new URL('..', import.meta.url));
 
 /**
  * Every declaration file a workspace package's `types` conditions name, with text it must
- * contain, written out by hand. `rollup: true` marks the api-extractor rollups, which `build`
- * writes after `tsc`; the others are `tsc`'s own output for the entry module.
+ * contain, written out by hand. `rollup: true` marks declarations written after `tsc` (generated rollups or
+ * handwritten interop entries); the others are `tsc`'s own output for the entry module.
  */
 const DECLARATIONS = [
-  {
-    dir: 'packages/ast-services',
-    file: 'dist/ast-services.d.ts',
-    rollup: true,
-    contains:
-      'export declare function createEditor(text: string, options?: EditorOptions): Editor;',
-  },
-  {
-    dir: 'packages/ast-services',
-    file: 'dist/cjs/ast-services.d.cts',
-    rollup: true,
-    contains:
-      'export declare function createEditor(text: string, options?: EditorOptions): Editor;',
-  },
   {
     dir: 'packages/eslint-plugin',
     file: 'dist/eslint-plugin.d.ts',
     rollup: true,
-    contains: "export declare type ShellFile = ShellNodeOf<'File'>;",
+    contains: "export { commonJsModule as 'module.exports' };",
   },
   {
     dir: 'packages/eslint-sh',
@@ -158,18 +145,6 @@ for (const dir of new Set(DECLARATIONS.map((entry) => entry.dir))) {
 function assertCurrentDeclaration(text, { file, contains }) {
   assert.ok(text.includes(contains), `${file} does not contain ${contains}`);
 }
-
-test('accepted service declarations reject missing and legacy parser-option rollups', () => {
-  const staleRollups = [
-    '// stale declaration rollup left by an earlier checkout\nexport {};\n',
-    'export declare function createEditor(text: string, options?: ParseOptions): Editor;',
-  ];
-  for (const declaration of DECLARATIONS.filter((entry) => entry.dir === 'packages/ast-services')) {
-    for (const stale of staleRollups) {
-      assert.throws(() => assertCurrentDeclaration(stale, declaration), { code: 'ERR_ASSERTION' });
-    }
-  }
-});
 
 for (const dir of new Set(DECLARATIONS.filter((entry) => entry.rollup).map((entry) => entry.dir))) {
   const rollups = DECLARATIONS.filter((entry) => entry.rollup && entry.dir === dir);
