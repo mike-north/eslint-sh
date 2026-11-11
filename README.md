@@ -1,27 +1,85 @@
 # eslint-sh
 
-Shell script linting for ESLint: enforce project conventions and contracts with built-in rules,
-shared presets, and custom rules over a typed shell AST.
+Lint shell scripts with ESLint.
 
-## Get started
+[![npm](https://img.shields.io/npm/v/eslint-sh)](https://www.npmjs.com/package/eslint-sh)
+[![CI](https://github.com/mike-north/eslint-sh/actions/workflows/ci.yml/badge.svg)](https://github.com/mike-north/eslint-sh/actions/workflows/ci.yml)
+[![license](https://img.shields.io/npm/l/eslint-sh)](./LICENSE)
 
-Install the [`eslint-sh`](./packages/eslint-sh/README.md) package — its README is the canonical
-quickstart for this project (installation, config example, the `languageOptions` reference, the
-rules and shellcheck positioning, and troubleshooting), and applies whether you end up depending on
-`eslint-sh` or the underlying `@eslint-sh/eslint-plugin` package directly. To run it beside
-shellcheck, see [`docs/shellcheck.md`](./packages/eslint-plugin/docs/shellcheck.md).
+eslint-sh is an ESLint plugin that lints shell scripts. It ships rules such as "every script starts
+with a shebang and strict mode" and "no `eval`". You can also write rules for your own project's
+conventions. Because it runs inside ESLint, you configure it in `eslint.config.js`, see findings
+in your editor, and apply fixes with `eslint --fix`. It works well beside shellcheck, which finds
+general shell mistakes such as bad quoting.
 
-## Project structure
+## Install
 
-This repository is a pnpm workspace. Publishable packages live under `packages/`:
+```sh
+npm install --save-dev eslint eslint-sh
+```
 
-- `packages/eslint-sh` — the unscoped umbrella package; start here.
-- `packages/eslint-plugin` (`@eslint-sh/eslint-plugin`) — the underlying ESLint plugin: the `sh`
-  language, plus the public API reference, selector cookbook, and custom-rule authoring tutorial.
+Requires Node.js 22.14 or newer on the 22 line, or Node.js 24 or newer, and ESLint 10.2 or a later 10.x release.
+ES module with CommonJS `require` support, TypeScript types included.
 
-## Contributing
+## Quickstart
 
-See [`design/README.md`](./design/README.md) for the project's design rationale, and
-[`design/ARCHITECTURE.md`](./design/ARCHITECTURE.md), [`design/PACKAGES.md`](./design/PACKAGES.md),
-[`design/RULES.md`](./design/RULES.md), and [`design/MILESTONES.md`](./design/MILESTONES.md) for
-the architecture, package layout, rule catalog, and roadmap respectively.
+Create `eslint.config.js`:
+
+```js
+import { defineConfig } from 'eslint/config';
+import sh from 'eslint-sh';
+
+export default defineConfig([
+  {
+    files: ['**/*.sh'],
+    extends: [sh.configs.recommended],
+  },
+]);
+```
+
+Save a script as `deploy.sh`:
+
+```sh
+echo "deploying $1"
+eval "$CMD"
+```
+
+Run `npx eslint .`:
+
+```text
+deploy.sh
+  1:1  error  Enable strict mode with `set -euo pipefail` within the first 5 statements; not enabled: errexit, nounset, pipefail                      sh/require-strict-mode
+  1:1  error  This file has no shebang, so it runs under whichever shell invokes it. Add one on line 1, such as '#!/usr/bin/env bash'                 sh/require-shebang
+  2:1  error  `eval` runs text as shell code at run time, so the code it executes cannot be statically reviewed. Write the commands directly instead  sh/no-eval
+
+✖ 3 problems (3 errors, 0 warnings)
+  2 errors and 0 warnings potentially fixable with the `--fix` option.
+```
+
+Run `npx eslint . --fix` to add the shebang and strict mode. The `eval` stays for you to rewrite.
+
+## Learn more
+
+- [`eslint-sh` package README](./packages/eslint-sh/README.md): configuration, presets, the
+  `languageOptions` reference and troubleshooting.
+- [Rules index](./packages/eslint-plugin/docs/rules/README.md): every built-in rule, its presets
+  and whether it has an autofix.
+- [Running eslint-sh beside shellcheck](./packages/eslint-plugin/docs/shellcheck.md): which tool
+  checks what.
+- [Custom-rule tutorial](./packages/eslint-plugin/docs/custom-rule-tutorial.md): write a rule for
+  your own conventions.
+- [`@eslint-sh/eslint-plugin` README](./packages/eslint-plugin/README.md): the plugin package that
+  `eslint-sh` re-exports.
+- [API reference](./docs/index.md): every export.
+
+## Repository layout
+
+- [`packages/eslint-sh`](./packages/eslint-sh): the `eslint-sh` npm package, the one most people install.
+- [`packages/eslint-plugin`](./packages/eslint-plugin): `@eslint-sh/eslint-plugin`, the plugin itself, with its rule documentation.
+- [`docs`](./docs): the generated API reference.
+- [`design`](./design): design records behind the rules and packages. Start with
+  [`design/README.md`](./design/README.md) if you want to contribute.
+
+## License
+
+MIT, see [LICENSE](./LICENSE).
