@@ -169,6 +169,3 @@ validation/
 # Canonical shared modules are materialized as package-local compiler inputs.
 packages/eslint-plugin/src/shell-dialect.ts
 packages/eslint-plugin/src/configuration-message.ts
-
-# Claude Code local configuration (auto-added)
-.claude/*.local.*
