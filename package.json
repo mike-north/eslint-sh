@@ -41,7 +41,7 @@
   "private": true,
   "scripts": {
     "build": "NX_TUI=false nx run-many -t build --exclude=eslint-sh-workspace",
-    "build:docs": "NX_TUI=false nx run-many -t uplevel-api-reports --exclude=eslint-sh-workspace && pnpm exec api-documenter markdown -i api-docs-temp -o docs",
+    "build:docs": "NX_TUI=false nx run-many -t uplevel-api-reports --exclude=eslint-sh-workspace && pnpm exec api-documenter markdown -i api-docs-temp -o docs/api",
     "changeset": "changeset",
     "check": "concurrently -n packages,workspace --prefix \"[{name}]\" \"pnpm run check:packages\" \"pnpm run check:workspace\" && pnpm run check:docs-drift",
     "check:docs-drift": "bash scripts/check-docs-drift.sh",

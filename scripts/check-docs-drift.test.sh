@@ -9,7 +9,8 @@
 #   2. A source change without regeneration (mirrors a JSDoc edit landing
 #      without `pnpm build:docs`) -> the check exits nonzero, and its output
 #      names the stale file plus the `pnpm build:docs` fix command.
-#   3. Regeneration disables the Nx cache even if the caller enables it.
+#   3. Hand-written files beside docs/api/ are not drift.
+#   4. Regeneration disables the Nx cache even if the caller enables it.
 set -euo pipefail
 
 # Fixture commits and status checks must not inherit global hooks, signing,
@@ -30,7 +31,7 @@ fail() {
   exit 1
 }
 
-mkdir -p "$TMP_DIR/docs" "$TMP_DIR/scripts"
+mkdir -p "$TMP_DIR/docs/api" "$TMP_DIR/scripts"
 cp "$SCRIPT_DIR/check-docs-drift.sh" "$TMP_DIR/scripts/check-docs-drift.sh"
 
 cat >"$TMP_DIR/package.json" <<'JSON'
@@ -57,7 +58,7 @@ JS
 
 cat >"$TMP_DIR/generate-docs.js" <<'JS'
 const fs = require('fs');
-fs.writeFileSync('docs/example.md', '# Example\n\nGenerated content.\n');
+fs.writeFileSync('docs/api/example.md', '# Example\n\nGenerated content.\n');
 JS
 
 cd "$TMP_DIR"
@@ -83,7 +84,7 @@ echo "PASS: docs regeneration disables the Nx cache despite the caller's setting
 cat >"$TMP_DIR/generate-docs.js" <<'JS'
 const fs = require('fs');
 fs.writeFileSync(
-  'docs/example.md',
+  'docs/api/example.md',
   '# Example\n\nGenerated content that changed after a source edit.\n',
 );
 JS
@@ -100,9 +101,9 @@ if [ "$STATUS" -eq 0 ]; then
   fail "expected nonzero exit for stale docs"
 fi
 
-if ! grep -q "docs/example.md" <<<"$OUTPUT"; then
+if ! grep -q "docs/api/example.md" <<<"$OUTPUT"; then
   echo "$OUTPUT" >&2
-  fail "expected output to name the stale file docs/example.md"
+  fail "expected output to name the stale file docs/api/example.md"
 fi
 
 if ! grep -q "pnpm build:docs" <<<"$OUTPUT"; then
@@ -114,9 +115,21 @@ echo "PASS: stale docs -> check-docs-drift.sh exits nonzero with actionable mess
 
 # Freshly regenerated docs must also be checkable before their commit: the staged
 # review content is the baseline locally, and CI's index is the checked-out commit.
-git add docs/example.md
+git add docs/api/example.md
 if ! bash scripts/check-docs-drift.sh >"$TMP_DIR/staged.log" 2>&1; then
   cat "$TMP_DIR/staged.log" >&2
   fail "expected exit 0 for regenerated docs staged for commit"
 fi
 echo "PASS: regenerated staged docs -> check-docs-drift.sh exits 0"
+
+# Hand-written pages next to the generated folder are not generated output, so
+# adding or editing them must not read as drift.
+git -c user.email=test@example.com -c user.name=test -c commit.gpgsign=false commit -q -m "regenerated docs"
+mkdir -p docs/maintaining
+printf '# Docs\n' >docs/README.md
+printf '# Procedure\n' >docs/maintaining/PROCEDURE.md
+if ! bash scripts/check-docs-drift.sh >"$TMP_DIR/handwritten.log" 2>&1; then
+  cat "$TMP_DIR/handwritten.log" >&2
+  fail "expected exit 0 with hand-written files beside docs/api/"
+fi
+echo "PASS: docs/README.md and docs/maintaining/ are not treated as drift"
