@@ -1,9 +1,0 @@
-{
-  "sourceCommit": "3a670950db7ea031f033d439860f54bbf87d182f",
-  "sourcePatchSha256": "69d2d978b6b3747e02d14654051a53c9868c9a7fd88fbdfc988d66d0924cbc62",
-  "sourceUntrackedFiles": {},
-  "tarballPath": "/Users/mnorth/.codex/worktrees/faithful-syntax-release-b/sh-ast/scratch/release-b-preliminary/sh-ast-0.3.1.tgz",
-  "tarballSha256": "ba0b721a37c5548b9645e9681d06d7adc749a8a5796424f58f73e5a5673a2888",
-  "wasmSha256": "fd1ee7cd380abac985c4732a0a4e831a671b3907b6af83ba0e0e1c6ffe3ffad4",
-  "status": "Provisional integrated Walk/Print; local Linux WASM, human storage decision unresolved"
-}

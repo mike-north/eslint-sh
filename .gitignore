@@ -153,15 +153,18 @@ vite.config.ts.timestamp-*
 api-report-combined/
 api-docs-temp/
 
-# Claude Code local configuration (auto-added)
-.claude/*.local.*
+# Local tool state
 .claude/worktrees/
 .claude/toolsmith/
 
-# Agent scratch space and local-only files
+# Scratch space and local-only files
 scratch/
 *.local.*
 .DS_Store
+
+# Local records; not part of the repository
+work-records/
+validation/
 
 # Canonical shared modules are materialized as package-local compiler inputs.
 packages/eslint-plugin/src/shell-dialect.ts

@@ -3,8 +3,9 @@
 Cross-project acceptance uses locally built `sh-ast` and `sh-analysis` tarballs,
 not merely package version strings. Their source commits, tarball hashes,
 complete packaged code/declaration inventories, and the selected Go/WASM
-identity belong in the work record. Metadata rewritten for a prospective local
-version is recorded explicitly; it is never a registry publication claim.
+identity belong in the pull request description. Metadata rewritten for a
+prospective local version is recorded explicitly; it is never a registry
+publication claim.
 
 ## Receipt contract
 
