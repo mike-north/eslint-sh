@@ -7,10 +7,10 @@ Lint shell scripts with ESLint.
 [![license](https://img.shields.io/npm/l/eslint-sh)](./LICENSE)
 
 eslint-sh is an ESLint plugin that lints shell scripts. It ships rules such as "every script starts
-with a shebang and strict mode" and "no `eval`". You can also write rules for your own project's
-conventions. Because it runs inside ESLint, you configure it in `eslint.config.js`, see findings
-in your editor, and apply fixes with `eslint --fix`. It works well beside shellcheck, which finds
-general shell mistakes such as bad quoting.
+with a shebang and `set -euo pipefail`" and "no `eval`". You can also write your own rules for your
+project's conventions. It runs inside ESLint, so your existing config,
+editor integration and `eslint --fix` work with it unchanged. It works well beside shellcheck, which
+finds general shell mistakes such as bad quoting.
 
 ## Install
 
@@ -18,7 +18,7 @@ general shell mistakes such as bad quoting.
 npm install --save-dev eslint eslint-sh
 ```
 
-Requires Node.js 22.14 or newer on the 22 line, or Node.js 24 or newer, and ESLint 10.2 or a later 10.x release.
+Requires Node.js 22 (22.14 or later) or Node.js 24 or later, and ESLint 10 (10.2 or later).
 ES module with CommonJS `require` support, TypeScript types included.
 
 ## Quickstart
@@ -77,8 +77,12 @@ Run `npx eslint . --fix` to add the shebang and strict mode. The `eval` stays fo
 - [`packages/eslint-sh`](./packages/eslint-sh): the `eslint-sh` npm package, the one most people install.
 - [`packages/eslint-plugin`](./packages/eslint-plugin): `@eslint-sh/eslint-plugin`, the plugin itself, with its rule documentation.
 - [`docs`](./docs): the generated API reference.
-- [`design`](./design): design records behind the rules and packages. Start with
-  [`design/README.md`](./design/README.md) if you want to contribute.
+- [`design`](./design): design notes behind the rules and packages.
+
+## Contributing and security
+
+See [CONTRIBUTING.md](./CONTRIBUTING.md) to build and test the project. Report vulnerabilities
+privately as described in [SECURITY.md](./SECURITY.md), not in public issues.
 
 ## License
 
