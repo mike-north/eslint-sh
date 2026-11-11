@@ -11,7 +11,7 @@ runs the scripts it reads. Its responsibilities and boundaries are defined in th
 map below and in [the accepted architecture](design/ARCHITECTURE.md#faithful-parser-boundary).
 Read both before implementing or reviewing a change. The product design lives in `design/`:
 `README.md` (positioning), `ARCHITECTURE.md` (parser boundary and contract), `PACKAGES.md`
-(package APIs), `RULES.md` (rule catalog), and `MILESTONES.md` (sequencing). The design
+(package APIs), `RULES.md` (rule catalog), and `ROADMAP.md` (shipped and planned work). The design
 documents govern: a change that makes behavior diverge from them updates the document in
 the same pull request.
 

@@ -54,6 +54,6 @@ Some consumers pin linter and ruleset versions as part of cryptographic attestat
 
 ## Status
 
-M3 shipped: eight built-in rules, the `recommended` and `agent-authored` presets, declaration conventions, and the wrapper-rule factory. The launch stays on the 0.x line with a minor release; no 1.0.0 release is authorized. See the [canonical quickstart](../packages/eslint-sh/README.md) and [shipped rules index](../packages/eslint-plugin/docs/rules/README.md).
+eslint-sh is on the 0.x line, so breaking changes ship as minor releases. It ships the built-in rules, the `recommended` and `agent-authored` presets, declaration conventions, and the wrapper-rule factory. See the [canonical quickstart](../packages/eslint-sh/README.md) and [shipped rules index](../packages/eslint-plugin/docs/rules/README.md).
 
-The language core includes autofix, disable directives, and custom-rule authoring over the standalone `sh-ast` parser. The `bash-3.2` and `posix-portable` packs ship. Formatting and editing have moved to sh-codemod; that repository merge does not claim npm availability. See `design/ARCHITECTURE.md` (bridge contract), `design/PACKAGES.md` (APIs), `design/RULES.md` (full rule catalog), and `design/MILESTONES.md` (plan).
+The language core includes autofix, disable directives, and custom-rule authoring over the standalone `sh-ast` parser. The `bash-3.2` and `posix-portable` packs ship. Formatting and editing live in sh-codemod. See `design/ARCHITECTURE.md` (parser boundary and contract), `design/PACKAGES.md` (APIs), `design/RULES.md` (full rule catalog), and `design/ROADMAP.md` (shipped and planned work).

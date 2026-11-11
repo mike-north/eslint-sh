@@ -3,7 +3,7 @@
  * reporting on a node that comes *after* emoji/CJK content on the same
  * source line yields the correct ESLint UTF-16 line/column position — not
  * a byte-counted one. Multibyte fixtures (emoji, CJK) are a mandatory,
- * permanent part of this suite per AGENTS.md and design/MILESTONES.md.
+ * permanent part of this suite per AGENTS.md and design/ROADMAP.md.
  *
  * Expected columns below are hand-derived from the fixture text and the
  * UTF-16 column rule (design/ARCHITECTURE.md, "Byte→UTF-16 conversion"),
