@@ -31,7 +31,12 @@ pnpm test    # unit, integration, and documentation tests
 ```
 
 Run all four before pushing. `pnpm run fix:format` repairs formatting, and `pnpm run clean`
-removes build outputs and the Nx cache.
+removes build outputs and the Nx cache; use `pnpm --filter <package> run clean` for one
+package. Do not run the formatter over `design/`: those documents are curated prose, and
+`.prettierignore` excludes them on purpose.
+
+The base branch moves, so rebase late. If CI reports no checks on your pull request, look
+for a merge conflict first: GitHub runs no pull-request CI on a conflicting branch.
 
 ## Adding a rule
 
@@ -54,14 +59,17 @@ To write a rule for your own project rather than for this plugin, start from the
 
 If you change the public surface, regenerate and commit the API report
 (`pnpm --filter <package> run fix:api-report`) and the generated docs (`pnpm build:docs`).
-CI fails when either is out of date.
+CI fails when either is out of date. After editing only a doc comment, regenerate with
+`NX_SKIP_NX_CACHE=true`: the Nx cache can report no change when the real output changed, so
+check the output files themselves.
 
 ## Tests
 
 Write the test first, and derive its expected value from the diagnostics and fixes the change
 is meant to produce, never from what the code currently outputs. Bug fixes include a regression
 test that fails without the fix. Anything touching positions, ranges, or fixes needs multibyte
-and CRLF cases.
+and CRLF cases. Tests that are known to be slow, such as large fixtures, set an explicit
+timeout so they do not flake on small CI runners.
 
 ## Changesets and releases
 
