@@ -79,7 +79,7 @@ The corpus is pinned so that a parser upgrade is the only variable. Refresh the 
 
 1. Change the commits in `scripts/corpus-soak/manifest.json` (and the projects, if any are added or dropped) and nothing else.
 2. Take a baseline with the _current_ parser on the _old_ pins and a second run with the same parser on the _new_ pins, and read the compare as in step 9. The `corpus differs` section lists every project whose commit or file count moved; the findings are the real-world drift.
-3. Record the new soak numbers in the pull request description only if the refresh is meant to replace the previously recorded soak.
+3. Put the before and after compare output in the pull request description, so the change that moves the pins shows the drift it caused.
 
 Refresh when a rule change needs fresher scripts to exercise it, or on a regular cadence, so the corpus does not age into irrelevance. Do not refresh to make a red compare green.
 
