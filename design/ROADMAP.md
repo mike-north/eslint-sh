@@ -1,6 +1,6 @@
 # eslint-sh Roadmap
 
-What eslint-sh does today, what is planned, and the gates every change passes. The project is on the 0.x line: breaking changes ship as minor releases, and no 1.0 is scheduled. Ordering principle: the parser contract hardens first because everything downstream (rules, formatting and editing consumers, third-party packs, attestation consumers) depends on it; rules land in value order (contract rules, then hygiene, then compat); performance and packaging polish come after correctness is locked by tests.
+What eslint-sh does today, what is planned, and the gates every change passes. The project is on the 0.x line: breaking changes ship as minor releases, and no 1.0 is scheduled. New work is ordered by dependency: parser contract first, then rules, then performance and packaging.
 
 ## Shipped
 
@@ -12,7 +12,7 @@ What eslint-sh does today, what is planned, and the gates every change passes. T
 
 ### Contract rules
 
-`no-dynamic-invocation`, `no-eval`, `require-strict-mode`, `require-shebang`, `no-secret-flags`, the `DeclarationConvention` interface with the `comment-pragma` reference implementation, `no-undeclared-commands` and `no-unused-declarations` on top of it, and the wrapper-rule factory with `require-network-wrapper`. The `recommended` and `agent-authored` configs assemble them. Every rule has `RuleTester` fixtures, a docs page and `meta.languages`.
+`no-dynamic-invocation`, `no-eval`, `require-strict-mode`, `require-shebang`, `no-secret-flags`, `no-secret-env-reads`, the `DeclarationConvention` interface with the `comment-pragma` reference implementation, `no-undeclared-commands` and `no-unused-declarations` on top of it, and the wrapper-rule factory with `require-network-wrapper`. The `recommended` and `agent-authored` configs assemble them. Every rule has `RuleTester` fixtures, a docs page and `meta.languages`.
 
 A config entry that omits `language: 'sh/sh'` is the most confusing failure path (ARCHITECTURE.md, "Missing `language: 'sh/sh'`"). Two mitigations ship with the rules: a registry-wide check that fails the repository's gate when a registered rule lacks `meta.languages: ["sh/sh"]`, and troubleshooting documentation for both failure modes, the misleading JavaScript `Parsing error` and the `Unexpected key "dialect"` crash, each naming the missing key and the fix.
 

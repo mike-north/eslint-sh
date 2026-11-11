@@ -1,6 +1,6 @@
 # Parser upgrade playbook
 
-How an mvdan/sh upgrade, or a Go toolchain upgrade, travels from `mike-north/sh-ast` into `mike-north/eslint-sh`. It exists because a parser change can silently change findings on input nobody touched, and the standing gate in `MILESTONES.md` treats any change to any rule's findings on unchanged input as **at least a minor release**. A Go toolchain upgrade counts as a parser upgrade: it rebuilds the WASM that every consumer runs (see golang/go#80472 for a toolchain change that altered generated code).
+How an mvdan/sh upgrade, or a Go toolchain upgrade, travels from `mike-north/sh-ast` into `mike-north/eslint-sh`. It exists because a parser change can silently change findings on input nobody touched, and the standing gate in [`ROADMAP.md`](ROADMAP.md#standing-quality-gates) treats any change to any rule's findings on unchanged input as **at least a minor release**. A Go toolchain upgrade counts as a parser upgrade: it rebuilds the WASM that every consumer runs (see golang/go#80472 for a toolchain change that altered generated code).
 
 Run the steps in order. Each says what to run and what passing looks like. Stop at the first step that does not pass.
 
@@ -34,7 +34,7 @@ Reference files in [mike-north/sh-ast](https://github.com/mike-north/sh-ast), re
    3. Commit and push it. The job rebuilds again and compares with `cmp`.
 
    Passing: the `rebuild-match` job is green on the pushed commit, meaning a fresh CI rebuild is byte-for-byte equal to the committed binary. A binary built on another OS, architecture or Binaryen version can differ and is not canonical. For an experiment, you can reproduce the job locally on Linux/amd64 with the commands from the workflow's "Rebuild the WASM shim" step (`GOOS=js GOARCH=wasm go build ...` followed by `wasm-opt -Oz ...`, in `packages/sh-ast/shim`) and the pinned Binaryen; never commit that output in place of the CI artifact.
-6. **Release sh-ast.** Add a changeset (`pnpm changeset`) that names the exact mvdan/sh and Go versions; sh-ast's rule is that any change to output on unchanged input is at least a minor release, and renamed or removed nodes or fields are breaking. Releases go only through `release.yml` (the changesets action on `main`); the Version PR is merged only by the sh-ast maintainer. Passing: the new version is on the registry, `npm view sh-ast version` prints it, and `npm view sh-ast@<new> dist.tarball` resolves.
+6. **Release sh-ast.** Add a changeset (`pnpm changeset`) that names the exact mvdan/sh and Go versions; sh-ast's rule is that any change to output on unchanged input is at least a minor release, and renamed or removed nodes or fields are breaking. Releases go only through `release.yml` (the changesets action on `main`); never edit the Version PR; only the sh-ast maintainer merges it. Passing: the new version is on the registry, `npm view sh-ast version` prints it, and `npm view sh-ast@<new> dist.tarball` resolves.
 
 ## Part 2: in eslint-sh
 
@@ -68,7 +68,7 @@ Do these on a new branch off `origin/main`, with the published sh-ast, never a l
 10. **Write the changelog note and choose the bump.** Add a changeset for each published package whose findings or behavior changed (`pnpm changeset`).
     - Findings differ on the corpus, or a rule fixture changed: **minor** at least. List the rules affected, say whether findings were added or removed, and name the new mvdan/sh version and Go version the parser tracks.
     - Findings identical and no rule test changed: still a **patch** changeset naming the new mvdan/sh version, so the parser a release tracks stays visible to consumers who pin versions.
-    - Reserve `major` for a deliberate, announced breaking release.
+    - Never `major`: the project stays on 0.x until the maintainer declares the shape stable, and `pnpm check:release-series` rejects a major bump.
 
     Passing: `pnpm exec changeset status --since=origin/main` lists every package you changed at the level you chose, under "minor" or "patch" and never under "major", and the changeset text names the mvdan/sh version and, when the compare was not a match, each affected rule.
 11. **Open one pull request** against `main`. Passing: the PR body contains the compare output (or `the runs match`), every `+` and `-` line in it is classified in the body as an improvement, a regression to fix, or an accepted change with the reason, CI is green, and a maintainer has reviewed that classification. Merge only after that review.
