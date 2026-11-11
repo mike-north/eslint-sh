@@ -33,6 +33,9 @@ pnpm test    # unit, integration, and documentation tests
 Run all four before pushing. `pnpm run fix:format` repairs formatting, and `pnpm run clean`
 removes build outputs and the Nx cache.
 
+The base branch moves, so rebase late. If CI reports no checks on your pull request, look
+for a merge conflict first: GitHub runs no pull-request CI on a conflicting branch.
+
 ## Adding a rule
 
 A built-in rule needs:

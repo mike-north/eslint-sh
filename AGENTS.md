@@ -1,40 +1,19 @@
-# Project responsibility rules
+# Contributor and coding-agent instructions
 
-Read [the engineering agreement](ENG_TEAM_INSTRUCTIONS.md) and
-[the architecture](design/ARCHITECTURE.md#faithful-parser-boundary) before
-implementing or reviewing work. The [fenced ecosystem map](#ecosystem-map) below
-is the authority for layer responsibilities.
+These rules apply to everyone who changes or reviews this repository: maintainers,
+outside contributors, and coding agents. For setup and the contribution workflow see
+[CONTRIBUTING.md](CONTRIBUTING.md); for vulnerability reports see [SECURITY.md](SECURITY.md).
 
-## Fork integration and compatibility
-
-- Any changes to the underlying Go library require a maintained fork. Commit fixes
-  there and depend on an immutable revision containing them; build the binding's
-  WASM and schema from that same source without waiting for upstream merge.
-  Binding-specific shim code remains in `sh-ast`.
-- Maintaining the fork includes observing and incorporating upstream changes and
-  retiring deltas absorbed upstream. Return to an upstream dependency when it
-  contains the required behavior. No update schedule is selected by these rules.
-- There are no users of the TypeScript library to preserve compatibility for.
-  Make necessary hard breaks and update consumers directly; do not require
-  compatibility aliases, migration layers, or historical test output.
-
-## Review expectations
-
-Each PR must identify the owning layer of its behavior changes. Reviewers should
-flag misplaced responsibilities even when the rule tests pass. An existing API,
-issue criterion, or test does not override the accepted boundary; surface that
-conflict rather than rewriting design intent to justify implementation.
-
-Write tests before software changes, deriving expectations from the intended
-outcome and the appropriate independent oracle. Test syntax against the exact
-selected Go implementation, fork corrections against independent correctness
-evidence, analysis against its stated meaning/uncertainty, and ESLint against
-its diagnostics and fixes. Verify real locally built dependency candidates and
-their resolved identities when integrating cross-project changes.
-
-Document durable meaning, responsibilities, boundaries, and invariants in code
-comments; put task progress in work records. Preserve synchronous cold parsing
-through the whole ESLint call path.
+`eslint-sh` is an ESLint language and plugin for shell scripts: it parses shell files with
+[sh-ast](https://github.com/mike-north/sh-ast), turns the facts from
+[sh-analysis](https://github.com/mike-north/sh-analysis) into lint diagnostics, and never
+runs the scripts it reads. Its responsibilities and boundaries are defined in the ecosystem
+map below and in [the accepted architecture](design/ARCHITECTURE.md#faithful-parser-boundary).
+Read both before implementing or reviewing a change. The product design lives in `design/`:
+`README.md` (positioning), `ARCHITECTURE.md` (parser boundary and contract), `PACKAGES.md`
+(package APIs), `RULES.md` (rule catalog), and `MILESTONES.md` (sequencing). The design
+documents govern: a change that makes behavior diverge from them updates the document in
+the same pull request.
 
 <!-- ecosystem-map:begin -->
 # Ecosystem map
@@ -247,3 +226,113 @@ with a tool in toolfab's sense.
 - proposal, approval, pin, revocation: a pull request on the toolbox, its merge, the merge commit recorded in the registry, and a revert.
 - judge: the human. No layer decides; layers inform. allw is the optional primitive that puts the question in front of the judge with richer answers than yes or no.
 <!-- ecosystem-map:end -->
+
+## Responsibilities in practice
+
+- This repository owns lint policy for shell files on disk: the ESLint language, rules,
+  presets, fixes, and the projection of sh-analysis facts into diagnostics. It does not
+  parse shell, resolve words or commands, intercept commands at run time, or decide which tools may run.
+  Those belong to other layers (see the map above).
+- Where a token, word, quoted string, or heredoc body begins and ends is the parser's
+  answer. Read it from sh-ast nodes and positions; never recompute it by scanning source
+  text in TypeScript. A rule that resolves words or enumerates commands itself, instead of
+  using sh-analysis, is in the wrong layer.
+- A pull request names the layer that owns its behavior change. Reviewers flag misplaced
+  responsibilities even when the tests pass. An existing API, issue criterion, or test does
+  not override the accepted boundary; surface the conflict instead of rewriting design
+  intent to justify an implementation.
+- First use stays synchronous. Preserve synchronous cold parsing through the whole ESLint
+  call path; do not add mandatory asynchronous initialization to satisfy another layer's
+  preference.
+- No consumer-specific concept appears in this repository: no downstream project's
+  conventions, wrapper names, or tool names are baked in. Provide generic extension points
+  instead.
+- The packages are pre-1.0: breaking changes ship in minor versions, without compatibility
+  aliases, shims, or migration layers. Make the hard break instead of adding a compatibility layer.
+
+## Fixing Go behavior belongs in the Go fork
+
+Changes to the underlying Go library are made in the maintained fork, not as a patch
+stack in this repository. Commit the fix to the fork, depend on an immutable revision that
+contains it, and let it arrive through the `sh-ast` package; do not wait for an upstream
+pull request to be accepted. Maintaining the fork includes incorporating upstream changes
+and retiring deltas that upstream has absorbed; return to the upstream dependency when it
+contains the required behavior. Binding-specific shim code stays in `sh-ast`.
+A demonstrated Go bug can justify a fork fix; an old test expectation alone cannot.
+
+## Building and testing
+
+- Toolchain: Node 22.14 or later on the 22 line, or Node 24 or later (`.nvmrc` pins
+  22.14.0), and pnpm 12.16.1 (`packageManager` in `package.json`; `engine-strict` is on).
+  There is no Go or WebAssembly toolchain here: the parser is the `sh-ast` npm package.
+- Run `pnpm install`, `pnpm build`, `pnpm check`, and `pnpm test`; all must pass, and
+  `pnpm check:format` must be clean (`pnpm run fix:format` repairs it). Run the formatter
+  before pushing: a formatting failure ends CI early and hides whether the tests passed.
+- Remove build outputs with `pnpm run clean` (workspace-wide, including the Nx cache) or
+  `pnpm --filter <package> run clean` (one package), not by deleting files by hand, which
+  can leave stale outputs behind. Include `run`: `pnpm --filter <package> clean` fails.
+- Do not run the formatter over `design/`. Those documents are curated prose whose tables
+  the formatter corrupts, and `.prettierignore` excludes them on purpose.
+- Tests known to be heavy (parser warm-up, large fixtures) set explicit timeouts. The
+  default passes on fast development machines and flakes on small CI runners.
+- Multibyte fixtures (emoji, CJK, combining marks) are required for anything that touches
+  ranges, positions, offsets, or fixers: a range bug silently corrupts autofix output.
+- A new package copies the layout of `packages/eslint-sh`: `@eslint-sh/<name>` under
+  `packages/<name>`, `"type": "module"`, `"files": ["dist"]`, exports pointing at
+  `dist/<name>.d.ts` and `dist/index.js`. Its `tsconfig.json` extends
+  `../../tsconfig.base.json`, references its workspace dependencies, and is itself
+  referenced from the root `tsconfig.json`. It carries the standard script set (`build`,
+  `check`, `fix:api-report`, `test`, and `clean`), an `api-extractor.json` with the three
+  filenames changed, and a committed `api-report/<name>.api.md`.
+
+### Public API report and generated documentation
+
+A change to the public surface (exports, signatures, documented types) must regenerate the
+API report with `pnpm --filter <package> run fix:api-report` and the generated documentation
+with `pnpm build:docs`, and commit both. CI fails when either is out of date
+(`pnpm check:docs-drift` runs the documentation check locally). After editing only a doc
+comment, regenerate with `NX_SKIP_NX_CACHE=true`: the Nx cache can report "no diff" when
+the real output changed, so check the output files themselves. Put large generated-doc
+changes in their own commit and call them out in the pull request so reviewers can read
+the source diff separately.
+
+## Tests and evidence
+
+- Write the specification- or outcome-derived test before the code change. Expected values
+  come from an independent source: the design documents, real-shell behavior, the cited
+  specification, or a hand-derived value. Never derive an expectation from the code under
+  test, and do not use snapshot or captured-output tests as a correctness mechanism. Test
+  syntax against the exact selected parser revision, analysis against its stated meaning
+  and uncertainty, and ESLint behavior against its diagnostics and fixes.
+- A bug fix includes a regression test that fails before the fix and passes after it. When
+  reviewing a fix, trace the corrected code by hand against the exact input that was
+  reported: a green build and a plausible-looking diff do not show that the reported defect
+  is gone.
+- When a change crosses projects, verify real, locally built dependency candidates and their
+  resolved identities rather than assuming a published version behaves the same.
+- A generated coverage gate certifies only what its source covers: a generator that
+  under-discovers types produces a coverage test that passes vacuously. Reviewers check the
+  source independently, diffing generated artifacts against the upstream ground truth and
+  not only against the test.
+- Code comments state durable intent: what an abstraction represents, its responsibilities,
+  boundaries, and invariants. Task progress and evidence belong in the pull request
+  description, not in code comments or committed files.
+
+## Changesets and releases
+
+- A change to a published package's behavior or types needs a changeset (`pnpm changeset`).
+  Documentation and CI changes do not.
+- Any change to a rule's findings on unchanged input is at least a minor release.
+- The packages stay in the 0.x series until the maintainer declares the shape stable.
+  `pnpm check:release-series` rejects major changesets and stable public versions, and has
+  no override.
+- Releases come only from the release workflow. Merging changesets to `main` opens or
+  updates a "Version Packages" pull request; merging that pull request publishes to npm
+  through CI, with provenance. Do not edit the generated pull request or publish by hand.
+
+## Pull requests
+
+- Open an issue first for anything non-trivial, and link it with `Refs #N`.
+- State the acceptance criteria and map each one to a named test in the pull request. If a
+  criterion is wrong or unachievable, say so on the issue before building around it.
+- Keep commits focused, and do not add generated attribution trailers to commits.
