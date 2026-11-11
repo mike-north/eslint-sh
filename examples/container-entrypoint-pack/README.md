@@ -1,9 +1,7 @@
 # example-container-entrypoint-pack
 
 A private, unpublished rule pack for **container entrypoint scripts**, written from the
-documentation of `@eslint-sh/eslint-plugin` alone to pressure-test its extension points. The
-friction it ran into is recorded in
-[`work-records/2026-11-04-container-entrypoint-pack-friction-log.md`](../../work-records/2026-11-04-container-entrypoint-pack-friction-log.md).
+documentation of `@eslint-sh/eslint-plugin` alone to pressure-test its extension points.
 
 The boundary it tests: nothing about containers, `exec`, or an `entrypoint.commands` file exists in
 eslint-sh. The pack imports only the plugin's documented entry points and the direct `sh-analysis` package and
