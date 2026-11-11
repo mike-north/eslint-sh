@@ -1,11 +1,11 @@
 # Validate local syntax and analysis candidates
 
-Cross-project acceptance uses locally built `sh-ast` and `sh-analysis` tarballs,
-not merely package version strings. Their source commits, tarball hashes,
-complete packaged code/declaration inventories, and the selected Go/WASM
-identity belong in the pull request description. Metadata rewritten for a
-prospective local version is recorded explicitly; it is never a registry
-publication claim.
+A change that spans `sh-ast`, `sh-analysis` and this repository is validated
+against locally built tarballs of those packages, not merely package version
+strings. Their source commits, tarball hashes, complete packaged
+code/declaration inventories, and the selected Go/WASM identity belong in the
+pull request description. Metadata rewritten for a prospective local version
+is recorded explicitly; it is never a registry publication claim.
 
 ## Receipt contract
 
@@ -61,8 +61,9 @@ separates the measured edit path from that independent verification parse.
 
 ## Registry acceptance
 
-The integration declares `sh-ast: ^0.11.0` and `sh-analysis: ^0.1.0`.
-Prospective local artifacts can establish composition behavior before those
-versions exist. Acceptance as an ordinary registry installation still requires
-both actual releases, an ordinary lockfile refresh against them, and exact-head
-CI. Never commit local dependency paths or invented registry integrity values.
+The plugin declares `sh-ast` and `sh-analysis` by registry range in its
+package manifest. Prospective local artifacts can establish composition
+behavior before the versions a change needs are released. Acceptance as an
+ordinary registry installation still requires those releases, an ordinary
+lockfile refresh against them, and passing CI on the exact head. Never commit
+local dependency paths or invented registry integrity values.

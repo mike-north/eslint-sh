@@ -1,6 +1,6 @@
 /**
  * The standing quality gate "multibyte fixtures run against every fixer"
- * (design/MILESTONES.md, issue #199), enforced rather than remembered.
+ * (design/ROADMAP.md, issue #199), enforced rather than remembered.
  *
  * `FIXTURES` holds, per rule, one or more scripts that carry non-ASCII text
  * (emoji, which is a UTF-16 surrogate pair, and CJK / accented letters) both

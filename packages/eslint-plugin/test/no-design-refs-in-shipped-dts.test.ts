@@ -17,7 +17,7 @@
  * Before this issue's fix, this test fails: several `.d.ts` files (bundled
  * `dist/eslint-plugin.d.ts` and per-file `dist/language/*.d.ts`) carried
  * JSDoc citing `design/ARCHITECTURE.md`/`design/PACKAGES.md`/
- * `design/MILESTONES.md` — verified manually by running this exact
+ * `design/ROADMAP.md` — verified manually by running this exact
  * assertion against the pre-fix `dist/` output before rewording the
  * offending JSDoc comments in `src/`.
  *

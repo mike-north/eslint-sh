@@ -1,10 +1,8 @@
 # eslint-sh Packages and Public APIs
 
-Status: draft v0.1 · 2026-07-15
-
 ## Layout decision
 
-The brief proposed three packages (`@eslint-sh/language`, `@eslint-sh/rules`, `@eslint-sh/ast-services`). After studying the ecosystem precedents (`@eslint/json`, `@eslint/markdown`, `@eslint/css`, `@html-eslint/eslint-plugin` all ship **language + rules in one plugin package**), the layout is amended: users configure one plugin object carrying both `languages` and `rules`; splitting them forces every consumer to install and version-match two packages for zero benefit, and ESLint's `meta.namespace` machinery assumes plugin-granularity anyway. The parser, however, _was_ worth its own package: non-lint formatting and editing need it without any ESLint dependency, and attestation-minded consumers want to pin the parser contract independently of rule findings. That parser now ships as its own standalone project — **`sh-ast`** (github.com/mike-north/sh-ast, published to npm as `sh-ast`) — rather than an in-repo package here, so other consumers outside the eslint-sh ecosystem can depend on it directly.
+An early layout proposed three packages (`@eslint-sh/language`, `@eslint-sh/rules`, `@eslint-sh/ast-services`). The ecosystem precedents (`@eslint/json`, `@eslint/markdown`, `@eslint/css`, `@html-eslint/eslint-plugin` all ship **language + rules in one plugin package**), so the layout is one plugin package: users configure one plugin object carrying both `languages` and `rules`; splitting them forces every consumer to install and version-match two packages for zero benefit, and ESLint's `meta.namespace` machinery assumes plugin-granularity anyway. The parser, however, _was_ worth its own package: non-lint formatting and editing need it without any ESLint dependency, and attestation-minded consumers want to pin the parser contract independently of rule findings. That parser now ships as its own standalone project — **`sh-ast`** (github.com/mike-north/sh-ast, published to npm as `sh-ast`) — rather than an in-repo package here, so other consumers outside the eslint-sh ecosystem can depend on it directly.
 
 ```
 eslint-sh/                        # monorepo (pnpm workspaces + changesets)
@@ -19,7 +17,7 @@ eslint-sh/                        # monorepo (pnpm workspaces + changesets)
 
 The parser (`sh-ast`, github.com/mike-north/sh-ast) is a separate repository/package, consumed as a registry dependency — its Go/WASM shim and syntax-schema generator live there, not in this monorepo.
 
-Naming (decided 2026-07-16): the plugin publishes as **`@eslint-sh/eslint-plugin`**, the scoped conventional form (à la `@typescript-eslint/eslint-plugin`). The unscoped `eslint-plugin-sh` was rejected: npm's name-similarity rules put a new publish at risk of rejection against the existing `eslint-plugin-shell`, and discovering that at first-publish time is unacceptable given the versioning/attestation commitments. The already-reserved unscoped **`eslint-sh`** ships as a thin umbrella that re-exports the plugin (`import sh from "eslint-sh"` and `import sh from "@eslint-sh/eslint-plugin"` are equivalent); changesets that touch the plugin must include the umbrella. Namespace is `sh` regardless, so configs read `language: "sh/sh"` and rules read `sh/no-dynamic-invocation`.
+Naming: the plugin publishes as **`@eslint-sh/eslint-plugin`**, the scoped conventional form (à la `@typescript-eslint/eslint-plugin`). The unscoped `eslint-plugin-sh` was rejected: npm's name-similarity rules put a new publish at risk of rejection against the existing `eslint-plugin-shell`, and discovering that at first-publish time would be unacceptable given the versioning and attestation commitments. The already-reserved unscoped **`eslint-sh`** ships as a thin umbrella that re-exports the plugin (`import sh from "eslint-sh"` and `import sh from "@eslint-sh/eslint-plugin"` are equivalent); changesets that touch the plugin must include the umbrella. Namespace is `sh` regardless, so configs read `language: "sh/sh"` and rules read `sh/no-dynamic-invocation`.
 
 ## `sh-ast`
 
@@ -80,7 +78,7 @@ export separately; the umbrella forwards that entry unchanged. Packed installed-
 TypeScript supports `node20`/`node16` and `nodenext`/`nodenext` module/resolution pairs;
 `module: node16` cannot model requiring ESM.
 
-### Shared config shape (decided 2026-10-30)
+### Shared config shape
 
 Every entry in `configs` is a **single config object with no `files` key** (also no `ignores`). `recommended` and `agent-authored` carry no `languageOptions`; the deployment-target packs `bash-3.2` (`dialect: 'bash'`, `minBashVersion: '3.2'`) and `posix-portable` (`dialect: 'posix'`) do, because the target they name is their meaning. Apart from registration and naming, target presets contain only `language`, `languageOptions`, and rules whose findings depend on the target: effective `compat/*` gates and shebang/dialect consistency. The shebang check belongs because the file's declared interpreter must agree with the target. They impose no error-handling policy. `posix-portable` excludes `require-strict-mode` and the Bash-only `compat/no-nounset-empty-array`, which cannot report there. Compose `extends: [sh.configs.recommended, sh.configs['posix-portable']]` to require the dialect-aware POSIX `set -eu` policy. `recommended` ships as:
 
@@ -166,7 +164,7 @@ Naming: names describe what the author holds. `defineShellRule` follows ESLint's
 
 ### Pluggable declaration-convention interface
 
-The generic extension point that downstream rule packs (including Toolsmith's) bind. eslint-sh defines the interface and ships one reference implementation, `commentPragma`, which reads `# uses: jq curl` header comments (a `#`-word ends a pragma's name list, so `# uses: jq # for json` declares only `jq`). Consumers supply their own convention through the shared setting `settings: { sh: { declarationConvention: commentPragma } }`:
+The generic extension point that downstream rule packs bind. eslint-sh defines the interface and ships one reference implementation, `commentPragma`, which reads `# uses: jq curl` header comments (a `#`-word ends a pragma's name list, so `# uses: jq # for json` declares only `jq`). Consumers supply their own convention through the shared setting `settings: { sh: { declarationConvention: commentPragma } }`:
 
 ```ts
 import type { RuleTextEdit, RuleTextEditor } from '@eslint/core';
@@ -232,7 +230,7 @@ A declaration is a statement, somewhere, that a script depends on a command. *Wh
 
 - **`script`**: written in the linted file's text, at `range`, which lies within the text. This is the only kind an ESLint fix can edit, because a fix edits only the file being linted.
 - **`file`**: written in another file (a per-script sidecar, a shared manifest). `path` says where a person or a tool should look for the declaration: relative to `LintedFile.cwd` unless absolute, a non-empty single line. `line` is the 1-based line in that file, when the convention knows it. Rules name the path as given and never read it.
-- **`described`**: from a source that can only be described in words: there is no range in the script and no path to point at, only a phrase that tells a person where the declaration comes from, such as a list in `eslint.config.js`, a convention's own constant, or a snapshot of a tool registry. `description` holds that phrase, a single line that reads after "declared in" (`` the `web` image list in eslint.config.js ``, `the tool registry snapshot of 2026-11-01`). The kind was first drafted as `configuration`, which a registry snapshot is not, and then as `other`, which defines it by what it isn't: a later kind carved out of an `other` bucket would change what existing `other` values mean. `described` names what the declaration is, a source given only in words.
+- **`described`**: from a source that can only be described in words: there is no range in the script and no path to point at, only a phrase that tells a person where the declaration comes from, such as a list in `eslint.config.js`, a convention's own constant, or a snapshot of a tool registry. `description` holds that phrase, a single line that reads after "declared in" (`` the `web` image list in eslint.config.js ``, `the tool registry snapshot of a given date`). A catch-all `other` kind was rejected because it defines the kind by what it isn't: a later kind carved out of an `other` bucket would change what existing `other` values mean. `configuration` was rejected because a registry snapshot is not configuration. `described` names what the declaration is, a source given only in words.
 
 `kind` is required on every kind. An optional `kind` meaning `script` was tried first, to keep `{ name, range }` valid, and it bit: an exhaustive `switch (d.kind)` with a `never` default does not compile against an optional discriminant, and a `kind === 'script'` filter silently drops every kindless declaration, which was every `commentPragma` declaration. On 0.x the one-line migration (add `kind: 'script'`) is cheaper than a default that consumers have to remember. A declaration without `kind` fails validation.
 

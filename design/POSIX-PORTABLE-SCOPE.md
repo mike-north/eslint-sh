@@ -1,6 +1,6 @@
 # What `posix-portable` reports, and what stays with shellcheck
 
-Status: decided · 2026-11-04 · issue #210
+Scope decision for the `posix-portable` preset (issue #210).
 
 `posix-portable` was described as "for scripts that must run under any POSIX `sh`", yet a `#!/bin/sh` script full of `[[`, `let`, `local`, `source` and `echo -e` linted clean. This note decides which of those constructs the plugin reports and which stay with shellcheck, using what real shells do with them.
 
