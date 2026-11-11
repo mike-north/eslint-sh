@@ -20,8 +20,8 @@ analysis fix, it goes to that repository; this one turns their output into lint 
 ## Set up
 
 You need Node 22.14 or later on the 22 line, or Node 24 or later (`.nvmrc` pins 22.14.0), and
-pnpm 12.16.1 (`corepack enable` picks the version pinned in `packageManager`). There is no Go or WebAssembly toolchain here; the parser is the
-`sh-ast` npm package.
+pnpm 12.16.1 (`corepack enable` picks the version pinned in `packageManager`). There is no Go
+or WebAssembly toolchain here; the parser is the `sh-ast` npm package.
 
 ```sh
 pnpm install
@@ -79,7 +79,7 @@ rejects anything else. Releases are cut by the release workflow; do not edit the
 ## Pull requests
 
 - Describe what changed and why, and link the issue with `Refs #N`.
-- List the acceptance criteria and the test that covers each.
+- Say which tests cover the change.
 - Every pull request needs an approving code review before it can be merged. Reply to each
   review comment; the reviewer resolves the thread.
 - Keep generated documentation changes in their own commit when they are large.
