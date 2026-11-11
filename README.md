@@ -6,11 +6,11 @@ Lint shell scripts with ESLint.
 [![CI](https://github.com/mike-north/eslint-sh/actions/workflows/ci.yml/badge.svg)](https://github.com/mike-north/eslint-sh/actions/workflows/ci.yml)
 [![license](https://img.shields.io/npm/l/eslint-sh)](./LICENSE)
 
-eslint-sh is an ESLint plugin that checks shell scripts against your project's own rules. It
-ships rules such as "every script starts with a shebang and strict mode" and "no `eval`", and you
-can write more of your own. Unlike running shellcheck alone, you configure it in `eslint.config.js`,
-see its findings in your editor, and apply autofixes with `eslint --fix`. It works well beside
-shellcheck, which finds general shell mistakes such as bad quoting.
+eslint-sh is an ESLint plugin that lints shell scripts. It ships rules such as "every script starts
+with a shebang and strict mode" and "no `eval`". You can also write rules for your own project's
+conventions. Because it runs inside ESLint, you configure it in `eslint.config.js`, see findings
+in your editor, and apply fixes with `eslint --fix`. It works well beside shellcheck, which finds
+general shell mistakes such as bad quoting.
 
 ## Install
 
@@ -18,7 +18,7 @@ shellcheck, which finds general shell mistakes such as bad quoting.
 npm install --save-dev eslint eslint-sh
 ```
 
-Requires Node.js 22.14 or newer on the 22 line, or Node.js 24 or newer, and ESLint 10.2 or newer.
+Requires Node.js 22.14 or newer on the 22 line, or Node.js 24 or newer, and ESLint 10.2 or a later 10.x release.
 ES module with CommonJS `require` support, TypeScript types included.
 
 ## Quickstart
