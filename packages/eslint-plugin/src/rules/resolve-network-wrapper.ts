@@ -3,8 +3,8 @@
  * A network wrapper also supplies a transparent-wrapper fact to every consumer.
  */
 import { configurationMessage } from '../configuration-message.js';
-import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
-import type { WrapperSpec } from 'sh-ast/analyze';
+import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-analysis';
+import type { WrapperSpec } from 'sh-analysis';
 
 /** The setting's dotted path, as error messages name it. */
 const SETTING = 'settings.sh.networkWrapper';
@@ -98,7 +98,7 @@ export function readNetworkWrapperSetting(
 /**
  * The `WrapperSpec` for the network wrapper set in `settings.sh.networkWrapper`,
  * for a rule that looks through wrappers, or `null` when none is set. A name
- * that is one of `sh-ast/analyze`'s default wrappers (`timeout`) keeps that
+ * that is one of `sh-analysis`'s default wrappers (`timeout`) keeps that
  * entry's known options; any other name is a wrapper with no options.
  *
  * @internal
@@ -117,11 +117,11 @@ export function networkWrapperSpec(
 }
 
 /**
- * Canonical effective grammar from sh-ast's WrapperSpec matcher, excluding
+ * Canonical effective grammar from sh-analysis's WrapperSpec matcher, excluding
  * the names that select it. Flags are membership sets; omitted lists are empty,
  * shellBuiltin defaults to false (utility matching), and positional count
- * defaults to zero. An explicit assignment grammar supersedes the legacy
- * shell-identifier alias; otherwise there is no assignment grammar.
+ * defaults to zero. Assignment operands require an explicit grammar; absence
+ * means every operand remains available as a command candidate.
  *
  * Expanded built-ins may contain a flag pattern even though JSON settings may
  * not. Compare its source and flags structurally, including absence, rather
@@ -139,8 +139,7 @@ function canonicalWrapperGrammar(spec: WrapperSpec): string {
     stopsChainFlags: flags(spec.stopsChainFlags),
     shellBuiltin: spec.shellBuiltin ?? false,
     positionalOperandsBeforeCommand: spec.positionalOperandsBeforeCommand ?? 0,
-    assignmentOperands:
-      spec.assignmentOperands ?? (spec.skipAssignmentOperands === true ? 'shell-identifier' : null),
+    assignmentOperands: spec.assignmentOperands ?? null,
     noArgFlagPattern:
       pattern === undefined ? null : { source: pattern.source, flags: pattern.flags },
   });

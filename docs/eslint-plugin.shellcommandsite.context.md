@@ -4,7 +4,7 @@
 
 ## ShellCommandSite.context property
 
-The path from the file root to this command, outermost frame first, exactly as `sh-ast/analyze` reports it. For example, `date` in `f() { echo "$(date)"; }` has `[{ kind: 'function', name: 'f' }, { kind: 'cmdSubst' }]`<!-- -->.
+The path from the file root to this command, outermost frame first, exactly as `sh-analysis` reports it. For example, `date` in `f() { echo "$(date)"; }` has `[{ kind: 'function', name: 'f' }, { kind: 'cmdSubst' }]`<!-- -->.
 
 **Signature:**
 

@@ -1,26 +1,19 @@
 /**
  * Parser upgrades must preserve the syntax that custom rules consume, including
- * nested Zsh commands, and keep here-document data intact when printing fixes.
- * Native resource refusals must leave the public parser usable for later files.
+ * opaque Zsh patterns, and keep here-document data intact when printing fixes.
+ * Opaque pattern text is not interpreted through an invented recursive grammar.
  */
 import { describe, expect, it } from 'vitest';
-import { enumerateCommands } from '../src/syntax/analyze.js';
-import {
-  LangZsh,
-  parseSync,
-  parseWithPositionsSync,
-  printSync,
-  ShParseMaxDepthError,
-  walk,
-} from '../src/syntax/index.js';
+import { enumerateCommands } from 'sh-analysis';
+import { LangZsh, parseSync, parseWithPositionsSync, printSync, walk } from 'sh-ast';
 import { verifyShell } from './helpers.js';
 
-describe('reverse-subscript commands remain visible to consumers', () => {
+describe('reverse-subscript patterns retain the selected Go representation', () => {
   it.each([
     'echo ${a[(r)$(eval foo)]}\n',
     'echo "${a[(r)$(eval foo)]}"\n',
     'echo é "${a[(r)$(eval foo)]}"\n',
-  ])('retains traversal, command context, linting and printing for %j', (source) => {
+  ])('retains raw patterns and uncertainty without inventing nested commands for %j', (source) => {
     const file = parseSync(source, { Variant: LangZsh });
     const substitutions: string[] = [];
     walk(file, (node) => {
@@ -29,25 +22,33 @@ describe('reverse-subscript commands remain visible to consumers', () => {
       }
       return true;
     });
-    expect(substitutions).toEqual(['$(eval foo)']);
-    expect(enumerateCommands(file).map((site) => [site.argv0, site.context])).toEqual([
-      [{ static: true, text: 'echo' }, []],
-      [{ static: true, text: 'eval' }, [{ kind: 'cmdSubst' }]],
-    ]);
+    expect(substitutions).toEqual([]);
+    const inventory = enumerateCommands(file);
+    expect(inventory.commands.map((site) => site.argv0)).toEqual([{ static: true, text: 'echo' }]);
+    expect(inventory.uncertainties).toMatchObject([{ reason: 'opaque-zsh-subscript' }]);
     expect(
       verifyShell(source, {
         languageOptions: { dialect: 'zsh' },
         rules: { 'sh/no-eval': 'error' },
       }),
-    ).toMatchObject([{ ruleId: 'sh/no-eval', messageId: 'noEval', line: 1 }]);
+    ).toEqual([]);
+    expect(
+      verifyShell(source, {
+        languageOptions: { dialect: 'zsh' },
+        rules: { 'sh/no-dynamic-invocation': 'error' },
+      }),
+    ).toMatchObject([{ messageId: 'opaqueExecutable', line: 1 }]);
     expect(printSync(file)).toBe(source);
     expect(printSync(file, { KeepPadding: true })).toBe(source);
   });
 
   it.each(['foo*', "don't*", "$'foo"])(
-    'retains a loud refusal for the unsupported baseline form %s',
+    'accepts the faithful raw pattern %s without assigning it a second shell grammar',
     (pattern) => {
-      expect(() => parseSync(`echo "\${a[(r)${pattern}]}"\n`, { Variant: LangZsh })).toThrow();
+      const source = `echo "\${a[(r)${pattern}]}"\n`;
+      const file = parseSync(source, { Variant: LangZsh });
+      expect(enumerateCommands(file).uncertainties).toHaveLength(1);
+      expect(printSync(file)).toBe(source);
     },
   );
 });
@@ -86,16 +87,14 @@ it('recognizes escaped quotes inside a quoted backtick substitution', () => {
   );
 });
 
-it.each([parseSync, parseWithPositionsSync])(
-  'refuses bounded reverse-subscript recursion and then parses an ordinary file',
-  (parse) => {
-    // This finite parse-only fixture exercises the restored recursive flag edge.
-    const source = `echo \${a[${'(r)'.repeat(200)}foo]}\n`;
-    for (const RecoverErrors of [0, 100_000]) {
-      expect(() => parse(source, { Variant: LangZsh, RecoverErrors })).toThrow(
-        ShParseMaxDepthError,
-      );
-      expect(() => parse('echo alive\n', { Variant: LangZsh, RecoverErrors })).not.toThrow();
-    }
-  },
-);
+it('preserves repeated flagged-pattern text without treating it as recursive arithmetic syntax', () => {
+  const source = `echo \${a[${'(r)'.repeat(200)}foo]}\n`;
+  for (const RecoverErrors of [0, 100_000]) {
+    const file = parseSync(source, { Variant: LangZsh, RecoverErrors });
+    const snapshot = parseWithPositionsSync(source, { Variant: LangZsh, RecoverErrors });
+    expect(enumerateCommands(file).uncertainties).toHaveLength(1);
+    expect(enumerateCommands(snapshot.File).uncertainties).toHaveLength(1);
+    expect(printSync(file)).toBe(source);
+  }
+  expect(parseSync('echo ok\n').Type).toBe('File');
+});

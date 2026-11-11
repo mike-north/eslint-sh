@@ -28,68 +28,10 @@ Description
 </td></tr>
 <tr><td>
 
-[eslint-plugin-syntax](./eslint-plugin-syntax.md)
-
-
-</td><td>
-
-The faithful shell syntax surface (`@eslint-sh/eslint-plugin/syntax`<!-- -->): the complete public surface of `sh-ast`<!-- -->'s root entry point, re-exported unchanged from the very `sh-ast` instance this plugin's language parses with.
-
-Use it when a custom rule edits or analyzes the parser's own records rather than the plugin's lint view: `walk`<!-- -->, `parseSync`<!-- -->, `printSync` and `PrintOptions`<!-- -->, the record types (`Node`<!-- -->, `Word`<!-- -->, `CallExpr`<!-- -->, `SyntaxPos`<!-- -->, `GoString`<!-- -->, …), and the operator and language constants. Importing them from here, instead of installing `sh-ast` separately, means a rule always gets the same `sh-ast` version and module instance as the language that produced its syntax. Under 0.x a different `sh-ast` minor is a breaking change, and records from one copy are not guaranteed to be accepted by another.
-
-This entry point tracks the plugin's pinned `sh-ast` minor, so an `sh-ast` 0.x minor bump is a minor release of this plugin. It never wraps or renames anything: every name has `sh-ast`<!-- -->'s own contract. Rules analyze lint-view words through `context.sourceCode.resolveWord(word)`<!-- -->, which supplies the word's grammar context. Raw syntax analysis lives in `@eslint-sh/eslint-plugin/syntax/analyze`<!-- -->, separate from the lint view.
-
-The low-level `printSync` keeps upstream behavior, including changes to literal vertical tabs and form feeds. It does not apply the high-level content refusal used by `format` and `ShellSourceCode.getPrintedReplacement`<!-- -->; callers printing directly must account for that loss.
-
-
-</td></tr>
-<tr><td>
-
-[eslint-plugin-syntax-analyze](./eslint-plugin-syntax-analyze.md)
-
-
-</td><td>
-
-The faithful shell analysis surface (`@eslint-sh/eslint-plugin/syntax/analyze`<!-- -->): the complete public surface of `sh-ast/analyze`<!-- -->, re-exported unchanged from the very `sh-ast` instance this plugin's language parses with.
-
-It provides `enumerateCommands`<!-- -->, `resolveArgv0` (whose `chainIndices` locate a resolved command's arguments in its site's `argv`<!-- -->), `DEFAULT_TRANSPARENT_WRAPPERS`<!-- -->, `WrapperSpec`<!-- -->, the raw `resolveWord(Node)`<!-- -->, and the named operator constants with `rawOperator` for comparing and constructing the operator values those records carry. All of it works on the faithful records from `@eslint-sh/eslint-plugin/syntax`<!-- -->. For lint-view Word nodes, rules use `context.sourceCode.resolveWord(word)`<!-- -->, whose default policy comes from grammar position. This raw analyzer retains upstream defaults and never infers lint-view context.
-
-Like `@eslint-sh/eslint-plugin/syntax`<!-- -->, it tracks the plugin's pinned `sh-ast` minor and never wraps or renames anything.
-
-
-</td></tr>
-<tr><td>
-
 [eslint-sh](./eslint-sh.md)
 
 
 </td><td>
-
-
-</td></tr>
-<tr><td>
-
-[eslint-sh-syntax](./eslint-sh-syntax.md)
-
-
-</td><td>
-
-The faithful shell syntax surface (`eslint-sh/syntax`<!-- -->): `@eslint-sh/eslint-plugin/syntax`<!-- -->, re-exported unchanged. It is the complete public surface of `sh-ast`<!-- -->'s root entry point, taken from the same `sh-ast` instance the plugin's language parses with, so a project that installs only `eslint-sh` can edit or analyze faithful syntax without installing `sh-ast` itself.
-
-It tracks the plugin's pinned `sh-ast` minor, so an `sh-ast` 0.x minor bump is a minor release of this package.
-
-
-</td></tr>
-<tr><td>
-
-[eslint-sh-syntax-analyze](./eslint-sh-syntax-analyze.md)
-
-
-</td><td>
-
-The faithful shell analysis surface (`eslint-sh/syntax/analyze`<!-- -->): `@eslint-sh/eslint-plugin/syntax/analyze`<!-- -->, re-exported unchanged. It is the complete public surface of `sh-ast/analyze`<!-- -->, taken from the same `sh-ast` instance the plugin's language parses with. Its `resolveWord` takes a faithful syntax record and retains upstream defaults. Rules resolve lint-view words through `context.sourceCode.resolveWord(word)`<!-- -->, which supplies grammar-position defaults.
-
-It tracks the plugin's pinned `sh-ast` minor, so an `sh-ast` 0.x minor bump is a minor release of this package.
 
 
 </td></tr>

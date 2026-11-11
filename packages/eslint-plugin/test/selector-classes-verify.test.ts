@@ -114,7 +114,7 @@ function observeSelector(code: string, selector: string): ISelectorObservation {
           context.report({ node, messageId: 'selected' });
         },
         'File:exit'() {
-          sites.push(...context.sourceCode.getCommandSites().map((site) => site.node));
+          sites.push(...context.sourceCode.getCommandInventory().commands.map((site) => site.node));
         },
       };
     },

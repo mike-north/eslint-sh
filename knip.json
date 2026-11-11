@@ -1,5 +1,8 @@
 {
   "$schema": "https://unpkg.com/knip@5/schema.json",
+  "ignoreIssues": {
+    "packages/eslint-plugin/src/command-harvest/harvest-commands.ts": ["types"]
+  },
   "workspaces": {
     ".": {
       "entry": ["shared/configuration-message.ts", "shared/shell-dialect.ts"]

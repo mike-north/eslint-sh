@@ -77,7 +77,7 @@ describe('the real npm tarball ships the custom-rule tutorial (criterion 4, pack
 });
 
 describe('the real npm tarball ships every exports target (https://github.com/mike-north/eslint-sh/issues/111, criterion 1)', () => {
-  it('packs the file behind each condition of each package.json exports entry, including the syntax subpaths', () => {
+  it('packs the file behind each condition of each package.json exports entry, without obsolete forwarding subpaths', () => {
     const manifest = JSON.parse(readFileSync(join(packageDir, 'package.json'), 'utf8')) as {
       exports: Record<string, Record<string, string>>;
     };
@@ -86,15 +86,8 @@ describe('the real npm tarball ships every exports target (https://github.com/mi
     );
     const packedPaths = readPackedPaths();
 
-    // The subpaths this issue adds are among the targets checked below.
-    expect(targets).toEqual(
-      expect.arrayContaining([
-        'dist/eslint-plugin-syntax.d.ts',
-        'dist/syntax/index.js',
-        'dist/eslint-plugin-syntax-analyze.d.ts',
-        'dist/syntax/analyze.js',
-      ]),
-    );
+    expect(Object.keys(manifest.exports)).toEqual(['.']);
+    expect(packedPaths.some((path) => path.startsWith('dist/syntax/'))).toBe(false);
     for (const target of targets) {
       expect(packedPaths).toContain(target);
     }

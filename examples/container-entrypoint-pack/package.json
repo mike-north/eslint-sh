@@ -18,11 +18,13 @@
   ],
   "devDependencies": {
     "@eslint-sh/eslint-plugin": "workspace:*",
-    "eslint": "^10.7.0"
+    "eslint": "^10.7.0",
+    "sh-analysis": "^0.1.0"
   },
   "peerDependencies": {
     "@eslint-sh/eslint-plugin": "^0.9.0",
-    "eslint": "^10.2.0"
+    "eslint": "^10.2.0",
+    "sh-analysis": "^0.1.0"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",

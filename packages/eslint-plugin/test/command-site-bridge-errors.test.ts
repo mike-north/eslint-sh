@@ -13,14 +13,15 @@
  *
  * @see ../src/language/command-resolution.ts — TSDoc `@throws` of each function
  */
-import { parseWithPositionsSync } from 'sh-ast';
+import { LangZsh, parseWithPositionsSync } from 'sh-ast';
 import { describe, expect, it } from 'vitest';
 import {
   buildCommandSiteIndex,
   rawCallExprFor,
   viewCommandSites,
+  viewCommandInventory,
 } from '../src/language/command-resolution.js';
-import { adaptSyntaxFile } from '../src/language/syntax-view.js';
+import { adaptSyntaxFile, syntaxForNode } from '../src/language/syntax-view.js';
 import type { ShellFile, ShellNode } from '../src/language/syntax-view.js';
 
 /** Projects `source` exactly as the language's parser does. */
@@ -92,4 +93,37 @@ describe('rawCallExprFor', () => {
       'ESLINT_SH_CALL_NODE',
     );
   });
+});
+
+it('refuses a foreign opaque construct instead of dropping its uncertainty', () => {
+  const code = 'echo "${a[(r)raw]}"\n';
+  const parsed = parseWithPositionsSync(code, { Variant: LangZsh });
+  const file = adaptSyntaxFile(parsed.File, code, parsed.Positions);
+  const index = buildCommandSiteIndex(file);
+  // Isolate the uncertainty association failure from the independently tested site association.
+  expectThrown(
+    () => viewCommandInventory(viewOf('echo hi\n'), { ...index, sites: [] }),
+    Error,
+    'command uncertainty has no node in the lint view of this file',
+    'ESLINT_SH_COMMAND_UNCERTAINTY_VIEW',
+  );
+});
+
+it('maps an uncertainty whose node is not a FlagsArithm to its lint view (a future analysis reason must not fail linting)', () => {
+  const file = viewOf('echo hi\n');
+  const stmt = file.stmts[0] as unknown as { cmd: ShellNode };
+  const syntax = syntaxForNode(stmt.cmd);
+  if (syntax?.Type !== 'CallExpr') throw new Error('fixture: expected a CallExpr');
+  const base = buildCommandSiteIndex(file);
+  const index = {
+    ...base,
+    uncertainties: [
+      // Stands in for a reason sh-analysis may add later, reported on another node type.
+      { reason: 'opaque-zsh-subscript', node: syntax, context: [] },
+    ],
+  } as unknown as Parameters<typeof viewCommandInventory>[1];
+  const inventory = viewCommandInventory(file, index);
+  expect(inventory.uncertainties).toHaveLength(1);
+  expect(inventory.uncertainties[0]?.node).toBe(stmt.cmd);
+  expect(inventory.uncertainties[0]?.node.type).toBe('CallExpr');
 });

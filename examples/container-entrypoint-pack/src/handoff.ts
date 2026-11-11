@@ -14,7 +14,7 @@
  * command is not one: the question is whether the shell is replaced, not whether it stops.
  */
 import type { ShellNodeOf, ShellSourceCode, WrapperSpec } from '@eslint-sh/eslint-plugin';
-import { DEFAULT_TRANSPARENT_WRAPPERS } from '@eslint-sh/eslint-plugin/syntax/analyze';
+import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-analysis';
 
 /** Words that may precede `exec` without changing what it does. */
 const TRANSPARENT_BEFORE_EXEC: ReadonlySet<string> = new Set(['command', 'builtin']);

@@ -13,10 +13,14 @@
  * `git` counts only for the subcommands that talk to a remote (`fetch`,
  * `clone`, `pull`, `push`), found after git's own global options
  * (`git -C dir fetch`).
+ *
+ * This policy checks represented, statically identified commands. Opaque executable
+ * syntax is outside that named-command scope; no-dynamic-invocation reports those
+ * inventory limits when a project requires execution completeness.
  */
 import { configurationMessage } from '../configuration-message.js';
-import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
-import type { WrapperSpec } from 'sh-ast/analyze';
+import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-analysis';
+import type { WrapperSpec } from 'sh-analysis';
 import { createRule } from './create-rule.js';
 import { WRAPPER_RULE_MESSAGES, buildWrapperRule } from './create-wrapper-rule.js';
 import type {
@@ -224,9 +228,11 @@ const STRING_LIST_SCHEMA = {
 
 /**
  * The JSON-expressible form of a `WrapperSpec`, for the `wrapper` option.
- * `noArgFlagPattern` (a `RegExp`) and the legacy `skipAssignmentOperands` are
- * left out; a rule pack that needs them binds its wrapper with
- * `createWrapperRule` instead.
+ * Assignment-like operands are skipped only under an explicit
+ * `assignmentOperands` grammar (`shell-identifier`, `env`, or `sudo`);
+ * omission leaves them available as command candidates. `noArgFlagPattern`
+ * is a `RegExp`, so a rule pack needing a flag pattern binds its wrapper
+ * with `createWrapperRule` instead of JSON configuration.
  */
 const WRAPPER_SPEC_SCHEMA = {
   type: 'object',

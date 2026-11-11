@@ -11,7 +11,7 @@
  *
  * The rule asks, never decides:
  *
- * - Every command in the file comes from `ShellSourceCode.getCommandSites`,
+ * - Represented commands come from `ShellSourceCode.getCommandInventory().commands`,
  *   so commands nested in command substitutions, process substitutions,
  *   pipelines and function bodies are all checked, each once.
  * - Which command each one runs comes from `resolveInvokedCommand`, which
@@ -20,7 +20,9 @@
  *   reports. `'embedded-command'` reports as `embeddedCommand`; every other
  *   reason (an expansion, a glob, a tilde, an unrecognized wrapper flag, …)
  *   reports as `dynamicInvocation`.
- * - The wrappers followed are `sh-ast/analyze`'s defaults, Bash's `builtin`,
+ * - Opaque executable syntax reports independently at the original construct.
+ *   Dispatcher exemptions permit computed argv words, never embedded opaque code.
+ * - The wrappers followed are `sh-analysis`'s defaults, Bash's `builtin`,
  *   shells invoked as commands (so `bash -c` is an embedded command and
  *   `bash script.sh` runs `script.sh`), and the shared project wrapper facts.
  *
@@ -30,8 +32,8 @@
  * command word. The rule offers no fix and no suggestion; choosing the
  * command is a human decision.
  */
-import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
-import type { CommandContext, WrapperSpec } from 'sh-ast/analyze';
+import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-analysis';
+import type { CommandContext, WrapperSpec } from 'sh-analysis';
 
 import { resolveTransparentWrappers } from './resolve-transparent-wrappers.js';
 import { createRule } from './create-rule.js';
@@ -47,7 +49,8 @@ const RULE_NAME = 'no-dynamic-invocation';
  *
  * @internal
  */
-export type NoDynamicInvocationMessageId = 'dynamicInvocation' | 'embeddedCommand';
+export type NoDynamicInvocationMessageId =
+  'dynamicInvocation' | 'embeddedCommand' | 'opaqueExecutable';
 
 /**
  * The rule's single options object.
@@ -115,6 +118,8 @@ export const noDynamicInvocation = createRule<
     ],
     defaultOptions: [{ allowInFunctions: [] }],
     messages: {
+      opaqueExecutable:
+        'This syntax contains opaque executable text, so its commands cannot be statically reviewed. Write the commands directly instead.',
       dynamicInvocation:
         'The command this runs is not known until run time, so the script cannot be statically reviewed. Name the command with a literal word instead.',
       embeddedCommand:
@@ -130,7 +135,12 @@ export const noDynamicInvocation = createRule<
 
     return {
       File() {
-        for (const site of sourceCode.getCommandSites()) {
+        const inventory = sourceCode.getCommandInventory();
+        // Dispatcher exemptions cover computed argv words, never opaque embedded code.
+        for (const uncertainty of inventory.uncertainties) {
+          context.report({ node: uncertainty.node, messageId: 'opaqueExecutable' });
+        }
+        for (const site of inventory.commands) {
           const { effective } = site.resolveInvokedCommand({ transparentWrappers });
           if (effective.static) continue;
           if (effective.reason === 'embedded-command') {

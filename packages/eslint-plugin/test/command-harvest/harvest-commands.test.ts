@@ -1,6 +1,6 @@
 /**
  * The internal command harvest (issue #97 criterion 1): the external commands
- * a file uses, each with its first use, built on `getCommandSites` and
+ * a file uses, each with its first use, built on `getCommandInventory` and
  * `resolveInvokedCommand`.
  *
  * Expected names are read off each fixture by hand: a command is any static
@@ -11,7 +11,7 @@
  * @see https://www.gnu.org/software/bash/manual/bash.html#Command-Substitution
  * @see https://www.gnu.org/software/bash/manual/bash.html#Shell-Functions
  */
-import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
+import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-analysis';
 import { describe, expect, it } from 'vitest';
 import { harvestCommands } from '../../src/command-harvest/harvest-commands.js';
 import type { HarvestCommandsOptions } from '../../src/command-harvest/harvest-commands.js';
@@ -24,7 +24,7 @@ function namesIn(
   languageOptions?: ShellLanguageOptions,
   options?: HarvestCommandsOptions,
 ): string[] {
-  return [...harvestCommands(sourceCodeFor(code, languageOptions), options).keys()];
+  return [...harvestCommands(sourceCodeFor(code, languageOptions), options).commands.keys()];
 }
 
 describe('harvestCommands', () => {
@@ -155,7 +155,7 @@ describe('harvestCommands', () => {
   describe('first-use node', () => {
     it('is the command word of the first invocation', () => {
       const code = 'echo a\njq .\njq -r .\n';
-      const jq = harvestCommands(sourceCodeFor(code)).get('jq');
+      const jq = harvestCommands(sourceCodeFor(code)).commands.get('jq');
       // `jq` of the first `jq .` spans offsets 7–9.
       expect(jq?.node.type).toBe('Word');
       expect(jq?.node.range).toEqual([7, 9]);
@@ -164,7 +164,7 @@ describe('harvestCommands', () => {
 
     it('is the wrapped word for a command reached through a wrapper', () => {
       const code = 'sudo -u x curl a\n';
-      const harvested = harvestCommands(sourceCodeFor(code));
+      const harvested = harvestCommands(sourceCodeFor(code)).commands;
       // `sudo` is offsets 0–4; `curl` is offsets 10–14.
       expect(harvested.get('sudo')?.node.range).toEqual([0, 4]);
       expect(harvested.get('curl')?.node.range).toEqual([10, 14]);
@@ -172,7 +172,7 @@ describe('harvestCommands', () => {
 
     it('is the word at its own argv position through a multi-wrapper chain', () => {
       const code = 'sudo -u x env FOO=1 jq .\n';
-      const harvested = harvestCommands(sourceCodeFor(code));
+      const harvested = harvestCommands(sourceCodeFor(code)).commands;
       // `sudo` is offsets 0–4, `env` 10–13, and `jq` 20–22; `x` and `FOO=1` are never commands.
       expect([...harvested.keys()]).toEqual(['sudo', 'env', 'jq']);
       expect(harvested.get('sudo')?.node.range).toEqual([0, 4]);
@@ -183,7 +183,7 @@ describe('harvestCommands', () => {
     it('is inside the substitution for a command first used in $(…)', () => {
       const code = 'x=$(date)\ndate\n';
       // `date` inside `$(…)` is offsets 4–8, before the bare `date` at 10.
-      expect(harvestCommands(sourceCodeFor(code)).get('date')?.node.range).toEqual([4, 8]);
+      expect(harvestCommands(sourceCodeFor(code)).commands.get('date')?.node.range).toEqual([4, 8]);
     });
   });
 });

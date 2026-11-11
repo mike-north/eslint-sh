@@ -72,7 +72,7 @@ sh.configs.imaginary;
 plugin.defineShellRule(123);
 // @ts-expect-error Source classes are not root runtime constructors.
 new sh.ShellSourceCode();
-// @ts-expect-error Raw syntax resolution belongs to the syntax/analyze subpath.
+// @ts-expect-error Raw word resolution belongs to sh-analysis; the plugin root does not export it.
 plugin.resolveWord;
 `;
 

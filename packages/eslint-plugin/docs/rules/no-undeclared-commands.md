@@ -140,3 +140,7 @@ shellcheck has no equivalent. It checks how a script uses commands, not which co
 script may depend on, and it has no notion of a project's declaration convention to compare
 against. A dependency manifest is project policy, which is the kind of rule shellcheck cannot be
 configured to express.
+
+Opaque executable syntax is exposed separately in the source command inventory.
+This rule reports known undeclared dependencies even when opaque syntax prevents
+an exhaustive inventory; absence of reports does not prove dependency completeness.

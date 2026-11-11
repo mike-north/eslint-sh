@@ -4,7 +4,7 @@
 
 ## ShellCommandSite.resolveInvokedCommand() method
 
-Follows this command's argv0 through transparent wrappers (`env`<!-- -->, `sudo`<!-- -->, `nohup`<!-- -->, `exec`<!-- -->, …) and returns `sh-ast/analyze`<!-- -->'s `resolveArgv0` result. Same answer as `ShellSourceCode.resolveInvokedCommand(node, options)`<!-- -->; both read the same per-file index.
+Follows this command's argv0 through transparent wrappers (`env`<!-- -->, `sudo`<!-- -->, `nohup`<!-- -->, `exec`<!-- -->, …) and returns `sh-analysis`<!-- -->'s `resolveArgv0` result. Same answer as `ShellSourceCode.resolveInvokedCommand(node, options)`<!-- -->; both read the same per-file index.
 
 **Signature:**
 
@@ -42,7 +42,7 @@ ResolveArgv0Options
 
 </td><td>
 
-_(Optional)_ Forwarded to `resolveArgv0` unchanged. `transparentWrappers` replaces `sh-ast/analyze`<!-- -->'s `DEFAULT_TRANSPARENT_WRAPPERS`<!-- -->; spread the defaults into the array to extend them instead.
+_(Optional)_ Forwarded to `resolveArgv0` unchanged. `transparentWrappers` replaces `sh-analysis`<!-- -->'s `DEFAULT_TRANSPARENT_WRAPPERS`<!-- -->; spread the defaults into the array to extend them instead.
 
 
 </td></tr>
@@ -56,5 +56,5 @@ A new result on every call. Its `chain` and `chainIndices` arrays belong to the 
 
 ## Exceptions
 
-`ShAnalyzeInvalidWrapperSpecError` (`SH_AST_ANALYZE_INVALID_WRAPPER_SPEC`<!-- -->, from `sh-ast/analyze`<!-- -->) when `options.transparentWrappers` contains a malformed entry.
+`ShAnalyzeInvalidWrapperSpecError` (`SH_ANALYSIS_INVALID_WRAPPER_SPEC`<!-- -->, from `sh-analysis`<!-- -->) when `options.transparentWrappers` contains a malformed entry.
 

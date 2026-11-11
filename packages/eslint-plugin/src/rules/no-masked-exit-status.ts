@@ -84,8 +84,8 @@
  * `-r` (and `readonly` itself) forbids a later assignment, so those forms are
  * split into the declaration, the assignment, then `readonly <names>`.
  */
-import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
-import type { WrapperSpec } from 'sh-ast/analyze';
+import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-analysis';
+import type { WrapperSpec } from 'sh-analysis';
 
 import { resolveTransparentWrappers } from './resolve-transparent-wrappers.js';
 import type { ShellFile, ShellNode, ShellNodeOf } from '../language/syntax-view.js';

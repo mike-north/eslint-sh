@@ -8,13 +8,13 @@
  * @see https://github.com/mike-north/eslint-sh/issues/90
  */
 import type { Rule } from 'eslint';
-import * as analyze from 'sh-ast/analyze';
+import * as analyze from 'sh-analysis';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { ShellNode, ShellSourceCode } from '../src/index.js';
 import { verifyShell } from './helpers.js';
 
-vi.mock('sh-ast/analyze', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('sh-ast/analyze')>();
+vi.mock('sh-analysis', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('sh-analysis')>();
   return { ...actual, enumerateCommands: vi.fn(actual.enumerateCommands) };
 });
 
@@ -64,7 +64,7 @@ it('builds a separate index for each linted file', () => {
 
 it('indexes sites by the raw CallExpr object analysis reports as site.node', () => {
   lintAskingEveryCommand('jq . ; ls\n');
-  const sites = enumerateCommands.mock.results[0]?.value as analyze.CommandSite[];
+  const sites = (enumerateCommands.mock.results[0]?.value as analyze.CommandInventory).commands;
   // Each site must be keyed by the parser's own CallExpr object, which is a
   // Type-tagged syntax record, not a lowercase lint view node.
   expect(sites.map((site) => site.node.Type)).toEqual(['CallExpr', 'CallExpr']);
@@ -83,11 +83,11 @@ it('shares one enumeration between getCommandSites and the per-node helpers (iss
       const sourceCode = context.sourceCode as unknown as ShellSourceCode;
       return {
         CallExpr(node: Rule.Node) {
-          sitesSeen.push(sourceCode.getCommandSites());
+          sitesSeen.push(sourceCode.getCommandInventory().commands);
           sourceCode.getCommandName(node as unknown as ShellNode);
         },
         'File:exit'() {
-          sitesSeen.push(sourceCode.getCommandSites());
+          sitesSeen.push(sourceCode.getCommandInventory().commands);
         },
       };
     },
@@ -110,8 +110,8 @@ it('enumerates lazily on the first getCommandSites call (issue #108)', () => {
       return {
         'File:exit'() {
           expect(enumerateCommands).not.toHaveBeenCalled();
-          sourceCode.getCommandSites();
-          sourceCode.getCommandSites();
+          sourceCode.getCommandInventory();
+          sourceCode.getCommandInventory();
         },
       };
     },

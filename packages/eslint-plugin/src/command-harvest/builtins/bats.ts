@@ -22,7 +22,7 @@
  *
  * @see https://bats-core.readthedocs.io/en/stable/writing-tests.html
  */
-import type { WrapperSpec } from 'sh-ast/analyze';
+import type { WrapperSpec } from 'sh-analysis';
 
 /**
  * Every helper function bats-core provides to test files.

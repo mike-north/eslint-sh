@@ -4,7 +4,7 @@
 
 ## ShellSourceCode.resolveWordText() method
 
-The text-only form of [ShellSourceCode.resolveWord()](./eslint-plugin.shellsourcecode.resolveword.md)<!-- -->: returns its text exactly when static, otherwise `null`<!-- -->. Both methods share one policy path through `sh-ast/analyze`<!-- -->.
+The text-only form of [ShellSourceCode.resolveWord()](./eslint-plugin.shellsourcecode.resolveword.md)<!-- -->: returns its text exactly when static, otherwise `null`<!-- -->. Both methods share one policy path through `sh-analysis`<!-- -->.
 
 **Signature:**
 

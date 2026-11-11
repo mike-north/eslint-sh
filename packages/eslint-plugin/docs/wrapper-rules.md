@@ -136,7 +136,7 @@ chain, outermost first: `retry sudo curl x` runs `retry`, then `sudo`, then `cur
 ### Declaring the wrapper's options
 
 A wrapper given as a string is assumed to take no options of its own, so the word after it is
-the command it runs. When your wrapper has options, give a `WrapperSpec` (from `sh-ast/analyze`,
+the command it runs. When your wrapper has options, give a `WrapperSpec` (from `sh-analysis`,
 re-exported by this package) that declares them:
 
 ```js

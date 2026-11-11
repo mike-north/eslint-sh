@@ -14,7 +14,7 @@ export const requireAudit = createWrapperRule({
   wrapper: 'audit-run',
 });
 ```
-The rule declares `meta.languages: ["sh/sh"]`<!-- -->, takes no options (the config is bound here), and reports with message id `unwrappedCommand`<!-- -->, naming the command and the wrapper. Its `meta.docs.url` and `meta.docs.description` default to this package's wrapper-rules page and a sentence naming the policy; `config.docs` overrides either. A listed command is wrapped when the wrapper encloses it in `sh-ast/analyze`<!-- -->'s transparent-wrapper chain, so `audit-run sudo kubectl apply` is wrapped. Command and wrapper words written as paths match by basename (`/usr/bin/kubectl`<!-- -->). Commands inside `$(…)`<!-- -->, functions, and pipelines are checked; a command whose name or subcommand is not static is not reported.
+The rule declares `meta.languages: ["sh/sh"]`<!-- -->, takes no options (the config is bound here), and reports with message id `unwrappedCommand`<!-- -->, naming the command and the wrapper. Its `meta.docs.url` and `meta.docs.description` default to this package's wrapper-rules page and a sentence naming the policy; `config.docs` overrides either. A listed command is wrapped when the wrapper encloses it in `sh-analysis`<!-- -->'s transparent-wrapper chain, so `audit-run sudo kubectl apply` is wrapped. Command and wrapper words written as paths match by basename (`/usr/bin/kubectl`<!-- -->). Commands inside `$(…)`<!-- -->, functions, and pipelines are checked; a command whose name or subcommand is not static is not reported.
 
 **Signature:**
 

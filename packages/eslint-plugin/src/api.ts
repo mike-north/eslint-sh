@@ -20,9 +20,23 @@ export type {
   ShellLanguageOptionsJSON,
 } from './language/shell-language-options.js';
 
-export type { Argv0Resolution } from 'sh-ast/analyze';
-export type { CommandContext, ResolveArgv0Options, WordResolution } from 'sh-ast/analyze';
-export type { ShellCommandSite } from './language/command-resolution.js';
+/*
+ * Types defined by `sh-analysis` and re-exported (type-only) solely because they appear in this
+ * plugin's own public signatures, so a rule author can name them without a second import:
+ * - `Argv0Resolution`: result of `ShellCommandSite#resolveInvokedCommand` and
+ *   `ShellSourceCode#resolveInvokedCommand`.
+ * - `ResolveArgv0Options`: the options parameter of those same two methods.
+ * - `CommandContext`: the `context` frames of `ShellCommandSite` and `ShellCommandUncertainty`.
+ * - `WordResolution`: `ShellCommandSite#argv`/`argv0` and the result of `ShellSourceCode#resolveWord`.
+ * They are contract, not a forwarding surface: sh-analysis keeps ownership of their meaning.
+ */
+export type { Argv0Resolution } from 'sh-analysis';
+export type { CommandContext, ResolveArgv0Options, WordResolution } from 'sh-analysis';
+export type {
+  ShellCommandSite,
+  ShellCommandInventory,
+  ShellCommandUncertainty,
+} from './language/command-resolution.js';
 export type {
   ShellComment,
   ShellFile,
@@ -64,7 +78,11 @@ export type {
   WrapperRuleLocalOperand,
   WrapperRuleSubcommands,
 } from './rules/create-wrapper-rule.js';
-export type { WrapperSpec } from 'sh-ast/analyze';
+/*
+ * `WrapperSpec` is defined by `sh-analysis` and re-exported (type-only) solely because it appears
+ * in this plugin's public signatures: `WrapperRuleConfig#wrapper` and `resolveTransparentWrappers`.
+ */
+export type { WrapperSpec } from 'sh-analysis';
 
 /* eslint-disable @api-extractor-tools/public-on-non-exported -- `plugin` is exported below as
    `export default plugin`; the rule only recognizes inline exports. */

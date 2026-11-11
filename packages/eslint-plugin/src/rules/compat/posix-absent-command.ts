@@ -22,8 +22,8 @@
  * directly. Anything else, including a version captured in another variable,
  * reports.
  */
-import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
-import type { WrapperSpec } from 'sh-ast/analyze';
+import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-analysis';
+import type { WrapperSpec } from 'sh-analysis';
 
 import { resolveTransparentWrappers } from '../resolve-transparent-wrappers.js';
 import type { TransparentWrappersBindingContext } from '../resolve-transparent-wrappers.js';
@@ -33,7 +33,7 @@ import { BUILTIN_WRAPPER } from '../transparent-wrappers.js';
 
 /**
  * The wrappers followed to find the command an invocation runs:
- * `sh-ast/analyze`'s defaults (which include `command`) plus Bash's `builtin`.
+ * `sh-analysis`'s defaults (which include `command`) plus Bash's `builtin`.
  */
 const TRANSPARENT_WRAPPERS: readonly WrapperSpec[] = [
   ...DEFAULT_TRANSPARENT_WRAPPERS,

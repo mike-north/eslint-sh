@@ -7,8 +7,8 @@ import * as publishedRoot from '@eslint-sh/eslint-plugin';
 import * as umbrellaRoot from '../../eslint-sh/dist/index.js';
 import { defineShellRule, commentPragma } from '../src/index.js';
 import type { DeclaredCommand, ShellRuleContext, ShellNode } from '../src/index.js';
-import { parseSync } from '../src/syntax/index.js';
-import { resolveWord as analyzeWord } from '../src/syntax/analyze.js';
+import { parseSync } from 'sh-ast';
+import { resolveWord as analyzeWord } from 'sh-analysis';
 import { childNodes } from '../src/language/syntax-view.js';
 import { typeFixtureDiagnostics } from './type-fixture.js';
 

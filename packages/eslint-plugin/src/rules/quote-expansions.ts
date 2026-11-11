@@ -38,7 +38,7 @@
  * autofix, because a script may rely on the splitting (for example
  * `$CFLAGS` holding several flags), and only its author can say so.
  */
-import { DashHdoc, Hdoc } from 'sh-ast/analyze';
+import { DashHdoc, Hdoc } from 'sh-ast';
 import type { ShellNode, ShellNodeOf } from '../language/syntax-view.js';
 import { createRule } from './create-rule.js';
 import { isBashIntegerVariable } from './bash-variable-semantics.js';

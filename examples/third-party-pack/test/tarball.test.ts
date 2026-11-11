@@ -25,6 +25,8 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createRealTempDir } from './project-paths.js';
 
+import { candidateDependencyOverrides } from '../../../packages/eslint-plugin/test/candidate/dependencies.js';
+
 const packDir = join(dirname(fileURLToPath(import.meta.url)), '..');
 const pluginDir = join(packDir, '..', '..', 'packages', 'eslint-plugin');
 
@@ -126,7 +128,13 @@ beforeAll(() => {
   projectDir = createRealTempDir(tmpdir(), 'example-pack-project-');
   writeFileSync(
     join(projectDir, 'package.json'),
-    JSON.stringify({ name: 'pack-consumer', version: '1.0.0', private: true, type: 'module' }),
+    JSON.stringify({
+      name: 'pack-consumer',
+      version: '1.0.0',
+      private: true,
+      type: 'module',
+      overrides: candidateDependencyOverrides(),
+    }),
   );
   execFileSync(
     'npm',

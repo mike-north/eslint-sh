@@ -31,7 +31,7 @@ the same PR.
 
 ## Building
 
-- Toolchain: Node 22 (`.nvmrc` pins 22.13), pnpm 12.16.1 (from `packageManager`);
+- Toolchain: Node 22 (`.nvmrc` pins 22.14), pnpm 12.16.1 (from `packageManager`);
   `engine-strict` is on. No Go/WASM in this repo — the parser is the external `sh-ast` npm dependency
   (published from `mike-north/sh-ast`); this repo just consumes it.
 - Commands: `pnpm install` → `pnpm build` → `pnpm check` → `pnpm test` (root, Nx-cached).

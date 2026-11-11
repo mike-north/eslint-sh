@@ -1,6 +1,6 @@
 /**
- * `ShellSourceCode#getCommandSites` (issue #108): every command invocation in
- * a file as an `sh-ast/analyze` `CommandSite` re-expressed in lint-view
+ * `ShellSourceCode#getCommandInventory` (issue #108): every command invocation in
+ * a file as an `sh-analysis` `CommandSite` re-expressed in lint-view
  * terms. Every case runs through a real ESLint `Linter` with an in-test rule
  * that reads `context.sourceCode`, so the sites are checked against the very
  * `CallExpr` nodes ESLint hands to rule visitors.
@@ -21,8 +21,8 @@
  * @see https://www.gnu.org/software/bash/manual/html_node/Quoting.html
  */
 import type { Rule } from 'eslint';
-import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
-import type * as Analyze from 'sh-ast/analyze';
+import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-analysis';
+import type * as Analyze from 'sh-analysis';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import type {
   Argv0Resolution,
@@ -40,7 +40,7 @@ import { verifyShell } from './helpers.js';
 interface ILintObservation {
   /** `CallExpr` nodes in the order ESLint's traversal passed them to the visitor. */
   readonly visited: ShellNode[];
-  /** `getCommandSites()` read once the whole file has been visited. */
+  /** `getCommandInventory().commands` read once the whole file has been visited. */
   readonly sites: readonly ShellCommandSite[];
   /** The file's `ShellSourceCode`, for comparing against the per-node helpers. */
   readonly sourceCode: ShellSourceCode;
@@ -61,7 +61,7 @@ function lintObservingSites(code: string): ILintObservation {
           visited.push(node as unknown as ShellNode);
         },
         'File:exit'() {
-          sites = sourceCode.getCommandSites();
+          sites = sourceCode.getCommandInventory().commands;
         },
       };
     },
@@ -170,7 +170,7 @@ describe('shared sites are immutable, so one rule cannot change what another rea
 
   /**
    * Lints `code` with two rules: `corrupt` tries every write a rule could make
-   * through `getCommandSites()` and `resolveInvokedCommand()`, recording
+   * through `getCommandInventory().commands` and `resolveInvokedCommand()`, recording
    * whether each one took effect, before `observe` reads the same file's data.
    * `Reflect.set`/`Reflect.deleteProperty` report a refused write as `false`
    * rather than throwing, so every attempt runs.
@@ -184,9 +184,9 @@ describe('shared sites are immutable, so one rule cannot change what another rea
         const sourceCode = context.sourceCode as unknown as ShellSourceCode;
         return {
           File() {
-            expect(sourceCode.getCommandSites()).toHaveLength(2);
-            const [sudo, date] = sourceCode.getCommandSites();
-            const sites: unknown[] = sourceCode.getCommandSites() as unknown[];
+            expect(sourceCode.getCommandInventory().commands).toHaveLength(2);
+            const [sudo, date] = sourceCode.getCommandInventory().commands;
+            const sites: unknown[] = sourceCode.getCommandInventory().commands as unknown[];
             attempts['sites array: push'] = Reflect.set(sites, sites.length, sudo);
             attempts['site.argv0: replace'] = Reflect.set(sudo, 'argv0', {});
             attempts['argv0.text: rewrite'] = Reflect.set(sudo.argv0, 'text', 'evil');
@@ -216,7 +216,7 @@ describe('shared sites are immutable, so one rule cannot change what another rea
             names.push(sourceCode.getCommandName(call));
           },
           'File:exit'() {
-            observed = { sites: sourceCode.getCommandSites(), invoked, names };
+            observed = { sites: sourceCode.getCommandInventory().commands, invoked, names };
           },
         };
       },
@@ -286,7 +286,9 @@ describe('shared sites are immutable, so one rule cannot change what another rea
 describe('criterion 2: enumeration is shared and computed once', () => {
   it('returns the identical array on every call', () => {
     const { sourceCode } = lintObservingSites('ls\n');
-    expect(sourceCode.getCommandSites()).toBe(sourceCode.getCommandSites());
+    expect(sourceCode.getCommandInventory().commands).toBe(
+      sourceCode.getCommandInventory().commands,
+    );
   });
 });
 
@@ -414,7 +416,7 @@ describe('criterion 6: multibyte text keeps exact ranges and argv texts', () => 
 });
 
 describe('criterion 8: types are re-exported from the package root', () => {
-  it('re-exports the sh-ast/analyze types ShellCommandSite is built from', () => {
+  it('re-exports the sh-analysis types ShellCommandSite is built from', () => {
     expectTypeOf<CommandContext>().toEqualTypeOf<Analyze.CommandContext>();
     expectTypeOf<WordResolution>().toEqualTypeOf<Analyze.WordResolution>();
     expectTypeOf<Argv0Resolution>().toEqualTypeOf<Analyze.Argv0Resolution>();

@@ -1,5 +1,5 @@
 /**
- * Wrapper data that built-in rules add to `sh-ast/analyze`'s
+ * Wrapper data that built-in rules add to `sh-analysis`'s
  * `DEFAULT_TRANSPARENT_WRAPPERS` when they ask
  * `ShellSourceCode.resolveInvokedCommand` which command an invocation runs.
  *
@@ -7,7 +7,7 @@
  * find the word a wrapper runs. No rule logic lives here, and no entry makes
  * a safety judgment. Each rule decides which of these entries it follows.
  */
-import type { WrapperSpec } from 'sh-ast/analyze';
+import type { WrapperSpec } from 'sh-analysis';
 
 /**
  * Bash's `builtin [shell-builtin [args …]]`: runs the named builtin, bypassing
@@ -15,7 +15,7 @@ import type { WrapperSpec } from 'sh-ast/analyze';
  * after it is the command it runs. Only the exact builtin name has these
  * semantics; an executable path with the same basename is an ordinary program.
  *
- * `sh-ast/analyze`'s default wrapper table leaves `builtin` out, so
+ * `sh-analysis`'s default wrapper table leaves `builtin` out, so
  * `builtin "$x"` would otherwise resolve to the static command `builtin`.
  *
  * @see https://www.gnu.org/software/bash/manual/bash.html#Bash-Builtins — `builtin`

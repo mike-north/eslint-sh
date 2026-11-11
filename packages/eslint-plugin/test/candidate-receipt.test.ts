@@ -27,18 +27,33 @@ function digest(value: string): string {
 }
 
 /** A minimal published candidate includes runtime, declarations, generated relationships, and both WASM assets. */
-function fixture() {
+function fixture(owner: 'sh-ast' | 'sh-analysis' = 'sh-ast') {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'eslint-sh-receipt-')));
   temporaryRoots.push(root);
   const packageDir = join(root, 'candidate');
-  const contents: Record<string, string> = {
-    'package.json': JSON.stringify({ name: 'sh-ast', version: '0.3.1', main: './dist/index.js' }),
-    'dist/index.js': 'export const candidate = true;',
-    'dist/sh-ast.d.ts': 'export declare const candidate: true;',
-    'generated/visitor-keys.js': 'export const visitorKeys = {};',
-    'shim/sh-ast.wasm': 'independent wasm fixture',
-    'shim/wasm_exec.js': 'independent runtime fixture',
-  };
+  const contents: Record<string, string> =
+    owner === 'sh-analysis'
+      ? {
+          'package.json': JSON.stringify({
+            name: owner,
+            version: '0.1.0',
+            main: './dist/index.js',
+          }),
+          'dist/index.js': 'export const analysis = true;',
+          'dist/index.d.ts': 'export declare const analysis: true;',
+        }
+      : {
+          'package.json': JSON.stringify({
+            name: 'sh-ast',
+            version: '0.3.1',
+            main: './dist/index.js',
+          }),
+          'dist/index.js': 'export const candidate = true;',
+          'dist/sh-ast.d.ts': 'export declare const candidate: true;',
+          'generated/visitor-keys.js': 'export const visitorKeys = {};',
+          'shim/sh-ast.wasm': 'independent wasm fixture',
+          'shim/wasm_exec.js': 'independent runtime fixture',
+        };
   for (const [name, value] of Object.entries(contents)) {
     const path = join(packageDir, name);
     mkdirSync(dirname(path), { recursive: true });
@@ -152,4 +167,34 @@ describe('candidate receipt boundary', () => {
     writeFileSync(data.receiptPath, readFileSync(join(data.packageDir, 'package.json')));
     expect(() => readCandidateReceipt(data.receiptPath)).toThrow('schemaVersion');
   });
+});
+
+/** Analysis has no Go/WASM assets, but its installed bytes are an equally explicit acceptance input. */
+it('binds an analysis receipt to analysis assets and rejects a syntax package substituted for it', () => {
+  const analysis = fixture('sh-analysis');
+  const receipt = readCandidateReceipt(analysis.receiptPath, 'sh-analysis');
+  expect(assertCandidatePackage(receipt, analysis.packageDir, false)).toBe(analysis.packageDir);
+  const syntax = fixture();
+  expect(() => assertCandidatePackage(receipt, syntax.packageDir, false)).toThrow();
+  writeFileSync(join(analysis.packageDir, 'dist/index.js'), 'stale analysis');
+  expect(() => assertCandidatePackage(receipt, analysis.packageDir, false)).toThrow(
+    'dist/index.js',
+  );
+});
+
+it('resolves import-only analysis from the real nested importer rather than the probe cwd', () => {
+  const top = fixture('sh-analysis');
+  const nested = fixture('sh-analysis');
+  const project = join(top.root, 'project');
+  const plugin = join(project, 'node_modules', 'plugin');
+  mkdirSync(join(plugin, 'node_modules'), { recursive: true });
+  symlinkSync(top.packageDir, join(project, 'node_modules', 'sh-analysis'));
+  symlinkSync(nested.packageDir, join(plugin, 'node_modules', 'sh-analysis'));
+  writeFileSync(
+    join(nested.packageDir, 'package.json'),
+    JSON.stringify({ name: 'sh-analysis', exports: { '.': { import: './dist/index.js' } } }),
+  );
+  expect(resolveCandidatePackage(join(plugin, 'dist', 'index.js'), 'sh-analysis')).toBe(
+    nested.packageDir,
+  );
 });

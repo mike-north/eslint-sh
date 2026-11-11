@@ -24,7 +24,7 @@ project's `"type"` field.
 ## 1. Pick a selector from the cookbook
 
 The cookbook's `:command` [launch class](./selectors.md#the-six-launch-classes) matches
-`CallExpr` nodes with a command word, exactly the calls in `sourceCode.getCommandSites()`.
+`CallExpr` nodes with a command word, exactly the calls in `sourceCode.getCommandInventory().commands`.
 An assignment-only statement such as `FOO=1` does not match; `FOO=1 jq .`, `true`, `:`, and
 dynamic invocations such as `"$tool" file` do. Select `CallExpr` directly to include
 assignment-only calls. This tutorial's rule listens on `:command`; `create()` then narrows further
@@ -57,7 +57,7 @@ selector-first ESLint rule.
  * domain-specific check).
  *
  * Flag words are resolved with `context.sourceCode.resolveWord`
- * (backed by `sh-ast/analyze`) rather than a
+ * (backed by `sh-analysis`) rather than a
  * hand-rolled scan: a word is only treated as a short-option cluster
  * when it is *statically* that string (bare or
  * quoted literal concatenations). Recursive (`r`/`R`) and force (`f`)
@@ -222,8 +222,9 @@ this package's test suite against a real `eslint` `Linter.verify()` run (not a h
 
 The `:command` listener above sees one `CallExpr` at a time. Some rules need every command in the
 file together with how each one is reached: inside which function, inside `$(…)`, in which
-pipeline stage. `context.sourceCode.getCommandSites()` returns that list, one entry per command in
-source order, from `enumerateCommands` (in `@eslint-sh/eslint-plugin/syntax/analyze`). Each
+pipeline stage. `context.sourceCode.getCommandInventory().commands` returns that list, one entry per command in
+source order, from `enumerateCommands` (in `sh-analysis`). This is the represented-command collection,
+not a completeness claim; inspect `getCommandInventory().uncertainties` for opaque boundaries. Each
 entry has:
 
 - `node`: the `CallExpr` node, the same object a `CallExpr` listener receives, so you can report
@@ -251,7 +252,7 @@ An assignment-only statement such as `FOO=1` runs no command and has no entry.
  * It reports `curl` run anywhere inside a shell function, including through a
  * wrapper (`sudo curl …`) or inside a command substitution in that function.
  * Instead of tracking "am I inside a function?" while visiting nodes, it reads
- * every command once from `context.sourceCode.getCommandSites()`, whose
+ * every command once from `context.sourceCode.getCommandInventory().commands`, whose
  * `context` frames (outermost first) already say how each command is reached.
  *
  * @see ../custom-rule-tutorial.md — the tutorial this rule backs
@@ -272,7 +273,7 @@ const noCurlInFunctions = defineShellRule({
   create(context) {
     return {
       File() {
-        for (const site of context.sourceCode.getCommandSites()) {
+        for (const site of context.sourceCode.getCommandInventory().commands) {
           const { effective } = site.resolveInvokedCommand();
           if (!effective.static || effective.text !== 'curl') {
             continue;
@@ -404,29 +405,28 @@ it reports once, on line 1 from column 13 to column 15: exactly the `&&`. A plai
 
 ## 7. Using sh-ast's own operations and types
 
-The records `getSyntax` returns are sh-ast records. A rule that needs sh-ast's own operations or
-types for them (to `walk` a record, print an edited copy with `printSync`, run `enumerateCommands`
-over a tree, or name a record type such as `BinaryCmd`) imports them from the plugin's subpaths,
-never from `sh-ast` directly:
+The records `getSyntax` returns belong to `sh-ast`. Install and import raw parser operations,
+syntax types and constants from `sh-ast`; import reusable analysis from `sh-analysis`:
 
-- `@eslint-sh/eslint-plugin/syntax` (or `eslint-sh/syntax`) has the complete public surface of
-  `sh-ast`: `parseSync`, `walk`, `printSync`, `PrintOptions`, and the record types such as `Node`,
-  `Word`, `CallExpr`, `SyntaxPos` and `GoString`.
-- `@eslint-sh/eslint-plugin/syntax/analyze` (or `eslint-sh/syntax/analyze`) has the complete
-  public surface of `sh-ast/analyze`: `enumerateCommands`, `resolveArgv0` (its `chainIndices`
-  locate a resolved command's arguments in the site's `argv`), `DEFAULT_TRANSPARENT_WRAPPERS`,
-  `WrapperSpec`, the named operator constants with `rawOperator`, and a raw `resolveWord` that
-  takes a sh-ast `Node` rather than a lint-view `ShellNode`.
+```ts
+import { walk, printSync, type Node, type PrintOptions } from 'sh-ast';
+import { enumerateCommands, resolveArgv0, type CommandInventory } from 'sh-analysis';
+```
 
-Both come from the plugin's own `sh-ast` dependency, the same module instance the language parses
-with, so you don't install `sh-ast` and its version always matches the records `getSyntax` returns.
-They track the plugin's pinned `sh-ast` minor: an `sh-ast` 0.x minor bump is a minor release of the
-plugin.
+The supported dependency ranges are `sh-ast@^0.11.0` and `sh-analysis@^0.1.0`.
+There are no plugin or umbrella syntax forwarding subpaths. Keep using source helpers when you
+need ESLint nodes, UTF-16 locations or fixes: they map the original syntax by identity.
 
-The low-level `/syntax` export `printSync` retains upstream behavior: literal vertical tabs and
-form feeds can change during printing, including inside quotes. It does not apply the high-level
-content refusal used by `format` or `getPrintedReplacement`. For an ESLint printed fix, use
-`getPrintedReplacement`, which refuses these values with `TypeError`.
+`getCommandInventory()` exposes both `commands` and `uncertainties`. The examples here
+report only named, represented commands. They do not establish that a file runs no other code.
+An uncertainty such as `opaque-zsh-subscript` retains the original `FlagsArithm` view and its
+context; raw text is not reparsed as another shell grammar. A security policy requiring all
+execution to be reviewable must handle those boundaries. The built-in
+`no-dynamic-invocation` reports them even in an allowed dispatcher function, and
+`no-unused-declarations` declines deletion whenever they exist.
+
+Raw `printSync` preserves the selected Go printer's behavior. Prefer
+`getPrintedReplacement` for checked source edits, including its text-content safeguards.
 
 ## 8. Printed fixes
 
@@ -463,7 +463,7 @@ into an ESLint fix:
  * new text with `getPrintedReplacement`. The original syntax every other rule
  * reads stays unchanged.
  *
- * @import { PrintOptions } from '@eslint-sh/eslint-plugin/syntax'
+ * @import { PrintOptions } from 'sh-ast'
  * @see ../custom-rule-tutorial.md — the tutorial this rule backs
  */
 import { defineShellRule } from '@eslint-sh/eslint-plugin';
@@ -550,12 +550,12 @@ out the statement's own leading and trailing comments, which lie outside its ran
 hand-formatted construct, step 9's position-based text edit is the better tool.
 
 `PrintOptions`, `Node` and the record types (`CmdSubst`, `Word`, …) are the types of
-`@eslint-sh/eslint-plugin/syntax` (step 7), and so is `printSync`, if you want to print a record
+`sh-ast` (step 7), and so is `printSync`, if you want to print a record
 yourself, for example to compare it with the source before reporting:
 
 ```ts
-import { printSync } from '@eslint-sh/eslint-plugin/syntax';
-import type { Node, PrintOptions } from '@eslint-sh/eslint-plugin/syntax';
+import { printSync } from 'sh-ast';
+import type { Node, PrintOptions } from 'sh-ast';
 ```
 
 ## 9. Position-based text edits
@@ -686,7 +686,7 @@ TypeScript rule needs no `@eslint/core` import and no rule types of its own:
 - `defineShellRule<Options, MessageIds>(…)` takes the options tuple and message ids as type
   arguments, or infers the message ids from `meta.messages` when you leave them out. Either way,
   `context.options` has your options' type, and `context.report` accepts only declared message ids.
-- `context.sourceCode` is `ShellSourceCode`, so `getCommandSites()`, `getSyntax()` and the other
+- `context.sourceCode` is `ShellSourceCode`, so `getCommandInventory().commands`, `getSyntax()` and the other
   helpers are typed without a cast, and a listener keyed by a node type (`CallExpr`, `Word:exit`)
   receives that node type, so its fields (`args`, `parts`, `cmd`, …) are typed; other selectors
   receive `ShellNode`, which you narrow on `type`. See [Reading nodes](./reading-nodes.md).
@@ -755,7 +755,7 @@ const noListedCommands = defineShellRule<Options, 'listed'>({
     const listed = new Set(context.options[0]?.commands ?? []);
     return {
       File() {
-        for (const site of context.sourceCode.getCommandSites()) {
+        for (const site of context.sourceCode.getCommandInventory().commands) {
           reportIfListed(context, site, listed);
         }
       },

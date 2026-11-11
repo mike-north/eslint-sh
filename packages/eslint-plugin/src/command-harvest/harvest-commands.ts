@@ -6,8 +6,8 @@
  * the shell's builtins and minus functions the file defines itself, following
  * transparent wrappers so that `sudo curl …` uses both `sudo` and `curl`.
  *
- * Every fact comes from `sh-ast/analyze` through the `ShellSourceCode`
- * helpers. `getCommandSites` supplies every command in the file, wherever it
+ * Every fact comes from `sh-analysis` through the `ShellSourceCode`
+ * helpers. The inventory supplies represented commands in the file, wherever it
  * is nested (function bodies, `$(…)` in arguments, assignment values,
  * redirect targets, loop lists, case subjects, …), and each site's
  * `resolveInvokedCommand` supplies the wrapper chain. Whether a word is
@@ -23,12 +23,13 @@
  * - Commands inside strings that another program runs (`bash -c '…'`,
  *   `env -S '…'`). Those are text, not syntax.
  *
- * This module is internal. It is shaped to move, unchanged, into a public
- * analysis-services package later; until then rules in this package use it.
+ * This module owns ESLint dependency policy: builtin/function exclusion and
+ * first-use report nodes. Opaque analysis boundaries travel with the harvest;
+ * known observations do not prove exhaustive dependencies.
  */
-import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
-import type { WrapperSpec } from 'sh-ast/analyze';
-import type { ShellCommandSite } from '../language/command-resolution.js';
+import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-analysis';
+import type { WrapperSpec } from 'sh-analysis';
+import type { ShellCommandSite, ShellCommandUncertainty } from '../language/command-resolution.js';
 import type { ShellSourceCode } from '../language/shell-source-code.js';
 import { walkShell } from '../language/syntax-view.js';
 import type { ShellNode } from '../language/syntax-view.js';
@@ -42,7 +43,7 @@ import { builtinsForDialect } from './builtins/index.js';
 export interface HarvestCommandsOptions {
   /**
    * The transparent-wrapper table to follow, forwarded to
-   * `resolveInvokedCommand` unchanged. It **replaces** `sh-ast/analyze`'s
+   * `resolveInvokedCommand` unchanged. It **replaces** `sh-analysis`'s
    * `DEFAULT_TRANSPARENT_WRAPPERS` (spread the defaults in to extend them).
    * Defaults to `DEFAULT_TRANSPARENT_WRAPPERS`.
    */
@@ -66,6 +67,18 @@ export interface HarvestedCommand {
   readonly node: ShellNode;
   /** The command site of that first use. */
   readonly site: ShellCommandSite;
+}
+
+/**
+ * Observed external dependencies and execution boundaries retained from analysis.
+ * The map alone is deliberately insufficient to claim complete dependencies.
+ * @internal
+ */
+export interface CommandHarvest {
+  /** Known static external commands, keyed by name in first-use order. */
+  readonly commands: ReadonlyMap<string, HarvestedCommand>;
+  /** Opaque syntax whose dependencies remain unknown. */
+  readonly uncertainties: readonly ShellCommandUncertainty[];
 }
 
 /**
@@ -98,7 +111,7 @@ function wordNodeAt(site: ShellCommandSite, index: number): ShellNode {
 }
 
 /**
- * Returns every external command `sourceCode` runs, keyed by name, each with
+ * Returns known represented external commands `sourceCode` runs, keyed by name, each with
  * its first use. The map iterates in first-use (source) order.
  *
  * A command is every static word in an invocation's wrapper chain (the
@@ -108,23 +121,23 @@ function wordNodeAt(site: ShellCommandSite, index: number): ShellNode {
  * - builtins of the file's dialect (`sourceCode.dialect`);
  * - functions the file defines anywhere.
  *
- * @throws `ShAnalyzeMaxDepthError` (`SH_AST_ANALYZE_MAX_DEPTH`, from `sh-ast/analyze`) when the file's
+ * @throws `ShAnalyzeMaxDepthError` (`SH_ANALYSIS_MAX_DEPTH`, from `sh-analysis`) when the file's
  * nesting exceeds analysis's recursion guard: a partial harvest would miss
  * real commands.
- * @throws `ShAnalyzeInvalidWrapperSpecError` (`SH_AST_ANALYZE_INVALID_WRAPPER_SPEC`, from `sh-ast/analyze`) when
+ * @throws `ShAnalyzeInvalidWrapperSpecError` (`SH_ANALYSIS_INVALID_WRAPPER_SPEC`, from `sh-analysis`) when
  * `options.transparentWrappers` contains a malformed entry.
  * @internal
  */
 export function harvestCommands(
   sourceCode: ShellSourceCode,
   options: HarvestCommandsOptions = {},
-): ReadonlyMap<string, HarvestedCommand> {
+): CommandHarvest {
   const transparentWrappers = options.transparentWrappers ?? DEFAULT_TRANSPARENT_WRAPPERS;
   const builtins = builtinsForDialect(sourceCode.dialect);
   const functions = definedFunctionNames(sourceCode);
   const harvested = new Map<string, HarvestedCommand>();
 
-  for (const site of sourceCode.getCommandSites()) {
+  for (const site of sourceCode.getCommandInventory().commands) {
     const { chain, chainIndices } = site.resolveInvokedCommand({ transparentWrappers });
     for (const [position, word] of chain.entries()) {
       if (!word.static) continue;
@@ -133,5 +146,5 @@ export function harvestCommands(
       harvested.set(name, { name, node: wordNodeAt(site, chainIndices[position]), site });
     }
   }
-  return harvested;
+  return { commands: harvested, uncertainties: sourceCode.getCommandInventory().uncertainties };
 }

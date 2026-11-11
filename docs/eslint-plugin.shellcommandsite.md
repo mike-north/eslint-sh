@@ -4,11 +4,11 @@
 
 ## ShellCommandSite interface
 
-One command invocation in a linted shell file, in lint-view terms: an `sh-ast/analyze` `CommandSite` whose `node` is the `CallExpr` view node ESLint passes to rule visitors, so a rule can `context.report()` on it.
+One command invocation in a linted shell file, in lint-view terms: an `sh-analysis` `CommandSite` whose `node` is the `CallExpr` view node ESLint passes to rule visitors, so a rule can `context.report()` on it.
 
-The data comes from `sh-ast/analyze`<!-- -->'s `enumerateCommands` and is facts only: how the command is reached and what its words resolve to, never a verdict on whether running it is safe. A dynamic (`static: false`<!-- -->) `argv0` is a normal result.
+The data comes from `sh-analysis`<!-- -->'s `enumerateCommands` and is facts only: how the command is reached and what its words resolve to, never a verdict on whether running it is safe. A dynamic (`static: false`<!-- -->) `argv0` is a normal result.
 
-Read one through `ShellSourceCode.getCommandSites()`<!-- -->.
+Read one through `ShellSourceCode.getCommandInventory().commands`<!-- -->.
 
 Every rule linting a file sees the same sites, so each one is deeply frozen: the entry, its `context` array and every frame in it, its `argv` array, and every `WordResolution` in `argv` (`argv0` included). Writing to any of them throws in strict-mode code and is ignored otherwise, so one rule cannot change what another rule reads. The `node` is the shared lint view node, which, like every node ESLint passes to rules, is not frozen and must not be modified.
 
@@ -100,7 +100,7 @@ readonly CommandContext\[\]
 
 </td><td>
 
-The path from the file root to this command, outermost frame first, exactly as `sh-ast/analyze` reports it. For example, `date` in `f() { echo "$(date)"; }` has `[{ kind: 'function', name: 'f' }, { kind: 'cmdSubst' }]`<!-- -->.
+The path from the file root to this command, outermost frame first, exactly as `sh-analysis` reports it. For example, `date` in `f() { echo "$(date)"; }` has `[{ kind: 'function', name: 'f' }, { kind: 'cmdSubst' }]`<!-- -->.
 
 
 </td></tr>
@@ -147,7 +147,7 @@ Description
 
 </td><td>
 
-Follows this command's argv0 through transparent wrappers (`env`<!-- -->, `sudo`<!-- -->, `nohup`<!-- -->, `exec`<!-- -->, …) and returns `sh-ast/analyze`<!-- -->'s `resolveArgv0` result. Same answer as `ShellSourceCode.resolveInvokedCommand(node, options)`<!-- -->; both read the same per-file index.
+Follows this command's argv0 through transparent wrappers (`env`<!-- -->, `sudo`<!-- -->, `nohup`<!-- -->, `exec`<!-- -->, …) and returns `sh-analysis`<!-- -->'s `resolveArgv0` result. Same answer as `ShellSourceCode.resolveInvokedCommand(node, options)`<!-- -->; both read the same per-file index.
 
 
 </td></tr>

@@ -21,7 +21,7 @@
  *     one" -> `describe('the rule fires exactly as the tutorial claims')`.
  *   - Issue #108: the "every command in the file" example
  *     (`docs/examples/no-curl-in-functions-rule.mjs`), built on
- *     `ShellSourceCode#getCommandSites`, matches its fence and reports what
+ *     `ShellSourceCode#getCommandInventory`, matches its fence and reports what
  *     step 5 says -> `describe('the every-command example (step 5)')`.
  *   - Issue #109: the "report on an operator" example
  *     (`docs/examples/no-and-or-as-if-rule.mjs`), built on
@@ -68,7 +68,7 @@ import { Linter } from 'eslint';
 import type { Linter as LinterNS, Rule } from 'eslint';
 import shPlugin, { defineShellRule } from '../src/index.js';
 import type { ShellNodeOf, ShellSourceCode } from '../src/index.js';
-import * as syntax from '../src/syntax/index.js';
+import * as syntax from 'sh-ast';
 import { describe, expect, it } from 'vitest';
 import { typeFixtureDiagnostics } from './type-fixture.js';
 
@@ -157,7 +157,7 @@ describe('tutorial code fences match the shipped example files (no drift) — cr
 
   it("the rule module's doc comment states resolveWord's real dynamic-word result, not `null` (issue #113)", () => {
     // `resolveWord` returns `{ static: false, reason }` for a dynamic word
-    // (sh-ast/analyze `WordResolution`); it never returns `null`.
+    // (sh-analysis `WordResolution`); it never returns `null`.
     expect(canonicalRuleSource).toContain('resolves to `{ static: false, reason }`');
     expect(canonicalRuleSource).not.toContain('resolves to `null`');
   });
@@ -592,15 +592,12 @@ describe('the printed-fix example (step 8)', () => {
     expect(fixed.output).toBe(shFenceAfter('formatting of its lines:'));
   });
 
-  it("step 8's import lines name exports of @eslint-sh/eslint-plugin/syntax", () => {
+  it("step 8's import lines name exports of sh-ast", () => {
     expect(tutorialMarkdown).toContain(
-      "import { printSync } from '@eslint-sh/eslint-plugin/syntax';\n" +
-        "import type { Node, PrintOptions } from '@eslint-sh/eslint-plugin/syntax';",
+      "import { printSync } from 'sh-ast';\n" + "import type { Node, PrintOptions } from 'sh-ast';",
     );
     expect(syntax).toHaveProperty('printSync', expect.any(Function));
-    expect(canonicalPrintedFixSource).toContain(
-      "@import { PrintOptions } from '@eslint-sh/eslint-plugin/syntax'",
-    );
+    expect(canonicalPrintedFixSource).toContain("@import { PrintOptions } from 'sh-ast'");
   });
 });
 

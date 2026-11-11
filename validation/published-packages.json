@@ -1,0 +1,24 @@
+{
+  "purpose": "Registry identities of the syntax and analysis packages this integration consumes; the lockfile is the authority for installation",
+  "packages": {
+    "sh-ast": {
+      "version": "0.11.0",
+      "range": "^0.11.0",
+      "registryIntegrity": "sha512-WZ0wiOKmlEawKjAS9SD1/HS/Iwi1aV844FP+jGIhr7xOpKl/rV/OM2aPyrv06SFSLR6mVJw9Rhg2PYXeImCJ9g==",
+      "registryShasum": "c354566cff7b3e434d2914249e403a0b9dc73faf",
+      "packagedWasmSha256": "50f0e4434fba8255bf60f74cfe5f6f550defb75352e31523102c01aca54001c7",
+      "publishedAt": "2026-11-09T00:06:34.406Z"
+    },
+    "sh-analysis": {
+      "version": "0.1.0",
+      "range": "^0.1.0",
+      "registryIntegrity": "sha512-GGCXAvM0myMUJOUESYIrNDP1ztlsMg54c1YBIXhcO46j5bXQjsRrzwn99WBfghH4uUvAOtK+PqlGirpFZrFw8g==",
+      "registryShasum": "cb688b06ed2612ff826b7cb2eeb548cb13640e27",
+      "gitHead": "433d4fe8af4bdd6224f18855ed538ceb5ded2299",
+      "engines": { "node": ">=22.14.0" },
+      "publishedAt": "2026-11-10T22:44:25.090Z"
+    }
+  },
+  "resolution": "pnpm-lock.yaml resolves both packages from the registry with these integrity values; no file:, link: or override entries exist",
+  "sharedSyntaxIdentity": "sh-analysis@0.1.0 depends on sh-ast ^0.11.0 and resolves the same sh-ast@0.11.0 instance as the plugin"
+}

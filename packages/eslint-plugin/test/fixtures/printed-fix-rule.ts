@@ -4,12 +4,12 @@
  * `sourceCode.getEditableSyntax`, and turns the printed copy into a fix with
  * `sourceCode.getPrintedReplacement`. It never re-parses the source, walks a second tree to
  * re-find a node, or computes byte offsets. Its sh-ast types come from
- * `@eslint-sh/eslint-plugin/syntax`, the way a custom rule would import them, never from `sh-ast`
+ * `sh-ast`, the way a custom rule would import them, never from `sh-ast`
  * directly. A packaged probe loads a copy of this module from inside an installation, so its
  * helpers are the installed plugin's. Source views remain immutable observations throughout.
  */
 import type { TraversalStep } from '@eslint/core';
-import type { Node } from '@eslint-sh/eslint-plugin/syntax';
+import type { Node } from 'sh-ast';
 import type { ShellSourceCode } from '../../src/language/shell-source-code.js';
 import type { ShellFile, ShellNode, ShellNodeOf } from '../../src/language/syntax-view.js';
 

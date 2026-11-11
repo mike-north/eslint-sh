@@ -72,7 +72,7 @@
  * the whole word, once per word.
  */
 import { createCompatRule } from './create-compat-rule.js';
-import { DashHdoc, DplIn, DplOut, Hdoc, WordHdoc } from 'sh-ast/analyze';
+import { DashHdoc, DplIn, DplOut, Hdoc, WordHdoc } from 'sh-ast';
 import type { ShellNode, ShellNodeOf } from '../../language/syntax-view.js';
 
 /**

@@ -218,8 +218,8 @@ importers:
         specifier: ^6.1.3
         version: 6.1.3
       sh-ast:
-        specifier: ^0.10.0
-        version: 0.10.0
+        specifier: ^0.11.0
+        version: 0.11.0
       syncpack:
         specifier: ^15.3.3
         version: 15.3.3
@@ -244,6 +244,9 @@ importers:
       eslint:
         specifier: ^10.7.0
         version: 10.7.0(jiti@2.7.0)(supports-color@10.2.2)
+      sh-analysis:
+        specifier: ^0.1.0
+        version: 0.1.0
 
   examples/third-party-pack:
     devDependencies:
@@ -262,9 +265,12 @@ importers:
       '@eslint/plugin-kit':
         specifier: ^0.7.2
         version: 0.7.2
+      sh-analysis:
+        specifier: ^0.1.0
+        version: 0.1.0
       sh-ast:
-        specifier: ^0.10.0
-        version: 0.10.0
+        specifier: ^0.11.0
+        version: 0.11.0
     devDependencies:
       eslint:
         specifier: ^10.7.0
@@ -1926,8 +1932,12 @@ packages:
     engines: {node: '>=10'}
     hasBin: true
 
-  sh-ast@0.10.0:
-    resolution: {integrity: sha512-r0ukbeIVF3PgbFzplmxCfgooVmowjiKHr1/GdIiDrYVHA8x14T5n9RnFDyiRa1zMWvNgmdvqqwAKpT8+ZJP4Xg==}
+  sh-analysis@0.1.0:
+    resolution: {integrity: sha512-GGCXAvM0myMUJOUESYIrNDP1ztlsMg54c1YBIXhcO46j5bXQjsRrzwn99WBfghH4uUvAOtK+PqlGirpFZrFw8g==}
+    engines: {node: '>=22.14.0'}
+
+  sh-ast@0.11.0:
+    resolution: {integrity: sha512-WZ0wiOKmlEawKjAS9SD1/HS/Iwi1aV844FP+jGIhr7xOpKl/rV/OM2aPyrv06SFSLR6mVJw9Rhg2PYXeImCJ9g==}
 
   shebang-command@2.0.0:
     resolution: {integrity: sha512-kHxr2zZpYtdmrN1qDjrrX/Z1rR1kG8Dx+gkpK1G4eXmvXswmcE1hTWBWYUzlraYw1/yZp6YuDY77YtvbN0dmDA==}
@@ -4079,7 +4089,11 @@ snapshots:
 
   semver@7.8.5: {}
 
-  sh-ast@0.10.0: {}
+  sh-analysis@0.1.0:
+    dependencies:
+      sh-ast: 0.11.0
+
+  sh-ast@0.11.0: {}
 
   shebang-command@2.0.0:
     dependencies:

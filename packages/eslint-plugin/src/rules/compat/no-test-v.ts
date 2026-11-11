@@ -26,8 +26,8 @@
  * The report is on the `[[` test, or on the `-v` word.
  */
 import { TsVarSet } from 'sh-ast';
-import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
-import type { WrapperSpec } from 'sh-ast/analyze';
+import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-analysis';
+import type { WrapperSpec } from 'sh-analysis';
 
 import { resolveTransparentWrappers } from '../resolve-transparent-wrappers.js';
 import type { ShellNode, ShellNodeOf } from '../../language/syntax-view.js';
@@ -42,7 +42,7 @@ import { createCompatRule } from './create-compat-rule.js';
 export type NoTestVMessageId = 'testV';
 
 /**
- * The wrappers followed to find the `test` command: `sh-ast/analyze`'s
+ * The wrappers followed to find the `test` command: `sh-analysis`'s
  * defaults (which include `command`) plus Bash's `builtin`.
  */
 const TRANSPARENT_WRAPPERS: readonly WrapperSpec[] = [

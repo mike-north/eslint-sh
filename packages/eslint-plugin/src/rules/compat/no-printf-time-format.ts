@@ -15,8 +15,8 @@
  * static cannot be read, and is not reported. The report is on the format
  * word.
  */
-import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
-import type { WrapperSpec } from 'sh-ast/analyze';
+import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-analysis';
+import type { WrapperSpec } from 'sh-analysis';
 
 import { resolveTransparentWrappers } from '../resolve-transparent-wrappers.js';
 import { BUILTIN_WRAPPER } from '../transparent-wrappers.js';
@@ -30,7 +30,7 @@ import { createCompatRule } from './create-compat-rule.js';
 export type NoPrintfTimeFormatMessageId = 'printfTime';
 
 /**
- * The wrappers followed to find the `printf` command: `sh-ast/analyze`'s
+ * The wrappers followed to find the `printf` command: `sh-analysis`'s
  * defaults (which include `command`) plus Bash's `builtin`.
  */
 const TRANSPARENT_WRAPPERS: readonly WrapperSpec[] = [

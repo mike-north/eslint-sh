@@ -4,8 +4,9 @@
 
 ```ts
 
-import { Argv0Resolution } from 'sh-ast/analyze';
-import { CommandContext } from 'sh-ast/analyze';
+import { Argv0Resolution } from 'sh-analysis';
+import { CommandContext } from 'sh-analysis';
+import type { CommandUncertainty } from 'sh-analysis';
 import type { ConfigObject } from '@eslint/core';
 import type { Directive } from '@eslint/core';
 import type { Expansion } from 'sh-ast';
@@ -17,8 +18,8 @@ import type { OkParseResult } from '@eslint/core';
 import type { ParseResult } from '@eslint/core';
 import type { PrintOptions } from 'sh-ast';
 import type { Replace } from 'sh-ast';
-import { ResolveArgv0Options } from 'sh-ast/analyze';
-import type { ResolveWordOptions } from 'sh-ast/analyze';
+import { ResolveArgv0Options } from 'sh-analysis';
+import type { ResolveWordOptions } from 'sh-analysis';
 import type { RuleContext } from '@eslint/core';
 import { RuleDefinition } from '@eslint/core';
 import { RuleDefinitionTypeOptions } from '@eslint/core';
@@ -32,8 +33,8 @@ import type { SourceLocation } from '@eslint/core';
 import type { SyntaxPos } from 'sh-ast';
 import { TextSourceCodeBase } from '@eslint/plugin-kit';
 import type { TraversalStep } from '@eslint/core';
-import { WordResolution } from 'sh-ast/analyze';
-import { WrapperSpec } from 'sh-ast/analyze';
+import { WordResolution } from 'sh-analysis';
+import { WrapperSpec } from 'sh-analysis';
 
 export { Argv0Resolution }
 
@@ -136,12 +137,25 @@ export interface ScriptDeclaredCommand {
 }
 
 // @public
+export interface ShellCommandInventory {
+    readonly commands: readonly ShellCommandSite[];
+    readonly uncertainties: readonly ShellCommandUncertainty[];
+}
+
+// @public
 export interface ShellCommandSite {
     readonly argv: readonly WordResolution[];
     readonly argv0: WordResolution;
     readonly context: readonly CommandContext[];
     readonly node: ShellNodeOf<'CallExpr'>;
     resolveInvokedCommand(options?: ResolveArgv0Options): Argv0Resolution;
+}
+
+// @public
+export interface ShellCommandUncertainty {
+    readonly context: readonly CommandContext[];
+    readonly node: ShellNode;
+    readonly reason: CommandUncertainty['reason'];
 }
 
 // @public
@@ -315,8 +329,8 @@ export class ShellSourceCode extends TextSourceCodeBase<{
         problems: FileProblem[];
     };
     get dialect(): ShellDialect;
+    getCommandInventory(): ShellCommandInventory;
     getCommandName(callExpr: ShellNodeOf<'CallExpr'>): string | null;
-    getCommandSites(): readonly ShellCommandSite[];
     getDisableDirectives(): {
         directives: Directive[];
         problems: FileProblem[];

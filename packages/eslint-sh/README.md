@@ -22,8 +22,8 @@ for who owns what, and the
 
 ## Installation
 
-Requires Node.js 22.13 or later on the 22 line, or Node.js 24 or later (`engines.node` is
-`^22.13.0 || >=24`, the range ESLint 10 itself supports, without the end-of-life Node 20 line).
+Requires Node.js 22.14 or later on the 22 line, or Node.js 24 or later (`engines.node` is
+`^22.14.0 || >=24`). Node 20 and Node 23 are not supported.
 
 Also requires `eslint@^10.2.0` (ESLint 10.2 or any later 10.x release) as a peer dependency (already
 listed as a peer in `eslint-sh`'s `package.json`, so a compatible `eslint` install satisfies it
@@ -87,7 +87,7 @@ directly. Named helpers such as `commentPragma` are properties of that same obje
 `require('eslint-sh').default` also returns it. These helper/default properties are
 non-enumerable, so they do not change ESLint's plugin or config serialization.
 Both packages remain ESM-only and use Node's synchronous `require(ESM)` support
-(Node 22.13+ on the 22.x line, or Node 24+). ESM default and named imports are unchanged.
+(Node 22.14+ on the 22.x line, or Node 24+). ESM default and named imports are unchanged.
 
 For TypeScript CommonJS consumers, use `import sh = require('eslint-sh')` with
 `module: "node20"` and `moduleResolution: "node16"`, or `module: "nodenext"` and
@@ -485,36 +485,35 @@ from what the plugin actually does.
 
 ## Writing custom rules
 
-`eslint-sh` re-exports everything a custom rule imports, so a project that installs only
-`eslint-sh` needs no other package, even under pnpm's strict `node_modules` layout:
+`eslint-sh` re-exports the plugin's ESLint helpers and types. A rule using raw syntax or
+analysis installs those packages explicitly, including under pnpm's strict dependency layout:
 
-```js
-// The plugin's rule helper; ESLint supplies context.sourceCode.resolveWord(word).
-import { defineShellRule } from 'eslint-sh';
-// sh-ast's root entry point: parse, walk, and print faithful records.
-import { parseSync, printSync, walk } from 'eslint-sh/syntax';
-// sh-ast/analyze: command enumeration and wrapper resolution over faithful records.
-import { DEFAULT_TRANSPARENT_WRAPPERS, enumerateCommands } from 'eslint-sh/syntax/analyze';
+```sh
+npm install eslint-sh sh-ast@^0.11.0 sh-analysis@^0.1.0
 ```
 
-`eslint-sh` re-exports `@eslint-sh/eslint-plugin`'s named exports, and `eslint-sh/syntax` and
-`eslint-sh/syntax/analyze` are `@eslint-sh/eslint-plugin/syntax` and
-`@eslint-sh/eslint-plugin/syntax/analyze`. Those re-export `sh-ast` and `sh-ast/analyze` from the
-plugin's own `sh-ast` dependency, the same module instance its language parses with. Don't import
-`sh-ast` directly.
+```js
+import { defineShellRule } from 'eslint-sh';
+import { parseSync, printSync, walk } from 'sh-ast';
+import { DEFAULT_TRANSPARENT_WRAPPERS, enumerateCommands } from 'sh-analysis';
+```
+
+The umbrella has no syntax forwarding subpaths. `sh-ast` owns faithful synchronous syntax
+operations; `sh-analysis` owns reusable observations and explicit uncertainty. ESLint helpers
+map observations to this file's original view nodes and UTF-16 coordinates.
 
 `ShellLanguage` and `ShellSourceCode` are type-only exports. The runtime language handle is
 `sh.languages.sh`, selected with `language: 'sh/sh'`; rules receive `context.sourceCode` from
 ESLint. Its `resolveWord(word, options?)` uses grammar-position defaults and returns a
 `WordResolution`; `resolveWordText` returns exactly its static text, or `null`. Raw syntax
-records use `resolveWord` from `eslint-sh/syntax/analyze` with upstream defaults.
+records use `resolveWord` from `sh-analysis` with upstream defaults.
 `getDeclaredCommands(context)` reads validated declarations from the shared
 `settings.sh.declarationConvention`, returning `null` if unbound and `[]` if bound but empty.
 
-**Versioning.** `eslint-sh/syntax` and `eslint-sh/syntax/analyze` track the plugin's pinned
-`sh-ast` minor (currently `sh-ast@^0.10.0`). Under 0.x, a different `sh-ast` minor is a breaking
-change, so an `sh-ast` 0.x minor bump is a minor bump of this package, and the changelog entry
-names the new `sh-ast` version.
+`context.sourceCode.getCommandInventory()` exposes `{ commands, uncertainties }`. Policies
+about known commands can inspect the represented sites. Completeness-dependent policies must
+also consider opaque executable syntax, along with their own assumptions about dynamic code.
+The supported dependency ranges are `sh-ast@^0.11.0` and `sh-analysis@^0.1.0`.
 
 See the `@eslint-sh/eslint-plugin` package's README for the full API and the
 [custom-rule tutorial](https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-plugin/docs/custom-rule-tutorial.md).
@@ -523,8 +522,7 @@ See the `@eslint-sh/eslint-plugin` package's README for the full API and the
 
 Thin umbrella re-exporting `@eslint-sh/eslint-plugin`'s plugin object unchanged as this
 package's default export — `import sh from "eslint-sh"` and `import sh from "@eslint-sh/eslint-plugin"`
-refer to the same object. Its named exports and its `syntax` / `syntax/analyze` subpaths are the
-plugin's, re-exported unchanged (see [Writing custom rules](#writing-custom-rules)). `@eslint-sh/eslint-plugin` currently ships `ShellLanguage`/
+refer to the same object. Its named exports are the plugin's, re-exported unchanged (see [Writing custom rules](#writing-custom-rules)). `@eslint-sh/eslint-plugin` currently ships `ShellLanguage`/
 `ShellSourceCode`, the built-in rules documented under its `docs/rules/`, and the `recommended`
 and `agent-authored` [presets](#presets). Disable directives / inline config are implemented and
 live. Disable comments suppress enabled built-in rules and custom rules alike; for example,

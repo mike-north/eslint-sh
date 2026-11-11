@@ -15,8 +15,8 @@
  * (Bash 5.1's `wait -p var`) is its operand, not an option. The report is on
  * the option word.
  */
-import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-ast/analyze';
-import type { WrapperSpec } from 'sh-ast/analyze';
+import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-analysis';
+import type { WrapperSpec } from 'sh-analysis';
 
 import { resolveTransparentWrappers } from '../resolve-transparent-wrappers.js';
 import { BUILTIN_WRAPPER } from '../transparent-wrappers.js';
@@ -30,7 +30,7 @@ import { createCompatRule } from './create-compat-rule.js';
 export type NoWaitNMessageId = 'waitNext';
 
 /**
- * The wrappers followed to find the `wait` command: `sh-ast/analyze`'s
+ * The wrappers followed to find the `wait` command: `sh-analysis`'s
  * defaults (which include `command`) plus Bash's `builtin`.
  */
 const TRANSPARENT_WRAPPERS: readonly WrapperSpec[] = [

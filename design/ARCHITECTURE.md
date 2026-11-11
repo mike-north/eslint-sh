@@ -9,14 +9,14 @@ This document defines the architecture of the eslint-sh language plugin: how she
 ## Faithful parser boundary
 
 The [fenced ecosystem map in AGENTS.md](../AGENTS.md#ecosystem-map) governs
-layer responsibilities and dependency direction.
-The dependency descriptions below still describe current `sh-ast/analyze`
-imports; those are extraction work, not authority to expand the syntax binding.
+layer responsibilities and dependency direction. ESLint consumes syntax directly
+from `sh-ast` and interpretation directly from `sh-analysis`; neither plugin
+package forwards those public surfaces.
 There are no users of the TypeScript library, so necessary changes may hard break
 without compatibility aliases or migration support. The selected analysis home
 is the independent private repository `mike-north/sh-analysis`, with npm package
 name `sh-analysis`. This identity
-decision does not claim extraction or publication is complete.
+decision does not claim registry publication is complete.
 
 The plugin consumes the standalone `sh-ast` 0.5 syntax API, including its public traversal and current-tree printing operations. The spike and historical bridge measurements below record earlier decisions; their typedjson and parser-owned normalization contract is superseded by this boundary.
 
@@ -24,7 +24,7 @@ Parsing preserves upstream fields and positions. ESLint-specific lowercasing, UT
 
 `SourceCoordinates` maps UTF-8 boundaries to JavaScript UTF-16 indices and derives columns from source line starts, including CRLF and multibyte text. Off-boundary offsets are errors, never silently rounded. Parser diagnostics use the same conversion. `ShellLanguage` opts into comments and maps its string dialect labels to the parser's named numeric constants. Recovery stays disabled. `ShellSourceCode` walks the consumer's schema-derived visitor relationships for comments and selectors, with no assertion that this is upstream Walk ordering or control flow.
 
-The `ShellSourceCode.resolveWord` method accepts a parsed lint Word, recovers its original syntax identity, and delegates to `sh-ast/analyze`. Synthetic or fabricated view nodes are rejected. The method defaults to command-argument context for `CallExpr.args` and conservative analyzer defaults elsewhere; explicit options override that policy. `resolveWordText` is exactly its static text or `null`. Raw `resolveWord` in `./syntax/analyze` remains unchanged for syntax records. A custom rule therefore keeps using lowercase lint fields and source spans while the parser remains independent of ESLint.
+The `ShellSourceCode.resolveWord` method accepts a parsed lint Word, recovers its original syntax identity, and delegates to `sh-analysis`. Synthetic or fabricated view nodes are rejected. The method defaults to command-argument context for `CallExpr.args` and conservative analyzer defaults elsewhere; explicit options override that policy. `resolveWordText` is exactly its static text or `null`. Raw `resolveWord` comes directly from `sh-analysis` for syntax records. A custom rule therefore keeps using lowercase lint fields and source spans while the parser remains independent of ESLint.
 
 A rule that prints an edit works on an independent copy of the original syntax, never on the original records. `ShellSourceCode#getEditableSyntax(node)` returns `structuredClone` of the record `getSyntax(node)` returns. sh-ast 0.7.0 documents and tests ordinary `structuredClone` as the supported way to make an independent editable copy of a syntax subtree (sh-ast README, "Editing and printing"; mike-north/sh-ast#41), so the copy needs no second parse. The original lint tree, its parse-time position snapshot, its cached traversal and the view-aware helpers all stay tied to the original source. A copy's position fields keep their original values and the copy has no entry in the snapshot, so the original view node, not the copy, says which source range a fix replaces. `ShellSourceCode#getPrintedReplacement(node, edited, options)` prints the edited copy with `printSync` and pairs it with that range: `node.range` for every printable root, or the whole text for a `File` root, which allows whole-file regeneration. It rejects a non-printable root and non-UTF-8 printer output (`Uint8Array`) with `TypeError` rather than decoding bytes lossily. For a `Stmt` root it prints without the statement's own comments, which lie outside the statement's range, and restores the `;` terminator that the printer leaves to the enclosing list, so the text matches exactly what the range covers. Printed output starts at column 0 with upstream indentation, so replacing a multi-line nested root keeps shell meaning but may change formatting. `Word` and `WordPart` roots are the surgical choice. Re-indenting printed output to the original column is deliberately not attempted, because heredoc bodies make naive re-indentation unsafe. Printed output is reparsed and linted again before considering a fix stable. Neither the printer nor the language adapter gains a second normalization mode.
 
@@ -167,3 +167,16 @@ eslint-sh contains zero consumer-specific concepts. Where a consumer needs proje
 3. **Upstreaming.** Offer sh-syntax a typedjson mode? Low cost, good citizenship, doesn't change our architecture either way.
 4. **Extra-position exposure. Resolved (issue #109): on demand, not on the view.** Named token positions (`OpPos`, `ValuePos`, `Semicolon`, …) stay off the lint view so its nodes stay small. A rule reads them from the original record with `ShellSourceCode#getSyntax(node)` and converts them with `#getIndexFromSyntaxPos(pos)` / `#getLocFromSyntaxPos(pos)`. Those convert through the file's one `SourceCoordinates` index, the one projection built, and throw `RangeError` for invalid, recovered or overflowed positions and non-boundary offsets rather than rounding. `#getViewNode(record)` maps a record back to its view node. Conversion is a `ShellSourceCode` method, not a free export, because a byte position is only meaningful against the exact source it was parsed from; positions of an edited or copied tree are out of scope.
 5. **Token API.** ESLint's rule ecosystem often uses `getFirstToken`/`getTokenBefore`. mvdan doesn't expose a token stream; decide whether to synthesize a minimal token view or document its absence (leaning: document absence at 1.0; ranges + `getText` cover most needs).
+
+## Command inventory completeness
+
+`ShellSourceCode.getCommandInventory()` maps the analysis inventory to original
+ESLint nodes and UTF-16 spans, retaining both represented `commands` and
+`uncertainties`. Opaque Zsh subscript patterns are observations about missing
+interpretation, not invented parser errors or synthetic hidden commands.
+`no-dynamic-invocation` reports opaque executable text even inside an allowed
+dispatcher function. `no-unused-declarations` reports and deletes nothing when
+uncertainties exist. Known-command rules and dependency harvesting retain known
+observations; the internal harvest carries uncertainties alongside its map.
+Plugin and umbrella syntax forwarding subpaths are removed; raw syntax and
+analysis are imported from their owning packages directly.

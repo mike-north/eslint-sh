@@ -18,7 +18,7 @@
  * domain-specific check).
  *
  * Flag words are resolved with `context.sourceCode.resolveWord`
- * (backed by `sh-ast/analyze`) rather than a
+ * (backed by `sh-analysis`) rather than a
  * hand-rolled scan: a word is only treated as a short-option cluster
  * when it is *statically* that string (bare or
  * quoted literal concatenations). Recursive (`r`/`R`) and force (`f`)

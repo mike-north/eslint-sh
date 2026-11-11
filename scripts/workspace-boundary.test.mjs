@@ -49,7 +49,7 @@ test('workspace package and TypeScript project inventories contain only lint con
   );
 });
 
-test('remaining public type targets are complete for both lint packages and both examples', () => {
+test('public type targets are one root entry per lint package and example', () => {
   const actual = new Set();
   /** Every nested types condition is a consumer entry, including future module-system branches. */
   function visit(value, path) {
@@ -69,11 +69,7 @@ test('remaining public type targets are complete for both lint packages and both
   assert.deepEqual([...actual].sort(), [
     'examples/container-entrypoint-pack/dist/index.d.ts',
     'examples/third-party-pack/dist/index.d.ts',
-    'packages/eslint-plugin/dist/eslint-plugin-syntax-analyze.d.ts',
-    'packages/eslint-plugin/dist/eslint-plugin-syntax.d.ts',
     'packages/eslint-plugin/dist/eslint-plugin.d.ts',
-    'packages/eslint-sh/dist/eslint-sh-syntax-analyze.d.ts',
-    'packages/eslint-sh/dist/eslint-sh-syntax.d.ts',
     'packages/eslint-sh/dist/eslint-sh.d.ts',
   ]);
 });

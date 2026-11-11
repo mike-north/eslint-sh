@@ -45,7 +45,7 @@ Selector-class support (`matchesSelectorClass`<!-- -->, the six launch esquery c
 
 Exported from the package root as a type only. Rules receive the instance from `context.sourceCode`<!-- -->; its constructor is internal language plumbing.
 
-Rule-author helpers (`resolveWord`<!-- -->, `resolveWordText`<!-- -->, `getCommandName`<!-- -->, `resolveInvokedCommand`<!-- -->, `getCommandSites`<!-- -->) answer "is this word statically the string `jq`<!-- -->?", "which command does this invocation run?", and "which commands does this file run, and where?" by delegating to `sh-ast/analyze`<!-- -->. They never reinterpret words themselves, so every rule gets the same answer for the same syntax. `dialect` and `minBashVersion` expose the file's normalized language options.
+Rule-author helpers (`resolveWord`<!-- -->, `resolveWordText`<!-- -->, `getCommandName`<!-- -->, `resolveInvokedCommand`<!-- -->, `getCommandInventory`<!-- -->) answer "is this word statically the string `jq`<!-- -->?", "which command does this invocation run?", and "which commands does this file run, and where?" by delegating to `sh-analysis`<!-- -->. They never reinterpret words themselves, so every rule gets the same answer for the same syntax. `dialect` and `minBashVersion` expose the file's normalized language options.
 
 Syntax access (`getSyntax`<!-- -->, `getViewNode`<!-- -->, `getIndexFromSyntaxPos`<!-- -->, `getLocFromSyntaxPos`<!-- -->) reaches behind the lint view to the sh-ast records this file was parsed into: from a view node to its record and back, and from a record's byte positions (such as `BinaryCmd.OpPos`<!-- -->, which the view leaves out) to ESLint coordinates in this file's text.
 
@@ -85,7 +85,7 @@ export const requireAudit = createWrapperRule({
   wrapper: 'audit-run',
 });
 ```
-The rule declares `meta.languages: ["sh/sh"]`<!-- -->, takes no options (the config is bound here), and reports with message id `unwrappedCommand`<!-- -->, naming the command and the wrapper. Its `meta.docs.url` and `meta.docs.description` default to this package's wrapper-rules page and a sentence naming the policy; `config.docs` overrides either. A listed command is wrapped when the wrapper encloses it in `sh-ast/analyze`<!-- -->'s transparent-wrapper chain, so `audit-run sudo kubectl apply` is wrapped. Command and wrapper words written as paths match by basename (`/usr/bin/kubectl`<!-- -->). Commands inside `$(…)`<!-- -->, functions, and pipelines are checked; a command whose name or subcommand is not static is not reported.
+The rule declares `meta.languages: ["sh/sh"]`<!-- -->, takes no options (the config is bound here), and reports with message id `unwrappedCommand`<!-- -->, naming the command and the wrapper. Its `meta.docs.url` and `meta.docs.description` default to this package's wrapper-rules page and a sentence naming the policy; `config.docs` overrides either. A listed command is wrapped when the wrapper encloses it in `sh-analysis`<!-- -->'s transparent-wrapper chain, so `audit-run sudo kubectl apply` is wrapped. Command and wrapper words written as paths match by basename (`/usr/bin/kubectl`<!-- -->). Commands inside `$(…)`<!-- -->, functions, and pipelines are checked; a command whose name or subcommand is not static is not reported.
 
 
 </td></tr>
@@ -234,18 +234,40 @@ A declaration written in the linted script's own text: the only kind an ESLint f
 </td></tr>
 <tr><td>
 
+[ShellCommandInventory](./eslint-plugin.shellcommandinventory.md)
+
+
+</td><td>
+
+Represented commands and opaque execution boundaries in one linted file. Consumers requiring complete execution knowledge must consider uncertainties.
+
+
+</td></tr>
+<tr><td>
+
 [ShellCommandSite](./eslint-plugin.shellcommandsite.md)
 
 
 </td><td>
 
-One command invocation in a linted shell file, in lint-view terms: an `sh-ast/analyze` `CommandSite` whose `node` is the `CallExpr` view node ESLint passes to rule visitors, so a rule can `context.report()` on it.
+One command invocation in a linted shell file, in lint-view terms: an `sh-analysis` `CommandSite` whose `node` is the `CallExpr` view node ESLint passes to rule visitors, so a rule can `context.report()` on it.
 
-The data comes from `sh-ast/analyze`<!-- -->'s `enumerateCommands` and is facts only: how the command is reached and what its words resolve to, never a verdict on whether running it is safe. A dynamic (`static: false`<!-- -->) `argv0` is a normal result.
+The data comes from `sh-analysis`<!-- -->'s `enumerateCommands` and is facts only: how the command is reached and what its words resolve to, never a verdict on whether running it is safe. A dynamic (`static: false`<!-- -->) `argv0` is a normal result.
 
-Read one through `ShellSourceCode.getCommandSites()`<!-- -->.
+Read one through `ShellSourceCode.getCommandInventory().commands`<!-- -->.
 
 Every rule linting a file sees the same sites, so each one is deeply frozen: the entry, its `context` array and every frame in it, its `argv` array, and every `WordResolution` in `argv` (`argv0` included). Writing to any of them throws in strict-mode code and is ignored otherwise, so one rule cannot change what another rule reads. The `node` is the shared lint view node, which, like every node ESLint passes to rules, is not frozen and must not be modified.
+
+
+</td></tr>
+<tr><td>
+
+[ShellCommandUncertainty](./eslint-plugin.shellcommanduncertainty.md)
+
+
+</td><td>
+
+An opaque executable construct projected onto the original ESLint view. Its presence limits inventory completeness; it does not assert a hidden command.
 
 
 </td></tr>

@@ -80,7 +80,7 @@ export const withOptions = defineShellRule<[{ max: number }?], 'tooMany'>({
     const max: number = context.options[0]?.max ?? 1;
     return {
       File(node) {
-        if (context.sourceCode.getCommandSites().length > max) {
+        if (context.sourceCode.getCommandInventory().commands.length > max) {
           context.report({ node, messageId: 'tooMany' });
         }
       },

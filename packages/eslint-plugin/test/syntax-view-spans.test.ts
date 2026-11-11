@@ -9,7 +9,7 @@
  *   and text. A `\r` that is not followed by `\n` (a file ending in `\r`) and
  *   a `\r` inside single quotes both stay.
  * - Resolving a word that ends a CRLF line but is not static (`$z`) still
- *   reports it as not static, through `resolveWordText` and `getCommandSites`.
+ *   reports it as not static, through `resolveWordText` and `getCommandInventory`.
  * - Projection requires a position snapshot object with a `get` method.
  *
  * Offsets are counted by hand from each fixture and written next to it.
@@ -75,7 +75,7 @@ describe('a non-static word that ends a CRLF line', () => {
   });
 
   it('is a non-static expansion in its command site argv', () => {
-    expect(sourceCode.getCommandSites().map((site) => site.argv)).toEqual([
+    expect(sourceCode.getCommandInventory().commands.map((site) => site.argv)).toEqual([
       [
         { static: true, text: 'ls' },
         { static: false, reason: 'expansion' },

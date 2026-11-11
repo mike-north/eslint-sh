@@ -8,8 +8,8 @@
  * (types and values alike), and "has an entry" means the name is in the
  * head of a bullet of the README's "Public API" section (the backticked names
  * before its em dash), the list that README keeps for the root entry point. The default export is the `plugin` entry. The
- * `/syntax` and `/syntax/analyze` subpaths re-export `sh-ast` wholesale and
- * document that as one rule, which `syntax-entry-points-docs.test.ts` covers.
+ * package exposes only this root entry point; syntax and analysis APIs are imported
+ * directly from `sh-ast` and `sh-analysis`.
  */
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';

@@ -585,7 +585,7 @@ test('an already-versioned tree can have an empty release plan', async () => {
  *
  * @see https://docs.npmjs.com/cli/v11/configuring-npm/package-json#engines
  */
-const SUPPORTED_NODE_RANGE = '^22.13.0 || >=24';
+const SUPPORTED_NODE_RANGE = '^22.14.0 || >=24';
 
 /**
  * Parses the one range shape `SUPPORTED_NODE_RANGE` uses, `^MAJOR.MINOR.PATCH || >=MAJOR`, into
@@ -611,11 +611,11 @@ function parseNvmrc(text) {
 }
 
 test('parseNodeRange reads the supported shape and rejects others', () => {
-  assert.deepEqual(parseNodeRange('^22.13.0 || >=24'), { floor: [22, 13, 0], openFrom: 24 });
-  assert.throws(() => parseNodeRange('>=22.13.0'), /unsupported engines.node shape/);
-  assert.throws(() => parseNodeRange('^22.13.0'), /unsupported engines.node shape/);
-  assert.throws(() => parseNodeRange('^22.13.0 || >=22'), /open bound must start above/);
-  assert.deepEqual(parseNvmrc('22.13.0\n'), [22, 13, 0]);
+  assert.deepEqual(parseNodeRange('^22.14.0 || >=24'), { floor: [22, 14, 0], openFrom: 24 });
+  assert.throws(() => parseNodeRange('>=22.14.0'), /unsupported engines.node shape/);
+  assert.throws(() => parseNodeRange('^22.14.0'), /unsupported engines.node shape/);
+  assert.throws(() => parseNodeRange('^22.14.0 || >=22'), /open bound must start above/);
+  assert.deepEqual(parseNvmrc('22.14.0\n'), [22, 14, 0]);
   assert.throws(() => parseNvmrc('22\n'), /exact version/);
 });
 
