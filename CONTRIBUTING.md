@@ -36,6 +36,9 @@ removes build outputs and the Nx cache.
 The base branch moves, so rebase late. If CI reports no checks on your pull request, look
 for a merge conflict first: GitHub runs no pull-request CI on a conflicting branch.
 
+Procedures for parser upgrades and for validating `sh-ast` and `sh-analysis` candidates before a
+cross-package change are in [`docs/maintaining/`](docs/maintaining/).
+
 ## Adding a rule
 
 A built-in rule needs:
@@ -57,7 +60,7 @@ To write a rule for your own project rather than for this plugin, start from the
 
 If you change the public surface, regenerate and commit the API report
 (`pnpm --filter <package> run fix:api-report`) and the generated docs (`pnpm build:docs`).
-CI fails when either is out of date.
+CI fails when either is out of date. The generated reference is `docs/api/`; do not edit it by hand.
 
 ## Tests
 

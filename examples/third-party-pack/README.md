@@ -20,4 +20,4 @@ and no rule types of its own. `eslint` is imported only for the plugin and confi
 `test/tarball.test.ts` packs `@eslint-sh/eslint-plugin`, installs the tarball into a temp project,
 compiles this pack's sources against it and lints fixtures with ESLint's CLI.
 
-The [generated API reference](../../docs/example-shell-rule-pack.md) documents this pack's programmatic exports. Its API report is checked with `pnpm check:api-report`.
+The [generated API reference](../../docs/api/example-shell-rule-pack.md) documents this pack's programmatic exports. Its API report is checked with `pnpm check:api-report`.

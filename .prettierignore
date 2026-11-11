@@ -2,7 +2,9 @@ dist/
 api-report/
 api-report-combined/
 api-docs-temp/
-docs/
+docs/api/
+packages/eslint-plugin/docs/
+docs/maintaining/
 design/
 pnpm-lock.yaml
 

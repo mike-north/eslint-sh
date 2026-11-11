@@ -6,7 +6,7 @@
  * and changes in parse failures, crashes, fix-safety failures, CRLF
  * mismatches and (for runs made with `--fix-checks`) real-shell rejections,
  * idempotence violations and conflicting-fix violations. A parser upgrade can change findings on unchanged input, and
- * this is the instrument that shows it (design/PARSER-UPGRADE-PLAYBOOK.md).
+ * this is the instrument that shows it (docs/maintaining/PARSER-UPGRADE-PLAYBOOK.md).
  *
  * Usage (through the soak entry point or directly):
  *

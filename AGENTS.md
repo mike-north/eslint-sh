@@ -271,8 +271,8 @@ A demonstrated Go bug can justify a fork fix; an old test expectation alone cann
 - Remove build outputs with `pnpm run clean` (workspace-wide, including the Nx cache) or
   `pnpm --filter <package> run clean` (one package), not by deleting files by hand, which
   can leave stale outputs behind. Include `run`: `pnpm --filter <package> clean` fails.
-- Do not run the formatter over `design/`. Those documents are curated prose whose tables
-  the formatter corrupts, and `.prettierignore` excludes them on purpose.
+- Do not run the formatter over `design/` or `docs/maintaining/`. Those documents are curated
+  prose whose tables the formatter corrupts, and `.prettierignore` excludes them on purpose.
 - Tests known to be heavy (parser warm-up, large fixtures) set explicit timeouts. The
   default passes on fast development machines and flakes on small CI runners.
 - Multibyte fixtures (emoji, CJK, combining marks) are required for anything that touches
@@ -289,7 +289,7 @@ A demonstrated Go bug can justify a fork fix; an old test expectation alone cann
 
 A change to the public surface (exports, signatures, documented types) must regenerate the
 API report with `pnpm --filter <package> run fix:api-report` and the generated documentation
-with `pnpm build:docs`, and commit both. CI fails when either is out of date
+with `pnpm build:docs` (it writes `docs/api/`), and commit both. CI fails when either is out of date
 (`pnpm check:docs-drift` runs the documentation check locally). After editing only a doc
 comment, regenerate with `NX_SKIP_NX_CACHE=true`: the Nx cache can report "no diff" when
 the real output changed, so check the output files themselves. Put large generated-doc

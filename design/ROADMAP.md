@@ -23,8 +23,8 @@ A config entry that omits `language: 'sh/sh'` is the most confusing failure path
 ### Ecosystem tooling
 
 - A real-world corpus soak with a compare mode (`scripts/corpus-soak`), including a `--fix-checks` mode.
-- A parser upgrade playbook (`PARSER-UPGRADE-PLAYBOOK.md`): regenerate tables, diff the corpus, write the changelog note.
-- Local-candidate validation of `sh-ast` and `sh-analysis` tarballs (`CANDIDATE-VALIDATION.md`).
+- A parser upgrade playbook ([`PARSER-UPGRADE-PLAYBOOK.md`](../docs/maintaining/PARSER-UPGRADE-PLAYBOOK.md)): regenerate tables, diff the corpus, write the changelog note.
+- Local-candidate validation of `sh-ast` and `sh-analysis` tarballs ([`CANDIDATE-VALIDATION.md`](../docs/maintaining/CANDIDATE-VALIDATION.md)).
 
 ## Owned elsewhere
 

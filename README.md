@@ -70,13 +70,13 @@ Run `npx eslint . --fix` to add the shebang and strict mode. The `eval` stays fo
   your own conventions.
 - [`@eslint-sh/eslint-plugin` README](./packages/eslint-plugin/README.md): the plugin package that
   `eslint-sh` re-exports.
-- [API reference](./docs/index.md): every export.
+- [API reference](./docs/api/index.md): every export.
 
 ## Repository layout
 
 - [`packages/eslint-sh`](./packages/eslint-sh): the `eslint-sh` npm package, the one most people install.
 - [`packages/eslint-plugin`](./packages/eslint-plugin): `@eslint-sh/eslint-plugin`, the plugin itself, with its rule documentation.
-- [`docs`](./docs): the generated API reference.
+- [`docs`](./docs): the generated API reference and the maintainer procedures.
 - [`design`](./design): design notes behind the rules and packages.
 
 ## Contributing and security

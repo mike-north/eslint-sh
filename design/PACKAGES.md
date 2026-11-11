@@ -29,7 +29,7 @@ The plugin owns the separate `ShellNode` / `ShellFile` / `ShellComment` / `Shell
 
 The plugin uses `parseWithPositionsSync`, explicitly requests `KeepComments: true`, maps its string dialect configuration to exported upstream constants, and converts byte offsets against the original source. It consumes the returned `PositionSnapshot` once per real node, so deriving ESLint locations does not retransmit every descendant subtree. These immutable bounds are observations of the original parse; the source view is built before any raw edits, and missing node observations are rejected. `ShellSourceCode.resolveWord` accepts parsed lint Word views and delegates to `sh-analysis` using the associated raw Word. Fabricated views are rejected because they lack an authoritative syntax association.
 
-Versioning note: the parser's minor bumps identify changes to the pinned mvdan/sh version or syntax contract. The plugin's lint-view contract is independently public, so changes to it require a consumer changeset. Candidate acceptance verifies both local linking and an installed tarball against exact byte receipts; see `CANDIDATE-VALIDATION.md`.
+Versioning note: the parser's minor bumps identify changes to the pinned mvdan/sh version or syntax contract. The plugin's lint-view contract is independently public, so changes to it require a consumer changeset. Candidate acceptance verifies both local linking and an installed tarball against exact byte receipts; see [`CANDIDATE-VALIDATION.md`](../docs/maintaining/CANDIDATE-VALIDATION.md).
 
 ## `@eslint-sh/eslint-plugin`
 
