@@ -88,4 +88,4 @@ temporary project, compiles the pack's sources against the packed declarations, 
 imported plugin name appears in the packed documentation, and lints the fixtures in `test/fixtures`
 with that project's own ESLint CLI. Expected values are written by hand from the fixtures.
 
-The [generated API reference](../../docs/example-container-entrypoint-pack.md) documents this pack's programmatic exports. Its API report is checked with `pnpm check:api-report`.
+The [generated API reference](../../docs/api/example-container-entrypoint-pack.md) documents this pack's programmatic exports. Its API report is checked with `pnpm check:api-report`.

@@ -105,7 +105,7 @@ test('active build and docs inputs contain no removed service project', () => {
     readdirSync(new URL('docs', root)).filter((name) => name.startsWith('ast-services')),
     [],
   );
-  assert.doesNotMatch(read('docs/index.md'), /ast-services/u);
+  assert.doesNotMatch(read('docs/api/index.md'), /ast-services/u);
   for (const path of [
     'api-docs-temp/ast-services.api.json',
     'api-report-combined/ast-services.api.md',

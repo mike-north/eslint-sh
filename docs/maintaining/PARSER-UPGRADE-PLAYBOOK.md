@@ -1,6 +1,6 @@
 # Parser upgrade playbook
 
-How an mvdan/sh upgrade, or a Go toolchain upgrade, travels from `mike-north/sh-ast` into `mike-north/eslint-sh`. It exists because a parser change can silently change findings on input nobody touched, and the standing gate in [`ROADMAP.md`](ROADMAP.md#standing-quality-gates) treats any change to any rule's findings on unchanged input as **at least a minor release**. A Go toolchain upgrade counts as a parser upgrade: it rebuilds the WASM that every consumer runs (see golang/go#80472 for a toolchain change that altered generated code).
+How an mvdan/sh upgrade, or a Go toolchain upgrade, travels from `mike-north/sh-ast` into `mike-north/eslint-sh`. It exists because a parser change can silently change findings on input nobody touched, and the standing gate in [`ROADMAP.md`](../../design/ROADMAP.md#standing-quality-gates) treats any change to any rule's findings on unchanged input as **at least a minor release**. A Go toolchain upgrade counts as a parser upgrade: it rebuilds the WASM that every consumer runs (see golang/go#80472 for a toolchain change that altered generated code).
 
 Run the steps in order. Each says what to run and what passing looks like. Stop at the first step that does not pass.
 

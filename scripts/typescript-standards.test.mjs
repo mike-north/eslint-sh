@@ -614,6 +614,6 @@ test('every workspace API has committed reports and markdown generation wired in
     assert.ok(pkg.scripts['uplevel-api-reports'], folder);
     const reportName = folder.startsWith('examples/') ? pkg.name : folder.split('/').at(-1);
     assert.ok(readFileSync(`${root}${folder}/api-report/${reportName}.api.md`, 'utf8'));
-    assert.ok(readFileSync(`${root}docs/${reportName}.md`, 'utf8'));
+    assert.ok(readFileSync(`${root}docs/api/${reportName}.md`, 'utf8'));
   }
 });
