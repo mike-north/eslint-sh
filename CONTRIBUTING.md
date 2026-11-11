@@ -19,8 +19,8 @@ analysis fix, it goes to that repository; this one turns their output into lint 
 
 ## Set up
 
-You need Node 22.13 (see `.nvmrc`) and pnpm 12.16.1 (`corepack enable` picks the version
-pinned in `packageManager`). There is no Go or WebAssembly toolchain here; the parser is the
+You need Node 22.14 or later on the 22 line, or Node 24 or later (`.nvmrc` pins 22.14.0), and
+pnpm 12.16.1 (`corepack enable` picks the version pinned in `packageManager`). There is no Go or WebAssembly toolchain here; the parser is the
 `sh-ast` npm package.
 
 ```sh
