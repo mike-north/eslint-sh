@@ -248,8 +248,7 @@ with a tool in toolfab's sense.
   conventions, wrapper names, or tool names are baked in. Provide generic extension points
   instead.
 - The packages are pre-1.0: breaking changes ship in minor versions, without compatibility
-  aliases, shims, or migration layers. This applies to hard breaks in this repository and
-  in consumers that are updated alongside it.
+  aliases, shims, or migration layers. Make the hard break instead of adding a compatibility layer.
 
 ## Fixing Go behavior belongs in the Go fork
 
@@ -259,6 +258,7 @@ contains it, and let it arrive through the `sh-ast` package; do not wait for an 
 pull request to be accepted. Maintaining the fork includes incorporating upstream changes
 and retiring deltas that upstream has absorbed; return to the upstream dependency when it
 contains the required behavior. Binding-specific shim code stays in `sh-ast`.
+A demonstrated Go bug can justify a fork fix; an old test expectation alone cannot.
 
 ## Building and testing
 
@@ -336,5 +336,3 @@ the source diff separately.
 - State the acceptance criteria and map each one to a named test in the pull request. If a
   criterion is wrong or unachievable, say so on the issue before building around it.
 - Keep commits focused, and do not add generated attribution trailers to commits.
-- The base branch moves. Rebase late, and when CI reports "no checks" on a pull request,
-  check for a merge conflict first: GitHub runs no pull-request CI on a conflicting branch.
