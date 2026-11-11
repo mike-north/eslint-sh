@@ -102,7 +102,7 @@ test('active build and docs inputs contain no removed service project', () => {
   }
   assert.equal(existsSync(new URL('packages/ast-services/package.json', root)), false);
   assert.deepEqual(
-    readdirSync(new URL('docs', root)).filter((name) => name.startsWith('ast-services')),
+    readdirSync(new URL('docs/api', root)).filter((name) => name.startsWith('ast-services')),
     [],
   );
   assert.doesNotMatch(read('docs/api/index.md'), /ast-services/u);

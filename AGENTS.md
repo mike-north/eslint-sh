@@ -271,8 +271,8 @@ A demonstrated Go bug can justify a fork fix; an old test expectation alone cann
 - Remove build outputs with `pnpm run clean` (workspace-wide, including the Nx cache) or
   `pnpm --filter <package> run clean` (one package), not by deleting files by hand, which
   can leave stale outputs behind. Include `run`: `pnpm --filter <package> clean` fails.
-- Do not run the formatter over `design/`. Those documents are curated prose whose tables
-  the formatter corrupts, and `.prettierignore` excludes them on purpose.
+- Do not run the formatter over `design/` or `docs/maintaining/`. Those documents are curated
+  prose whose tables the formatter corrupts, and `.prettierignore` excludes them on purpose.
 - Tests known to be heavy (parser warm-up, large fixtures) set explicit timeouts. The
   default passes on fast development machines and flakes on small CI runners.
 - Multibyte fixtures (emoji, CJK, combining marks) are required for anything that touches

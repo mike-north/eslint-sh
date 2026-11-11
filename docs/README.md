@@ -8,6 +8,6 @@
   - [Candidate validation](./maintaining/CANDIDATE-VALIDATION.md): how a local `sh-ast` or
     `sh-analysis` tarball is validated before a cross-package change.
 
-Rule documentation lives with the plugin in
-[`packages/eslint-plugin/docs`](../packages/eslint-plugin/docs/rules/README.md). Design rationale
+Rule documentation lives with the plugin; start from
+[the rules index](../packages/eslint-plugin/docs/rules/README.md). Design rationale
 is in [`design/`](../design/README.md).
