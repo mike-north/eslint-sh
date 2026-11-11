@@ -68,7 +68,7 @@ Context reaching the opaque construct, outermost frame first.
 
 </td><td>
 
-[ShellNodeOf](./eslint-plugin.shellnodeof.md)<!-- -->&lt;'FlagsArithm'&gt;
+[ShellNode](./eslint-plugin.shellnode.md)
 
 
 </td><td>

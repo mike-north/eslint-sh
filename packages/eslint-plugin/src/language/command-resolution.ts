@@ -109,7 +109,7 @@ export interface ShellCommandUncertainty {
   /** The analysis observation, without a lint-policy interpretation. */
   readonly reason: CommandUncertainty['reason'];
   /** Original projected construct, with this file's UTF-16 range and location. */
-  readonly node: ShellNodeOf<'FlagsArithm'>;
+  readonly node: ShellNode;
   /** Context reaching the opaque construct, outermost frame first. */
   readonly context: readonly CommandContext[];
 }
@@ -260,9 +260,9 @@ export function viewCommandInventory(
   const uncertainties = Object.freeze(
     index.uncertainties.map((uncertainty): ShellCommandUncertainty => {
       const node = viewForSyntax(file, uncertainty.node);
-      if (node?.type !== 'FlagsArithm') {
+      if (node === undefined) {
         throw Object.assign(
-          new Error('command uncertainty has no FlagsArithm in the lint view of this file'),
+          new Error('command uncertainty has no node in the lint view of this file'),
           {
             code: 'ESLINT_SH_COMMAND_UNCERTAINTY_VIEW',
           },

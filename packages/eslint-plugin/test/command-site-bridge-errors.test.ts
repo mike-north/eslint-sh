@@ -21,7 +21,7 @@ import {
   viewCommandSites,
   viewCommandInventory,
 } from '../src/language/command-resolution.js';
-import { adaptSyntaxFile } from '../src/language/syntax-view.js';
+import { adaptSyntaxFile, syntaxForNode } from '../src/language/syntax-view.js';
 import type { ShellFile, ShellNode } from '../src/language/syntax-view.js';
 
 /** Projects `source` exactly as the language's parser does. */
@@ -104,7 +104,26 @@ it('refuses a foreign opaque construct instead of dropping its uncertainty', () 
   expectThrown(
     () => viewCommandInventory(viewOf('echo hi\n'), { ...index, sites: [] }),
     Error,
-    'command uncertainty has no FlagsArithm in the lint view of this file',
+    'command uncertainty has no node in the lint view of this file',
     'ESLINT_SH_COMMAND_UNCERTAINTY_VIEW',
   );
+});
+
+it('maps an uncertainty whose node is not a FlagsArithm to its lint view (a future analysis reason must not fail linting)', () => {
+  const file = viewOf('echo hi\n');
+  const stmt = file.stmts[0] as unknown as { cmd: ShellNode };
+  const syntax = syntaxForNode(stmt.cmd);
+  if (syntax?.Type !== 'CallExpr') throw new Error('fixture: expected a CallExpr');
+  const base = buildCommandSiteIndex(file);
+  const index = {
+    ...base,
+    uncertainties: [
+      // Stands in for a reason sh-analysis may add later, reported on another node type.
+      { reason: 'opaque-zsh-subscript', node: syntax, context: [] },
+    ],
+  } as unknown as Parameters<typeof viewCommandInventory>[1];
+  const inventory = viewCommandInventory(file, index);
+  expect(inventory.uncertainties).toHaveLength(1);
+  expect(inventory.uncertainties[0]?.node).toBe(stmt.cmd);
+  expect(inventory.uncertainties[0]?.node.type).toBe('CallExpr');
 });

@@ -9,5 +9,5 @@ Original projected construct, with this file's UTF-16 range and location.
 **Signature:**
 
 ```typescript
-readonly node: ShellNodeOf<'FlagsArithm'>;
+readonly node: ShellNode;
 ```

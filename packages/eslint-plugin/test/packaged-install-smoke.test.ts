@@ -22,8 +22,8 @@
  * loads, fires on `rm -rf`, and stays silent on a clean script.
  *
  * It also backs criterion 2 of https://github.com/mike-north/eslint-sh/issues/111: in the same
- * installed project, `sh-ast` and `…/syntax/analyze` must be the very
- * `sh-ast` modules the installed plugin's language imports, not merely equal-looking copies.
+ * installed project, a rule author's direct `sh-ast` and `sh-analysis` imports must resolve to the very
+ * modules the installed plugin's language imports, not merely equal-looking copies.
  *
  * Criterion → test mapping:
  *   - "install only @eslint-sh/eslint-plugin into a default CommonJS
@@ -32,7 +32,7 @@
  *   - "the rule FIRES (and does not fire on a clean script)" ->
  *     `describe('the rule fires through a real packaged install')`.
  *   - issue #111 criterion 2 (same instance, from the packed tarball) ->
- *     `describe('the syntax subpaths share the installed language's sh-ast instance')`.
+ *     `describe('direct sh-ast and sh-analysis imports share the installed language's instances')`.
  *
  * @see ../docs/custom-rule-tutorial.md — the tutorial this suite backs
  * @see ../docs/examples/no-rm-rf-rule.mjs — the shipped, canonical rule module
@@ -281,7 +281,7 @@ describe('packaged-install smoke test: the custom-rule tutorial in a real npm in
     });
   });
 
-  describe("the syntax subpaths share the installed language's sh-ast instance", () => {
+  describe("direct sh-ast and sh-analysis imports share the installed language's instances", () => {
     it('resolves direct syntax and analysis packages to the instances used by the language', () => {
       const stdout = execFileSync(
         process.execPath,

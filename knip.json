@@ -8,6 +8,7 @@
       "entry": ["docs/examples/*-rule-tester.mjs"]
     },
     "packages/eslint-plugin": {
+      "ignoreExportsUsedInFile": true,
       "entry": ["docs/examples/*-rule-tester.mjs", "types/eslint-plugin.d.ts"]
     },
     "packages/eslint-sh": {

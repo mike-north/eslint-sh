@@ -154,7 +154,7 @@ export interface ShellCommandSite {
 // @public
 export interface ShellCommandUncertainty {
     readonly context: readonly CommandContext[];
-    readonly node: ShellNodeOf<'FlagsArithm'>;
+    readonly node: ShellNode;
     readonly reason: CommandUncertainty['reason'];
 }
 

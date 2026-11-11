@@ -2,8 +2,8 @@
  * Packaged-install test (UAT layer) for criterion 5 of
  * https://github.com/mike-north/eslint-sh/issues/111: a project that follows the quickstart and
  * installs **only** `eslint-sh`, under pnpm's strict layout, can import the plugin root's named
- * exports and both syntax subpaths through `eslint-sh` alone. Before the umbrella re-exported
- * them, imports of the plugin's rule helpers only worked when a package
+ * exports through `eslint-sh` alone, and the removed syntax subpaths do not resolve. Before the
+ * umbrella re-exported the root, imports of the plugin's rule helpers only worked when a package
  * manager happened to hoist the plugin, which pnpm does not.
  *
  * This is a real pipeline: `pnpm pack` both packages (which rewrites the umbrella's

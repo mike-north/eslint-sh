@@ -55,7 +55,7 @@ export interface HarvestCommandsOptions {
  *
  * @internal
  */
-interface HarvestedCommand {
+export interface HarvestedCommand {
   /** The command name, exactly as the shell would look it up (`jq`, `./build.sh`). */
   readonly name: string;
   /**

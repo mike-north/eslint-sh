@@ -7,7 +7,7 @@ forwarding syntax subpaths, and retain ESLint view/UTF-16 adapters and lint poli
 ## Package identities
 
 The plugin consumes the published `sh-ast@0.11.0` and `sh-analysis@0.1.0`. Their
-registry integrity values are recorded in published-packages.json and resolved by
+registry integrity values are recorded in `validation/published-packages.json` and resolved by
 pnpm-lock.yaml. The published sh-ast tarball packages the same WASM
 (sha256 50f0e443...01c7) that earlier local candidates were validated against.
 sh-analysis requires Node 22.14 or later, so the supported Node range and the CI
