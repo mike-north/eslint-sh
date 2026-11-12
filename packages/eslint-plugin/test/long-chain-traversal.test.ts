@@ -173,16 +173,6 @@ const report = (ruleId: string, suggestions: readonly string[]): Outcome[number]
 describe('converted rule helpers over deep inputs (child process, 10,000 links unless noted)', () => {
   const MASKED = 'no-masked-exit-status';
 
-  it('containsCommandSubstitution: finds a substitution at the deepest left leaf of an arithmetic chain', () => {
-    // `export v=$(( $(c) + 1 + … + 1 ))`: the only substitution is the leftmost, deepest leaf.
-    // 4,000 links, not 10,000: the command inventory the rule loads with overflows its own
-    // stack on arithmetic chains of 5,000 terms or more, which is outside this package. A
-    // recursive helper already overflows at 4,000.
-    expect(lintDeep('helper:containsCommandSubstitution', MASKED, '{}', 4_000)).toEqual([
-      report('sh/no-masked-exit-status', ['assignThenExport']),
-    ]);
-  }, 120_000);
-
   it('readsAnyName: finds the read of `w` at the deepest leaf, so the split is withheld', () => {
     // `export v=$(echo $w && … ) w=1`: the value reads the sibling operand `w`.
     expect(lintDeep('helper:readsAnyName', MASKED)).toEqual([

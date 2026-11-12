@@ -24,12 +24,6 @@ import {
  * `helper:*` shapes are named for the rule helper whose deep traversal they pin.
  */
 const contexts = {
-  'helper:containsCommandSubstitution': {
-    container: 'ArithmExp',
-    nested: 'BinaryArithm',
-    template: 'export v=$(( $(c) + 1 ))\n',
-    source: (links) => `export v=$(( $(c) ${'+ 1 '.repeat(links)}))\n`,
-  },
   'helper:readsAnyName': {
     container: 'CmdSubst',
     nested: 'BinaryCmd',

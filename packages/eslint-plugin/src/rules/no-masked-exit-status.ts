@@ -196,8 +196,10 @@ interface Operand {
  * in a plain assignment a failing substitution there fails the assignment
  * (and so trips `set -e`) in Bash, dash, zsh and ksh93. A process
  * substitution is not entered: it expands to a path, so there is no status.
+ *
+ * @internal
  */
-function containsCommandSubstitution(root: ShellNode): boolean {
+export function containsCommandSubstitution(root: ShellNode): boolean {
   return someShellNode(root, (node) => {
     if (node.type === 'CmdSubst') return true;
     return node.type === 'ProcSubst' ? 'skip' : false;
