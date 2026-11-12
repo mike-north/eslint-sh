@@ -140,3 +140,88 @@ function chainInTemplate(templateSource, source, links) {
   substitution.Stmts = [nested];
   return { source, file: template, positions: wholeSourceSnapshot(source) };
 }
+
+/** Every object reachable from `root` through plain fields, by explicit stack. */
+function reachableObjects(root) {
+  const seen = new Set();
+  const pending = [root];
+  while (pending.length > 0) {
+    const current = pending.pop();
+    if (current === null || typeof current !== 'object' || seen.has(current)) continue;
+    seen.add(current);
+    for (const value of Object.values(current)) pending.push(value);
+  }
+  return seen;
+}
+
+/**
+ * A deep chain embedded in a small real script, with real source positions for
+ * everything outside the chain.
+ *
+ * `templateSource` is a one-line script whose `container` holds a two-term
+ * chain, parsed for real. The chain's first statement (or, for an
+ * `ArithmExp` container, its binary expression) is replaced by one with `links`
+ * left-nested operators built from the template's own leaf and right-hand
+ * records. `source` is the matching one-line script with the long chain written
+ * out. Every chain node answers with the chain's own span; every other node
+ * answers with its template position, shifted by the length the chain added, so
+ * rules that compare source positions (what is declared before what) see
+ * faithful ones.
+ *
+ * `container` is the record type holding the chain: `File`, `Block`,
+ * `CmdSubst` (a `Stmts` slice), `IfClause` (pass `slice: 'Cond'`) or
+ * `ArithmExp` (the expression in `X`). `index` picks the statement of the slice
+ * and `side` the nesting direction.
+ */
+export function buildChainInContext({
+  templateSource,
+  source,
+  links,
+  container,
+  slice = 'Stmts',
+  index = 0,
+  side = 'left',
+}) {
+  const parsed = parseWithPositionsSync(templateSource);
+  const file = parsed.File;
+  const holder = container === 'File' ? file : findFirst(file, container);
+  const arithmetic = container === 'ArithmExp';
+  const region = arithmetic ? holder.X : holder[slice][index];
+  const regionSpan = parsed.Positions.get(region);
+  const chainStart = regionSpan.Pos.Offset;
+  const templateChainEnd = regionSpan.End.Offset;
+  const delta = source.length - templateSource.length;
+
+  const binary = arithmetic ? region : region.Cmd;
+  // Left-nested chains grow on the `X` side (`a && b && c`); right-nested ones on `Y` (`a && (b && c)`).
+  const deepSide = side === 'left' ? 'X' : 'Y';
+  const flatSide = side === 'left' ? 'Y' : 'X';
+  let nested = structuredClone(binary[deepSide]);
+  for (let link = 0; link < links; link++) {
+    const level = { ...binary, [deepSide]: nested, [flatSide]: structuredClone(binary[flatSide]) };
+    nested = arithmetic ? level : { ...region, Cmd: level };
+  }
+  if (arithmetic) holder.X = nested;
+  else holder[slice] = holder[slice].map((item, at) => (at === index ? nested : item));
+
+  const chainNodes = reachableObjects(nested);
+  const chainEnd = templateChainEnd + delta;
+  const shift = (offset) => (offset >= templateChainEnd ? offset + delta : offset);
+  const positions = {
+    get(node) {
+      if (chainNodes.has(node)) return { Pos: position(chainStart), End: position(chainEnd) };
+      const observed = parsed.Positions.get(node);
+      if (observed === undefined) return undefined;
+      return {
+        Pos: position(shift(observed.Pos.Offset)),
+        End: position(shift(observed.End.Offset)),
+      };
+    },
+  };
+  return { source, file, positions };
+}
+
+/** `link`-fold repetition of `unit` for writing out a long chain's source. */
+export function repeated(unit, links) {
+  return unit.repeat(links);
+}
