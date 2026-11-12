@@ -144,7 +144,8 @@ function variableTestIndices(args: readonly (string | null)[]): number[] {
       if (pos >= argv.length) return;
       const word = argv[pos];
       if (word === '!') {
-        pos++;
+        // A run of negations applies to the one term after it; consume them in a loop.
+        while (argv[pos] === '!') pos++;
         term();
         return;
       }

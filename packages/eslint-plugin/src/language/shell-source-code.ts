@@ -13,14 +13,15 @@ import {
   VisitNodeStep,
 } from '@eslint/plugin-kit';
 import {
-  childNodes,
   isShellComment,
   projectedComments,
   projectedCoordinates,
   syntaxForNode,
+  traverseShell,
   viewForSyntax,
   walkShell,
 } from './syntax-view.js';
+import { cloneSyntax } from './syntax-clone.js';
 import type {
   ShellFile as ShFile,
   ShellNode as ShNode,
@@ -814,11 +815,12 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    * was parsed from: the first half of a printed fix. Edit the copy, then pass
    * it to {@link ShellSourceCode.getPrintedReplacement}.
    *
-   * The copy is `structuredClone` of the record
-   * {@link ShellSourceCode.getSyntax} returns. sh-ast documents and tests
-   * ordinary `structuredClone` as the supported way to make an independent
-   * editable copy of a syntax subtree (sh-ast 0.7.0 README, "Editing and
-   * printing"), so no second parse is involved. The copy owns its records,
+   * The copy is what `structuredClone` of the record
+   * {@link ShellSourceCode.getSyntax} returns would be, which sh-ast documents
+   * and tests as the supported way to make an independent editable copy of a
+   * syntax subtree (sh-ast 0.7.0 README, "Editing and printing"), so no second
+   * parse is involved. It is made without recursion per tree level, so a
+   * subtree of any depth can be copied. The copy owns its records,
    * arrays, positions and byte buffers. Editing it leaves this file's original
    * syntax, its lint view, its cached traversal and the answers of view-aware
    * helpers such as {@link ShellSourceCode.resolveWord} and
@@ -838,7 +840,7 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    * file, or an object that did not come from the parser.
    */
   getEditableSyntax(node: ShNode): SyntaxNode {
-    return structuredClone(this.#originalSyntaxFor(node));
+    return cloneSyntax(this.#originalSyntaxFor(node));
   }
 
   /**
@@ -1035,20 +1037,17 @@ export class ShellSourceCode extends TextSourceCodeBase<{
     const steps: VisitNodeStep[] = [];
     this.#steps = steps;
 
-    const visit = (node: ShNode, parent: ShNode | undefined): void => {
-      if (parent) {
-        this.#parents.set(node, parent);
-      }
-      steps.push(new VisitNodeStep({ target: node, phase: 1, args: [node, parent] }));
-
-      for (const child of childNodes(node)) {
-        visit(child, node);
-      }
-
-      steps.push(new VisitNodeStep({ target: node, phase: 2, args: [node, parent] }));
-    };
-
-    visit(this.ast, undefined);
+    traverseShell(this.ast, {
+      enter: (node, parent) => {
+        if (parent) {
+          this.#parents.set(node, parent);
+        }
+        steps.push(new VisitNodeStep({ target: node, phase: 1, args: [node, parent] }));
+      },
+      exit: (node, parent) => {
+        steps.push(new VisitNodeStep({ target: node, phase: 2, args: [node, parent] }));
+      },
+    });
 
     return steps.values();
   }

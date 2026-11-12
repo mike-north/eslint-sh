@@ -592,16 +592,21 @@ export function createArraySafetyProof(
   }
 
   /** Entry facts never cross functions or loops; an if condition can prove its then arm. */
-  function entry(stmt: ShellNodeOf<'Stmt'>): IArrayFacts {
-    const cached = before.get(stmt);
-    if (cached !== undefined) {
-      return cached;
-    }
-    const parent = source.getParent(stmt);
-    // The left side of &&/|| runs first; no evidence flows to their right side.
-    if (parent?.type === 'BinaryCmd' && parent.x === stmt) {
+  function entry(first: ShellNodeOf<'Stmt'>): IArrayFacts {
+    // The left side of &&/|| runs first and no evidence flows to their right
+    // side, so a statement on the left spine of a list has the list's entry facts.
+    let stmt = first;
+    let parent: ShellNode | undefined;
+    for (;;) {
+      const cached = before.get(stmt);
+      if (cached !== undefined) {
+        return cached;
+      }
+      parent = source.getParent(stmt);
+      if (parent?.type !== 'BinaryCmd' || parent.x !== stmt) break;
       const outer = source.getParent(parent);
-      return outer?.type === 'Stmt' ? entry(outer) : UNKNOWN;
+      if (outer?.type !== 'Stmt') return UNKNOWN;
+      stmt = outer;
     }
     let facts = UNKNOWN;
     if (

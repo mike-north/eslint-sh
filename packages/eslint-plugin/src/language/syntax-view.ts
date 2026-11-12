@@ -126,6 +126,9 @@ export const shellVisitorKeys: Readonly<Record<string, readonly string[]>> = Obj
   ),
 );
 
+/** Marks that a projection frame has no further child records to project. */
+const FIELDS_DONE: unique symbol = Symbol('fieldsDone');
+
 /** Checks record identity without pretending unknown transport values already have syntax types. */
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -286,8 +289,37 @@ export function adaptSyntaxFile(
   /** Comment views in projection order; registered against the root once projection succeeds. */
   const comments: ShellComment[] = [];
 
-  /** Each projected record owns its derived fields, while real syntax nodes retain their original identity. */
-  const project = (raw: unknown, fallback: IViewSpan): ShellNode => {
+  /**
+   * One record being projected: its view under construction and where the
+   * field-by-field walk over its plan has reached. Frames live on an explicit
+   * stack, so the depth of a left-nested chain costs heap, not call stack.
+   */
+  interface IProjectionFrame {
+    readonly raw: Record<string, unknown>;
+    // eslint-disable-next-line @api-extractor-tools/forgotten-export -- Private to the projection closure.
+    readonly plan: readonly IFieldProjection[];
+    readonly realNode: boolean;
+    /** The record's own span, or its fallback until children give an auxiliary record one. */
+    // eslint-disable-next-line @api-extractor-tools/forgotten-export -- Private to the projection closure.
+    span: IViewSpan;
+    readonly trimmedCarriageReturn: boolean;
+    readonly view: Record<string, unknown>;
+    /** Extent of the projected children, which an auxiliary record's span is derived from. */
+    childStart: number;
+    childEnd: number;
+    /** Index in `plan` of the field being projected. */
+    fieldIndex: number;
+    /** The slice field in progress: its raw items, next item index and projected output. */
+    sliceItems: readonly unknown[] | undefined;
+    sliceIndex: number;
+    sliceOut: ShellNode[];
+    /** View key that receives a single child once it is projected. */
+    awaitingKey: string | undefined;
+  }
+
+  /** Validates `raw`, observes its span and opens a frame for projecting its fields. */
+  // eslint-disable-next-line @api-extractor-tools/forgotten-export -- The frame type belongs only to the private projection closure, not the exported signature.
+  const openFrame = (raw: unknown, fallback: IViewSpan): IProjectionFrame => {
     if (!isRecord(raw) || typeof raw.Type !== 'string') {
       throw Object.assign(new TypeError('shell view expected a known upstream syntax record'), {
         code: 'ESLINT_SH_SYNTAX_VIEW',
@@ -300,7 +332,6 @@ export function adaptSyntaxFile(
       });
     }
     const realNode = isSyntaxNode(raw);
-    // eslint-disable-next-line @api-extractor-tools/forgotten-export -- This span belongs only to the private projection closure, not the exported signature.
     let span: IViewSpan = fallback;
     // Whether this node's span lost a CRLF carriage return (see `endsBeforeCrlfNewline`).
     let trimmedCarriageReturn = false;
@@ -322,51 +353,96 @@ export function adaptSyntaxFile(
         crlfTrimmedViews.add(raw);
       }
     }
-    // Schema fields first, in schema order, then `type`, `range` and `loc`.
-    const view: Record<string, unknown> = {};
-    // Auxiliary records take their span from the extent of their projected children.
-    let childStart = Number.POSITIVE_INFINITY;
-    let childEnd = Number.NEGATIVE_INFINITY;
-    const include = (child: ShellNode): ShellNode => {
-      if (child.range[0] < childStart) {
-        childStart = child.range[0];
-      }
-      if (child.range[1] > childEnd) {
-        childEnd = child.range[1];
-      }
-      return child;
+    return {
+      raw,
+      plan,
+      realNode,
+      span,
+      trimmedCarriageReturn,
+      // Schema fields first, in schema order, then `type`, `range` and `loc`.
+      view: {},
+      childStart: Number.POSITIVE_INFINITY,
+      childEnd: Number.NEGATIVE_INFINITY,
+      fieldIndex: 0,
+      sliceItems: undefined,
+      sliceIndex: 0,
+      sliceOut: [],
+      awaitingKey: undefined,
     };
-    for (const field of plan) {
+  };
+
+  /** Records a projected child's extent; auxiliary records take their span from it. */
+  const include = (frame: IProjectionFrame, child: ShellNode): ShellNode => {
+    if (child.range[0] < frame.childStart) {
+      frame.childStart = child.range[0];
+    }
+    if (child.range[1] > frame.childEnd) {
+      frame.childEnd = child.range[1];
+    }
+    return child;
+  };
+
+  /**
+   * Advances `frame` through its plan until it needs a child record projected,
+   * and returns that record; `FIELDS_DONE` means every field is done (a missing
+   * child record is `undefined` and must still reach `openFrame` to be refused). Scalar fields
+   * are filled in as they are passed.
+   */
+  const nextChild = (frame: IProjectionFrame): unknown => {
+    const { raw, plan, view } = frame;
+    while (frame.fieldIndex < plan.length) {
+      const field = plan[frame.fieldIndex];
       const value: unknown = raw[field.name];
       if (field.kind === 'child') {
         if (field.slice) {
-          const items: unknown = value === null ? [] : value;
-          if (!Array.isArray(items)) {
-            throw Object.assign(
-              new TypeError(`shell view expected ${raw.Type}.${field.name} to be a slice`),
-              { code: 'ESLINT_SH_SYNTAX_VIEW' },
-            );
+          if (frame.sliceItems === undefined) {
+            const items: unknown = value === null ? [] : value;
+            if (!Array.isArray(items)) {
+              throw Object.assign(
+                new TypeError(
+                  `shell view expected ${raw.Type as string}.${field.name} to be a slice`,
+                ),
+                { code: 'ESLINT_SH_SYNTAX_VIEW' },
+              );
+            }
+            frame.sliceItems = items as readonly unknown[];
+            frame.sliceIndex = 0;
+            frame.sliceOut = [];
           }
-          const projected: ShellNode[] = [];
-          for (const item of items as readonly unknown[]) {
+          while (frame.sliceIndex < frame.sliceItems.length) {
+            const item = frame.sliceItems[frame.sliceIndex++];
             if (item !== null) {
-              projected.push(include(project(item, span)));
+              return item;
             }
           }
-          view[field.key] = projected;
+          view[field.key] = frame.sliceOut;
+          frame.sliceItems = undefined;
         } else if (value !== null) {
-          view[field.key] = include(project(value, span));
+          frame.awaitingKey = field.key;
+          frame.fieldIndex++;
+          return value;
         }
       } else {
         const text = field.kind === 'text' ? sourceText(value) : value;
         view[field.key] =
-          trimmedCarriageReturn && typeof text === 'string' && text.endsWith('\r')
+          frame.trimmedCarriageReturn && typeof text === 'string' && text.endsWith('\r')
             ? text.slice(0, -1)
             : text;
       }
+      frame.fieldIndex++;
     }
-    if (!realNode && childStart !== Number.POSITIVE_INFINITY) {
-      span = { start: coordinates.atIndex(childStart), end: coordinates.atIndex(childEnd) };
+    return FIELDS_DONE;
+  };
+
+  /** Completes `frame`'s view once every field is projected. */
+  const closeFrame = (frame: IProjectionFrame): ShellNode => {
+    const { raw, view } = frame;
+    let { span } = frame;
+    if (!frame.realNode && frame.childStart !== Number.POSITIVE_INFINITY) {
+      span = {
+        start: coordinates.atIndex(frame.childStart),
+        end: coordinates.atIndex(frame.childEnd),
+      };
     }
     view.type = raw.Type;
     view.range = [span.start.index, span.end.index];
@@ -378,11 +454,58 @@ export function adaptSyntaxFile(
     if (isShellComment(node)) {
       comments.push(node);
     }
-    if (realNode) {
-      originalSyntax.set(node, raw);
-      views.set(raw, node);
+    if (frame.realNode) {
+      originalSyntax.set(node, raw as unknown as SyntaxNode);
+      views.set(raw as unknown as SyntaxNode, node);
     }
     return node;
+  };
+
+  /**
+   * Projects `rootRecord` and everything under it with an explicit frame stack,
+   * visiting records in the same depth-first, schema-field order a recursive
+   * projection would, so errors, comment order and view key order are unchanged.
+   * A record that contains itself, directly or through descendants, would never
+   * finish projecting, so it is refused; a record reachable twice by different
+   * paths is projected once per path, as before.
+   */
+  const project = (rootRecord: unknown, rootFallback: IViewSpan): ShellNode => {
+    const stack: IProjectionFrame[] = [openFrame(rootRecord, rootFallback)];
+    // Records on the path from the root to the frame being projected.
+    const active = new Set<object>([stack[0].raw]);
+    for (;;) {
+      const frame = stack[stack.length - 1];
+      const child = nextChild(frame);
+      if (child !== FIELDS_DONE) {
+        if (typeof child === 'object' && child !== null && active.has(child)) {
+          throw Object.assign(
+            new TypeError(
+              `shell view found a ${(child as { Type?: unknown }).Type as string} record that contains itself`,
+            ),
+            { code: 'ESLINT_SH_SYNTAX_VIEW' },
+          );
+        }
+        const opened = openFrame(child, frame.span);
+        active.add(opened.raw);
+        stack.push(opened);
+        continue;
+      }
+      const done = closeFrame(frame);
+      stack.pop();
+      active.delete(frame.raw);
+      const parent = stack.length === 0 ? undefined : stack[stack.length - 1];
+      if (parent === undefined) {
+        return done;
+      }
+      include(parent, done);
+      if (parent.sliceItems !== undefined) {
+        parent.sliceOut.push(done);
+      } else if (parent.awaitingKey !== undefined) {
+        // A single child: the parent is waiting on exactly one record for this key.
+        parent.view[parent.awaitingKey] = done;
+        parent.awaitingKey = undefined;
+      }
+    }
   };
 
   const root = project(file, wholeSource);
@@ -422,10 +545,75 @@ export function childNodes(node: ShellNode): ShellNode[] {
   return children;
 }
 
-/** Consumer traversal visits each projected child, including auxiliary views, without claiming upstream Walk control semantics. @internal */
-export function walkShell(root: ShellNode, visit: (node: ShellNode) => void): void {
-  visit(root);
-  for (const child of childNodes(root)) {
-    walkShell(child, visit);
+/**
+ * Visits `root` and every projected descendant depth-first in visitor-key order
+ * with an explicit stack, so a left-nested chain of any length costs heap, not
+ * call stack. `enter` runs before a node's children and `exit` after the last of
+ * them, each with the node and its parent (`undefined` for `root`). Every
+ * consumer traversal of the lint view goes through here; it makes no claim to
+ * upstream Walk control semantics.
+ * @internal
+ */
+export function traverseShell(
+  root: ShellNode,
+  handlers: {
+    readonly enter?: (node: ShellNode, parent: ShellNode | undefined) => void;
+    readonly exit?: (node: ShellNode, parent: ShellNode | undefined) => void;
+  },
+): void {
+  interface IOpenNode {
+    readonly node: ShellNode;
+    readonly parent: ShellNode | undefined;
+    readonly children: readonly ShellNode[];
+    next: number;
   }
+  // eslint-disable-next-line @api-extractor-tools/forgotten-export -- The open-node type is private to this function.
+  const open: IOpenNode[] = [];
+  const enter = (node: ShellNode, parent: ShellNode | undefined): void => {
+    handlers.enter?.(node, parent);
+    open.push({ node, parent, children: childNodes(node), next: 0 });
+  };
+  enter(root, undefined);
+  while (open.length > 0) {
+    const current = open[open.length - 1];
+    if (current.next < current.children.length) {
+      enter(current.children[current.next++], current.node);
+    } else {
+      open.pop();
+      handlers.exit?.(current.node, current.parent);
+    }
+  }
+}
+
+/** Visits `root` and every projected descendant in pre-order, including auxiliary views. @internal */
+export function walkShell(root: ShellNode, visit: (node: ShellNode) => void): void {
+  traverseShell(root, { enter: visit });
+}
+
+/**
+ * Whether `test` holds for `root` or any projected descendant, searching
+ * depth-first in pre-order with an explicit stack and stopping at the first
+ * `true`. Returning `'skip'` leaves that node's descendants unsearched without
+ * ending the search. `test` must not depend on visiting order beyond that.
+ * @internal
+ */
+export function someShellNode(
+  root: ShellNode,
+  test: (node: ShellNode) => boolean | 'skip',
+): boolean {
+  const pending: ShellNode[] = [root];
+  for (let node = pending.pop(); node !== undefined; node = pending.pop()) {
+    const verdict = test(node);
+    if (verdict === true) {
+      return true;
+    }
+    if (verdict === 'skip') {
+      continue;
+    }
+    const children = childNodes(node);
+    for (let index = children.length - 1; index >= 0; index--) {
+      pending.push(children[index]);
+    }
+  }
+  return false;
 }
