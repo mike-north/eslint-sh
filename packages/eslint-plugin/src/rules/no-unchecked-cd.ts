@@ -111,28 +111,28 @@ export function isStatusChecked(
   stmt: ShellNodeOf<'Stmt'>,
   parentOf: (node: ShellNode) => ShellNode | undefined,
 ): boolean {
-  if (stmt.background) return false;
-  const parent = parentOf(stmt);
-  if (parent === undefined) return false;
+  // Each construct that passes the status along moves the question to the enclosing statement.
+  for (let current = stmt; ;) {
+    if (current.background) return false;
+    const parent = parentOf(current);
+    if (parent === undefined) return false;
 
-  if (parent.type === 'BinaryCmd') {
-    if (parent.x === stmt) return parent.op === AND_OP || parent.op === OR_OP;
-    // The right side's status is the whole list's status.
-    const listStmt = parentOf(parent);
-    return listStmt?.type === 'Stmt' && isStatusChecked(listStmt, parentOf);
+    let enclosing: ShellNode | undefined;
+    if (parent.type === 'BinaryCmd') {
+      if (parent.x === current) return parent.op === AND_OP || parent.op === OR_OP;
+      // The right side's status is the whole list's status.
+      enclosing = parentOf(parent);
+    } else if (parent.type === 'IfClause' || parent.type === 'WhileClause') {
+      return parent.cond.at(-1) === current;
+    } else if (parent.type === 'Block' || parent.type === 'Subshell') {
+      if (parent.stmts.at(-1) !== current) return false;
+      enclosing = parentOf(parent);
+    } else {
+      return false;
+    }
+    if (enclosing?.type !== 'Stmt') return false;
+    current = enclosing;
   }
-
-  if (parent.type === 'IfClause' || parent.type === 'WhileClause') {
-    return parent.cond.at(-1) === stmt;
-  }
-
-  if (parent.type === 'Block' || parent.type === 'Subshell') {
-    if (parent.stmts.at(-1) !== stmt) return false;
-    const groupStmt = parentOf(parent);
-    return groupStmt?.type === 'Stmt' && isStatusChecked(groupStmt, parentOf);
-  }
-
-  return false;
 }
 
 /**

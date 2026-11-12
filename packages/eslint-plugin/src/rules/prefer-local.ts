@@ -215,16 +215,18 @@ function enablesLastpipe(root: ShellNode, sourceCode: ShellSourceCode): boolean 
  */
 function scopeBindings(root: ShellNode, sourceCode: ShellSourceCode, lastpipe: boolean): Binding[] {
   const found: Binding[] = [];
-  const visit = (node: ShellNode): void => {
-    if (node.type === 'FuncDecl' || ISOLATED_SCOPES.has(node.type)) return;
+  // Pre-order with an explicit stack: children are pushed in reverse so they pop in source order.
+  const pending: ShellNode[] = [root];
+  for (let node = pending.pop(); node !== undefined; node = pending.pop()) {
+    if (node.type === 'FuncDecl' || ISOLATED_SCOPES.has(node.type)) continue;
     if (node.type === 'BinaryCmd' && PIPE_OPS.has(node.op)) {
-      if (lastpipe && node.y !== undefined) visit(node.y);
-      return;
+      if (lastpipe && node.y !== undefined) pending.push(node.y);
+      continue;
     }
     found.push(...bindingsOf(node, sourceCode));
-    for (const child of childNodes(node)) visit(child);
-  };
-  visit(root);
+    const children = childNodes(node);
+    for (let index = children.length - 1; index >= 0; index--) pending.push(children[index]);
+  }
   return found.sort((a, b) => a.node.range[0] - b.node.range[0]);
 }
 

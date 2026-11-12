@@ -89,7 +89,7 @@ import type { WrapperSpec } from 'sh-analysis';
 
 import { resolveTransparentWrappers } from './resolve-transparent-wrappers.js';
 import type { ShellFile, ShellNode, ShellNodeOf } from '../language/syntax-view.js';
-import { childNodes } from '../language/syntax-view.js';
+import { someShellNode, walkShell } from '../language/syntax-view.js';
 import type { ShellSourceCode } from '../language/shell-source-code.js';
 import { lineBreakOf } from '../language/line-breaks.js';
 import { createRule } from './create-rule.js';
@@ -197,10 +197,11 @@ interface Operand {
  * (and so trips `set -e`) in Bash, dash, zsh and ksh93. A process
  * substitution is not entered: it expands to a path, so there is no status.
  */
-function containsCommandSubstitution(node: ShellNode): boolean {
-  if (node.type === 'CmdSubst') return true;
-  if (node.type === 'ProcSubst') return false;
-  return childNodes(node).some(containsCommandSubstitution);
+function containsCommandSubstitution(root: ShellNode): boolean {
+  return someShellNode(root, (node) => {
+    if (node.type === 'CmdSubst') return true;
+    return node.type === 'ProcSubst' ? 'skip' : false;
+  });
 }
 
 /** Whether `text` mentions `name` as a whole identifier. */
@@ -217,11 +218,20 @@ function mentionsIdentifier(text: string, name: string): boolean {
  * {@link runsUnseenCode}'s concern.
  */
 function readsAnyName(
-  node: ShellNode,
+  root: ShellNode,
   names: readonly string[],
   sourceCode: ShellSourceCode,
 ): boolean {
   if (names.length === 0) return false;
+  return someShellNode(root, (node) => readsNameHere(node, names, sourceCode));
+}
+
+/** Whether `node` itself, not its descendants, reads any of `names`. */
+function readsNameHere(
+  node: ShellNode,
+  names: readonly string[],
+  sourceCode: ShellSourceCode,
+): boolean {
   if (node.type === 'ParamExp') {
     if (node.excl) return true;
     const param = node.param?.value;
@@ -235,7 +245,7 @@ function readsAnyName(
     const arithmetic = sourceCode.text.slice(node.range[0], node.range[1]);
     if (names.some((name) => mentionsIdentifier(arithmetic, name))) return true;
   }
-  return childNodes(node).some((child) => readsAnyName(child, names, sourceCode));
+  return false;
 }
 
 /**
@@ -256,9 +266,10 @@ function insideFunction(node: ShellNode, sourceCode: ShellSourceCode): boolean {
 const CODE_RUNNING_BUILTINS: ReadonlySet<string> = new Set(['eval', 'source', '.']);
 
 /** The names of the functions defined anywhere in the file, at any depth. */
-function collectFunctionNames(node: ShellNode, into: Set<string>): Set<string> {
-  if (node.type === 'FuncDecl' && node.name !== undefined) into.add(node.name.value);
-  for (const child of childNodes(node)) collectFunctionNames(child, into);
+function collectFunctionNames(root: ShellNode, into: Set<string>): Set<string> {
+  walkShell(root, (node) => {
+    if (node.type === 'FuncDecl' && node.name !== undefined) into.add(node.name.value);
+  });
   return into;
 }
 
@@ -270,6 +281,18 @@ function collectFunctionNames(node: ShellNode, into: Set<string>): Set<string> {
  * defined in another file cannot be seen and is not detected.
  */
 function runsUnseenCode(
+  root: ShellNode,
+  functionNames: ReadonlySet<string>,
+  sourceCode: ShellSourceCode,
+  transparentWrappers: readonly WrapperSpec[],
+): boolean {
+  return someShellNode(root, (node) =>
+    runsUnseenCodeHere(node, functionNames, sourceCode, transparentWrappers),
+  );
+}
+
+/** Whether `node` itself, not its descendants, runs code the rule cannot read. */
+function runsUnseenCodeHere(
   node: ShellNode,
   functionNames: ReadonlySet<string>,
   sourceCode: ShellSourceCode,
@@ -286,9 +309,7 @@ function runsUnseenCode(
     const name = invoked.effective.text;
     if (CODE_RUNNING_BUILTINS.has(name) || functionNames.has(name)) return true;
   }
-  return childNodes(node).some((child) =>
-    runsUnseenCode(child, functionNames, sourceCode, transparentWrappers),
-  );
+  return false;
 }
 
 /**
