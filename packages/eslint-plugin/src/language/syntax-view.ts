@@ -480,7 +480,7 @@ export function adaptSyntaxFile(
         if (typeof child === 'object' && child !== null && active.has(child)) {
           throw Object.assign(
             new TypeError(
-              `shell view found a ${frame.raw.Type as string} record that contains itself`,
+              `shell view found a ${(child as { Type?: unknown }).Type as string} record that contains itself`,
             ),
             { code: 'ESLINT_SH_SYNTAX_VIEW' },
           );

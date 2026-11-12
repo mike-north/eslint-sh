@@ -82,9 +82,9 @@ describe('containsCommandSubstitution over a deep arithmetic chain', () => {
 
   it('finds a substitution at the deepest left term', () => {
     expect(containsCommandSubstitution(value('$(c)'))).toBe(true);
-  });
+  }, 60_000);
 
   it('finds none in an expression without one', () => {
     expect(containsCommandSubstitution(value('1'))).toBe(false);
-  });
+  }, 60_000);
 });

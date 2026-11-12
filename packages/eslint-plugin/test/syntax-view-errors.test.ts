@@ -141,7 +141,7 @@ describe('adaptSyntaxFile on cyclic records (cycle must not hang)', () => {
     const file = freshFile();
     file.set(['Stmts', 0, 'Cmd', 'Args', 0, 'Parts', 0], file.get(['Stmts', 0]));
     expect(refusal(file)).toEqual({
-      message: 'shell view found a Word record that contains itself',
+      message: 'shell view found a Stmt record that contains itself',
       code: 'ESLINT_SH_SYNTAX_VIEW',
     });
   });
