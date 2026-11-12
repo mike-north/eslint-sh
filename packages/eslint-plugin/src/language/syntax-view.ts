@@ -465,18 +465,34 @@ export function adaptSyntaxFile(
    * Projects `rootRecord` and everything under it with an explicit frame stack,
    * visiting records in the same depth-first, schema-field order a recursive
    * projection would, so errors, comment order and view key order are unchanged.
+   * A record that contains itself, directly or through descendants, would never
+   * finish projecting, so it is refused; a record reachable twice by different
+   * paths is projected once per path, as before.
    */
   const project = (rootRecord: unknown, rootFallback: IViewSpan): ShellNode => {
     const stack: IProjectionFrame[] = [openFrame(rootRecord, rootFallback)];
+    // Records on the path from the root to the frame being projected.
+    const active = new Set<object>([stack[0].raw]);
     for (;;) {
       const frame = stack[stack.length - 1];
       const child = nextChild(frame);
       if (child !== FIELDS_DONE) {
-        stack.push(openFrame(child, frame.span));
+        if (typeof child === 'object' && child !== null && active.has(child)) {
+          throw Object.assign(
+            new TypeError(
+              `shell view found a ${frame.raw.Type as string} record that contains itself`,
+            ),
+            { code: 'ESLINT_SH_SYNTAX_VIEW' },
+          );
+        }
+        const opened = openFrame(child, frame.span);
+        active.add(opened.raw);
+        stack.push(opened);
         continue;
       }
       const done = closeFrame(frame);
       stack.pop();
+      active.delete(frame.raw);
       const parent = stack.length === 0 ? undefined : stack[stack.length - 1];
       if (parent === undefined) {
         return done;

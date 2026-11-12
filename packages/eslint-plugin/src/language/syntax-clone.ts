@@ -23,10 +23,16 @@ function isContainer(value: object): boolean {
  * Returns an independent deep copy of `value` with `structuredClone`'s
  * semantics for syntax records: plain objects and arrays are copied entry by
  * entry (own enumerable string keys, array holes and length preserved),
- * `Uint8Array` byte strings are copied, a record reachable twice is copied once
- * so shared and cyclic references keep their shape, and prototypes are not
- * carried over. Any other value (functions and symbols included) is handed to
- * `structuredClone`, so unsupported values fail with its `DataCloneError`.
+ * `Uint8Array` byte strings are copied into fresh memory (a `Buffer` or an
+ * offset view does not share storage with the copy), a record reachable twice
+ * is copied once so shared and cyclic references keep their shape, and
+ * prototypes are not carried over. A function or symbol value fails with
+ * `structuredClone`'s `DataCloneError`.
+ *
+ * Supported input is what sh-ast records contain: plain objects, arrays,
+ * primitives and `Uint8Array`s. Any other object is handed to `structuredClone`
+ * as a whole, so a `Map` or `Set` is copied by it (records shared with the
+ * surrounding graph are duplicated) and a `Proxy` is copied as a plain object.
  *
  * No depth limit applies other than available memory.
  *
@@ -38,6 +44,10 @@ export function cloneSyntax<T>(value: T): T {
   const pending: IPendingCopy[] = [];
 
   const copyOf = (item: unknown): unknown => {
+    if (typeof item === 'symbol') {
+      // Same refusal, and error type, as structuredClone.
+      return structuredClone(item);
+    }
     if (item === null || (typeof item !== 'object' && typeof item !== 'function')) {
       return item;
     }
@@ -47,7 +57,7 @@ export function cloneSyntax<T>(value: T): T {
     }
     let copy: unknown;
     if (typeof item === 'function' || !isContainer(item)) {
-      copy = item instanceof Uint8Array ? item.slice() : structuredClone(item);
+      copy = item instanceof Uint8Array ? new Uint8Array(item) : structuredClone(item);
     } else {
       const container: Record<string, unknown> = Array.isArray(item)
         ? (new Array(item.length) as unknown as Record<string, unknown>)

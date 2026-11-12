@@ -227,6 +227,31 @@ describe('cloneSyntax', () => {
     expect(() => structuredClone({ f: () => 1 })).toThrow(/could not be cloned/u);
   });
 
+  it('refuses a symbol value the way structuredClone does (symbol-valued record field)', () => {
+    expect(() => cloneSyntax({ s: Symbol('x') })).toThrow(/could not be cloned/u);
+    expect(() => structuredClone({ s: Symbol('x') })).toThrow(/could not be cloned/u);
+    expect(() => cloneSyntax(Symbol('x'))).toThrow(/could not be cloned/u);
+  });
+
+  it('copies a Buffer into fresh memory instead of sharing the original (Buffer aliasing)', () => {
+    const buffer = Buffer.from([1, 2, 3]);
+    const copy = cloneSyntax({ Bytes: buffer }).Bytes;
+    copy[0] = 9;
+    expect(Array.from(buffer)).toEqual([1, 2, 3]);
+    expect(Array.from(copy)).toEqual([9, 2, 3]);
+    expect(copy.buffer).not.toBe(buffer.buffer);
+  });
+
+  it('copies an offset Uint8Array view as its own bytes without touching the original', () => {
+    const backing = new Uint8Array([0, 1, 2, 3, 4, 5]);
+    const view = backing.subarray(2, 5);
+    const copy = cloneSyntax({ Bytes: view }).Bytes;
+    expect(Array.from(copy)).toEqual([2, 3, 4]);
+    copy[0] = 99;
+    expect(Array.from(backing)).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(copy.buffer).not.toBe(backing.buffer);
+  });
+
   it('copies a 200,000-level chain without overflowing the stack', () => {
     let chain: { Type: string; X?: unknown } = { Type: 'Leaf' };
     for (let level = 0; level < 200_000; level++) chain = { Type: 'BinaryCmd', X: chain };
