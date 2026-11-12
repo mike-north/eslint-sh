@@ -8,8 +8,8 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
-/** The owner-approved version 2 digest is independent of this repository's document. */
-const RATIFIED_SHA256 = 'fa56cde52a39b762c76bcff9707f7a9cda5274fa5cdff6a953909418648ec144';
+/** The owner-approved version 4 digest is independent of this repository's document. */
+const RATIFIED_SHA256 = 'b343beb73d6d82beed7147f37c8252f98bc9bcafd7c25ec6305f0f82db7f0ca8';
 /** Delimiters must each occupy one separate LF-terminated line, in this order. */
 const BEGIN = '<!-- ecosystem-map:begin -->';
 const END = '<!-- ecosystem-map:end -->';
