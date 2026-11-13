@@ -9,8 +9,9 @@ import { test } from 'node:test';
 import { ESLint } from 'eslint';
 import ts from 'typescript';
 
-const eslint = new ESLint();
 const root = new URL('../', import.meta.url).pathname;
+// The workspace lint explicitly selects this config, including under tutorial config directories.
+const eslint = new ESLint({ overrideConfigFile: `${root}eslint.config.js` });
 
 // Use an existing project member so type-aware linting exercises the actual repository config.
 const filePath = `${root}packages/eslint-plugin/test/types/lint-view-nodes.fixture.ts`;
@@ -598,6 +599,30 @@ test('every tracked TypeScript source is covered by strict lint and noImplicitAn
       { ...ts.sys, onUnRecoverableConfigFileDiagnostic: () => {} },
     );
     assert.equal(parsed.options.noImplicitAny, true, file);
+  }
+});
+
+test('workspace and package lint entry points apply strict policy to tutorial TypeScript', () => {
+  const fixture = createStandardsFixture();
+  const file = 'packages/eslint-plugin/docs/examples/no-listed-commands-rule.ts';
+  try {
+    writeFileSync(
+      join(fixture, file),
+      `${readFileSync(join(fixture, file), 'utf8')}\nexport const policyControl: any = 1;\n`,
+    );
+    for (const cwd of [fixture, join(fixture, 'packages/eslint-plugin')]) {
+      const result = runStandardsControl(
+        fixture,
+        'tutorial strict lint control',
+        'pnpm',
+        ['--config.verify-deps-before-run=false', 'run', 'check:lint-ts'],
+        cwd,
+      );
+      assert.notEqual(result.status, 0);
+      assert.match(result.output, /@typescript-eslint\/no-explicit-any/);
+    }
+  } finally {
+    rimrafSync(fixture);
   }
 });
 

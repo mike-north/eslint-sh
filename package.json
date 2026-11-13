@@ -12,7 +12,7 @@
     "@microsoft/api-extractor": "^7.59.0",
     "@types/node": "^26.1.1",
     "concurrently": "^10.0.7",
-    "eslint": "^9.39.5",
+    "eslint": "^10.14.0",
     "eslint-config-prettier": "^10.1.8",
     "husky": "^9.1.7",
     "knip": "^6.26.0",
@@ -73,7 +73,7 @@
     "test:soak-checks": "node --test scripts/corpus-soak/fix-checks.test.mjs",
     "test:soak-coverage": "node --test scripts/corpus-soak/shellcheck-coverage.test.mjs",
     "check:release-series": "node scripts/check-release-series.mjs changesets && node scripts/check-release-series.mjs versions",
-    "check:lint-ts": "eslint . && node scripts/check-no-implicit-any.mjs",
+    "check:lint-ts": "eslint --config eslint.config.js . && node scripts/check-no-implicit-any.mjs",
     "test:typescript-standards": "node --test scripts/typescript-standards.test.mjs",
     "test:ecosystem-map": "node --test scripts/ecosystem-map.test.mjs"
   },

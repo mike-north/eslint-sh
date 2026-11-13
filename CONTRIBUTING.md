@@ -31,7 +31,8 @@ pnpm test    # unit, integration, and documentation tests
 ```
 
 Run all four before pushing. `pnpm run fix:format` repairs formatting, and `pnpm run clean`
-removes build outputs and the Nx cache.
+removes build outputs and the Nx cache. Workspace TypeScript lint explicitly selects the root
+ESLint config so the tutorial’s runnable shell config does not replace it.
 
 The base branch moves, so rebase late. If CI reports no checks on your pull request, look
 for a merge conflict first: GitHub runs no pull-request CI on a conflicting branch.

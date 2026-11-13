@@ -10,7 +10,7 @@
     "sh-analysis": "^0.1.0"
   },
   "devDependencies": {
-    "eslint": "^10.7.0"
+    "eslint": "^10.14.0"
   },
   "peerDependencies": {
     "eslint": "^10.2.0"
@@ -62,11 +62,11 @@
     "build": "node ../../scripts/materialize-shared-source.mjs && tsc -p tsconfig.json && node ../../scripts/rollup-declarations.mjs api-extractor.json && cp types/eslint-plugin.d.ts dist/eslint-plugin.d.ts",
     "check": "concurrently -n lint,types,api-report \"pnpm run check:lint-ts\" \"pnpm run check:typecheck\" \"pnpm run check:api-report\"",
     "check:api-report": "api-extractor run",
-    "check:lint-ts": "eslint .",
+    "check:lint-ts": "cd ../.. && eslint --config eslint.config.js packages/eslint-plugin",
     "check:typecheck": "tsc --noEmit",
     "clean": "rimraf --glob dist \"temp/*\" \"*.tsbuildinfo\"",
     "fix:api-report": "api-extractor run --local",
-    "fix:lint-ts": "eslint . --fix",
+    "fix:lint-ts": "cd ../.. && eslint --config eslint.config.js packages/eslint-plugin --fix",
     "prepack": "api-extractor run",
     "test": "vitest run",
     "uplevel-api-reports": "mkdir -p ../../api-report-combined ../../api-docs-temp && cp api-report/eslint-plugin.api.md ../../api-report-combined/ && cp temp/eslint-plugin.api.json ../../api-docs-temp/",
