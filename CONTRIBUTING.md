@@ -35,6 +35,19 @@ Run all four before pushing. `pnpm run fix:format` repairs formatting, and `pnpm
 removes build outputs and the Nx cache. Workspace TypeScript lint explicitly selects the root
 ESLint config so the tutorial’s runnable shell config does not replace it.
 
+If fixture temp directories inherit project markers (for example, `TMPDIR` inside a checkout),
+or ambient color or Nx settings interfere, run `pnpm run check:isolated-gate`. It runs the full
+gate on a clean copy of committed HEAD with its own temp directory and a normalized environment.
+The copy parent defaults to the caller's temp directory. If it is under a project tree, reset
+`TMPDIR` or choose a clean parent with `--parent` (or `ISOLATED_GATE_PARENT`), for example:
+
+```sh
+pnpm run check:isolated-gate --parent /tmp
+```
+
+The parent and its ancestors must not contain project resolution markers. Use `--keep` to retain
+a successful copy; failed copies are always retained. Uncommitted changes are excluded.
+
 The base branch moves, so rebase late. If CI reports no checks on your pull request, look
 for a merge conflict first: GitHub runs no pull-request CI on a conflicting branch.
 
