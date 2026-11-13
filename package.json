@@ -11,7 +11,7 @@
     "@microsoft/api-documenter": "^7.30.13",
     "@microsoft/api-extractor": "^7.59.0",
     "@types/node": "^26.1.1",
-    "concurrently": "^10.0.4",
+    "concurrently": "^10.0.7",
     "eslint": "^9.39.5",
     "eslint-config-prettier": "^10.1.8",
     "husky": "^9.1.7",
