@@ -5,7 +5,15 @@
  */
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync, readdirSync, mkdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import {
+  readFileSync,
+  readdirSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  writeFileSync,
+  rmSync,
+} from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -13,7 +21,11 @@ import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parse } from 'yaml';
 import { minVersion, subset } from 'semver';
-import { fixtureToolchainPath, releaseFixture } from './release-configuration.fixtures.mjs';
+import {
+  fixtureToolchainPath,
+  isJavaScriptEntry,
+  releaseFixture,
+} from './release-configuration.fixtures.mjs';
 
 for (const [layout, filename, contents, mode] of [
   ['executable', 'pnpm-native', '#!/bin/sh\nprintf "native 12\\n"\n', 0o755],
@@ -40,10 +52,13 @@ test('release fixture dry run uses a non-executable JavaScript pnpm entry', asyn
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const entry = join(root, 'pnpm.cjs');
   assert.ok(process.env.npm_execpath);
+  const launchingPnpm = realpathSync(process.env.npm_execpath);
+  const command = isJavaScriptEntry(launchingPnpm) ? process.execPath : launchingPnpm;
+  const prefix = isJavaScriptEntry(launchingPnpm) ? [launchingPnpm] : [];
   writeFileSync(
     entry,
     `const { spawnSync } = require('node:child_process');\n` +
-      `const result = spawnSync(${JSON.stringify(process.env.npm_execpath)}, process.argv.slice(2), { stdio: 'inherit' });\n` +
+      `const result = spawnSync(${JSON.stringify(command)}, ${JSON.stringify(prefix)}.concat(process.argv.slice(2)), { stdio: 'inherit' });\n` +
       `if (result.error) throw result.error;\nprocess.exit(result.status);\n`,
     { mode: 0o644 },
   );

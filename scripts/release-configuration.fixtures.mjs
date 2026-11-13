@@ -37,12 +37,17 @@ async function command(file, args, cwd, env) {
   }
 }
 
+/** JavaScript package-manager entries require Node even when they lack executable permission. */
+export function isJavaScriptEntry(path) {
+  return /\.(?:cjs|mjs|js)$/.test(path);
+}
+
 /** Exposes the launching pnpm under its command name without trusting a sibling or another shim. */
 export async function fixtureToolchainPath(root, entry, path) {
   const pnpm = await realpath(entry);
   const bin = join(root, 'bin');
   await mkdir(bin, { recursive: true });
-  if (/\.(?:cjs|mjs|js)$/.test(pnpm)) {
+  if (isJavaScriptEntry(pnpm)) {
     // Quote both paths as shell literals so spaces and apostrophes preserve their meaning.
     const quote = (value) => `'${value.replaceAll("'", "'\\''")}'`;
     await writeFile(
