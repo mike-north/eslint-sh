@@ -578,7 +578,7 @@ test('an already-versioned tree can have an empty release plan', async () => {
 });
 
 /**
- * The Node range every published package promises in `engines.node`. Its floor is the version
+ * The Node range the workspace and published packages declare in `engines.node`. Its floor is the version
  * `.nvmrc` pins for CI, so the oldest supported Node is the one the suite runs on. It is no
  * wider than what ESLint 10, the peer, declares (`^20.19.0 || ^22.13.0 || >=24`): Node 23 is
  * left out as ESLint leaves it out, and Node 20 is left out because it is past end of life.
@@ -619,19 +619,21 @@ test('parseNodeRange reads the supported shape and rejects others', () => {
   assert.throws(() => parseNvmrc('22\n'), /exact version/);
 });
 
-for (const directory of ['eslint-plugin', 'eslint-sh']) {
-  test(`${directory} declares the supported Node range in engines`, () => {
-    const manifest = JSON.parse(read(`packages/${directory}/package.json`));
+for (const [name, path] of [
+  ['workspace root', 'package.json'],
+  ['eslint-plugin', 'packages/eslint-plugin/package.json'],
+  ['eslint-sh', 'packages/eslint-sh/package.json'],
+]) {
+  test(`${name} declares the supported Node range in engines`, () => {
+    const manifest = JSON.parse(read(path));
     assert.deepEqual(manifest.engines, { node: SUPPORTED_NODE_RANGE });
   });
 }
 
 test('the engines floor is the Node version CI pins in .nvmrc', () => {
-  const { floor } = parseNodeRange(SUPPORTED_NODE_RANGE);
-  assert.deepEqual(parseNvmrc(read('.nvmrc')), floor);
-  // The workspace's own floor (which pnpm enforces with engine-strict) must match too.
   const root = JSON.parse(read('package.json'));
-  assert.equal(root.engines.node, `>=${floor.join('.')}`);
+  const { floor } = parseNodeRange(root.engines.node);
+  assert.deepEqual(parseNvmrc(read('.nvmrc')), floor);
 });
 
 test('the engines range is no wider than the ESLint peer supports', () => {
