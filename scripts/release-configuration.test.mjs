@@ -5,7 +5,15 @@
  */
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync, readdirSync, mkdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import {
+  readFileSync,
+  readdirSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  writeFileSync,
+  rmSync,
+} from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -13,7 +21,54 @@ import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parse } from 'yaml';
 import { minVersion, subset } from 'semver';
-import { releaseFixture } from './release-configuration.fixtures.mjs';
+import {
+  fixtureToolchainPath,
+  isJavaScriptEntry,
+  releaseFixture,
+} from './release-configuration.fixtures.mjs';
+
+for (const [layout, filename, contents, mode] of [
+  ['executable', 'pnpm-native', '#!/bin/sh\nprintf "native 12\\n"\n', 0o755],
+  ['JavaScript entry', 'pnpm.cjs', "console.log('javascript 12');\n", 0o644],
+]) {
+  test(`release fixtures run the launching pnpm with a placeholder sibling: ${layout}`, async (t) => {
+    const root = mkdtempSync(join(tmpdir(), 'release-toolchain-'));
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    const installed = join(root, 'installed');
+    mkdirSync(installed);
+    const entry = join(installed, filename);
+    writeFileSync(entry, contents, { mode });
+    writeFileSync(join(installed, 'pnpm'), '# placeholder without a shebang\n', { mode: 0o755 });
+    const path = await fixtureToolchainPath(join(root, 'fixture'), entry, process.env.PATH);
+    const result = spawnSync('pnpm', ['--version'], { env: { PATH: path }, encoding: 'utf8' });
+    assert.ifError(result.error);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout.trim(), layout === 'executable' ? 'native 12' : 'javascript 12');
+  });
+}
+
+test('release fixture dry run uses a non-executable JavaScript pnpm entry', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'release-js-pnpm-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const entry = join(root, 'pnpm.cjs');
+  assert.ok(process.env.npm_execpath);
+  const launchingPnpm = realpathSync(process.env.npm_execpath);
+  const command = isJavaScriptEntry(launchingPnpm) ? process.execPath : launchingPnpm;
+  const prefix = isJavaScriptEntry(launchingPnpm) ? [launchingPnpm] : [];
+  writeFileSync(
+    entry,
+    `const { spawnSync } = require('node:child_process');\n` +
+      `const result = spawnSync(${JSON.stringify(command)}, ${JSON.stringify(prefix)}.concat(process.argv.slice(2)), { stdio: 'inherit' });\n` +
+      `if (result.error) throw result.error;\nprocess.exit(result.status);\n`,
+    { mode: 0o644 },
+  );
+  const fixture = await releaseFixture(t, entry);
+  const checkout = await fixture.clone(0);
+  const versioned = await fixture.version(checkout);
+  assert.equal(versioned.status, 0, versioned.stdout + versioned.stderr);
+  const result = await fixture.dryRun(checkout, 'plugin');
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+});
 
 /** Repository-relative reads keep these checks independent of the caller's cwd. */
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
