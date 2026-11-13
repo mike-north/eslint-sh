@@ -657,6 +657,14 @@ test('consumer floor workflow rejects Node version bypasses', () => {
         '$2$1',
       ),
     ],
+    ['workflow env', original.replace('\njobs:\n', '\nenv:\n  BASH_ENV: /tmp/hook\njobs:\n')],
+    [
+      'workflow defaults',
+      original.replace(
+        '\njobs:\n',
+        '\ndefaults:\n  run:\n    shell: /tmp/other-shell {0}\njobs:\n',
+      ),
+    ],
   ]) {
     assert.notEqual(changed, original, `${name} must change the fixture`);
     assert.throws(() => assertConsumerNodeFloor(changed), undefined, name);
@@ -703,7 +711,10 @@ test('consumer floor scripts reject invalid invocation before installing', () =>
 
 /** The consumer job has a closed command surface so a new Node installation path needs review. */
 function assertConsumerNodeFloor(source) {
-  const job = parse(source).jobs['package-node-floor'];
+  const workflow = parse(source);
+  // Workflow-level env and defaults are inherited by every job, so they are closed as well.
+  assert.deepEqual(Object.keys(workflow).sort(), ['jobs', 'name', 'on', 'permissions']);
+  const job = workflow.jobs['package-node-floor'];
   assert.equal(job.name, 'package-node-floor');
   assert.equal(job['runs-on'], 'ubuntu-latest');
   assert.deepEqual(Object.keys(job).sort(), ['name', 'permissions', 'runs-on', 'steps']);
