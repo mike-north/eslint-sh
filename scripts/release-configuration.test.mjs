@@ -636,6 +636,27 @@ test('consumer floor workflow rejects Node version bypasses', () => {
         "          NODE_VERSION: '22'\n          NODE_FLOOR:",
       ),
     ],
+    [
+      'shell startup env',
+      original.replace(
+        '          NODE_FLOOR:',
+        '          BASH_ENV: /tmp/hook\n          NODE_FLOOR:',
+      ),
+    ],
+    [
+      'path env on another step',
+      original.replace(
+        '      - id: floors\n',
+        '      - id: floors\n        env:\n          PATH: /opt/other-node/bin\n',
+      ),
+    ],
+    [
+      'consumer before floor setup',
+      original.replace(
+        /( {6}- uses: actions\/setup-node@[^\n]+\n {8}with:\n {10}node-version: \$\{\{ steps\.floors\.outputs\.node \}\}\n)([\s\S]*)$/,
+        '$2$1',
+      ),
+    ],
   ]) {
     assert.notEqual(changed, original, `${name} must change the fixture`);
     assert.throws(() => assertConsumerNodeFloor(changed), undefined, name);
@@ -697,6 +718,11 @@ function assertConsumerNodeFloor(source) {
   assert.equal(floor.run, 'node scripts/package-floors.mjs');
   assert.ok(job.steps.indexOf(setup[0]) < job.steps.indexOf(floor));
   assert.ok(job.steps.indexOf(floor) < job.steps.indexOf(setup[1]));
+  const consumer = job.steps.find((step) =>
+    step.run?.startsWith('node scripts/consumer-node-floor.mjs'),
+  );
+  // The consumer must run on the floor Node, so it follows the second setup-node step.
+  assert.ok(job.steps.indexOf(setup[1]) < job.steps.indexOf(consumer));
   // Only these commands can run; changing the job's execution surface requires updating this contract.
   const allowedRuns = [
     'pnpm install --frozen-lockfile',
@@ -730,10 +756,15 @@ function assertConsumerNodeFloor(source) {
         step.uses,
         /^(?:actions\/checkout|pnpm\/action-setup|actions\/setup-node)@[a-f0-9]+$/,
       );
-    for (const [key, value] of Object.entries(step.env ?? {})) {
-      if (/node|version/i.test(key) || /node|version|\d/i.test(String(value))) {
-        assert.match(String(value), /^\$\{\{ steps\.floors\.outputs\.[a-z]+ \}\}$/);
-      }
+    // Environment is closed too: variables such as PATH or BASH_ENV could otherwise select a
+    // different Node without changing any allowed command. Only the consumer receives the floors.
+    if (step === consumer) {
+      assert.deepEqual(step.env, {
+        NODE_FLOOR: '${{ steps.floors.outputs.node }}',
+        ESLINT_FLOOR: '${{ steps.floors.outputs.eslint }}',
+      });
+    } else {
+      assert.equal(step.env, undefined, 'only the consumer step may set env');
     }
   }
 }
