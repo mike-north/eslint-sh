@@ -1,6 +1,13 @@
-/** Derives the common published Node and ESLint peer floors for consumer validation. */
+/**
+ * Derives common published Node and ESLint floors for CI's external consumer check.
+ * CI invokes this on contributor Node before switching to the packages' wider, lower floor;
+ * the consumer then runs outside the workspace so contributor tools cannot mask incompatibility.
+ * CI supplies GITHUB_OUTPUT, which is required for passing the floors to subsequent steps.
+ */
 import { appendFileSync, readFileSync } from 'node:fs';
 import { minVersion } from 'semver';
+
+if (!process.env.GITHUB_OUTPUT) throw new Error('GITHUB_OUTPUT is required');
 
 const manifests = ['eslint-plugin', 'eslint-sh'].map((name) =>
   JSON.parse(readFileSync(new URL(`../packages/${name}/package.json`, import.meta.url), 'utf8')),

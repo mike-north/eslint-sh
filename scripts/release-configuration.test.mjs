@@ -612,20 +612,134 @@ test('.nvmrc pins the exact contributor Node floor', () => {
   assert.equal(read('.nvmrc').trim(), minVersion(rootManifest().engines.node)?.version);
 });
 
-test('consumer floor CI obtains Node from the package manifests without a hard-coded version', () => {
-  const job = parse(read('.github/workflows/ci.yml')).jobs['package-node-floor'];
+test('consumer floor workflow rejects Node version bypasses', () => {
+  const original = read('.github/workflows/ci.yml');
+  const job = '  package-node-floor:\n';
+  assert.doesNotThrow(() => assertConsumerNodeFloor(original));
+  for (const [name, changed] of [
+    ['matrix', original.replace(job, `${job}    strategy:\n      matrix:\n        node: [22]\n`)],
+    ['job env', original.replace(job, `${job}    env:\n      NODE_VERSION: '22'\n`)],
+    [
+      'setup-node literal',
+      original.replace('node-version: ${{ steps.floors.outputs.node }}', "node-version: '22'"),
+    ],
+    [
+      'nvm install',
+      original
+        .replace(job, `${job}    # mutation\n`)
+        .replace('      - id: floors', '      - run: nvm install 22\n      - id: floors'),
+    ],
+    [
+      'step env',
+      original.replace(
+        '          NODE_FLOOR:',
+        "          NODE_VERSION: '22'\n          NODE_FLOOR:",
+      ),
+    ],
+  ]) {
+    assert.notEqual(changed, original, `${name} must change the fixture`);
+    assert.throws(() => assertConsumerNodeFloor(changed), undefined, name);
+  }
+});
+
+test('consumer floor scripts reject invalid invocation before installing', () => {
+  const run = (script, args, env = process.env) =>
+    spawnSync(process.execPath, [fileURLToPath(new URL(script, import.meta.url)), ...args], {
+      encoding: 'utf8',
+      env,
+    });
+  const missing = run('./consumer-node-floor.mjs', []);
+  assert.notEqual(missing.status, 0);
+  assert.match(missing.stderr, /expected four arguments/i);
+  const absent = run('./consumer-node-floor.mjs', [
+    process.versions.node,
+    '10.2.0',
+    '/missing-plugin-dir',
+    '/missing-umbrella-dir',
+  ]);
+  assert.notEqual(absent.status, 0);
+  assert.match(absent.stderr, /tarball directory/i);
+  const directory = mkdtempSync(join(tmpdir(), 'consumer-artifacts-'));
+  try {
+    const args = [process.versions.node, '10.2.0', directory, directory];
+    const empty = run('./consumer-node-floor.mjs', args);
+    assert.notEqual(empty.status, 0);
+    assert.match(empty.stderr, /exactly one \.tgz file; found 0/);
+    writeFileSync(join(directory, 'one.tgz'), '');
+    writeFileSync(join(directory, 'two.tgz'), '');
+    const multiple = run('./consumer-node-floor.mjs', args);
+    assert.notEqual(multiple.status, 0);
+    assert.match(multiple.stderr, /exactly one \.tgz file; found 2/);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+  const noOutput = { ...process.env };
+  delete noOutput.GITHUB_OUTPUT;
+  const floors = run('./package-floors.mjs', [], noOutput);
+  assert.notEqual(floors.status, 0);
+  assert.match(floors.stderr, /GITHUB_OUTPUT.*required/i);
+});
+
+/** The consumer job has a closed command surface so a new Node installation path needs review. */
+function assertConsumerNodeFloor(source) {
+  const job = parse(source).jobs['package-node-floor'];
   assert.equal(job.name, 'package-node-floor');
-  const nodeSteps = job.steps.filter((step) => step.uses?.startsWith('actions/setup-node@'));
-  assert.equal(nodeSteps.length, 2);
-  assert.equal(nodeSteps[0].with['node-version-file'], '.nvmrc');
-  assert.deepEqual(nodeSteps[1].with, { 'node-version': '${{ steps.floors.outputs.node }}' });
+  assert.equal(job['runs-on'], 'ubuntu-latest');
+  assert.deepEqual(Object.keys(job).sort(), ['name', 'permissions', 'runs-on', 'steps']);
+  for (const key of ['strategy', 'matrix', 'container', 'services', 'env', 'defaults']) {
+    assert.equal(job[key], undefined, `job must not set ${key}`);
+  }
+  const setup = job.steps.filter((step) => step.uses?.startsWith('actions/setup-node@'));
+  assert.equal(setup.length, 2);
+  assert.deepEqual(setup[0].with, { 'node-version-file': '.nvmrc', cache: 'pnpm' });
+  assert.deepEqual(setup[1].with, { 'node-version': '${{ steps.floors.outputs.node }}' });
   const floor = job.steps.find((step) => step.id === 'floors');
   assert.equal(floor.run, 'node scripts/package-floors.mjs');
-  assert.ok(job.steps.indexOf(floor) < job.steps.indexOf(nodeSteps[1]));
-  assert.doesNotMatch(
-    JSON.stringify(job.steps.map(({ uses, ...step }) => step)),
-    /\b\d+\.\d+(?:\.\d+)?\b/,
+  assert.ok(job.steps.indexOf(setup[0]) < job.steps.indexOf(floor));
+  assert.ok(job.steps.indexOf(floor) < job.steps.indexOf(setup[1]));
+  // Only these commands can run; changing the job's execution surface requires updating this contract.
+  const allowedRuns = [
+    'pnpm install --frozen-lockfile',
+    'pnpm build',
+    'mkdir -p "$RUNNER_TEMP/packs/plugin" "$RUNNER_TEMP/packs/umbrella"\npnpm --filter @eslint-sh/eslint-plugin pack --pack-destination "$RUNNER_TEMP/packs/plugin"\npnpm --filter eslint-sh pack --pack-destination "$RUNNER_TEMP/packs/umbrella"\n',
+    'node scripts/package-floors.mjs',
+    'node scripts/consumer-node-floor.mjs "$NODE_FLOOR" "$ESLINT_FLOOR" "$RUNNER_TEMP/packs/plugin" "$RUNNER_TEMP/packs/umbrella"',
+  ];
+  assert.deepEqual(
+    job.steps.filter((step) => step.run).map((step) => step.run),
+    allowedRuns,
   );
+  assert.deepEqual(
+    job.steps.filter((step) => step.uses).map((step) => step.uses.split('@')[0]),
+    ['actions/checkout', 'pnpm/action-setup', 'actions/setup-node', 'actions/setup-node'],
+  );
+  for (const step of job.steps) {
+    if (step.uses?.startsWith('actions/checkout@')) {
+      assert.deepEqual(step.with, { 'persist-credentials': false });
+    } else if (!step.uses?.startsWith('actions/setup-node@')) {
+      assert.equal(step.with, undefined);
+    }
+    for (const key of Object.keys(step)) {
+      assert.ok(
+        ['name', 'id', 'uses', 'with', 'run', 'env'].includes(key),
+        `unexpected step key ${key}`,
+      );
+    }
+    if (step.uses)
+      assert.match(
+        step.uses,
+        /^(?:actions\/checkout|pnpm\/action-setup|actions\/setup-node)@[a-f0-9]+$/,
+      );
+    for (const [key, value] of Object.entries(step.env ?? {})) {
+      if (/node|version/i.test(key) || /node|version|\d/i.test(String(value))) {
+        assert.match(String(value), /^\$\{\{ steps\.floors\.outputs\.[a-z]+ \}\}$/);
+      }
+    }
+  }
+}
+
+test('consumer floor CI obtains Node from the package manifests without a hard-coded version', () => {
+  assertConsumerNodeFloor(read('.github/workflows/ci.yml'));
 });
 
 test('the published Node range is contained in the ESLint peer engine range', () => {

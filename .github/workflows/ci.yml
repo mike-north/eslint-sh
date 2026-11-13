@@ -67,4 +67,4 @@ jobs:
         env:
           NODE_FLOOR: ${{ steps.floors.outputs.node }}
           ESLINT_FLOOR: ${{ steps.floors.outputs.eslint }}
-        run: node scripts/consumer-node-floor.mjs "$NODE_FLOOR" "$ESLINT_FLOOR" "$RUNNER_TEMP"/packs/plugin/*.tgz "$RUNNER_TEMP"/packs/umbrella/*.tgz
+        run: node scripts/consumer-node-floor.mjs "$NODE_FLOOR" "$ESLINT_FLOOR" "$RUNNER_TEMP/packs/plugin" "$RUNNER_TEMP/packs/umbrella"
