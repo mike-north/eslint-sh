@@ -173,7 +173,7 @@ describe('packed packages at the ESLint peer floor', () => {
     const result = lint('js.config.mjs', 'ordinary.js');
     expect(result.status).toBe(2);
     expect(result.stderr).toMatch(
-      /The following rules do not support the language "js\/js":\s*-\s*"sh\/require-strict-mode"/,
+      /The\s+following\s+rules\s+do\s+not\s+support\s+the\s+language\s+"js\/js":\s*-\s*"sh\/require-strict-mode"/,
     );
   }, 10_000);
 });
