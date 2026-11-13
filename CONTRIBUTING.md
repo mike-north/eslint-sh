@@ -35,6 +35,14 @@ Run all four before pushing. `pnpm run fix:format` repairs formatting, and `pnpm
 removes build outputs and the Nx cache. Workspace TypeScript lint explicitly selects the root
 ESLint config so the tutorial’s runnable shell config does not replace it.
 
+When a checkout inherits project context from an ancestor (for example, a worktree under a
+home directory containing `node_modules`), run `pnpm run check:isolated-gate`. It clones
+committed HEAD into a fresh temporary directory, normalizes the environment, and runs the
+full gate. Uncommitted changes are excluded. Use `--parent DIRECTORY` (or set
+`ISOLATED_GATE_PARENT`) to select the copy parent, and `--keep` to retain a successful copy;
+failed copies are always retained. The parent and its ancestors must not contain project
+resolution markers.
+
 The base branch moves, so rebase late. If CI reports no checks on your pull request, look
 for a merge conflict first: GitHub runs no pull-request CI on a conflicting branch.
 
