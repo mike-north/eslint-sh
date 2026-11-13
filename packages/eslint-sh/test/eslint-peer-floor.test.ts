@@ -39,12 +39,21 @@ function peerFloor(dir: string): string {
   return match.slice(1).join('.');
 }
 
+/** Runs npm with a bounded wait and identifies the failed operation. */
+function npm(args: string[], cwd: string, timeout: number): string {
+  try {
+    return execFileSync('npm', args, { cwd, encoding: 'utf8', timeout });
+  } catch (error) {
+    throw new Error(`npm ${args[0] ?? ''} failed`, { cause: error });
+  }
+}
+
 /** Packs the built package into the temporary project’s artifact directory. */
 function pack(dir: string, destination: string): string {
-  const output = execFileSync(
-    'npm',
+  const output = npm(
     ['pack', '--json', '--ignore-scripts', '--pack-destination', destination],
-    { cwd: dir, encoding: 'utf8' },
+    dir,
+    30_000,
   );
   const entries = JSON.parse(output.slice(output.indexOf('['))) as { filename: string }[];
   if (!entries[0]) throw new Error('npm pack produced no tarball');
@@ -57,11 +66,13 @@ let floor: string;
 
 /** Runs the installed CLI and retains its status and both output streams. */
 function lint(config: string, file: string) {
-  return spawnSync(
+  const result = spawnSync(
     join(project, 'node_modules', '.bin', 'eslint'),
     ['--config', config, '--format', 'json', file],
-    { cwd: project, encoding: 'utf8' },
+    { cwd: project, encoding: 'utf8', timeout: 8_000 },
   );
+  if (result.error) throw new Error(`eslint ${file} failed`, { cause: result.error });
+  return result;
 }
 
 describe('packed packages at the ESLint peer floor', () => {
@@ -94,7 +105,7 @@ describe('packed packages at the ESLint peer floor', () => {
         },
       }),
     );
-    execFileSync('npm', ['install', '--no-audit', '--no-fund'], { cwd: project, encoding: 'utf8' });
+    npm(['install', '--no-audit', '--no-fund'], project, 120_000);
     const requireFromProject = createRequire(join(project, 'package.json'));
     for (const [name, variable] of [
       ['sh-ast', 'SH_AST_CANDIDATE_RECEIPT'],
@@ -155,12 +166,14 @@ describe('packed packages at the ESLint peer floor', () => {
       expect(clean.status, clean.stderr).toBe(0);
       expect((JSON.parse(clean.stdout) as { messages: unknown[] }[])[0]?.messages).toEqual([]);
     },
+    20_000,
   );
 
   it('rejects a shell rule configured for JavaScript', () => {
     const result = lint('js.config.mjs', 'ordinary.js');
     expect(result.status).toBe(2);
-    expect(result.stderr).toContain('sh/require-strict-mode');
-    expect(result.stderr).toMatch(/language/i);
-  });
+    expect(result.stderr).toMatch(
+      /The following rules do not support the language "js\/js":\s*-\s*"sh\/require-strict-mode"/,
+    );
+  }, 10_000);
 });
