@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parse } from 'yaml';
+import { minVersion, subset } from 'semver';
 import { releaseFixture } from './release-configuration.fixtures.mjs';
 
 /** Repository-relative reads keep these checks independent of the caller's cwd. */
@@ -577,95 +578,225 @@ test('an already-versioned tree can have an empty release plan', async () => {
   assert.deepEqual(bumpedBy(await releasePlanFor([])), []);
 });
 
-/**
- * The Node range the workspace and published packages declare in `engines.node`. Its floor is the version
- * `.nvmrc` pins for CI, so the oldest supported Node is the one the suite runs on. It is no
- * wider than what ESLint 10, the peer, declares (`^20.19.0 || ^22.13.0 || >=24`): Node 23 is
- * left out as ESLint leaves it out, and Node 20 is left out because it is past end of life.
- *
- * @see https://docs.npmjs.com/cli/v11/configuring-npm/package-json#engines
- */
+/** Published packages may support more Node versions than contributor tools do. */
 const SUPPORTED_NODE_RANGE = '^22.14.0 || >=24';
-
-/**
- * Parses the one range shape `SUPPORTED_NODE_RANGE` uses, `^MAJOR.MINOR.PATCH || >=MAJOR`, into
- * the floor of the caret part and the major the open part starts at. Any other shape throws, so
- * a change of range style fails loudly instead of being checked with the wrong reading.
- *
- * @param {string} range
- * @returns {{ floor: [number, number, number], openFrom: number }}
- */
-function parseNodeRange(range) {
-  const match = /^\^(\d+)\.(\d+)\.(\d+) \|\| >=(\d+)$/.exec(range);
-  if (!match) throw new Error(`unsupported engines.node shape ${JSON.stringify(range)}`);
-  const [major, minor, patch, openFrom] = match.slice(1).map(Number);
-  if (openFrom <= major) throw new Error(`open bound must start above the caret major: ${range}`);
-  return { floor: [major, minor, patch], openFrom };
-}
-
-/** The `MAJOR.MINOR.PATCH` that `.nvmrc` pins (an optional leading `v` is allowed). */
-function parseNvmrc(text) {
-  const match = /^v?(\d+)\.(\d+)\.(\d+)\s*$/.exec(text);
-  if (!match) throw new Error(`.nvmrc must pin an exact version, got ${JSON.stringify(text)}`);
-  return match.slice(1).map(Number);
-}
-
-test('parseNodeRange reads the supported shape and rejects others', () => {
-  assert.deepEqual(parseNodeRange('^22.14.0 || >=24'), { floor: [22, 14, 0], openFrom: 24 });
-  assert.throws(() => parseNodeRange('>=22.14.0'), /unsupported engines.node shape/);
-  assert.throws(() => parseNodeRange('^22.14.0'), /unsupported engines.node shape/);
-  assert.throws(() => parseNodeRange('^22.14.0 || >=22'), /open bound must start above/);
-  assert.deepEqual(parseNvmrc('22.14.0\n'), [22, 14, 0]);
-  assert.throws(() => parseNvmrc('22\n'), /exact version/);
-});
+const rootManifest = () => JSON.parse(read('package.json'));
 
 for (const [name, path] of [
-  ['workspace root', 'package.json'],
   ['eslint-plugin', 'packages/eslint-plugin/package.json'],
   ['eslint-sh', 'packages/eslint-sh/package.json'],
 ]) {
-  test(`${name} declares the supported Node range in engines`, () => {
-    const manifest = JSON.parse(read(path));
-    assert.deepEqual(manifest.engines, { node: SUPPORTED_NODE_RANGE });
+  test(`${name} declares the published Node range`, () => {
+    assert.deepEqual(JSON.parse(read(path)).engines, { node: SUPPORTED_NODE_RANGE });
   });
 }
 
-test('the engines floor is the Node version CI pins in .nvmrc', () => {
-  const root = JSON.parse(read('package.json'));
-  const { floor } = parseNodeRange(root.engines.node);
-  assert.deepEqual(parseNvmrc(read('.nvmrc')), floor);
+test('the contributor Node range is contained in the published range', () => {
+  assert.ok(subset(rootManifest().engines.node, SUPPORTED_NODE_RANGE));
 });
 
-test('the engines range is no wider than the ESLint peer supports', () => {
-  const { floor, openFrom } = parseNodeRange(SUPPORTED_NODE_RANGE);
+test('the contributor Node range is contained in every installed root tool range', () => {
+  const root = rootManifest();
+  for (const name of Object.keys(root.devDependencies)) {
+    const manifest = JSON.parse(read(`node_modules/${name}/package.json`));
+    if (manifest.engines?.node) {
+      assert.ok(
+        subset(root.engines.node, manifest.engines.node),
+        `${name}: ${manifest.engines.node}`,
+      );
+    }
+  }
+});
+
+test('.nvmrc pins the exact contributor Node floor', () => {
+  assert.equal(read('.nvmrc').trim(), minVersion(rootManifest().engines.node)?.version);
+});
+
+test('consumer floor workflow rejects Node version bypasses', () => {
+  const original = read('.github/workflows/ci.yml');
+  const job = '  package-node-floor:\n';
+  assert.doesNotThrow(() => assertConsumerNodeFloor(original));
+  for (const [name, changed] of [
+    ['matrix', original.replace(job, `${job}    strategy:\n      matrix:\n        node: [22]\n`)],
+    ['job env', original.replace(job, `${job}    env:\n      NODE_VERSION: '22'\n`)],
+    [
+      'setup-node literal',
+      original.replace('node-version: ${{ steps.floors.outputs.node }}', "node-version: '22'"),
+    ],
+    [
+      'nvm install',
+      original
+        .replace(job, `${job}    # mutation\n`)
+        .replace('      - id: floors', '      - run: nvm install 22\n      - id: floors'),
+    ],
+    [
+      'step env',
+      original.replace(
+        '          NODE_FLOOR:',
+        "          NODE_VERSION: '22'\n          NODE_FLOOR:",
+      ),
+    ],
+    [
+      'shell startup env',
+      original.replace(
+        '          NODE_FLOOR:',
+        '          BASH_ENV: /tmp/hook\n          NODE_FLOOR:',
+      ),
+    ],
+    [
+      'path env on another step',
+      original.replace(
+        '      - id: floors\n',
+        '      - id: floors\n        env:\n          PATH: /opt/other-node/bin\n',
+      ),
+    ],
+    [
+      'consumer before floor setup',
+      original.replace(
+        /( {6}- uses: actions\/setup-node@[^\n]+\n {8}with:\n {10}node-version: \$\{\{ steps\.floors\.outputs\.node \}\}\n)([\s\S]*)$/,
+        '$2$1',
+      ),
+    ],
+    ['workflow env', original.replace('\njobs:\n', '\nenv:\n  BASH_ENV: /tmp/hook\njobs:\n')],
+    [
+      'workflow defaults',
+      original.replace(
+        '\njobs:\n',
+        '\ndefaults:\n  run:\n    shell: /tmp/other-shell {0}\njobs:\n',
+      ),
+    ],
+  ]) {
+    assert.notEqual(changed, original, `${name} must change the fixture`);
+    assert.throws(() => assertConsumerNodeFloor(changed), undefined, name);
+  }
+});
+
+test('consumer floor scripts reject invalid invocation before installing', () => {
+  const run = (script, args, env = process.env) =>
+    spawnSync(process.execPath, [fileURLToPath(new URL(script, import.meta.url)), ...args], {
+      encoding: 'utf8',
+      env,
+    });
+  const missing = run('./consumer-node-floor.mjs', []);
+  assert.notEqual(missing.status, 0);
+  assert.match(missing.stderr, /expected four arguments/i);
+  const absent = run('./consumer-node-floor.mjs', [
+    process.versions.node,
+    '10.2.0',
+    '/missing-plugin-dir',
+    '/missing-umbrella-dir',
+  ]);
+  assert.notEqual(absent.status, 0);
+  assert.match(absent.stderr, /tarball directory/i);
+  const directory = mkdtempSync(join(tmpdir(), 'consumer-artifacts-'));
+  try {
+    const args = [process.versions.node, '10.2.0', directory, directory];
+    const empty = run('./consumer-node-floor.mjs', args);
+    assert.notEqual(empty.status, 0);
+    assert.match(empty.stderr, /exactly one \.tgz file; found 0/);
+    writeFileSync(join(directory, 'one.tgz'), '');
+    writeFileSync(join(directory, 'two.tgz'), '');
+    const multiple = run('./consumer-node-floor.mjs', args);
+    assert.notEqual(multiple.status, 0);
+    assert.match(multiple.stderr, /exactly one \.tgz file; found 2/);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+  const noOutput = { ...process.env };
+  delete noOutput.GITHUB_OUTPUT;
+  const floors = run('./package-floors.mjs', [], noOutput);
+  assert.notEqual(floors.status, 0);
+  assert.match(floors.stderr, /GITHUB_OUTPUT.*required/i);
+});
+
+/** The consumer job has a closed command surface so a new Node installation path needs review. */
+function assertConsumerNodeFloor(source) {
+  const workflow = parse(source);
+  // Workflow-level env and defaults are inherited by every job, so they are closed as well.
+  assert.deepEqual(Object.keys(workflow).sort(), ['jobs', 'name', 'on', 'permissions']);
+  const job = workflow.jobs['package-node-floor'];
+  assert.equal(job.name, 'package-node-floor');
+  assert.equal(job['runs-on'], 'ubuntu-latest');
+  assert.deepEqual(Object.keys(job).sort(), ['name', 'permissions', 'runs-on', 'steps']);
+  for (const key of ['strategy', 'matrix', 'container', 'services', 'env', 'defaults']) {
+    assert.equal(job[key], undefined, `job must not set ${key}`);
+  }
+  const setup = job.steps.filter((step) => step.uses?.startsWith('actions/setup-node@'));
+  assert.equal(setup.length, 2);
+  assert.deepEqual(setup[0].with, { 'node-version-file': '.nvmrc', cache: 'pnpm' });
+  assert.deepEqual(setup[1].with, { 'node-version': '${{ steps.floors.outputs.node }}' });
+  const floor = job.steps.find((step) => step.id === 'floors');
+  assert.equal(floor.run, 'node scripts/package-floors.mjs');
+  assert.ok(job.steps.indexOf(setup[0]) < job.steps.indexOf(floor));
+  assert.ok(job.steps.indexOf(floor) < job.steps.indexOf(setup[1]));
+  const consumer = job.steps.find((step) =>
+    step.run?.startsWith('node scripts/consumer-node-floor.mjs'),
+  );
+  // The consumer must run on the floor Node, so it follows the second setup-node step.
+  assert.ok(job.steps.indexOf(setup[1]) < job.steps.indexOf(consumer));
+  // Only these commands can run; changing the job's execution surface requires updating this contract.
+  const allowedRuns = [
+    'pnpm install --frozen-lockfile',
+    'pnpm build',
+    'mkdir -p "$RUNNER_TEMP/packs/plugin" "$RUNNER_TEMP/packs/umbrella"\npnpm --filter @eslint-sh/eslint-plugin pack --pack-destination "$RUNNER_TEMP/packs/plugin"\npnpm --filter eslint-sh pack --pack-destination "$RUNNER_TEMP/packs/umbrella"\n',
+    'node scripts/package-floors.mjs',
+    'node scripts/consumer-node-floor.mjs "$NODE_FLOOR" "$ESLINT_FLOOR" "$RUNNER_TEMP/packs/plugin" "$RUNNER_TEMP/packs/umbrella"',
+  ];
+  assert.deepEqual(
+    job.steps.filter((step) => step.run).map((step) => step.run),
+    allowedRuns,
+  );
+  assert.deepEqual(
+    job.steps.filter((step) => step.uses).map((step) => step.uses.split('@')[0]),
+    ['actions/checkout', 'pnpm/action-setup', 'actions/setup-node', 'actions/setup-node'],
+  );
+  for (const step of job.steps) {
+    if (step.uses?.startsWith('actions/checkout@')) {
+      assert.deepEqual(step.with, { 'persist-credentials': false });
+    } else if (!step.uses?.startsWith('actions/setup-node@')) {
+      assert.equal(step.with, undefined);
+    }
+    for (const key of Object.keys(step)) {
+      assert.ok(
+        ['name', 'id', 'uses', 'with', 'run', 'env'].includes(key),
+        `unexpected step key ${key}`,
+      );
+    }
+    if (step.uses)
+      assert.match(
+        step.uses,
+        /^(?:actions\/checkout|pnpm\/action-setup|actions\/setup-node)@[a-f0-9]+$/,
+      );
+    // Environment is closed too: variables such as PATH or BASH_ENV could otherwise select a
+    // different Node without changing any allowed command. Only the consumer receives the floors.
+    if (step === consumer) {
+      assert.deepEqual(step.env, {
+        NODE_FLOOR: '${{ steps.floors.outputs.node }}',
+        ESLINT_FLOOR: '${{ steps.floors.outputs.eslint }}',
+      });
+    } else {
+      assert.equal(step.env, undefined, 'only the consumer step may set env');
+    }
+  }
+}
+
+test('consumer floor CI obtains Node from the package manifests without a hard-coded version', () => {
+  assertConsumerNodeFloor(read('.github/workflows/ci.yml'));
+});
+
+test('the published Node range is contained in the ESLint peer engine range', () => {
   const require = createRequire(new URL('../packages/eslint-plugin/package.json', import.meta.url));
   const eslintEngines = JSON.parse(readFileSync(require.resolve('eslint/package.json'), 'utf8'))
     .engines.node;
-  const eslintRanges = eslintEngines.split('||').map((part) => part.trim());
-  // Our caret part must lie inside ESLint's caret part for the same major…
-  const sameMajor = eslintRanges
-    .map((part) => /^\^(\d+)\.(\d+)\.(\d+)$/.exec(part)?.slice(1).map(Number))
-    .find((parsed) => parsed?.[0] === floor[0]);
-  assert.ok(sameMajor, `ESLint ${eslintEngines} has no ^${floor[0]} range`);
-  assert.ok(
-    floor[1] > sameMajor[1] || (floor[1] === sameMajor[1] && floor[2] >= sameMajor[2]),
-    `floor ${floor.join('.')} is below ESLint's ${sameMajor.join('.')}`,
-  );
-  // …and our open part must start no lower than ESLint's.
-  const eslintOpen = eslintRanges.map((part) => /^>=(\d+)$/.exec(part)?.[1]).find(Boolean);
-  assert.ok(
-    eslintOpen && openFrom >= Number(eslintOpen),
-    `open bound >=${openFrom} vs ${eslintEngines}`,
-  );
+  assert.ok(subset(SUPPORTED_NODE_RANGE, eslintEngines));
 });
 
 test('the eslint-sh README states the same Node range', () => {
-  const { floor, openFrom } = parseNodeRange(SUPPORTED_NODE_RANGE);
   const readme = read('packages/eslint-sh/README.md');
   const installation = readme.split('## Installation')[1]?.split('\n## ')[0] ?? '';
   assert.ok(installation.includes(`\`${SUPPORTED_NODE_RANGE}\``), 'README must quote the range');
-  assert.match(installation, new RegExp(`Node\\.js ${floor[0]}\\.${floor[1]} or later`));
-  assert.match(installation, new RegExp(`Node\\.js ${openFrom} or later`));
+  assert.match(installation, /Node\.js 22\.14 or later/);
+  assert.match(installation, /Node\.js 24 or later/);
 });
 
 /** Every release entry point must reject stable versions before any version/tag/publish action. */

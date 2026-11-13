@@ -261,8 +261,9 @@ A demonstrated Go bug can justify a fork fix; an old test expectation alone cann
 
 ## Building and testing
 
-- Toolchain: Node 22.14 or later on the 22 line, or Node 24 or later (`.nvmrc` pins
-  22.14.0), and pnpm 12.16.1 (`packageManager` in `package.json`; `engine-strict` is on).
+- Toolchain: Node 22.22.1 or later on the 22 line, Node 24, or Node 26 or later (`.nvmrc` pins
+  22.22.1), and pnpm 12.16.1 (`packageManager` in `package.json`; `engine-strict` is on).
+  Published packages support a wider Node range, checked by CI on a consumer install.
   There is no Go or WebAssembly toolchain here: the parser is the `sh-ast` npm package.
 - Run `pnpm install`, `pnpm build`, `pnpm check`, and `pnpm test`; all must pass, and
   `pnpm check:format` must be clean (`pnpm run fix:format` repairs it). Run the formatter
