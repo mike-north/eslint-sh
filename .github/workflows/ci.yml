@@ -37,3 +37,34 @@ jobs:
       - run: pnpm build
       - run: pnpm check
       - run: pnpm test
+  package-node-floor:
+    name: package-node-floor
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: '.nvmrc'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - name: Pack published packages
+        run: |
+          mkdir -p "$RUNNER_TEMP/packs/plugin" "$RUNNER_TEMP/packs/umbrella"
+          pnpm --filter @eslint-sh/eslint-plugin pack --pack-destination "$RUNNER_TEMP/packs/plugin"
+          pnpm --filter eslint-sh pack --pack-destination "$RUNNER_TEMP/packs/umbrella"
+      - id: floors
+        run: node scripts/package-floors.mjs
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ steps.floors.outputs.node }}
+      - name: Validate external consumer
+        env:
+          NODE_FLOOR: ${{ steps.floors.outputs.node }}
+          ESLINT_FLOOR: ${{ steps.floors.outputs.eslint }}
+        run: node scripts/consumer-node-floor.mjs "$NODE_FLOOR" "$ESLINT_FLOOR" "$RUNNER_TEMP"/packs/plugin/*.tgz "$RUNNER_TEMP"/packs/umbrella/*.tgz
