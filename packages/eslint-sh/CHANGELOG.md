@@ -1,5 +1,13 @@
 # eslint-sh
 
+## 0.10.1
+
+### Patch Changes
+
+- [#351](https://github.com/mike-north/eslint-sh/pull/351) [`17b0b00`](https://github.com/mike-north/eslint-sh/commit/17b0b0086727696f42191323444d90e49ab26a1b) Thanks [@mike-north](https://github.com/mike-north)! - Traverse shell syntax trees without recursion. Building the lint view, ESLint's traversal steps, `walkShell`, the printed-fix copy returned by `getEditableSyntax`, and the rule helpers that search a subtree now use an explicit stack, so a very long left-nested command list or arithmetic expression no longer fails with a `RangeError`.
+- Updated dependencies [[`17b0b00`](https://github.com/mike-north/eslint-sh/commit/17b0b0086727696f42191323444d90e49ab26a1b)]:
+  - @eslint-sh/eslint-plugin@0.10.1
+
 ## 0.10.0
 
 ### Minor Changes
