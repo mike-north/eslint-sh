@@ -266,7 +266,9 @@ A demonstrated Go bug can justify a fork fix; an old test expectation alone cann
   Published packages support a wider Node range, checked by CI on a consumer install.
   There is no Go or WebAssembly toolchain here: the parser is the `sh-ast` npm package.
 - Run `pnpm install`, `pnpm build`, `pnpm check`, and `pnpm test`; all must pass. Use
-  `pnpm run check:isolated-gate` when inherited checkout context interferes (see
+  `pnpm run check:isolated-gate` when fixture temp directories inherit project markers or
+  ambient color or Nx settings interfere. It runs the full gate on a clean copy of committed
+  HEAD with its own temp directory and a normalized environment (see
   [CONTRIBUTING.md](CONTRIBUTING.md)). `pnpm check:format` must be clean, and
   `pnpm run fix:format` repairs it. Run the formatter
   before pushing: a formatting failure ends CI early and hides whether the tests passed.

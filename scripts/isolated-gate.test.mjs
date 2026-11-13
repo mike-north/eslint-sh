@@ -1,8 +1,18 @@
 /** Tests the isolation contract without running the contributor gate. */
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import {
+  existsSync,
+  mkdtempSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { delimiter, dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import {
   assertIsolatedAncestors,
@@ -11,8 +21,16 @@ import {
   warnIfDirty,
 } from './isolated-gate.mjs';
 
+// Ask a fresh Node for its platform default without trusting the caller's temp overrides.
+const defaultEnv = { ...process.env };
+for (const name of ['TMPDIR', 'TMP', 'TEMP']) delete defaultEnv[name];
+const defaultTemp = spawnSync(process.execPath, ['-p', "require('node:os').tmpdir()"], {
+  env: defaultEnv,
+  encoding: 'utf8',
+}).stdout.trim();
+
 test('rejects every resolution marker in an ancestor and accepts a clean tree', (t) => {
-  const root = mkdtempSync(join(tmpdir(), 'gate-test-'));
+  const root = mkdtempSync(join(defaultTemp, 'gate-test-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const parent = join(root, 'parent');
   const target = join(parent, 'child');
@@ -28,6 +46,13 @@ test('rejects every resolution marker in an ancestor and accepts a clean tree', 
     );
     rmSync(path, { recursive: true });
   }
+});
+
+test('checks the filesystem root for a marker', () => {
+  assert.throws(
+    () => assertIsolatedAncestors('/child', (path) => path === '/package.json'),
+    /\/package\.json/u,
+  );
 });
 
 test('parses options and parent override with flag precedence', () => {
@@ -50,6 +75,15 @@ test('removes ambient color and Nx settings while preserving useful environment'
       HOME: '/home',
       npm_config_store_dir: '/store',
       HTTPS_PROXY: 'proxy',
+      npm_lifecycle_event: 'test',
+      npm_package_name: 'old',
+      npm_package_json: '/old/package.json',
+      npm_execpath: '/pnpm',
+      INIT_CWD: '/old',
+      PNPM_SCRIPT_SRC_DIR: '/old',
+      TMPDIR: '/dirty',
+      TMP: '/dirty',
+      TEMP: '/dirty',
       FORCE_COLOR: '1',
       NO_COLOR: '1',
       NX_DAEMON: 'true',
@@ -59,13 +93,25 @@ test('removes ambient color and Nx settings while preserving useful environment'
       NX_CLOUD_ACCESS_TOKEN: 'secret',
     },
     '/copy',
+    '/work/tmp',
   );
-  for (const name of ['FORCE_COLOR', 'NO_COLOR', 'NX_CLOUD_ACCESS_TOKEN'])
+  for (const name of [
+    'FORCE_COLOR',
+    'NO_COLOR',
+    'NX_CLOUD_ACCESS_TOKEN',
+    'npm_lifecycle_event',
+    'npm_package_name',
+    'npm_package_json',
+    'INIT_CWD',
+    'PNPM_SCRIPT_SRC_DIR',
+  ])
     assert.equal(env[name], undefined);
   assert.ok(env.PATH.endsWith(':/bin'));
   assert.equal(env.HOME, '/home');
   assert.equal(env.npm_config_store_dir, '/store');
   assert.equal(env.HTTPS_PROXY, 'proxy');
+  assert.equal(env.npm_execpath, '/pnpm');
+  for (const name of ['TMPDIR', 'TMP', 'TEMP']) assert.equal(env[name], '/work/tmp');
   assert.equal(env.NX_DAEMON, 'false');
   assert.equal(env.NX_SKIP_NX_CACHE, 'true');
   assert.equal(env.NX_CACHE_DIRECTORY, '/copy/.nx/cache');
@@ -78,4 +124,54 @@ test('warns that uncommitted changes are excluded', () => {
   assert.match(warnings[0], /uncommitted changes.*not included/iu);
   warnIfDirty('', (message) => warnings.push(message));
   assert.equal(warnings.length, 1);
+});
+
+// The stub observes the real child environment and fails before any expensive gate work.
+test('retains the work directory on failure and gives children a clean temp directory', (t) => {
+  const root = mkdtempSync(join(defaultTemp, 'gate-outcome-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const parent = join(root, 'clean');
+  const contaminated = join(root, 'dirty');
+  const bin = join(root, 'bin');
+  mkdirSync(parent);
+  mkdirSync(contaminated);
+  mkdirSync(bin);
+  writeFileSync(join(root, 'dirty', 'package.json'), '{}');
+  const receipt = join(root, 'temp-receipt');
+  writeFileSync(
+    join(bin, 'pnpm'),
+    `#!${process.execPath}\nrequire('node:fs').writeFileSync(${JSON.stringify(receipt)}, require('node:os').tmpdir());\nprocess.exit(1);\n`,
+    { mode: 0o755 },
+  );
+  const script = fileURLToPath(new URL('./isolated-gate.mjs', import.meta.url));
+  const result = spawnSync(process.execPath, [script, '--parent', parent], {
+    env: {
+      ...process.env,
+      TMPDIR: contaminated,
+      TMP: contaminated,
+      TEMP: contaminated,
+      PATH: [bin, dirname(process.execPath), '/usr/bin', '/bin'].join(delimiter),
+    },
+    encoding: 'utf8',
+  });
+  assert.notEqual(result.status, 0, result.stderr);
+  assert.match(result.stderr, /pnpm install --frozen-lockfile/u);
+  const entries = readdirSync(parent);
+  assert.equal(entries.length, 1);
+  const work = join(parent, entries[0]);
+  assert.ok(existsSync(join(work, 'repo', '.git')));
+  const childTemp = readFileSync(receipt, 'utf8');
+  assert.equal(childTemp, realpathSync(join(work, 'tmp')));
+  assert.doesNotThrow(() => assertIsolatedAncestors(childTemp));
+});
+
+test('explains an invalid copy parent', () => {
+  const script = fileURLToPath(new URL('./isolated-gate.mjs', import.meta.url));
+  const result = spawnSync(
+    process.execPath,
+    [script, '--parent', join(defaultTemp, 'missing-gate-parent', 'nope')],
+    { encoding: 'utf8' },
+  );
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /copy parent.*existing directory.*--parent/iu);
 });

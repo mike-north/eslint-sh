@@ -1,13 +1,23 @@
 /**
- * Runs the full contributor gate against committed HEAD in a fresh Git clone. Ancestor
- * project files and ambient Nx or color settings can change fixture resolution and output,
- * so the clone and its process environment are isolated. Invoke with
+ * Runs the full contributor gate on a clean copy of committed HEAD, with its own temp
+ * directory and a normalized environment. Project markers above fixture temp directories
+ * and ambient Nx or color settings can change resolution and output. Invoke with
  * `pnpm run check:isolated-gate [--parent DIRECTORY] [--keep]`.
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import {
+  accessSync,
+  constants,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { delimiter, dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import semver from 'semver';
 
@@ -15,12 +25,12 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const markers = ['node_modules', 'package.json', 'tsconfig.json', 'pnpm-workspace.yaml'];
 
 /** Reject inherited package and TypeScript context through every ancestor, including root. */
-export function assertIsolatedAncestors(target) {
+export function assertIsolatedAncestors(target, exists = existsSync) {
   let directory = resolve(target);
   while (true) {
     for (const marker of markers) {
       const path = join(directory, marker);
-      if (existsSync(path)) throw new Error(`Isolation blocked by ${path}`);
+      if (exists(path)) throw new Error(`Isolation blocked by ${path}`);
     }
     const parent = dirname(directory);
     if (parent === directory) return;
@@ -41,18 +51,44 @@ export function parseArguments(args, env = process.env) {
   return { parent, keep };
 }
 
-/** Remove inherited color and Nx behavior; keep credentials, paths and package-manager settings. */
-export function normalizeEnvironment(source, copy) {
+/** Strip color, Nx and launching-script metadata; retain package-manager configuration and npm_execpath.
+ * Fixture temp files must share the copy's clean ancestry, not the caller's temp directory.
+ */
+export function normalizeEnvironment(source, copy, temp) {
   const env = Object.fromEntries(
     Object.entries(source).filter(
-      ([key]) => key !== 'FORCE_COLOR' && key !== 'NO_COLOR' && !key.startsWith('NX_'),
+      ([key]) =>
+        key !== 'FORCE_COLOR' &&
+        key !== 'NO_COLOR' &&
+        !key.startsWith('NX_') &&
+        !key.startsWith('npm_lifecycle_') &&
+        !key.startsWith('npm_package_') &&
+        key !== 'INIT_CWD' &&
+        key !== 'PNPM_SCRIPT_SRC_DIR',
     ),
   );
   env.NX_DAEMON = 'false';
   env.NX_SKIP_NX_CACHE = 'true';
   env.NX_WORKSPACE_DATA_DIRECTORY = join(copy, '.nx', 'workspace-data');
   env.NX_CACHE_DIRECTORY = join(copy, '.nx', 'cache');
-  env.PATH = `${dirname(process.execPath)}${process.platform === 'win32' ? ';' : ':'}${env.PATH || ''}`;
+  env.TMPDIR = temp;
+  env.TMP = temp;
+  env.TEMP = temp;
+  // Keep PATH ordering when it already selects this Node, including a caller-selected pnpm.
+  const nodeName = process.platform === 'win32' ? 'node.exe' : 'node';
+  const firstNode = (env.PATH || '')
+    .split(delimiter)
+    .map((dir) => resolve(dir || '.', nodeName))
+    .find((path) => {
+      try {
+        accessSync(path, constants.X_OK);
+        return true;
+      } catch {
+        return false;
+      }
+    });
+  if (!firstNode || realpathSync(firstNode) !== realpathSync(process.execPath))
+    env.PATH = `${dirname(process.execPath)}${delimiter}${env.PATH || ''}`;
   return env;
 }
 
@@ -77,20 +113,33 @@ function main() {
   const range = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).engines.node;
   if (!semver.satisfies(process.version, range))
     throw new Error(`Node ${process.version} does not satisfy engines.node ${range}`);
-  const resolvedParent = realpathSync(parent);
+  let resolvedParent;
+  try {
+    resolvedParent = realpathSync(parent);
+    if (!statSync(resolvedParent).isDirectory()) throw new Error('not a directory');
+    accessSync(resolvedParent, constants.R_OK | constants.X_OK);
+  } catch {
+    throw new Error(
+      `The copy parent must be an existing directory accessible to this process; choose one with --parent DIRECTORY or ISOLATED_GATE_PARENT: ${parent}`,
+    );
+  }
   assertIsolatedAncestors(resolvedParent);
-  const gitOptions = { cwd: root, encoding: 'utf8' };
-  const head = run('git', ['rev-parse', 'HEAD'], gitOptions);
-  warnIfDirty(run('git', ['status', '--porcelain'], gitOptions));
-  const copy = mkdtempSync(join(resolvedParent, 'eslint-sh-gate-'));
-  console.log(`Isolated copy: ${copy}`);
+  const work = mkdtempSync(join(resolvedParent, 'eslint-sh-gate-'));
+  const copy = join(work, 'repo');
+  const temp = join(work, 'tmp');
+  console.log(`Isolated work directory: ${work}`);
   let success = false;
   try {
+    mkdirSync(temp);
+    const env = normalizeEnvironment(process.env, copy, temp);
+    const gitOptions = { cwd: root, encoding: 'utf8', env };
+    const head = run('git', ['rev-parse', 'HEAD'], gitOptions);
+    warnIfDirty(run('git', ['status', '--porcelain'], gitOptions));
     run('git', ['clone', '--quiet', '--no-hardlinks', '--no-checkout', root, copy], {
+      env,
       stdio: 'inherit',
     });
-    run('git', ['checkout', '--quiet', '--detach', head], { cwd: copy, stdio: 'inherit' });
-    const env = normalizeEnvironment(process.env, copy);
+    run('git', ['checkout', '--quiet', '--detach', head], { cwd: copy, env, stdio: 'inherit' });
     for (const args of [
       ['install', '--frozen-lockfile'],
       ['run', 'build'],
@@ -103,9 +152,9 @@ function main() {
     success = true;
   } finally {
     if (success && !keep) {
-      rmSync(copy, { recursive: true, force: true });
-      console.log(`Removed isolated copy: ${copy}`);
-    } else console.log(`Kept isolated copy: ${copy}`);
+      rmSync(work, { recursive: true, force: true });
+      console.log(`Removed isolated work directory: ${work}`);
+    } else console.log(`Kept isolated work directory: ${work}`);
   }
 }
 
