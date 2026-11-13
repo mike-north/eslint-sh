@@ -268,8 +268,10 @@ A demonstrated Go bug can justify a fork fix; an old test expectation alone cann
 - Run `pnpm install`, `pnpm build`, `pnpm check`, and `pnpm test`; all must pass. Use
   `pnpm run check:isolated-gate` when fixture temp directories inherit project markers or
   ambient color or Nx settings interfere. It runs the full gate on a clean copy of committed
-  HEAD with its own temp directory and a normalized environment (see
-  [CONTRIBUTING.md](CONTRIBUTING.md)). `pnpm check:format` must be clean, and
+  HEAD with its own temp directory and a normalized environment. The copy parent defaults to
+  the caller's temp directory; if it is under a project tree, reset `TMPDIR` or choose a clean
+  parent with `--parent` or `ISOLATED_GATE_PARENT` (see [CONTRIBUTING.md](CONTRIBUTING.md)).
+  For example: `pnpm run check:isolated-gate --parent /tmp`. `pnpm check:format` must be clean, and
   `pnpm run fix:format` repairs it. Run the formatter
   before pushing: a formatting failure ends CI early and hides whether the tests passed.
 - Remove build outputs with `pnpm run clean` (workspace-wide, including the Nx cache) or

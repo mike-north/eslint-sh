@@ -11,6 +11,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
@@ -21,16 +22,11 @@ import {
   warnIfDirty,
 } from './isolated-gate.mjs';
 
-// Ask a fresh Node for its platform default without trusting the caller's temp overrides.
-const defaultEnv = { ...process.env };
-for (const name of ['TMPDIR', 'TMP', 'TEMP']) delete defaultEnv[name];
-const defaultTemp = spawnSync(process.execPath, ['-p', "require('node:os').tmpdir()"], {
-  env: defaultEnv,
-  encoding: 'utf8',
-}).stdout.trim();
+// Like other fixture suites, these tests rely on the gate or contributor to provide a clean temp directory.
+assertIsolatedAncestors(tmpdir());
 
 test('rejects every resolution marker in an ancestor and accepts a clean tree', (t) => {
-  const root = mkdtempSync(join(defaultTemp, 'gate-test-'));
+  const root = mkdtempSync(join(tmpdir(), 'gate-test-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const parent = join(root, 'parent');
   const target = join(parent, 'child');
@@ -128,14 +124,24 @@ test('warns that uncommitted changes are excluded', () => {
 
 // The stub observes the real child environment and fails before any expensive gate work.
 test('retains the work directory on failure and gives children a clean temp directory', (t) => {
-  const root = mkdtempSync(join(defaultTemp, 'gate-outcome-'));
+  const root = mkdtempSync(join(tmpdir(), 'gate-outcome-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const parent = join(root, 'clean');
   const contaminated = join(root, 'dirty');
   const bin = join(root, 'bin');
+  const hooks = join(root, 'user-hooks');
+  const hookReceipt = join(root, 'hook-ran');
+  const globalConfig = join(root, 'gitconfig');
   mkdirSync(parent);
   mkdirSync(contaminated);
   mkdirSync(bin);
+  mkdirSync(hooks);
+  writeFileSync(
+    join(hooks, 'post-checkout'),
+    `#!/bin/sh\nprintf ran > '${hookReceipt}'\nexit 1\n`,
+    { mode: 0o755 },
+  );
+  writeFileSync(globalConfig, `[core]\n\thooksPath = ${hooks}\n`);
   writeFileSync(join(root, 'dirty', 'package.json'), '{}');
   const receipt = join(root, 'temp-receipt');
   writeFileSync(
@@ -147,6 +153,7 @@ test('retains the work directory on failure and gives children a clean temp dire
   const result = spawnSync(process.execPath, [script, '--parent', parent], {
     env: {
       ...process.env,
+      GIT_CONFIG_GLOBAL: globalConfig,
       TMPDIR: contaminated,
       TMP: contaminated,
       TEMP: contaminated,
@@ -156,6 +163,7 @@ test('retains the work directory on failure and gives children a clean temp dire
   });
   assert.notEqual(result.status, 0, result.stderr);
   assert.match(result.stderr, /pnpm install --frozen-lockfile/u);
+  assert.equal(existsSync(hookReceipt), false, 'copy checkout must not run user hooks');
   const entries = readdirSync(parent);
   assert.equal(entries.length, 1);
   const work = join(parent, entries[0]);
@@ -169,9 +177,25 @@ test('explains an invalid copy parent', () => {
   const script = fileURLToPath(new URL('./isolated-gate.mjs', import.meta.url));
   const result = spawnSync(
     process.execPath,
-    [script, '--parent', join(defaultTemp, 'missing-gate-parent', 'nope')],
+    [script, '--parent', join(tmpdir(), 'missing-gate-parent', 'nope')],
     { encoding: 'utf8' },
   );
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /copy parent.*existing directory.*--parent/iu);
+});
+
+test('a blocked default parent names the marker and suggests a clean parent', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'gate-blocked-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const marker = join(root, 'package.json');
+  const temp = join(root, 'temp');
+  mkdirSync(temp);
+  writeFileSync(marker, '{}');
+  const env = { ...process.env, TMPDIR: temp, TMP: temp, TEMP: temp };
+  delete env.ISOLATED_GATE_PARENT;
+  const script = fileURLToPath(new URL('./isolated-gate.mjs', import.meta.url));
+  const result = spawnSync(process.execPath, [script], { env, encoding: 'utf8' });
+  assert.notEqual(result.status, 0);
+  assert.ok(result.stderr.includes(realpathSync(marker)));
+  assert.match(result.stderr, /--parent/u);
 });

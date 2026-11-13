@@ -30,7 +30,10 @@ export function assertIsolatedAncestors(target, exists = existsSync) {
   while (true) {
     for (const marker of markers) {
       const path = join(directory, marker);
-      if (exists(path)) throw new Error(`Isolation blocked by ${path}`);
+      if (exists(path))
+        throw new Error(
+          `Isolation blocked by ${path}; choose a clean parent with --parent DIRECTORY or ISOLATED_GATE_PARENT, or reset TMPDIR.`,
+        );
     }
     const parent = dirname(directory);
     if (parent === directory) return;
@@ -127,19 +130,27 @@ function main() {
   const work = mkdtempSync(join(resolvedParent, 'eslint-sh-gate-'));
   const copy = join(work, 'repo');
   const temp = join(work, 'tmp');
+  const hooks = join(work, 'empty-hooks');
   console.log(`Isolated work directory: ${work}`);
   let success = false;
   try {
     mkdirSync(temp);
+    mkdirSync(hooks);
     const env = normalizeEnvironment(process.env, copy, temp);
     const gitOptions = { cwd: root, encoding: 'utf8', env };
     const head = run('git', ['rev-parse', 'HEAD'], gitOptions);
     warnIfDirty(run('git', ['status', '--porcelain'], gitOptions));
-    run('git', ['clone', '--quiet', '--no-hardlinks', '--no-checkout', root, copy], {
+    // Copy construction must not execute a contributor's Git hooks; install may set up this repo's own hooks later.
+    const noHooks = ['-c', `core.hooksPath=${hooks}`];
+    run('git', [...noHooks, 'clone', '--quiet', '--no-hardlinks', '--no-checkout', root, copy], {
       env,
       stdio: 'inherit',
     });
-    run('git', ['checkout', '--quiet', '--detach', head], { cwd: copy, env, stdio: 'inherit' });
+    run('git', [...noHooks, 'checkout', '--quiet', '--detach', head], {
+      cwd: copy,
+      env,
+      stdio: 'inherit',
+    });
     for (const args of [
       ['install', '--frozen-lockfile'],
       ['run', 'build'],
