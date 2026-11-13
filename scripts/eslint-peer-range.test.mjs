@@ -3,7 +3,8 @@
  * the ESLint peer range that package promises to consumers. The peer floor is `^10.2.0`
  * because ESLint 10.2.0 is the first release that enforces rule `meta.languages` (earlier 10.x
  * releases silently ignore the key), and if the dev/test dependency could drop below it, the
- * test suite would no longer prove the floor works.
+ * development dependency would fall outside the supported range. The packed-install test
+ * in `packages/eslint-sh/test/eslint-peer-floor.test.ts` exercises the exact floor.
  *
  * Keeping the two packages' peer ranges identical to each other is a separate concern,
  * enforced by the `eslint` peer version group in `.syncpackrc.json` (`pnpm check:syncpack`).
