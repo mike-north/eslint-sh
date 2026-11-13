@@ -7,7 +7,7 @@
  */
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdtemp, mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -37,10 +37,29 @@ async function command(file, args, cwd, env) {
   }
 }
 
+/** Exposes the launching pnpm under its command name without trusting a sibling or another shim. */
+export async function fixtureToolchainPath(root, entry, path) {
+  const pnpm = await realpath(entry);
+  const bin = join(root, 'bin');
+  await mkdir(bin, { recursive: true });
+  if (/\.(?:cjs|mjs|js)$/.test(pnpm)) {
+    // Quote both paths as shell literals so spaces and apostrophes preserve their meaning.
+    const quote = (value) => `'${value.replaceAll("'", "'\\''")}'`;
+    await writeFile(
+      join(bin, 'pnpm'),
+      `#!/bin/sh\nexec ${quote(process.execPath)} ${quote(pnpm)} "$@"\n`,
+      { mode: 0o755 },
+    );
+  } else {
+    await symlink(pnpm, join(bin, 'pnpm'));
+  }
+  return `${bin}${delimiter}${dirname(process.execPath)}${delimiter}${path}`;
+}
+
 /** Makes a local repository with pending public releases and a private, versioned workspace package. */
 export async function releaseFixture(t) {
-  // Resolve the launching package manager before isolating PATH, so a competing shim cannot
-  // silently substitute a different toolchain for Changesets' package-manager subprocesses.
+  // Resolve the launching package manager before isolating PATH. Its sibling named pnpm may
+  // be a placeholder; only a fixture-owned entry prevents another shim substituting a toolchain.
   assert.ok(
     process.env.npm_execpath && isAbsolute(process.env.npm_execpath),
     'run release fixtures through the repository pnpm so its installed executable is explicit',
@@ -54,7 +73,7 @@ export async function releaseFixture(t) {
   await mkdir(join(source, '.changeset'), { recursive: true });
   /** An isolated home and allowlisted environment prevent real Git/npm credentials from being read. */
   const env = {
-    PATH: `${dirname(pnpm)}${delimiter}${dirname(process.execPath)}${delimiter}${process.env.PATH}`,
+    PATH: await fixtureToolchainPath(root, pnpm, process.env.PATH),
     HOME: home,
     XDG_CONFIG_HOME: home,
     CI: 'true',
@@ -93,7 +112,7 @@ export async function releaseFixture(t) {
   );
   // An unpinned fixture consumes the verified runner. A manifest pin would make native pnpm
   // resolve bootstrap metadata from the fake registry even when that version is already running.
-  const installed = await command(pnpm, ['--version'], source, env);
+  const installed = await command('pnpm', ['--version'], source, env);
   assert.equal(installed.status, 0, installed.stdout + installed.stderr);
   assert.equal(
     `pnpm@${installed.stdout.trim()}`,

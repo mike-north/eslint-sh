@@ -13,7 +13,27 @@ import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parse } from 'yaml';
 import { minVersion, subset } from 'semver';
-import { releaseFixture } from './release-configuration.fixtures.mjs';
+import { fixtureToolchainPath, releaseFixture } from './release-configuration.fixtures.mjs';
+
+for (const [layout, filename, contents, mode] of [
+  ['executable', 'pnpm-native', '#!/bin/sh\nprintf "native 12\\n"\n', 0o755],
+  ['JavaScript entry', 'pnpm.cjs', "console.log('javascript 12');\n", 0o644],
+]) {
+  test(`release fixtures run the launching pnpm with a placeholder sibling: ${layout}`, async (t) => {
+    const root = mkdtempSync(join(tmpdir(), 'release-toolchain-'));
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    const installed = join(root, 'installed');
+    mkdirSync(installed);
+    const entry = join(installed, filename);
+    writeFileSync(entry, contents, { mode });
+    writeFileSync(join(installed, 'pnpm'), '# placeholder without a shebang\n', { mode: 0o755 });
+    const path = await fixtureToolchainPath(join(root, 'fixture'), entry, process.env.PATH);
+    const result = spawnSync('pnpm', ['--version'], { env: { PATH: path }, encoding: 'utf8' });
+    assert.ifError(result.error);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout.trim(), layout === 'executable' ? 'native 12' : 'javascript 12');
+  });
+}
 
 /** Repository-relative reads keep these checks independent of the caller's cwd. */
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
