@@ -57,14 +57,14 @@ export async function fixtureToolchainPath(root, entry, path) {
 }
 
 /** Makes a local repository with pending public releases and a private, versioned workspace package. */
-export async function releaseFixture(t) {
+export async function releaseFixture(t, entry = process.env.npm_execpath) {
   // Resolve the launching package manager before isolating PATH. Its sibling named pnpm may
   // be a placeholder; only a fixture-owned entry prevents another shim substituting a toolchain.
   assert.ok(
-    process.env.npm_execpath && isAbsolute(process.env.npm_execpath),
+    entry && isAbsolute(entry),
     'run release fixtures through the repository pnpm so its installed executable is explicit',
   );
-  const pnpm = await realpath(process.env.npm_execpath);
+  const pnpm = await realpath(entry);
   const root = await mkdtemp(join(tmpdir(), 'eslint-sh-release-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const source = join(root, 'source');
@@ -309,7 +309,7 @@ Preserve release history.
     /** Package-manager dry runs exercise publishable fixtures while the registry refuses all writes. */
     dryRun(cwd, directory) {
       return command(
-        pnpm,
+        'pnpm',
         ['publish', '--dry-run', '--no-git-checks', '--json'],
         join(cwd, 'packages', directory),
         { ...env, pnpm_config_registry: registry },

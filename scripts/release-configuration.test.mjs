@@ -35,6 +35,26 @@ for (const [layout, filename, contents, mode] of [
   });
 }
 
+test('release fixture dry run uses a non-executable JavaScript pnpm entry', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'release-js-pnpm-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const entry = join(root, 'pnpm.cjs');
+  assert.ok(process.env.npm_execpath);
+  writeFileSync(
+    entry,
+    `const { spawnSync } = require('node:child_process');\n` +
+      `const result = spawnSync(${JSON.stringify(process.env.npm_execpath)}, process.argv.slice(2), { stdio: 'inherit' });\n` +
+      `if (result.error) throw result.error;\nprocess.exit(result.status);\n`,
+    { mode: 0o644 },
+  );
+  const fixture = await releaseFixture(t, entry);
+  const checkout = await fixture.clone(0);
+  const versioned = await fixture.version(checkout);
+  assert.equal(versioned.status, 0, versioned.stdout + versioned.stderr);
+  const result = await fixture.dryRun(checkout, 'plugin');
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+});
+
 /** Repository-relative reads keep these checks independent of the caller's cwd. */
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const workflow = read('.github/workflows/release.yml');
