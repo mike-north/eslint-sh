@@ -1,5 +1,5 @@
 /**
- * Rule helpers whose deep inputs cannot go through a lint run, tested directly.
+ * Rule helpers tested directly against controlled deep inputs.
  *
  * - `isStatusChecked` climbs from a statement through every enclosing construct
  *   that passes its exit status along. A right-nested list (`a || (b || (… cd d))`)
@@ -8,10 +8,8 @@
  *   nesting beyond a few hundred levels. So the exported function runs over a
  *   hand-built parent chain of that shape, 100,000 links deep.
  * - `containsCommandSubstitution` searches a declaration value. A long
- *   arithmetic expression is the only value that nests deeply, and the command
- *   inventory the rule loads overflows its own stack on arithmetic chains of a
- *   few thousand terms, so the helper runs over a projected 100,000-term
- *   expression directly.
+ *   projected 100,000-term arithmetic expression isolates the helper as a
+ *   controlled stress check, including its deepest leaf.
  *
  * @see https://www.gnu.org/software/bash/manual/html_node/Lists.html
  * @see https://www.gnu.org/software/bash/manual/html_node/Shell-Arithmetic.html
