@@ -3,14 +3,10 @@
  * path: view projection, ESLint's traversal steps, `walkShell`, printed-fix
  * copies and rule visitors.
  *
- * sh-ast refuses a very long `a && b && …` list or `1 + 2 + …` expression with a
- * typed nesting-limit error today, so these tests build the deep left-nested trees
- * a parser accepting long chains would return (one `BinaryCmd` or `BinaryArithm`
- * per link) by hand, see `deep-chains.mjs`, and run the lint path over them in a
- * child process against the built package, so a stack overflow ends the child and
- * not the test runner. Each shape in the table below names the real input it
- * stands in for. When a parser that accepts long chains is available, an
- * end-to-end test over real source belongs beside this one.
+ * Real source is exercised in `real-long-chain.test.ts`. These tests retain
+ * hand-built trees to isolate projection, traversal, copying, and individual
+ * rule helpers over controlled shapes and node counts. Each runs in a child
+ * process so a stack overflow cannot terminate the test runner.
  *
  * Expected node counts are derived by hand from the tree shapes in
  * `deep-chains.mjs`, not from program output.

@@ -158,8 +158,8 @@ describe('the packed tarball type-checks for a TypeScript consumer (issue #163)'
         private: true,
         type: 'module',
         dependencies: {
-          'sh-ast': dependencyOverrides['sh-ast'] ?? '^0.11.0',
-          'sh-analysis': dependencyOverrides['sh-analysis'] ?? '^0.1.0',
+          'sh-ast': dependencyOverrides['sh-ast'] ?? '^0.12.0',
+          'sh-analysis': dependencyOverrides['sh-analysis'] ?? '^0.2.0',
         },
         overrides: dependencyOverrides,
       }),

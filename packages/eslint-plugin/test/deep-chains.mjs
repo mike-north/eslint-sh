@@ -1,11 +1,9 @@
 /**
  * Hand-built sh-ast records for very long flat chains.
  *
- * sh-ast's parser refuses a chain this long with a typed nesting-limit error, so
- * a parse cannot produce these trees today. They stand in for what a parser that
- * accepts long chains will return, with exactly the shape sh-ast gives a flat
- * `a && a && … && a` list or a flat `1 + 1 + … + 1` arithmetic expression: one
- * `BinaryCmd` or `BinaryArithm` level per link, nested to the left.
+ * These controlled shapes isolate traversal and copying independently of parsing.
+ * A flat command list or arithmetic expression has one `BinaryCmd` or
+ * `BinaryArithm` per link, nested to the left.
  *
  * Every record is a fresh shallow copy of a template taken from a real parse of a
  * two-term input, so field sets and enum values come from the parser rather than
