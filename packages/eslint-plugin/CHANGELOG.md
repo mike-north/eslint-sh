@@ -1,5 +1,11 @@
 # @eslint-sh/eslint-plugin
 
+## 0.11.0
+
+### Minor Changes
+
+- [#363](https://github.com/mike-north/eslint-sh/pull/363) [`09724e3`](https://github.com/mike-north/eslint-sh/commit/09724e30a3339040a8b0b8b7fb0afa722a0d3c26) Thanks [@mike-north](https://github.com/mike-north)! - Lint long flat shell command lists and arithmetic expressions, including expressions in command arguments.
+
 ## 0.10.1
 
 ### Patch Changes
