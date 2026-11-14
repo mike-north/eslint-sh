@@ -197,8 +197,8 @@ describe('packaged install: only eslint-sh, under pnpm strict layout (issue #111
         type: 'module',
         dependencies: {
           'eslint-sh': `file:${umbrellaTarball}`,
-          'sh-ast': '^0.11.0',
-          'sh-analysis': '^0.1.0',
+          'sh-ast': '^0.12.0',
+          'sh-analysis': '^0.2.0',
         },
       }),
     );
