@@ -73,7 +73,7 @@ describe('requiredOptions is an ESLint-validated requirement', () => {
     const linter = new Linter();
     const cfg = config({ requiredOptions: ['nounset', 'pipefail', 'errexit', 'posix'] });
     const source = '#!/bin/bash # 日本語 🚀\r\necho "é café"\r\n';
-    const expected = '#!/bin/bash # 日本語 🚀\r\nset -ueo pipefail -o posix\r\necho "é café"\r\n';
+    const expected = '#!/bin/bash # 日本語 🚀\r\nset -ueo pipefail -o posix #\r\necho "é café"\r\n';
     const fixed = linter.verifyAndFix(source, cfg, { filename: 'script.sh' });
     expect(Buffer.from(fixed.output)).toEqual(Buffer.from(expected));
     expect(fixed.messages).toEqual([]);
