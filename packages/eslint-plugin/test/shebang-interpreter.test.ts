@@ -32,6 +32,41 @@ const envVersion =
     : undefined;
 const gnuEnv = envVersion?.status === 0 && supportsGnuEnv(envVersion.stdout) ? envPath : undefined;
 
+function runGnuShebang(argument: string, body: string, value?: string) {
+  if (gnuEnv === undefined) return undefined;
+  const dir = mkdtempSync(join(tmpdir(), 'gnu-env-shebang-'));
+  const script = join(dir, 'script.sh');
+  try {
+    writeFileSync(script, `#!${gnuEnv} ${argument}\n${body}`, { mode: 0o700 });
+    return spawnSync(script, [], {
+      cwd: dir,
+      encoding: 'utf8',
+      env: { PATH: process.env.PATH, ESLINT_SH_TEST_ENV_VALUE: value },
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+function expectShebangDiagnostics(argument: string, body: string, shell?: 'bash' | 'posix'): void {
+  for (const dialect of ['bash', 'posix'] as const) {
+    const messageId =
+      shell === undefined
+        ? 'unrecognizedInterpreter'
+        : shell === dialect
+          ? undefined
+          : dialect === 'bash'
+            ? 'posixShebangBashDialect'
+            : 'bashShebangPosixDialect';
+    expect(
+      verifyShell(`#!/usr/bin/env ${argument}\n${body}`, {
+        languageOptions: { dialect },
+        rules: { 'sh/require-shebang': 'error', 'sh/shebang-matches-dialect': 'error' },
+      }).map((message) => message.messageId),
+    ).toEqual(messageId === undefined ? [] : [messageId]);
+  }
+}
+
 /** Check both lint rules against an executable fixture with GNU env 9.7 or later. */
 function expectGnuShebang(
   options: string,
@@ -42,40 +77,53 @@ function expectGnuShebang(
   const shebang = `${splitFlag} ${options} bash`;
   const body = assignment === undefined ? `printf '🎉 OK\\n'\n` : `printf '<%s>\\n' "$MODE"\n`;
   const stdout = assignment?.stdout ?? (status === 0 ? '🎉 OK\n' : '');
-  if (gnuEnv !== undefined) {
-    const dir = mkdtempSync(join(tmpdir(), 'gnu-env-shebang-'));
-    const script = join(dir, 'script.sh');
-    try {
-      writeFileSync(script, `#!${gnuEnv} ${shebang}\n${body}`, { mode: 0o700 });
-      const run = spawnSync(script, [], {
-        cwd: dir,
-        encoding: 'utf8',
-        env: { PATH: process.env.PATH, ESLINT_SH_TEST_ENV_VALUE: assignment?.value },
-      });
-      expect(run.status, run.stderr).toBe(status);
-      expect(run.stdout).toBe(stdout);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
+  const run = runGnuShebang(shebang, body, assignment?.value);
+  if (run !== undefined) {
+    expect(run.status, run.stderr).toBe(status);
+    expect(run.stdout).toBe(stdout);
   }
 
-  for (const dialect of ['bash', 'posix'] as const) {
-    expect(
-      verifyShell(`#!/usr/bin/env ${shebang}\n${body}`, {
-        languageOptions: { dialect },
-        rules: { 'sh/require-shebang': 'error', 'sh/shebang-matches-dialect': 'error' },
-      }).map((message) => message.messageId),
-    ).toEqual(
-      status !== 0
-        ? ['unrecognizedInterpreter']
-        : dialect === 'posix'
-          ? ['bashShebangPosixDialect']
-          : [],
-    );
-  }
+  expectShebangDiagnostics(shebang, body, status === 0 ? 'bash' : undefined);
 }
 
 describe('shebangShell: env spellings', () => {
+  it.each([
+    ['-S dash \x00"', 0],
+    ['dash\x00suffix', 0],
+    ['-S dash "before\x00"', 125],
+  ])('uses only the env argument bytes before NUL in %j', (argument, status) => {
+    const body = "printf '🎉 OK\\n'\n";
+    const run = runGnuShebang(argument, body);
+    if (run !== undefined) {
+      expect(run.status, run.stderr).toBe(status);
+      expect(run.stdout).toBe(status === 0 ? '🎉 OK\n' : '');
+    }
+    expectShebangDiagnostics(argument, body, status === 0 ? 'posix' : undefined);
+  });
+
+  it.each([
+    { option: 'bash ${ESLINT_SH_TEST_ENV_VALUE}#\\q', statuses: [0, 125, 125], recognized: false },
+    { option: 'bash ${ESLINT_SH_TEST_ENV_VALUE} #\\q', statuses: [0, 127, 127], recognized: true },
+    { option: 'bash ${ESLINT_SH_TEST_ENV_VALUE}#word', statuses: [0, 127, 127], recognized: true },
+    {
+      option: '-a ${ESLINT_SH_TEST_ENV_VALUE}#word bash',
+      statuses: [125, 0, 0],
+      recognized: false,
+    },
+  ])('accounts for a hash after an expansion in $option', ({ option, statuses, recognized }) => {
+    const argument = `-S ${option}`;
+    const body = "printf '🎉 OK\\n'\n";
+    for (const [index, value] of [undefined, '', 'prefix'].entries()) {
+      const run = runGnuShebang(argument, body, value);
+      if (run !== undefined) {
+        const status = statuses[index];
+        expect(run.status, run.stderr).toBe(status);
+        expect(run.stdout).toBe(status === 0 ? '🎉 OK\n' : '');
+      }
+    }
+    expectShebangDiagnostics(argument, body, recognized ? 'bash' : undefined);
+  });
+
   it.each([
     ['env (GNU coreutils) 9.1\n', false],
     ['env (GNU coreutils) 9.7\n', true],
@@ -104,14 +152,7 @@ describe('shebangShell: env spellings', () => {
           rmSync(dir, { recursive: true, force: true });
         }
       }
-      for (const dialect of ['bash', 'posix'] as const) {
-        expect(
-          verifyShell(`#!/usr/bin/env ${arg}\n${body}`, {
-            languageOptions: { dialect },
-            rules: { 'sh/require-shebang': 'error', 'sh/shebang-matches-dialect': 'error' },
-          }).map((message) => message.messageId),
-        ).toEqual(dialect === 'posix' ? ['bashShebangPosixDialect'] : []);
-      }
+      expectShebangDiagnostics(arg, body, 'bash');
     },
   );
 

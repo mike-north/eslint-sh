@@ -73,6 +73,7 @@ function splitEnvString(text: string): EnvWord[] | undefined {
   let quote: '"' | "'" | undefined;
   let word: string | undefined;
   let prefix: string | undefined;
+  let possibleCommentAt: number | undefined;
   const finishWord = (): void => {
     if (prefix !== undefined) {
       words.push({ prefix, literals: word ?? '', mayDisappear: word === undefined });
@@ -100,7 +101,12 @@ function splitEnvString(text: string): EnvWord[] | undefined {
     } else if (quote === undefined && /[ \t\n\v\f\r]/u.test(char)) {
       finishWord();
     } else if (char === '#' && word === undefined) {
-      break;
+      if (prefix === undefined) break;
+      // A set variable starts a word even when its value is empty. Validate
+      // that literal-hash path, but require the command to precede any suffix
+      // that would become a comment with the variable unset.
+      possibleCommentAt ??= words.length;
+      word = char;
     } else if (char === '$' && quote !== "'") {
       const expansion = /^\$\{[A-Za-z_][A-Za-z0-9_]*\}/u.exec(text.slice(index));
       if (expansion === null) return undefined;
@@ -112,7 +118,7 @@ function splitEnvString(text: string): EnvWord[] | undefined {
   }
   if (quote !== undefined) return undefined;
   finishWord();
-  return words;
+  return possibleCommentAt === undefined ? words : words.slice(0, possibleCommentAt);
 }
 
 /** Strip an option spelling that lies entirely before the first expansion. */
@@ -234,7 +240,8 @@ function envCommand(words: readonly EnvWord[], ignoreEnvironment: boolean): stri
  * @internal
  */
 export function shebangShell(interpreterSpec: string): string | undefined {
-  const match = /^[ \t]*(\/[^ \t]+)(?:[ \t]+(.*))?/u.exec(interpreterSpec);
+  const [kernelLine] = interpreterSpec.split('\x00', 1);
+  const match = /^[ \t]*(\/[^ \t]+)(?:[ \t]+(.*))?/u.exec(kernelLine);
   if (match === null) {
     return undefined;
   }

@@ -50,6 +50,7 @@ The rule is honest about what it cannot see:
 - **Variables are not tracked.** `is_tty=$([ -t 0 ] && echo 1)` is not a guard.
 - **Command names are read as written.** A command reached through a wrapper (`command read x`)
   or with a dynamic name is not matched.
+- A CR on a delimiter-like heredoc line can make the guard suggestion end inside the body.
 
 ## Options
 

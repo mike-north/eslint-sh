@@ -151,6 +151,7 @@ Relative interpreters such as `#!env -S bash -eu` receive no credit. Neither doe
 option when invoked through a kernel shebang. GNU's equals form
 `#!/usr/bin/env --split-string=bash -eu` receives credit; macOS env does not support that long
 option. Use an absolute env path and `-S` for both systems.
+A lone carriage return in an env split string can hide subsequent shell options from the rule.
 
 ```js
 // eslint.config.js

@@ -6,3 +6,5 @@
 Keep `sh/prefer-local` diagnostics and leave scope changes to the script author. Recognize GNU `env -S` interpreters after `--argv0`, short option clusters, and expansions that leave option or assignment boundaries fixed. Reject ambiguous or unusable option operands, including unset names containing a literal `=`, and invalid signal requests. Keep unused-declaration diagnostics enabled after Bash variable-only `unset` and Zsh `disable -f` without operands.
 
 Recognize a bare GNU `env` interpreter path containing spaces as one operand. Use the edited line's terminator for strict-mode fixes and for TTY guard and declaration split suggestions, and keep inserted carriage returns out of shell tokens.
+
+Read an env shebang only up to its first NUL byte. Validate a split-string suffix after an expansion that can make an adjacent hash literal.

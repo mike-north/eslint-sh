@@ -23,7 +23,8 @@ This rule reads line 1 of the file and reports two problems:
   - through `env` named by absolute path: `#!/usr/bin/env bash`,
     `#!/usr/bin/env -S bash -e`. Use `-S` to pass options, `NAME=value` assignments,
     or shell arguments. Without it, `env` receives one command operand. A path such as
-    `/opt/shell tools/bash` names Bash, while `bash -e` is a literal command name.
+    `/opt/shell tools/bash` names Bash, while `bash -e` is a literal command name. In a Linux
+    shebang, the first NUL byte ends the argument delivered to `env`.
     Split-string forms support static quoting, escapes and comments, including `-vS`.
     GNU `env` options such as `--argv0=shell` and `--default-signal=PIPE` can precede the shell
     name. Signal lists use Linux signal names, numbers, or GNU shell-status operands. An
@@ -32,10 +33,12 @@ This rule reads line 1 of the file and reports two problems:
     literal name text before a literal `=`, as in `MODE${SUFFIX}=yes`. An expansion alone in the
     name, as in `-- ${NAME}=yes`, leaves the interpreter unrecognized. An expansion can fill an
     attached value without obscuring a known option, as in `--argv0=shell${SUFFIX}`.
-    An `${ENV_VAR}` expansion after a statically
-    named shell does not obscure the interpreter. An unquoted expansion before the shell name
-    makes the interpreter unrecognized when losing that field could shift which word is an
-    option argument or the shell name.
+    An expansion after a statically named shell can still change split-string parsing. An
+    unquoted expansion of a set variable, even an empty one, makes an adjacent `#` literal, so
+    the suffix must be valid split-string syntax. A separating space outside quotes still lets
+    `#` start a comment.
+    An unquoted expansion before the shell name makes the interpreter unrecognized when losing
+    that field could shift which word is an option argument or the shell name.
 
   The space-separated long form `#!/usr/bin/env --split-string bash -eu` is reported:
   GNU env receives `--split-string bash -eu` as one option name and rejects it. GNU
