@@ -70,10 +70,11 @@ replace them with literal commands:
 
 Not counted:
 
-- **Builtins and calls to earlier top-level functions.** A builtin or direct top-level call
-  after an unconditional definition of the same name does not count as a use. Calls before
-  definitions, after conditional definitions, or inside compound commands or functions can
-  still refer to an external program, so the rule preserves their declarations.
+- **Builtins and calls to earlier top-level functions.** The rule excludes builtins and direct
+  top-level calls after an unconditional definition of the same name when it sees no command
+  that can remove functions. It preserves possibly external dependencies when it sees `unset`
+  or Zsh’s `unfunction`, even inside another function. Calls before definitions, after conditional
+  definitions, or inside compound commands or functions can also refer to an external program.
   `# uses: cd` is stale even in a
   script that runs `cd`. Which names are builtins depends on `languageOptions.dialect`; see
   [`sh/no-undeclared-commands`](./no-undeclared-commands.md#rule-details) for the lists.

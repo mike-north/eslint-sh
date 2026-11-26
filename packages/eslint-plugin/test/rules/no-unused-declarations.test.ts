@@ -63,6 +63,12 @@ describe('sh/no-unused-declarations', () => {
   runShellRuleTests('no-unused-declarations', noUnusedDeclarations, {
     valid: [
       {
+        name: 'keeps an external dependency after Zsh unfunction removes its namesake',
+        code: '# uses: date\ndate() { :; }\nfn=date\nunfunction "$fn"\ndate -u +%Z\n',
+        settings: withPragma,
+        languageOptions: { dialect: 'zsh' },
+      },
+      {
         name: 'criterion 1: every declared command is used',
         code: '# uses: jq curl\ncurl -s x | jq .\n',
         settings: withPragma,
@@ -568,6 +574,15 @@ describe('sh/no-unused-declarations', () => {
       ],
     ])('keeps an external dependency called %s', (_, source) => {
       expect(fixWithPragma(source)).toEqual({ fixed: false, messages: [], output: source });
+    });
+
+    it.each([
+      ['a direct unset', 'fn=date\nunset -f "$fn"\n'],
+      ['an unset inside a called function', 'remove() { builtin unset -f "$1"; }\nremove "$fn"\n'],
+    ])('keeps the external dependency after %s removes its namesake', (_, removal) => {
+      const body = `date() { printf 'function 🎉\\n'; }\nfn=date\n${removal}date -u +%Z\n`;
+      const result = fixWithPragma(`# uses: date stale\n${body}`);
+      expect(result).toEqual({ fixed: true, messages: [], output: `# uses: date\n${body}` });
     });
 
     it('criterion 6: CRLF — an all-unused line goes with its CRLF', () => {
