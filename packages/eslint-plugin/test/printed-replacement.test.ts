@@ -474,6 +474,40 @@ describe('criterion 2: Stmt roots replace exactly the statement range', () => {
     ).toThrow(expect.objectContaining({ code: 'ESLINT_SH_PRINT_HEREDOC_RANGE' }));
   });
 
+  it.each(['File', 'Stmt'])(
+    'refuses %s printing that could turn heredoc data into commands',
+    (root) => {
+      const body = "cat <<':' --\n:\r\nprintf '🎉 marker\\n'\n:\n";
+      const prefix = root === 'File' ? '' : 'body\n';
+      const source = root === 'File' ? body : `{\n${body.replace(' --\n', ` --\n${prefix}`)}}\n`;
+      const stdout = `${prefix}:\r\nprintf '🎉 marker\\n'\n`;
+      expect(execFileSync('bash', ['-c', source], { encoding: 'utf8' })).toBe(stdout);
+      let refusal: unknown;
+      const result = fix(source, (context) => ({
+        [root](node) {
+          if (node.range[0] !== 0) return;
+          const { sourceCode } = context;
+          try {
+            const copy = sourceCode.getEditableSyntax(node);
+            const { range, text } = sourceCode.getPrintedReplacement(node, copy);
+            if (sourceCode.text !== text) {
+              context.report({
+                node,
+                message: 'reformat',
+                fix: (f) => f.replaceTextRange(range, text),
+              });
+            }
+          } catch (error) {
+            refusal = error;
+          }
+        },
+      }));
+      expect(execFileSync('bash', ['-c', result.output], { encoding: 'utf8' })).toBe(stdout);
+      expect(refusal).toMatchObject({ code: 'ESLINT_SH_PRINT_HEREDOC_TEXT' });
+      expect(result.output).toBe(source);
+    },
+  );
+
   it('refuses printing a heredoc copied from another statement outside the replacement range', () => {
     const source = 'echo 🎉\ncat <<EOF\nbody\nEOF\n';
     expect(() =>

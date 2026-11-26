@@ -863,8 +863,9 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    * The range is `node.range`, except that a `File` root replaces the whole
    * text (`[0, text.length]`) whatever `node` is, which allows whole-file
    * regeneration. `options` is passed to `printSync` unchanged.
-   * Use a `File` root when a heredoc extends beyond the target range or the
-   * parser supplies no body extent within that range.
+   * A `File` root can cover deferred heredocs outside a subtree. If a
+   * carriage return may belong to a heredoc, printing is refused even for a
+   * `File` root because the parser can interpret it as part of a line ending.
    *
    * The printer formats; it does not replay the source. Its output starts at
    * column 0 and indents nested lines with upstream's indentation (tabs by
@@ -892,7 +893,8 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    * {@link ShellSourceCode.getEditableSyntax}), when `edited` is not a
    * printable root (`ESLINT_SH_PRINT_ROOT`; the message names its type), or when the printer's output
    * is not valid UTF-8 (`ESLINT_SH_PRINT_ENCODING`), or a subtree replacement cannot cover the original
-   * or edited heredocs (`ESLINT_SH_PRINT_HEREDOC_RANGE`). Non-UTF-8 output comes back
+   * or edited heredocs (`ESLINT_SH_PRINT_HEREDOC_RANGE`), or the replacement could
+   * lose a carriage return in a heredoc (`ESLINT_SH_PRINT_HEREDOC_TEXT`). Non-UTF-8 output comes back
    * from `printSync` as a `Uint8Array` and is never decoded lossily into a fix.
    * @throws `PrintError` (`SH_AST_SYNTAX_PRINT`), `PrintPanicError` (`SH_AST_SYNTAX_PRINT_PANIC`),
    * or `InputError` (`SH_AST_SYNTAX_INPUT`), passed through unchanged from sh-ast, when upstream's
@@ -906,6 +908,22 @@ export class ShellSourceCode extends TextSourceCodeBase<{
     const original = this.#originalSyntaxFor(node);
     const rootType = printableRootType(edited);
     const root = edited.Type === 'Stmt' ? { ...edited, Comments: null } : edited;
+    if (
+      rootType !== 'File' &&
+      (this.#intersectsEnclosingHeredocHeader(node) || !heredocsFitReplacement(node, root))
+    ) {
+      throw Object.assign(
+        new TypeError('cannot print a subtree fix without its complete heredocs'),
+        { code: 'ESLINT_SH_PRINT_HEREDOC_RANGE' },
+      );
+    }
+    const target = rootType === 'File' ? this.ast : node;
+    if (this.#hasHeredocCarriageReturn(target)) {
+      throw Object.assign(
+        new TypeError('cannot print a replacement that may lose a carriage return in a heredoc'),
+        { code: 'ESLINT_SH_PRINT_HEREDOC_TEXT' },
+      );
+    }
     const printed = printSync(root, options);
     if (typeof printed !== 'string') {
       throw Object.assign(
@@ -919,14 +937,6 @@ export class ShellSourceCode extends TextSourceCodeBase<{
     if (rootType === 'File') {
       return { range: [0, this.text.length], text: printed };
     }
-    if (this.#intersectsEnclosingHeredocHeader(node) || !heredocsFitReplacement(node, root)) {
-      throw Object.assign(
-        new TypeError(
-          'cannot print a subtree fix without its complete heredocs; print a File instead',
-        ),
-        { code: 'ESLINT_SH_PRINT_HEREDOC_RANGE' },
-      );
-    }
     const dropsTerminator =
       edited.Type === 'Stmt' &&
       original.Type === 'Stmt' &&
@@ -936,6 +946,22 @@ export class ShellSourceCode extends TextSourceCodeBase<{
       range: [node.range[0], node.range[1]],
       text: dropsTerminator ? `${printed};` : printed,
     };
+  }
+
+  /** Refuse when the parser may have normalized a carriage return in a heredoc. */
+  #hasHeredocCarriageReturn(target: ShNode): boolean {
+    let first: number | undefined;
+    return someShellNode(target, (node) => {
+      if (node.type !== 'Redirect' || (node.op !== Hdoc && node.op !== DashHdoc)) return false;
+      first ??= this.text.indexOf('\r', target.range[0]);
+      if (first === -1) return false;
+      const carriageReturn =
+        first >= node.range[0] ? first : this.text.indexOf('\r', node.range[0]);
+      // A CR can sit at the projected end of the delimiter, or the parser may
+      // have treated that delimiter as the start of an empty heredoc and supplied no body extent.
+      const end = node.hdoc === undefined ? this.text.length : node.range[1];
+      return carriageReturn !== -1 && carriageReturn <= end;
+    });
   }
 
   /** A statement owns its redirects even when their headers sit between command arguments. */

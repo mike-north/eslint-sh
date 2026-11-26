@@ -15,7 +15,10 @@
  * @see https://www.gnu.org/software/bash/manual/html_node/Shell-Functions.html
  * @see https://www.shellcheck.net/wiki/SC2155
  */
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { Linter } from 'eslint';
 import { describe, expect, it } from 'vitest';
 import shPlugin from '../src/index.js';
@@ -31,9 +34,8 @@ function leak(name: string, fn: string, line: number, column: number) {
 }
 
 describe('sh/prefer-local', () => {
-  it('keeps the inherited variable when only a Bash coprocess assigns it', () => {
-    const source = 'f() { coproc { a=after; }; wait; printf "🎉 <%s>\\n" "$a"; }\na=before; f\n';
-    const result = new Linter().verifyAndFix(
+  function fixLocal(source: string) {
+    return new Linter().verifyAndFix(
       source,
       {
         files: ['**/*.sh'],
@@ -43,9 +45,71 @@ describe('sh/prefer-local', () => {
       },
       { filename: 'script.sh' },
     );
+  }
+
+  it('keeps the inherited variable when only a Bash coprocess assigns it', () => {
+    const source = 'f() { coproc { a=after; }; wait; printf "🎉 <%s>\\n" "$a"; }\na=before; f\n';
+    const result = fixLocal(source);
     expect(execFileSync('bash', ['-c', result.output], { encoding: 'utf8' })).toBe('🎉 <before>\n');
     expect(result.messages).toEqual([]);
     expect(result.output).toBe(source);
+  });
+
+  it('keeps CR out of the local identifier in an executable CRLF Bash body', () => {
+    const source =
+      '#!/bin/bash -e\ncoproc { a=child; } #\r\nf() { #\r\n  a=inside #\r\n  printf "🎉 %s\\n" "$a" #\r\n} #\r\nf #\r\n';
+    const result = fixLocal(source);
+    const dir = mkdtempSync(join(tmpdir(), 'local-crlf-'));
+    const path = join(dir, 'script.sh');
+    try {
+      for (const script of [source, result.output]) {
+        writeFileSync(path, script, { mode: 0o700 });
+        const run = spawnSync(path, [], { encoding: 'utf8' });
+        expect(run.status, run.stderr).toBe(0);
+        expect(run.stdout).toBe('🎉 inside\n');
+        expect(run.stderr).toBe('');
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+    expect(result.output).toBe(source.replace('  a=inside', '  local a #\r\n  a=inside'));
+    expect(result.messages).toEqual([]);
+  });
+
+  it.each([
+    ['in an earlier command', 'printf "🎉 <%s>\\n" "$a"; a=changed;'],
+    ['in the assignment itself', 'a="🎉 <$a>"; printf "%s\\n" "$a";'],
+    ['in arithmetic', 'a=$((a + 1)); printf "🎉 <%s>\\n" "$a";'],
+    ['in an append assignment', 'a+=" suffix"; printf "🎉 <%s>\\n" "$a";'],
+    ['after a conditional assignment', 'if false; then a=changed; fi; printf "🎉 <%s>\\n" "$a";'],
+    ['in a called nested function', 'g() { printf "🎉 <%s>\\n" "$a"; }; g; a=changed;'],
+  ])('withholds the local fix when it would hide an inherited read %s', (location, commands) => {
+    const initial = location === 'in arithmetic' ? '40' : 'before';
+    const expected =
+      location === 'in arithmetic'
+        ? '41'
+        : location === 'in an append assignment'
+          ? 'before suffix'
+          : 'before';
+    const source = `coproc { a=child; }\nf() { ${commands} }\na=${initial}; f\n`;
+    expect(execFileSync('bash', ['-c', source], { encoding: 'utf8' })).toBe(`🎉 <${expected}>\n`);
+    const result = fixLocal(source);
+    expect(execFileSync('bash', ['-c', result.output], { encoding: 'utf8' })).toBe(
+      `🎉 <${expected}>\n`,
+    );
+    expect(result.output).toBe(source);
+    expect(result.messages).toMatchObject([{ messageId: 'preferLocal' }]);
+  });
+
+  it('fixes an independent name while preserving a name read before its assignment', () => {
+    const source =
+      'f() { printf "🎉 <%s>\\n" "$a"; a=changed; b=first; printf "%s\\n" "$b"; }\na=before; f\n';
+    const result = fixLocal(source);
+    expect(execFileSync('bash', ['-c', result.output], { encoding: 'utf8' })).toBe(
+      '🎉 <before>\nfirst\n',
+    );
+    expect(result.output).toBe(source.replace('f() { ', 'f() { local b; '));
+    expect(result.messages).toMatchObject([{ messageId: 'preferLocal' }]);
   });
 
   runShellRuleTests('prefer-local', preferLocal, {
@@ -159,10 +223,10 @@ describe('sh/prefer-local', () => {
         output: 'f() {\n  local x\n  x=1\n}\n',
       },
       {
-        name: 'AC1: append assignment',
+        name: 'AC1: append assignment is reported without a fix because it reads the inherited value',
         code: 'f() {\n  x+=1\n}\n',
         errors: [leak('x', 'f', 2, 3)],
-        output: 'f() {\n  local x\n  x+=1\n}\n',
+        output: null,
       },
       {
         name: 'AC1: read target',
@@ -240,7 +304,7 @@ describe('sh/prefer-local', () => {
         name: 'CRLF: the one declaration keeps CRLF',
         code: 'f() {\r\n  a=1\r\n  b=2\r\n}\r\n',
         errors: [leak('a', 'f', 2, 3), leak('b', 'f', 3, 3)],
-        output: 'f() {\r\n  local a b\r\n  a=1\r\n  b=2\r\n}\r\n',
+        output: 'f() {\r\n  local a b #\r\n  a=1\r\n  b=2\r\n}\r\n',
       },
       {
         name: 'nested functions each get their own one declaration',
@@ -332,7 +396,7 @@ describe('sh/prefer-local', () => {
         name: 'AC3: CRLF files keep CRLF',
         code: 'f() {\r\n  x=1\r\n}\r\n',
         errors: [leak('x', 'f', 2, 3)],
-        output: 'f() {\r\n  local x\r\n  x=1\r\n}\r\n',
+        output: 'f() {\r\n  local x #\r\n  x=1\r\n}\r\n',
       },
       {
         name: 'AC3: emoji before the report, on the same line (surrogate pair)',

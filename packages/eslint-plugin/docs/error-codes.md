@@ -53,6 +53,7 @@ try {
 | `ESLINT_SH_PRINT_ROOT` | `TypeError` | Edited syntax is missing a record type or uses an unsupported printable root. |
 | `ESLINT_SH_PRINT_ENCODING` | `TypeError` | Printed bytes cannot become a UTF-8 text fix without loss. |
 | `ESLINT_SH_PRINT_HEREDOC_RANGE` | `TypeError` | The subtree replacement range cannot cover a complete original or edited heredoc. |
+| `ESLINT_SH_PRINT_HEREDOC_TEXT` | `TypeError` | The replacement could lose a carriage return in a heredoc. Applies to whole-file and subtree printing. |
 | `ESLINT_SH_PACKAGE_METADATA` | `Error` | The plugin package lacks a string version. Filesystem/JSON errors keep their native identity. |
 
 Formatting/editor failures are documented by the independently maintained

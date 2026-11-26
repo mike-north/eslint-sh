@@ -444,10 +444,11 @@ into an ESLint fix:
   returns `{ range, text }`, ready for `fixer.replaceTextRange(range, text)`. The range is
   `node.range`, or the whole file when `edited` is a `File`. `edited` must be a root `printSync`
   accepts (`File`, `Stmt`, `Word`, `Assign`, a `Command` or a `WordPart`). Output that cannot be
-  represented as UTF-8 text throws a `TypeError`. Use an edited `File` when the target range cannot
-  be shown to contain every heredoc affected by the edit, such as a deferred body after a pipeline.
-  Whole-file printing can normalize literal carriage returns in heredoc bodies with the current
-  `sh-ast` parser.
+  represented as UTF-8 text throws a `TypeError`. A subtree replacement must contain every
+  heredoc affected by the edit. An edited `File` can cover a deferred body after a pipeline, and
+  printing is refused even for a `File` if a carriage return may affect the heredoc boundary.
+  When printing is refused, use a targeted text edit that preserves the heredoc bytes or report
+  without a fix.
 
 `docs/examples/no-backticks-rule.mjs` reports backtick command substitution and fixes it to `$(…)`:
 

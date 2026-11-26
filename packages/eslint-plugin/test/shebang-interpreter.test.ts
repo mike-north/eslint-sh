@@ -21,6 +21,8 @@ describe('shebangShell: env spellings', () => {
     ['-S MODE="a b" bash', 'quoted assignment'],
     ['-S bash\\_-e', 'escaped argument separator'],
     ['-S bash # comment', 'split-string comment'],
+    ['-S --default-signal=PIPE bash', 'GNU env signal reset'],
+    ['-S bash -c "printf OK" "${UNSET_ARG}"', 'interpreter argument with an expansion'],
   ])('accepts env %s with %s in both shebang rules', (argument) => {
     const text = `#!/usr/bin/env ${argument}\nprintf OK\n`;
     if (process.platform === 'linux') {

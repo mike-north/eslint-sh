@@ -97,6 +97,7 @@ import { batsErrexitIsOn, isStatusChecked } from './no-unchecked-cd.js';
 import { setStatementChanges } from './strict-mode-prologue.js';
 import { applySetOptionChanges, shebangOptionChanges } from './set-options.js';
 import { BUILTIN_WRAPPER } from './transparent-wrappers.js';
+import { mentionsIdentifier, readsNameHere } from './variable-reads.js';
 
 /**
  * The rule's single options object.
@@ -206,11 +207,6 @@ export function containsCommandSubstitution(root: ShellNode): boolean {
   });
 }
 
-/** Whether `text` mentions `name` as a whole identifier. */
-function mentionsIdentifier(text: string, name: string): boolean {
-  return new RegExp(`(?<![A-Za-z0-9_])${name}(?![A-Za-z0-9_])`, 'u').test(text);
-}
-
 /**
  * Whether evaluating `node` reads any of `names`: a parameter expansion of
  * the name (`$x`, `${x:-…}`, `${a[x]}`), or an arithmetic expansion that
@@ -226,28 +222,6 @@ function readsAnyName(
 ): boolean {
   if (names.length === 0) return false;
   return someShellNode(root, (node) => readsNameHere(node, names, sourceCode));
-}
-
-/** Whether `node` itself, not its descendants, reads any of `names`. */
-function readsNameHere(
-  node: ShellNode,
-  names: readonly string[],
-  sourceCode: ShellSourceCode,
-): boolean {
-  if (node.type === 'ParamExp') {
-    if (node.excl) return true;
-    const param = node.param?.value;
-    if (param !== undefined && names.includes(param)) return true;
-    if (node.index !== undefined) {
-      const indexText = sourceCode.text.slice(node.index.range[0], node.index.range[1]);
-      if (names.some((name) => mentionsIdentifier(indexText, name))) return true;
-    }
-  }
-  if (node.type === 'ArithmExp' || node.type === 'ArithmCmd') {
-    const arithmetic = sourceCode.text.slice(node.range[0], node.range[1]);
-    if (names.some((name) => mentionsIdentifier(arithmetic, name))) return true;
-  }
-  return false;
 }
 
 /**

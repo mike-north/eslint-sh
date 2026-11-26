@@ -30,10 +30,9 @@
  * Only the first assignment to a name in a function is reported: the
  * declaration that fixes it covers the rest.
  *
- * **Autofix.** The fix inserts one `local <name> <name> …` statement, naming
- * every name the function leaks, as the first statement of the function body
- * and leaves the assignments alone. Every report in the function carries that
- * same fix, so one pass settles the function whatever its number of names. Rewriting `x=$(cmd)` into
+ * **Autofix.** The fix inserts one `local <name> <name> …` statement for names
+ * with no apparent read of an inherited value. It goes first in the function
+ * body and leaves the assignments alone. Rewriting `x=$(cmd)` into
  * `local x=$(cmd)` would make the statement's exit status that of `local`,
  * masking a failure of `cmd` (shellcheck SC2155); a separate declaration keeps
  * the assignment's own status. A function whose body is not a `{ … }` block
@@ -46,11 +45,12 @@
  * `resolveWordText`); this rule never decides static-ness itself.
  */
 import type { ShellNode, ShellNodeOf } from '../language/syntax-view.js';
-import { childNodes, walkShell } from '../language/syntax-view.js';
+import { childNodes, someShellNode, walkShell } from '../language/syntax-view.js';
 import type { ShellSourceCode } from '../language/shell-source-code.js';
 import { createRule } from './create-rule.js';
 import { compileUserPattern } from './user-pattern.js';
 import { lineBreakOf } from '../language/line-breaks.js';
+import { readsNameHere } from './variable-reads.js';
 
 /**
  * The rule's single options object.
@@ -237,6 +237,34 @@ function scopeBindings(root: ShellNode, sourceCode: ShellSourceCode, lastpipe: b
   return found.sort((a, b) => a.node.range[0] - b.node.range[0]);
 }
 
+/** A plain statement in the body can establish a value before subsequent reads. */
+function canDeclareLocal(
+  binding: Binding,
+  block: ShellNodeOf<'Block'>,
+  sourceCode: ShellSourceCode,
+): boolean {
+  const { node, name } = binding;
+  if (node.type === 'Assign' && node.append) return false;
+
+  const call = sourceCode.getParent(node);
+  const stmt = call === undefined ? undefined : sourceCode.getParent(call);
+  const initializedAt =
+    node.type === 'Assign' &&
+    node.index === undefined &&
+    stmt?.type === 'Stmt' &&
+    stmt.redirs.length === 0 &&
+    sourceCode.getParent(stmt) === block
+      ? stmt.range[1]
+      : Infinity;
+
+  // An expansion in the assignment itself can still see the caller's value.
+  // Enter child scopes as well, since their reads can inherit that value.
+  const names = [name];
+  return !someShellNode(block, (read) =>
+    read.range[0] < initializedAt ? readsNameHere(read, names, sourceCode) : 'skip',
+  );
+}
+
 /** Built-in rule `sh/prefer-local`. @internal */
 const preferLocal = createRule<[PreferLocalOptions], 'preferLocal'>({
   name: 'prefer-local',
@@ -299,8 +327,8 @@ const preferLocal = createRule<[PreferLocalOptions], 'preferLocal'>({
     /**
      * The one `local` declaration that covers `names`, as `[index, text]`, or
      * `null` when the function has no `{ … }` block with a first statement to
-     * insert before. Every report of a function carries this same insertion
-     * (with the function's whole name list), because fixes that insert at one
+     * insert before. Each fixable report carries this same insertion
+     * (with all fixable names), because fixes that insert at one
      * offset conflict: ESLint applies one per pass and stops after 10, so a
      * function with more than 10 names would otherwise never settle.
      */
@@ -317,7 +345,10 @@ const preferLocal = createRule<[PreferLocalOptions], 'preferLocal'>({
         text.lastIndexOf('\r', first.range[0] - 1),
       );
       const indent = text.slice(lineStart + 1, first.range[0]);
-      const separator = /^[ \t]*$/u.test(indent) ? lineBreakOf(text) + indent : '; ';
+      const lineBreak = lineBreakOf(text);
+      // A shell counts CR as part of a word unless a comment consumes it.
+      const comment = lineBreak === '\r\n' ? ' #' : '';
+      const separator = /^[ \t]*$/u.test(indent) ? comment + lineBreak + indent : '; ';
       return [first.range[0], `local ${names.join(' ')}${separator}`];
     };
 
@@ -348,10 +379,13 @@ const preferLocal = createRule<[PreferLocalOptions], 'preferLocal'>({
           leaks.push(binding);
         }
         if (leaks.length === 0) return;
-        const insertion = insertionFor(
-          func,
-          leaks.map((binding) => binding.name),
-        );
+        const fixable = new Set<string>();
+        if (body.cmd?.type === 'Block') {
+          for (const binding of leaks) {
+            if (canDeclareLocal(binding, body.cmd, sourceCode)) fixable.add(binding.name);
+          }
+        }
+        const insertion = fixable.size === 0 ? null : insertionFor(func, [...fixable]);
         for (const binding of leaks) {
           const { name } = binding;
           context.report({
@@ -359,7 +393,7 @@ const preferLocal = createRule<[PreferLocalOptions], 'preferLocal'>({
             messageId: 'preferLocal',
             data: { name, function: functionName },
             fix:
-              insertion === null
+              insertion === null || !fixable.has(name)
                 ? null
                 : (fixer) =>
                     fixer.insertTextBeforeRange([insertion[0], insertion[0]], insertion[1]),

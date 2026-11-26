@@ -333,7 +333,7 @@ Returns the parent of `node`<!-- -->, or `undefined` for the root `File` node (o
 
 Prints `edited` with sh-ast's `printSync` and pairs the text with the source range it replaces, so a printed fix is `fix: (fixer) => fixer.replaceTextRange(r.range, r.text)`<!-- -->. `edited` is usually a copy from [ShellSourceCode.getEditableSyntax()](./eslint-plugin.shellsourcecode.geteditablesyntax.md) of `node` or of one of its ancestors.
 
-The range is `node.range`<!-- -->, except that a `File` root replaces the whole text (`[0, text.length]`<!-- -->) whatever `node` is, which allows whole-file regeneration. `options` is passed to `printSync` unchanged. Use a `File` root when a heredoc extends beyond the target range or the parser supplies no body extent within that range.
+The range is `node.range`<!-- -->, except that a `File` root replaces the whole text (`[0, text.length]`<!-- -->) whatever `node` is, which allows whole-file regeneration. `options` is passed to `printSync` unchanged. A `File` root can cover deferred heredocs outside a subtree. If a carriage return may belong to a heredoc, printing is refused even for a `File` root because the parser can interpret it as part of a line ending.
 
 The printer formats; it does not replay the source. Its output starts at column 0 and indents nested lines with upstream's indentation (tabs by default, `Indent` spaces when `options.Indent` is set). Replacing a multi-line root nested inside other code, such as an `if` statement in a function body, therefore keeps the shell meaning but may change the formatting of its lines. Use a `Word` or `WordPart` root for a surgical fix that leaves the surrounding source as written.
 

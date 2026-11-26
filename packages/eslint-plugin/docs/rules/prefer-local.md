@@ -71,16 +71,14 @@ command, so its exit status is its own, not that of `compute`: `local out=$(fals
 `set -e` or `|| handle_error` never sees the failure (shellcheck SC2155). A separate declaration
 keeps the assignment's exit status intact.
 
-The fix declares a variable that was global. If the function _reads_ the global before assigning it
-(`count=$((count + 1))`), declaring it `local` makes that read see an empty value instead, so
-review the function before accepting the fix. Every report in a function carries the same fix, a
-single `local` declaring all of the function's reported names, so `eslint --fix` settles the
-function in one pass however many names it leaks (`a` then `b` becomes `local a b`). Fixes that
-insert at the same point conflict, and ESLint applies one per pass and stops after 10, which is why
-one fix per name would leave a function with more than 10 names unfixed. The declaration therefore
-also covers a name whose report a user suppressed with a directive, so review the function if you
-suppress a name in it. Each report, message and suggestion is still per name. A function whose body
-is not a `{ … }` block (`f() if …; fi`) is reported without a fix.
+A name is reported without a fix when a visible read can see an inherited value before a plain
+assignment in the function body. This includes a read in the assignment itself, such as
+`count=$((count + 1))`, or an initial `+=` assignment. Each fixable report carries the same
+insertion, which declares all fixable names in one `local` statement. This lets `eslint --fix`
+apply the insertion in one pass even when the declaration includes more than ten names. The
+insertion can also cover a fixable name whose report a directive suppresses. On CRLF lines the
+new declaration ends with a comment that keeps the carriage return out of the variable name.
+A function whose body is not a `{ … }` block (`f() if …; fi`) is reported without a fix.
 
 ## Options
 

@@ -77,6 +77,7 @@ import { resolveTransparentWrappers } from './resolve-transparent-wrappers.js';
 import { functionNames, harvestCommands } from '../command-harvest/harvest-commands.js';
 import { harvestWrapperTable } from '../command-harvest/wrapper-table.js';
 import type { ShellCommandSite } from '../language/command-resolution.js';
+import type { ShellDialect } from '../language/shell-language-options.js';
 import type { ShellSourceCode } from '../language/shell-source-code.js';
 import { createRule } from './create-rule.js';
 import type {
@@ -164,6 +165,28 @@ function resolveEffective(site: ShellCommandSite, table: readonly WrapperSpec[])
     if (spec === undefined) return resolution;
     current = [{ ...spec, names: [path] }, ...current];
   }
+}
+
+/** Whether a resolved command can remove a function from command lookup. */
+function canRemoveFunctions(
+  site: ShellCommandSite,
+  resolution: Argv0Resolution,
+  dialect: ShellDialect,
+): boolean {
+  const { effective, chainIndices } = resolution;
+  if (!effective.static) return false;
+  const command = effective.text;
+  if (dialect === 'zsh' && command === 'unfunction') return true;
+  if (command !== 'unset' && !(dialect === 'zsh' && command === 'disable')) return false;
+
+  let flags = '';
+  const args = site.argv.slice((chainIndices.at(-1) ?? 0) + 1);
+  for (const word of args) {
+    if (!word.static) return true;
+    if (!/^-[a-z]+$/iu.test(word.text)) break;
+    flags += word.text.slice(1);
+  }
+  return flags.includes('f') || (command === 'unset' && !flags.includes('v'));
 }
 
 /** A short-option cluster that includes `c` (`-c`, `-ec`, `-xc`): a shell's command-string flag. */
@@ -309,13 +332,8 @@ export const noUnusedDeclarations = createRule<
           if (passesShellCommandString(site.argv)) return;
           const resolution = resolveEffective(site, completenessWrappers);
           if (runsUnknownCode(site, resolution)) return;
-          // `unset` can remove functions even when its operands are unknown. A
-          // removal in a function or a trap can happen at a later call site.
-          const { effective } = resolution;
-          mayRemoveFunctions ||=
-            effective.static &&
-            (effective.text === 'unset' ||
-              (sourceCode.dialect === 'zsh' && effective.text === 'unfunction'));
+          // A removal in a function or a trap can happen at a later call site.
+          mayRemoveFunctions ||= canRemoveFunctions(site, resolution, sourceCode.dialect);
         }
 
         const used = new Set<string>();
