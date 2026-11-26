@@ -138,7 +138,7 @@ export const requireShebang = createRule<[RequireShebangOptions], RequireShebang
 
         if (text.startsWith('#!')) {
           const shebangLine = firstLine.startsWith(BOM) ? firstLine.slice(1) : firstLine;
-          const shell = shebangShell(shebangLine.slice('#!'.length));
+          const shell = shebangShell(text.slice('#!'.length));
           if (shell === undefined || !RECOGNIZED_SHELLS.has(shell)) {
             context.report({
               loc,

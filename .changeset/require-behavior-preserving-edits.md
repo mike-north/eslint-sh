@@ -7,4 +7,4 @@ Keep `sh/prefer-local` diagnostics and leave scope changes to the script author.
 
 Recognize a bare GNU `env` interpreter path containing spaces as one operand. Use the edited line's terminator for strict-mode fixes and for TTY guard and declaration split suggestions, and keep inserted carriage returns out of shell tokens.
 
-Read an env shebang only up to its first NUL byte. Validate a split-string suffix after an expansion that can make an adjacent hash literal.
+Read the physical env shebang up to its first LF or NUL. Preserve blanks before NUL and pass embedded carriage returns to the split-string reader. Validate a split-string suffix after an expansion that can make an adjacent hash literal.

@@ -127,7 +127,7 @@ The suggestion is withheld where the split would not mean the same thing, and th
 - The builtin is reached through `builtin` or `command`.
 - An operand is an append (`x+=$(cmd)`) or has a subscript (`a[1]=$(cmd)`), or `readonly` has flags.
 
-**Limit:** Splitting an export can move a trailing carriage return from the value to the name.
+**Limit:** Splitting a declaration such as `export` or `readonly` can move a trailing carriage return from the value to the name used by the builtin.
 
 Under `dialect: "posix"` the parser has no declaration clause and reads `local x=$(cmd)` as an
 ordinary command; the rule reads it the same way and offers the same suggestion. Otherwise the rule

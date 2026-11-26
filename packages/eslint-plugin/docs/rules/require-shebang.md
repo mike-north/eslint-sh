@@ -24,7 +24,8 @@ This rule reads line 1 of the file and reports two problems:
     `#!/usr/bin/env -S bash -e`. Use `-S` to pass options, `NAME=value` assignments,
     or shell arguments. Without it, `env` receives one command operand. A path such as
     `/opt/shell tools/bash` names Bash, while `bash -e` is a literal command name. In a Linux
-    shebang, the first NUL byte ends the argument delivered to `env`.
+    shebang, the argument delivered to `env` ends at LF or NUL. Blanks immediately before NUL
+    remain part of the argument.
     Split-string forms support static quoting, escapes and comments, including `-vS`.
     GNU `env` options such as `--argv0=shell` and `--default-signal=PIPE` can precede the shell
     name. Signal lists use Linux signal names, numbers, or GNU shell-status operands. An
@@ -171,7 +172,10 @@ The rule does not detect sourced libraries on its own.
 - The rules model GNU coreutils 9.7 `env` on Linux. Other implementations such as uutils differ on
   numeric signals and option abbreviations. The rules require full long-option names and handle
   only the initial `-S` split.
-- The Linux kernel's shebang byte limit and Unicode line separators fall outside the model.
+- The Linux kernel's shebang byte limit falls outside the model. Recognition uses physical
+  LF or NUL, including when the argument contains a Unicode line separator.
+- Lint still recognizes a bare CRLF shebang such as `#!/usr/bin/env dash`. Linux passes `dash\r`
+  to GNU `env` in that case.
 - Recognition identifies the interpreter executable. Interpreter arguments such as `bash -c`
   can make the interpreter run a command without reading the script.
 

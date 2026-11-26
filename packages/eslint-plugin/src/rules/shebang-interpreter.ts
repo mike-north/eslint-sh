@@ -227,7 +227,7 @@ function envCommand(words: readonly EnvWord[], ignoreEnvironment: boolean): stri
 }
 
 /**
- * The shell basename a shebang's interpreter part (everything after `#!`)
+ * The shell basename a shebang's interpreter part (from the text after `#!`)
  * runs, or `undefined` when it names no usable interpreter: either an absolute
  * path (`/usr/local/bin/bash` → `bash`), or an absolute path to `env` whose
  * command is the shell (`/usr/bin/env bash`, `/usr/bin/env -S bash -e` →
@@ -240,24 +240,31 @@ function envCommand(words: readonly EnvWord[], ignoreEnvironment: boolean): stri
  * @internal
  */
 export function shebangShell(interpreterSpec: string): string | undefined {
-  const [kernelLine] = interpreterSpec.split('\x00', 1);
-  const match = /^[ \t]*(\/[^ \t]+)(?:[ \t]+(.*))?/u.exec(kernelLine);
+  const lf = interpreterSpec.indexOf('\n');
+  const line = lf === -1 ? interpreterSpec : interpreterSpec.slice(0, lf);
+  const nul = line.indexOf('\x00');
+  // Linux trims space and tab at the LF boundary. An earlier NUL ends the
+  // argument without trimming preceding blanks.
+  const kernelLine =
+    nul !== -1 ? line.slice(0, nul) : lf === -1 ? line : line.replace(/[ \t]+$/u, '');
+  const match = /^[ \t]*(\/[^ \t]+)(?:[ \t]+(.*))?/su.exec(kernelLine);
   if (match === null) {
     return undefined;
   }
   const [, interpreter, argument = ''] = match;
+  const crlf = lf !== -1 && nul === -1 && line.endsWith('\r');
   const name = basename(interpreter);
   if (name !== 'env') {
-    return name;
+    return crlf ? name.replace(/\r$/u, '') : name;
   }
   // The kernel supplies one argument. Only env's split-string form can turn
   // that argument into separate operands such as `bash` and `-e`.
   const split = /^(?:-([iv]*)S|--split-string=)/u.exec(argument);
-  const words =
-    split === null
-      ? [argument.replace(/[ \t]+$/u, '')]
-      : splitEnvString(argument.slice(split[0].length));
+  const words = split === null ? [argument] : splitEnvString(argument.slice(split[0].length));
   const ignoreEnvironment = split?.at(1)?.includes('i') === true;
   const command = words === undefined ? undefined : envCommand(words, ignoreEnvironment);
-  return command === undefined ? undefined : basename(command);
+  if (command === undefined) return undefined;
+  const shell = basename(command);
+  // Keep the lint convention for bare interpreter names on CRLF input.
+  return crlf && split === null ? shell.replace(/[ \t]*\r$/u, '') : shell;
 }

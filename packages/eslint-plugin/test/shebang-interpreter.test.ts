@@ -90,6 +90,9 @@ describe('shebangShell: env spellings', () => {
   it.each([
     ['-S dash \x00"', 0],
     ['dash\x00suffix', 0],
+    ['dash \x00suffix', 127],
+    ['dash\t\x00suffix', 127],
+    ['dash \x00', 127],
     ['-S dash "before\x00"', 125],
   ])('uses only the env argument bytes before NUL in %j', (argument, status) => {
     const body = "printf '🎉 OK\\n'\n";
@@ -101,8 +104,39 @@ describe('shebangShell: env spellings', () => {
     expectShebangDiagnostics(argument, body, status === 0 ? 'posix' : undefined);
   });
 
+  it.each(['dash \t', '-S \r dash', '-S\rdash', '-S dash\r'])(
+    'recognizes dash with the physical shebang argument %j',
+    (argument) => {
+      const body = "printf '🎉 OK\\n'\n";
+      const run = runGnuShebang(argument, body);
+      if (run !== undefined) expect(run).toMatchObject({ status: 0, stdout: '🎉 OK\n' });
+      expectShebangDiagnostics(argument, body, 'posix');
+    },
+  );
+
+  it('retains bare dash recognition for the CRLF lint input convention', () => {
+    const argument = 'dash\r';
+    const body = "printf '🎉 OK\\n'\n";
+    const run = runGnuShebang(argument, body);
+    if (run !== undefined) expect(run).toMatchObject({ status: 127, stdout: '' });
+    expectShebangDiagnostics(argument, body, 'posix');
+  });
+
+  it('keeps a Unicode line separator inside the physical shebang argument', () => {
+    const argument = '-S dash\u2028env';
+    const body = "printf '🎉 OK\\n'\n";
+    const run = runGnuShebang(argument, body);
+    if (run !== undefined) expect(run).toMatchObject({ status: 127, stdout: '' });
+    expectShebangDiagnostics(argument, body);
+  });
+
   it.each([
     { option: 'bash ${ESLINT_SH_TEST_ENV_VALUE}#\\q', statuses: [0, 125, 125], recognized: false },
+    {
+      option: 'bash \r${ESLINT_SH_TEST_ENV_VALUE}#\\q',
+      statuses: [0, 125, 125],
+      recognized: false,
+    },
     { option: 'bash ${ESLINT_SH_TEST_ENV_VALUE} #\\q', statuses: [0, 127, 127], recognized: true },
     { option: 'bash ${ESLINT_SH_TEST_ENV_VALUE}#word', statuses: [0, 127, 127], recognized: true },
     {
