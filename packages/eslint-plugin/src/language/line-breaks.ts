@@ -1,19 +1,26 @@
 /**
  * Line-break handling shared by rules, so a CRLF file lints like its LF
- * equivalent: an edit that writes a line break uses the file's own style, and
+ * equivalent: an edit that writes a line break uses the edited line's style, and
  * report text quoting source never prints the `\r` of a `\r\n`.
  */
 
 /**
- * The line break a body edit writes. A kernel-facing LF shebang can precede
- * a CRLF body, so use the next break in that case. The default is LF.
+ * The terminator of the line containing `offset`, or LF for an unterminated
+ * line. Only LF ends a shell source line, with an optional preceding CR.
  * @internal
  */
-export function lineBreakOf(text: string): string {
-  const breaks = /\r\n|\n|\r/gu;
-  const first = breaks.exec(text)?.[0];
-  const body = first === '\n' && text.startsWith('#!') ? breaks.exec(text)?.[0] : first;
-  return body ?? '\n';
+export function lineBreakOf(text: string, offset: number): '\n' | '\r\n' {
+  const end = text.indexOf('\n', offset);
+  return end > 0 && text[end - 1] === '\r' ? '\r\n' : '\n';
+}
+
+/**
+ * A line break after generated shell code. A comment keeps CR out of the
+ * preceding token when the edited line ends with CRLF.
+ * @internal
+ */
+export function shellLineBreakOf(text: string, offset: number): string {
+  return lineBreakOf(text, offset) === '\r\n' ? ' #\r\n' : '\n';
 }
 
 /**

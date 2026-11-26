@@ -91,7 +91,7 @@ import { resolveTransparentWrappers } from './resolve-transparent-wrappers.js';
 import type { ShellFile, ShellNode, ShellNodeOf } from '../language/syntax-view.js';
 import { someShellNode, walkShell } from '../language/syntax-view.js';
 import type { ShellSourceCode } from '../language/shell-source-code.js';
-import { lineBreakOf } from '../language/line-breaks.js';
+import { shellLineBreakOf } from '../language/line-breaks.js';
 import { createRule } from './create-rule.js';
 import { batsErrexitIsOn, isStatusChecked } from './no-unchecked-cd.js';
 import { setStatementChanges } from './strict-mode-prologue.js';
@@ -724,12 +724,9 @@ const noMaskedExitStatus = createRule<[NoMaskedExitStatusOptions], NoMaskedExitS
       if (offerSuggestion && validHere && isStandalone(stmt, sourceCode)) {
         const text = sourceCode.text;
         const start = node.range[0];
-        const lineStart = Math.max(
-          text.lastIndexOf('\n', start - 1),
-          text.lastIndexOf('\r', start - 1),
-        );
-        const indent = text.slice(lineStart + 1, start);
-        const separator = /^[ \t]*$/u.test(indent) ? lineBreakOf(text) + indent : '; ';
+        const lineStart = text.lastIndexOf('\n', start - 1) + 1;
+        const indent = text.slice(lineStart, start);
+        const separator = /^[ \t]*$/u.test(indent) ? shellLineBreakOf(text, start) + indent : '; ';
         const scoped = SCOPED_BUILTINS.has(builtin) && inFunction;
         suggestion = splitText(
           declaration,

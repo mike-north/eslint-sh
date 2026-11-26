@@ -11,23 +11,28 @@
  */
 import { describe, expect, it } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { shebangShell } from '../src/rules/shebang-interpreter.js';
 import { verifyShell } from './helpers.js';
 
-const systemEnv =
-  process.platform === 'linux'
-    ? spawnSync('/usr/bin/env', ['--version'], { encoding: 'utf8' })
-    : undefined;
-const gnuEnv =
-  process.env.ESLINT_SH_TEST_GNU_ENV ??
-  (systemEnv?.status === 0 && systemEnv.stdout.includes('GNU coreutils')
-    ? '/usr/bin/env'
-    : undefined);
+function supportsGnuEnv(version: string): boolean {
+  const match = /^env \(GNU coreutils\) (\d+)\.(\d+)(?:[.\s]|$)/u.exec(version);
+  if (match === null) return false;
+  const major = Number(match[1]);
+  const minor = Number(match[2]);
+  return major > 9 || (major === 9 && minor >= 7);
+}
 
-/** Check both lint rules against a real executable fixture when GNU env is available. */
+const envPath = process.env.ESLINT_SH_TEST_GNU_ENV ?? '/usr/bin/env';
+const envVersion =
+  process.platform === 'linux'
+    ? spawnSync(envPath, ['--version'], { encoding: 'utf8' })
+    : undefined;
+const gnuEnv = envVersion?.status === 0 && supportsGnuEnv(envVersion.stdout) ? envPath : undefined;
+
+/** Check both lint rules against an executable fixture with GNU env 9.7 or later. */
 function expectGnuShebang(
   options: string,
   status: 0 | 1 | 125,
@@ -37,7 +42,7 @@ function expectGnuShebang(
   const shebang = `${splitFlag} ${options} bash`;
   const body = assignment === undefined ? `printf '🎉 OK\\n'\n` : `printf '<%s>\\n' "$MODE"\n`;
   const stdout = assignment?.stdout ?? (status === 0 ? '🎉 OK\n' : '');
-  if (process.platform === 'linux' && gnuEnv !== undefined) {
+  if (gnuEnv !== undefined) {
     const dir = mkdtempSync(join(tmpdir(), 'gnu-env-shebang-'));
     const script = join(dir, 'script.sh');
     try {
@@ -71,6 +76,45 @@ function expectGnuShebang(
 }
 
 describe('shebangShell: env spellings', () => {
+  it.each([
+    ['env (GNU coreutils) 9.1\n', false],
+    ['env (GNU coreutils) 9.7\n', true],
+    ['env (uutils coreutils) 0.10.0\n', false],
+  ])('selects a GNU env oracle with argv0 support for %j', (version, supported) => {
+    expect(supportsGnuEnv(version)).toBe(supported);
+  });
+
+  it.each(['absolute', 'relative'])(
+    'recognizes a bare %s env command path containing a space',
+    (kind) => {
+      const body = "printf '🎉 OK\\n'\n";
+      const arg = kind === 'absolute' ? '/tmp/bash dir/bash' : './bash dir/bash';
+      if (gnuEnv !== undefined) {
+        const dir = mkdtempSync(join(tmpdir(), 'gnu-env-path-'));
+        try {
+          mkdirSync(join(dir, 'bash dir'));
+          symlinkSync('/bin/bash', join(dir, 'bash dir', 'bash'));
+          const interpreter = kind === 'absolute' ? join(dir, 'bash dir', 'bash') : arg;
+          const script = join(dir, 'script.sh');
+          writeFileSync(script, `#!${gnuEnv} ${interpreter}\n${body}`, { mode: 0o700 });
+          const run = spawnSync(script, [], { cwd: dir, encoding: 'utf8' });
+          expect(run.status, run.stderr).toBe(0);
+          expect(run.stdout).toBe('🎉 OK\n');
+        } finally {
+          rmSync(dir, { recursive: true, force: true });
+        }
+      }
+      for (const dialect of ['bash', 'posix'] as const) {
+        expect(
+          verifyShell(`#!/usr/bin/env ${arg}\n${body}`, {
+            languageOptions: { dialect },
+            rules: { 'sh/require-shebang': 'error', 'sh/shebang-matches-dialect': 'error' },
+          }).map((message) => message.messageId),
+        ).toEqual(dialect === 'posix' ? ['bashShebangPosixDialect'] : []);
+      }
+    },
+  );
+
   it.each([
     '--default-signal=141',
     '--block-signal=269',
@@ -202,8 +246,8 @@ describe('shebangShell: env spellings', () => {
     ['-S bash -c "printf OK" "${UNSET_ARG}"', 'interpreter argument with an expansion'],
   ])('accepts env %s with %s in both shebang rules', (argument) => {
     const text = `#!/usr/bin/env ${argument}\nprintf OK\n`;
-    if (process.platform === 'linux') {
-      const run = spawnSync('/usr/bin/env', [argument, '-c', 'printf OK'], {
+    if (gnuEnv !== undefined) {
+      const run = spawnSync(gnuEnv, [argument, '-c', 'printf OK'], {
         encoding: 'utf8',
         env: { PATH: process.env.PATH },
       });
@@ -220,8 +264,8 @@ describe('shebangShell: env spellings', () => {
 
   it('rejects an invalid env option before a recognized shell in both shebang rules', () => {
     const argument = '-S --not-an-env-option bash';
-    if (process.platform === 'linux') {
-      const run = spawnSync('/usr/bin/env', [argument, '-c', 'printf OK'], { encoding: 'utf8' });
+    if (gnuEnv !== undefined) {
+      const run = spawnSync(gnuEnv, [argument, '-c', 'printf OK'], { encoding: 'utf8' });
       expect(run.status).toBe(125);
       expect(run.stdout).toBe('');
     }
@@ -243,8 +287,8 @@ describe('shebangShell: env spellings', () => {
     ['-S --block-signal=PIPE,NO_SUCH_SIGNAL', 'an invalid entry in a signal list'],
   ])('rejects env %s with %s in both shebang rules', (options) => {
     const argument = `${options} bash`;
-    if (process.platform === 'linux') {
-      const run = spawnSync('/usr/bin/env', [argument, '-c', 'printf OK'], {
+    if (gnuEnv !== undefined) {
+      const run = spawnSync(gnuEnv, [argument, '-c', 'printf OK'], {
         encoding: 'utf8',
         env: { PATH: process.env.PATH },
       });

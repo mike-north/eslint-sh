@@ -42,7 +42,7 @@ import {
   resolveStrictModePrologue,
   setStatementChanges,
 } from './strict-mode-prologue.js';
-import { lineBreakOf } from '../language/line-breaks.js';
+import { shellLineBreakOf } from '../language/line-breaks.js';
 
 /** The policy's required options; prologue recognition is a shared project fact. @internal */
 export interface RequireStrictModeOptions {
@@ -133,16 +133,16 @@ export const requireStrictMode = createRule<[RequireStrictModeOptions], 'missing
           },
           fix: fixSatisfies
             ? (fixer) => {
-                const eol = lineBreakOf(text);
-                // A shell treats the carriage return in CRLF as part of a word.
-                const line = eol === '\r\n' ? `${prologue} #` : prologue;
-                if (!text.startsWith('#!')) return fixer.insertTextBeforeRange([0, 0], line + eol);
-                const shebangBreak = /\r\n|\n|\r/u.exec(text);
-                if (shebangBreak === null) {
-                  return fixer.insertTextAfterRange([0, text.length], eol + prologue);
+                let bodyStart = 0;
+                if (text.startsWith('#!')) {
+                  const headerEnd = text.indexOf('\n');
+                  if (headerEnd === -1) {
+                    return fixer.insertTextAfterRange([0, text.length], '\n' + prologue);
+                  }
+                  bodyStart = headerEnd + 1;
                 }
-                const bodyStart = shebangBreak.index + shebangBreak[0].length;
-                return fixer.insertTextBeforeRange([bodyStart, bodyStart], line + eol);
+                const lineBreak = shellLineBreakOf(text, bodyStart);
+                return fixer.insertTextBeforeRange([bodyStart, bodyStart], prologue + lineBreak);
               }
             : null,
         });

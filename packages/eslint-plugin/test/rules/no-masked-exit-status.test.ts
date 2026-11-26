@@ -532,7 +532,7 @@ describe('sh/no-masked-exit-status', () => {
           withSplit(
             masked('local', 'x', 2, 9, 17),
             'x',
-            'f() {\r\n  local x\r\n  x=$(cmd)\r\n}\r\n',
+            'f() {\r\n  local x #\r\n  x=$(cmd)\r\n}\r\n',
           ),
         ],
       },

@@ -22,14 +22,17 @@ This rule reads line 1 of the file and reports two problems:
   - by absolute path: `#!/bin/bash`, `#!/usr/local/bin/bash`, with any arguments after it;
   - through `env` named by absolute path: `#!/usr/bin/env bash`,
     `#!/usr/bin/env -S bash -e`. Use `-S` to pass options, `NAME=value` assignments,
-    or shell arguments. Without it, `#!/usr/bin/env bash -e` names one command, `bash -e`.
+    or shell arguments. Without it, `env` receives one command operand. A path such as
+    `/opt/shell tools/bash` names Bash, while `bash -e` is a literal command name.
     Split-string forms support static quoting, escapes and comments, including `-vS`.
     GNU `env` options such as `--argv0=shell` and `--default-signal=PIPE` can precede the shell
     name. Signal lists use Linux signal names, numbers, or GNU shell-status operands. An
     explicit disposition for `SIGKILL` or `SIGSTOP` is rejected unless a later bare disposition
-    option replaces it. A fixed assignment separator keeps an expanded word recognizable as an
-    assignment once options end. An expansion can fill an attached value without obscuring a
-    known option, as in `--argv0=shell${SUFFIX}`. An `${ENV_VAR}` expansion after a statically
+    option replaces it. After options end, the rule recognizes an expanded assignment with
+    literal name text before a literal `=`, as in `MODE${SUFFIX}=yes`. An expansion alone in the
+    name, as in `-- ${NAME}=yes`, leaves the interpreter unrecognized. An expansion can fill an
+    attached value without obscuring a known option, as in `--argv0=shell${SUFFIX}`.
+    An `${ENV_VAR}` expansion after a statically
     named shell does not obscure the interpreter. An unquoted expansion before the shell name
     makes the interpreter unrecognized when losing that field could shift which word is an
     option argument or the shell name.
@@ -162,7 +165,7 @@ The rule does not detect sourced libraries on its own.
 
 ## Limitations
 
-- The rules model GNU coreutils `env` on Linux. Other implementations such as uutils differ on
+- The rules model GNU coreutils 9.7 `env` on Linux. Other implementations such as uutils differ on
   numeric signals and option abbreviations. The rules require full long-option names and handle
   only the initial `-S` split.
 - The Linux kernel's shebang byte limit and Unicode line separators fall outside the model.

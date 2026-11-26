@@ -246,9 +246,10 @@ export function shebangShell(interpreterSpec: string): string | undefined {
   // The kernel supplies one argument. Only env's split-string form can turn
   // that argument into separate operands such as `bash` and `-e`.
   const split = /^(?:-([iv]*)S|--split-string=)/u.exec(argument);
-  const singleArgument = argument.replace(/[ \t]+$/u, '');
-  if (split === null && /[ \t]/u.test(singleArgument)) return undefined;
-  const words = split === null ? [singleArgument] : splitEnvString(argument.slice(split[0].length));
+  const words =
+    split === null
+      ? [argument.replace(/[ \t]+$/u, '')]
+      : splitEnvString(argument.slice(split[0].length));
   const ignoreEnvironment = split?.at(1)?.includes('i') === true;
   const command = words === undefined ? undefined : envCommand(words, ignoreEnvironment);
   return command === undefined ? undefined : basename(command);
