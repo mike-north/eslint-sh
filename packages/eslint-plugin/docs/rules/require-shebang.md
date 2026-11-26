@@ -31,9 +31,11 @@ This rule reads line 1 of the file and reports two problems:
     name. Signal lists use Linux signal names, numbers, or GNU shell-status operands. An
     explicit disposition for `SIGKILL` or `SIGSTOP` is rejected unless a later bare disposition
     option replaces it. After options end, the rule recognizes an expanded assignment with
-    literal name text before a literal `=`, as in `MODE${SUFFIX}=yes`. An expansion alone in the
-    name, as in `-- ${NAME}=yes`, leaves the interpreter unrecognized. An expansion can fill an
-    attached value without obscuring a known option, as in `--argv0=shell${SUFFIX}`.
+    literal name text before a literal `=`, as in `MODE${SUFFIX}=yes`. A static empty name
+    (`=yes`) or a name made only of expansions (`-- ${NAME}=yes`) leaves the interpreter
+    unrecognized. An expansion can fill an attached value without obscuring a known option, as
+    in `--argv0=shell${SUFFIX}`. If an option argument can disappear, recognition requires all
+    readings to have usable options and the same executable operand.
     An expansion after a statically named shell can still change split-string parsing. An
     unquoted expansion of a set variable, even an empty one, makes an adjacent `#` literal, so
     the suffix must be valid split-string syntax. A separating space outside quotes still lets

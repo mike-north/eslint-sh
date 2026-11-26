@@ -67,6 +67,10 @@ const SPLIT_ESCAPES = new Map([
 type EnvWord =
   string | { readonly prefix: string; readonly literals: string; readonly mayDisappear: boolean };
 
+function mayDisappear(word: EnvWord): boolean {
+  return typeof word !== 'string' && word.mayDisappear;
+}
+
 /** A word made entirely of unquoted expansions can disappear when they are unset. */
 function splitEnvString(text: string): EnvWord[] | undefined {
   const words: EnvWord[] = [];
@@ -136,19 +140,58 @@ function basename(path: string): string {
   return path.slice(path.lastIndexOf('/') + 1);
 }
 
+interface EnvOptions {
+  ignoreEnvironment: boolean;
+  invalidUnset: boolean;
+  invalidDisposition: boolean;
+  /** The directory operand, or the option index when its value is dynamic. */
+  directory: string | number | undefined;
+}
+
+interface EnvCommand {
+  readonly executable: string;
+  readonly directory: EnvOptions['directory'];
+}
+
+interface EnvArgumentChoice {
+  readonly flag: string;
+  readonly optionIndex: number;
+  readonly argumentIndex: number;
+  readonly state: EnvOptions;
+}
+
+function recordOptionArgument(
+  options: EnvOptions,
+  flag: string,
+  argument: EnvWord,
+  optionIndex: number,
+): void {
+  if (flag === '-C' || flag === '--chdir') {
+    // A present expansion-only field can be empty. A later -C can replace it.
+    options.directory = mayDisappear(argument)
+      ? ''
+      : typeof argument === 'string'
+        ? argument
+        : optionIndex;
+  }
+  if (flag === '-u' || flag === '--unset') {
+    const value = typeof argument === 'string' ? argument : argument.literals;
+    options.invalidUnset ||= argument === '' || mayDisappear(argument) || value.includes('=');
+  }
+}
+
 /**
- * The command an `env` shebang runs, given the words after `env`, or
- * `undefined` when there is none. Options, their arguments, and `NAME=value`
- * assignments are skipped; `--` ends the options, but assignments after it
- * still apply (GNU `env -- FOO=1 sh` runs `sh`). The caller handles the
- * split-string option before handing this function individual operands.
+ * Read until the command or the next disappearing option argument. `--`
+ * ends options, but assignments after it still apply.
  */
-function envCommand(words: readonly EnvWord[], ignoreEnvironment: boolean): string | undefined {
-  let index = 0;
-  let emptyDirectory = false;
-  let invalidUnset = false;
-  let invalidDisposition = false;
+function readEnvCommand(
+  words: readonly EnvWord[],
+  index: number,
+  initialOptions: EnvOptions,
+): EnvCommand | EnvArgumentChoice | undefined {
+  const state = { ...initialOptions };
   options: for (; index < words.length; index++) {
+    const optionIndex = index;
     const word = words[index];
     const prefix = typeof word === 'string' ? word : word.prefix;
     if (typeof word !== 'string' && prefix === '') return undefined;
@@ -169,7 +212,7 @@ function envCommand(words: readonly EnvWord[], ignoreEnvironment: boolean): stri
         if (typeof longValue === 'object') return undefined;
         if (longValue === undefined && option !== '--block-signal') {
           // A bare disposition option replaces all preceding dispositions and ignores errors.
-          invalidDisposition = false;
+          state.invalidDisposition = false;
         }
         for (const entry of longValue?.split(',') ?? []) {
           if (entry === '') continue;
@@ -178,7 +221,7 @@ function envCommand(words: readonly EnvWord[], ignoreEnvironment: boolean): stri
           if (option === '--block-signal') {
             if (signal === 32 || signal === 33) return undefined;
           } else {
-            invalidDisposition ||= SIGNALS_WITHOUT_DISPOSITION.has(signal);
+            state.invalidDisposition ||= SIGNALS_WITHOUT_DISPOSITION.has(signal);
           }
         }
         continue;
@@ -192,7 +235,7 @@ function envCommand(words: readonly EnvWord[], ignoreEnvironment: boolean): stri
       const flag = flags[position];
       if (ENV_OPTIONS_WITHOUT_ARGUMENT.has(flag)) {
         if (longValue !== undefined) return undefined;
-        ignoreEnvironment ||= flag === '-i' || flag === '--ignore-environment';
+        state.ignoreEnvironment ||= flag === '-i' || flag === '--ignore-environment';
         continue;
       }
       if (!ENV_OPTIONS_WITH_ARGUMENT.has(flag)) return undefined;
@@ -200,30 +243,78 @@ function envCommand(words: readonly EnvWord[], ignoreEnvironment: boolean): stri
       // An empty short-option suffix would leave the next word in the argument slot.
       if (!long && typeof attached === 'object' && attached.literals === '') return undefined;
       const argument = (!long && attached === '' ? undefined : attached) ?? words.at(++index);
-      if (argument === undefined || (typeof argument !== 'string' && argument.mayDisappear))
+      if (argument === undefined) {
         return undefined;
-      if (flag === '-C' || flag === '--chdir') emptyDirectory = argument === '';
-      if (flag === '-u' || flag === '--unset') {
-        const value = typeof argument === 'string' ? argument : argument.literals;
-        invalidUnset ||= argument === '' || value.includes('=');
       }
+      if (mayDisappear(argument)) {
+        return { flag, optionIndex, argumentIndex: index, state };
+      }
+      recordOptionArgument(state, flag, argument, optionIndex);
       continue options;
     }
     if (typeof word !== 'string') return undefined;
   }
   if (words.at(index) === '-') {
-    ignoreEnvironment = true;
+    state.ignoreEnvironment = true;
     index++;
   }
-  if (emptyDirectory || invalidDisposition || (invalidUnset && !ignoreEnvironment))
+  if (
+    state.directory === '' ||
+    state.invalidDisposition ||
+    (state.invalidUnset && !state.ignoreEnvironment)
+  )
     return undefined;
 
   for (; index < words.length; index++) {
     const operand = words[index];
     const literals = typeof operand === 'string' ? operand : operand.literals;
-    if (!ENV_ASSIGNMENT.test(literals)) return typeof operand === 'string' ? operand : undefined;
+    if (!ENV_ASSIGNMENT.test(literals)) {
+      return typeof operand === 'string'
+        ? { executable: operand, directory: state.directory }
+        : undefined;
+    }
   }
   return undefined;
+}
+
+function envCommand(words: readonly EnvWord[], ignoreEnvironment: boolean): string | undefined {
+  const initial: EnvOptions = {
+    ignoreEnvironment,
+    invalidUnset: false,
+    invalidDisposition: false,
+    directory: undefined,
+  };
+  const pending = [{ index: 0, state: initial }];
+  // Distinct readings can reach the same suffix with the same options.
+  const seen = new Set<string>();
+  let expected: EnvCommand | undefined;
+  for (let reading = pending.pop(); reading !== undefined; reading = pending.pop()) {
+    const key = JSON.stringify(reading);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const result = readEnvCommand(words, reading.index, reading.state);
+    if (result === undefined) return undefined;
+    if ('executable' in result) {
+      if (
+        expected !== undefined &&
+        (result.executable !== expected.executable || result.directory !== expected.directory)
+      ) {
+        return undefined;
+      }
+      expected = result;
+      continue;
+    }
+    // Each successive word can fill the argument when the preceding fields disappear.
+    let index = result.argumentIndex;
+    for (let argument = words.at(index); ; argument = words.at(++index)) {
+      if (argument === undefined) return undefined;
+      const state = { ...result.state };
+      recordOptionArgument(state, result.flag, argument, result.optionIndex);
+      pending.push({ index: index + 1, state });
+      if (!mayDisappear(argument)) break;
+    }
+  }
+  return expected?.executable;
 }
 
 /**

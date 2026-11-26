@@ -449,8 +449,9 @@ into an ESLint fix:
   printing is refused even for a `File` if a carriage return may affect the heredoc boundary.
   When the parser supplies no body extent for an empty heredoc, a later carriage return can also
   cause refusal. The guard is conservative about literal carriage returns inside an observed
-  heredoc extent. When printing is refused, use a targeted text edit that preserves the heredoc
-  bytes or report without a fix.
+  heredoc extent. Printing also refuses replacements that change the positions of carriage
+  returns in the replaced text, including in quoted words. When printing is refused, use a
+  targeted text edit that preserves the affected bytes or report without a fix.
 
 `docs/examples/no-backticks-rule.mjs` reports backtick command substitution and fixes it to `$(…)`:
 

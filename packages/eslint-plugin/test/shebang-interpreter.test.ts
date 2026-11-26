@@ -303,6 +303,54 @@ describe('shebangShell: env spellings', () => {
     expectGnuShebang('-u A${ESLINT_SH_TEST_ENV_VALUE}=B -i', 0);
   });
 
+  it.each(['-u ${ESLINT_SH_TEST_ENV_VALUE} -i', '-i -u ${ESLINT_SH_TEST_ENV_VALUE} --'])(
+    'recognizes dash whether the option argument disappears or stays in %s',
+    (options) => {
+      const argument = `-S ${options} /bin/dash`;
+      const body = "printf '🎉 OK\\n'\n";
+      for (const value of [undefined, '', 'NAME', 'X=yes', '-C', '中🎉']) {
+        const run = runGnuShebang(argument, body, value);
+        if (run !== undefined) {
+          expect(run).toMatchObject({ status: 0, stdout: '🎉 OK\n' });
+        }
+      }
+      expectShebangDiagnostics(argument, body, 'posix');
+    },
+  );
+
+  it.each([
+    ['-C ${ESLINT_SH_TEST_ENV_VALUE}', '/tmp', [125, 125, 0]],
+    ['-u ${ESLINT_SH_TEST_ENV_VALUE} --', 'X=yes', [0, 125, 125]],
+  ])(
+    'withholds recognition when a disappearing argument can make %s fail',
+    (options, value, statuses) => {
+      const argument = `-S ${options} /bin/dash`;
+      const body = "printf '🎉 OK\\n'\n";
+      for (const [index, operand] of [undefined, '', value].entries()) {
+        const run = runGnuShebang(argument, body, operand);
+        if (run !== undefined) {
+          const status = statuses[index];
+          expect(run.status, run.stderr).toBe(status);
+          expect(run.stdout).toBe(status === 0 ? '🎉 OK\n' : '');
+        }
+      }
+      expectShebangDiagnostics(argument, body);
+    },
+  );
+
+  it('withholds recognition when a disappearing argument selects a different executable', () => {
+    const argument = '-vS -a ${ESLINT_SH_TEST_ENV_VALUE} /bin/bash /bin/dash';
+    const body = "printf '🎉 OK\\n'\n";
+    for (const [value, command] of [
+      [undefined, '/bin/dash'],
+      ['', '/bin/bash'],
+    ] as const) {
+      const run = runGnuShebang(argument, body, value);
+      if (run !== undefined) expect(run.stderr).toContain(`executing: ${command}\n`);
+    }
+    expectShebangDiagnostics(argument, body);
+  });
+
   it.each([
     '--argv0=shell${ESLINT_SH_TEST_ENV_VALUE}',
     '--argv0=${ESLINT_SH_TEST_ENV_VALUE}',

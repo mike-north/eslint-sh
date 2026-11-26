@@ -426,6 +426,47 @@ describe('criterion 2: getPrintedReplacement prints an edited copy into a fix', 
     // `Indent: 2` indents the nested statement with two spaces instead of a tab.
     expect(messages[0]?.fix?.text).toBe('if true; then\n  echo old\nfi');
   });
+
+  it.each([
+    ['File', 'vertical tab', '\v'],
+    ['File', 'form feed', '\f'],
+    ['CallExpr', 'vertical tab', '\v'],
+    ['CallExpr', 'form feed', '\f'],
+  ])(
+    'refuses %s printing that would drop a CR from quoted text with a %s',
+    (root, _name, control) => {
+      const stdout = Buffer.from(`🎉 a${control}b\r\n中e\u0301`);
+      const source = `printf '%s' '${stdout.toString()}'\n`;
+      expect(execFileSync('bash', ['-c', source])).toEqual(stdout);
+
+      let refusal: unknown;
+      const result = fix(source, (context) => ({
+        [root](node) {
+          const { sourceCode } = context;
+          try {
+            const { range, text } = sourceCode.getPrintedReplacement(
+              node,
+              sourceCode.getEditableSyntax(node),
+            );
+            if (text !== sourceCode.text.slice(...range)) {
+              context.report({
+                node,
+                message: 'reformat',
+                fix: (f) => f.replaceTextRange(range, text),
+              });
+            }
+          } catch (error) {
+            refusal = error;
+          }
+        },
+      }));
+
+      expect(execFileSync('bash', ['-c', result.output])).toEqual(stdout);
+      expect(refusal).toMatchObject({ code: 'ESLINT_SH_PRINT_UNSAFE_TEXT' });
+      expect(result.fixed).toBe(false);
+      expect(result.output).toBe(source);
+    },
+  );
 });
 
 describe('criterion 2: Stmt roots replace exactly the statement range', () => {

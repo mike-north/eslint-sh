@@ -866,6 +866,8 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    * A `File` root can cover deferred heredocs outside a subtree. If a
    * carriage return may belong to a heredoc, printing is refused even for a
    * `File` root because the parser can interpret it as part of a line ending.
+   * The printer must also preserve the positions of carriage returns in
+   * the replaced text, including inside quoted words.
    *
    * The printer formats; it does not replay the source. Its output starts at
    * column 0 and indents nested lines with upstream's indentation (tabs by
@@ -894,8 +896,10 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    * printable root (`ESLINT_SH_PRINT_ROOT`; the message names its type), or when the printer's output
    * is not valid UTF-8 (`ESLINT_SH_PRINT_ENCODING`), or a subtree replacement cannot cover the original
    * or edited heredocs (`ESLINT_SH_PRINT_HEREDOC_RANGE`), or the replacement could
-   * lose a carriage return in a heredoc (`ESLINT_SH_PRINT_HEREDOC_TEXT`). Non-UTF-8 output comes back
-   * from `printSync` as a `Uint8Array` and is never decoded lossily into a fix.
+   * lose a carriage return in a heredoc (`ESLINT_SH_PRINT_HEREDOC_TEXT`), or the
+   * positions of carriage returns in the replacement differ from the source
+   * (`ESLINT_SH_PRINT_UNSAFE_TEXT`). Non-UTF-8 output comes back from `printSync`
+   * as a `Uint8Array` and is never decoded lossily into a fix.
    * @throws `PrintError` (`SH_AST_SYNTAX_PRINT`), `PrintPanicError` (`SH_AST_SYNTAX_PRINT_PANIC`),
    * or `InputError` (`SH_AST_SYNTAX_INPUT`), passed through unchanged from sh-ast, when upstream's
    * printer fails for `edited` or `options`.
@@ -934,8 +938,20 @@ export class ShellSourceCode extends TextSourceCodeBase<{
         { code: 'ESLINT_SH_PRINT_ENCODING' },
       );
     }
-    if (rootType === 'File') {
-      return { range: [0, this.text.length], text: printed };
+    const range: [number, number] =
+      rootType === 'File' ? [0, this.text.length] : [node.range[0], node.range[1]];
+    const source = this.text.slice(...range);
+    let originalCr = source.indexOf('\r');
+    let printedCr = printed.indexOf('\r');
+    while (originalCr !== -1 && originalCr === printedCr) {
+      originalCr = source.indexOf('\r', originalCr + 1);
+      printedCr = printed.indexOf('\r', printedCr + 1);
+    }
+    if (originalCr !== printedCr) {
+      throw Object.assign(
+        new TypeError('cannot print a replacement that changes the positions of carriage returns'),
+        { code: 'ESLINT_SH_PRINT_UNSAFE_TEXT' },
+      );
     }
     const dropsTerminator =
       edited.Type === 'Stmt' &&
@@ -943,7 +959,7 @@ export class ShellSourceCode extends TextSourceCodeBase<{
       original.Semicolon.IsValid &&
       !printsOwnTerminator(edited);
     return {
-      range: [node.range[0], node.range[1]],
+      range,
       text: dropsTerminator ? `${printed};` : printed,
     };
   }
