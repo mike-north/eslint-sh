@@ -255,7 +255,8 @@ export function shebangShell(interpreterSpec: string): string | undefined {
   const crlf = lf !== -1 && nul === -1 && line.endsWith('\r');
   const name = basename(interpreter);
   if (name !== 'env') {
-    return crlf ? name.replace(/\r$/u, '') : name;
+    // The terminal CR belongs to the path only when there is no argument.
+    return crlf && argument === '' ? name.slice(0, -1) : name;
   }
   // The kernel supplies one argument. Only env's split-string form can turn
   // that argument into separate operands such as `bash` and `-e`.

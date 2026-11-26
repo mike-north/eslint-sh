@@ -174,8 +174,10 @@ The rule does not detect sourced libraries on its own.
   only the initial `-S` split.
 - The Linux kernel's shebang byte limit falls outside the model. Recognition uses physical
   LF or NUL, including when the argument contains a Unicode line separator.
-- Lint still recognizes a bare CRLF shebang such as `#!/usr/bin/env dash`. Linux passes `dash\r`
-  to GNU `env` in that case.
+- Lint accepts a terminal CR on a bare shebang such as `#!/bin/dash` or `#!/usr/bin/env dash`.
+  Linux looks up `/bin/dash\r` directly in the first case and passes `dash\r` to GNU `env` in
+  the second. A CR in the direct interpreter path before an argument remains part of the path
+  for lint recognition.
 - Recognition identifies the interpreter executable. Interpreter arguments such as `bash -c`
   can make the interpreter run a command without reading the script.
 

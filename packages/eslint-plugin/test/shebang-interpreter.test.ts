@@ -32,12 +32,11 @@ const envVersion =
     : undefined;
 const gnuEnv = envVersion?.status === 0 && supportsGnuEnv(envVersion.stdout) ? envPath : undefined;
 
-function runGnuShebang(argument: string, body: string, value?: string) {
-  if (gnuEnv === undefined) return undefined;
-  const dir = mkdtempSync(join(tmpdir(), 'gnu-env-shebang-'));
+function runShebang(source: string, value?: string) {
+  const dir = mkdtempSync(join(tmpdir(), 'native-shebang-'));
   const script = join(dir, 'script.sh');
   try {
-    writeFileSync(script, `#!${gnuEnv} ${argument}\n${body}`, { mode: 0o700 });
+    writeFileSync(script, source, { mode: 0o700 });
     return spawnSync(script, [], {
       cwd: dir,
       encoding: 'utf8',
@@ -48,8 +47,13 @@ function runGnuShebang(argument: string, body: string, value?: string) {
   }
 }
 
-function expectShebangDiagnostics(argument: string, body: string, shell?: 'bash' | 'posix'): void {
-  for (const dialect of ['bash', 'posix'] as const) {
+function runGnuShebang(argument: string, body: string, value?: string) {
+  if (gnuEnv === undefined) return undefined;
+  return runShebang(`#!${gnuEnv} ${argument}\n${body}`, value);
+}
+
+function expectInterpreterDiagnostics(source: string, shell?: 'bash' | 'posix'): void {
+  for (const dialect of ['posix', 'bash'] as const) {
     const messageId =
       shell === undefined
         ? 'unrecognizedInterpreter'
@@ -59,12 +63,16 @@ function expectShebangDiagnostics(argument: string, body: string, shell?: 'bash'
             ? 'posixShebangBashDialect'
             : 'bashShebangPosixDialect';
     expect(
-      verifyShell(`#!/usr/bin/env ${argument}\n${body}`, {
+      verifyShell(source, {
         languageOptions: { dialect },
         rules: { 'sh/require-shebang': 'error', 'sh/shebang-matches-dialect': 'error' },
       }).map((message) => message.messageId),
     ).toEqual(messageId === undefined ? [] : [messageId]);
   }
+}
+
+function expectShebangDiagnostics(argument: string, body: string, shell?: 'bash' | 'posix'): void {
+  expectInterpreterDiagnostics(`#!/usr/bin/env ${argument}\n${body}`, shell);
 }
 
 /** Check both lint rules against an executable fixture with GNU env 9.7 or later. */
@@ -85,6 +93,29 @@ function expectGnuShebang(
 
   expectShebangDiagnostics(shebang, body, status === 0 ? 'bash' : undefined);
 }
+
+describe('shebangShell: direct interpreter paths', () => {
+  it.each(['dash', 'bash'])(
+    'preserves the carriage return before an optional argument in the %s path on CRLF input',
+    (shell) => {
+      const source = `#!/bin/${shell}\r -e\r\nprintf '🎉 OK\\n'\n`;
+      if (process.platform === 'linux') {
+        const run = runShebang(source);
+        expect(run.error).toMatchObject({ code: 'ENOENT' });
+      }
+      expectInterpreterDiagnostics(source);
+    },
+  );
+
+  it('retains bare direct dash recognition for the CRLF lint input convention', () => {
+    const source = "#!/bin/dash\r\nprintf '🎉 OK\\n'\n";
+    if (process.platform === 'linux') {
+      const run = runShebang(source);
+      expect(run.error).toMatchObject({ code: 'ENOENT' });
+    }
+    expectInterpreterDiagnostics(source, 'posix');
+  });
+});
 
 describe('shebangShell: env spellings', () => {
   it.each([
