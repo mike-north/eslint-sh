@@ -22,11 +22,23 @@ describe('shebangShell: env spellings', () => {
     ['-S bash\\_-e', 'escaped argument separator'],
     ['-S bash # comment', 'split-string comment'],
     ['-S --default-signal=PIPE bash', 'GNU env signal reset'],
+    ['-S --default-signal= bash', 'an empty signal list'],
+    ['-S --ignore-signal=sigpipe bash', 'a case-insensitive signal name'],
+    ['-S --block-signal=13,INT bash', 'a list of signal names and numbers'],
+    ['-S --default-signal=RTMIN+1 bash', 'a real-time signal'],
+    ['-S -C "/tmp${ESLINT_SH_TEST_UNSET_ENV_OPTION}" bash', 'a guaranteed env option argument'],
+    [
+      '-S -C /tmp${ESLINT_SH_TEST_UNSET_ENV_OPTION} bash',
+      'a literal prefix in an env option argument',
+    ],
     ['-S bash -c "printf OK" "${UNSET_ARG}"', 'interpreter argument with an expansion'],
   ])('accepts env %s with %s in both shebang rules', (argument) => {
     const text = `#!/usr/bin/env ${argument}\nprintf OK\n`;
     if (process.platform === 'linux') {
-      const run = spawnSync('/usr/bin/env', [argument, '-c', 'printf OK'], { encoding: 'utf8' });
+      const run = spawnSync('/usr/bin/env', [argument, '-c', 'printf OK'], {
+        encoding: 'utf8',
+        env: { PATH: process.env.PATH },
+      });
       expect(run.status, run.stderr).toBe(0);
       expect(run.stdout).toBe('OK');
     }
@@ -51,6 +63,34 @@ describe('shebangShell: env spellings', () => {
         rules: { 'sh/require-shebang': 'error', 'sh/shebang-matches-dialect': 'error' },
       }).map((message) => message.messageId),
     ).toEqual(['unrecognizedInterpreter']);
+  });
+
+  it.each([
+    [
+      '-S -C ${ESLINT_SH_TEST_UNSET_ENV_OPTION}',
+      'an expansion that can disappear before the interpreter',
+    ],
+    ['-S --ignore-signal=NO_SUCH_SIGNAL', 'an unknown signal name'],
+    ['-S --default-signal=999', 'an out-of-range signal number'],
+    ['-S --block-signal=PIPE,NO_SUCH_SIGNAL', 'an invalid entry in a signal list'],
+  ])('rejects env %s with %s in both shebang rules', (options) => {
+    const argument = `${options} bash`;
+    if (process.platform === 'linux') {
+      const run = spawnSync('/usr/bin/env', [argument, '-c', 'printf OK'], {
+        encoding: 'utf8',
+        env: { PATH: process.env.PATH },
+      });
+      expect(run.status, run.stderr).toBe(125);
+      expect(run.stdout).toBe('');
+    }
+    for (const dialect of ['bash', 'posix'] as const) {
+      expect(
+        verifyShell(`#!/usr/bin/env ${argument}\nprintf OK\n`, {
+          languageOptions: { dialect },
+          rules: { 'sh/require-shebang': 'error', 'sh/shebang-matches-dialect': 'error' },
+        }).map((message) => message.messageId),
+      ).toEqual(['unrecognizedInterpreter']);
+    }
   });
   it('takes the word after -- as the command, even when it starts with a dash', () => {
     expect(shebangShell('/usr/bin/env -S -- -bash')).toBe('-bash');

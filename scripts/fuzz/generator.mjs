@@ -21,9 +21,7 @@
  *   what it does;
  * - every variable name is unique to the program, a function reads only its
  *   own variables, its arguments and the constants assigned before any
- *   function, and nothing outside a function reads what it assigns, so
- *   declaring a function's variables `local` (the `prefer-local` fix) cannot
- *   change what it does either;
+ *   function, and nothing outside a function reads what it assigns;
  * - it exits with a status the generator knows (`expectedStatus`).
  *
  * These invariants are checked by `generator.test.mjs`, which runs generated
@@ -1491,7 +1489,6 @@ class Generator {
       this.block(inner, out, count, 'lines');
       out.w(`${indentBase})`);
     } else if (shape === 'if' && !header.startsWith('function')) {
-      // A compound command other than `{ }` as the body: `prefer-local` reports without a fix.
       out.w(`${header}if true; then`);
       out.nl();
       this.block(inner, out, count, 'lines');

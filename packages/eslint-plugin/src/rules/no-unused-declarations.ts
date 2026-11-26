@@ -181,12 +181,25 @@ function canRemoveFunctions(
 
   let flags = '';
   const args = site.argv.slice((chainIndices.at(-1) ?? 0) + 1);
-  for (const word of args) {
-    if (!word.static) return true;
+  let index = 0;
+  let unknownOptions = false;
+  for (; index < args.length; index++) {
+    const word = args[index];
+    if (!word.static) {
+      unknownOptions = true;
+      break;
+    }
+    if (word.text === '--') {
+      index++;
+      break;
+    }
     if (!/^-[a-z]+$/iu.test(word.text)) break;
     flags += word.text.slice(1);
   }
-  return flags.includes('f') || (command === 'unset' && !flags.includes('v'));
+  if (index === args.length) return false;
+  // Bash rejects combining -v with -f, including when an expansion supplies -f.
+  if (command === 'unset' && dialect === 'bash' && flags.includes('v')) return false;
+  return unknownOptions || flags.includes('f') || (command === 'unset' && !flags.includes('v'));
 }
 
 /** A short-option cluster that includes `c` (`-c`, `-ec`, `-xc`): a shell's command-string flag. */

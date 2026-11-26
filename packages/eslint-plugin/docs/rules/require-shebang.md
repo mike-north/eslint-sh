@@ -25,8 +25,10 @@ This rule reads line 1 of the file and reports two problems:
     or shell arguments. Without it, `#!/usr/bin/env bash -e` names one command, `bash -e`.
     Split-string forms support static quoting, escapes and comments, including `-vS`.
     GNU `env` signal options such as `--default-signal=PIPE` can precede the shell name.
-    An `${ENV_VAR}` expansion in an argument after a statically named shell does not obscure
-    the interpreter.
+    A static signal list uses Linux signal names or numbers. An `${ENV_VAR}` expansion in an
+    argument after a statically named shell does not obscure the interpreter. An unquoted
+    expansion that could disappear before the shell name makes the interpreter unrecognized
+    when it could shift which word is an option argument or the shell name.
 
   The space-separated long form `#!/usr/bin/env --split-string bash -eu` is reported:
   GNU env receives `--split-string bash -eu` as one option name and rejects it. GNU

@@ -592,6 +592,9 @@ describe('sh/no-unused-declarations', () => {
     it.each([
       ['zsh', 'disable -f "$fn"', 'UTC\n', '# uses: date\n'],
       ['bash', 'unset -v fn', '🎉 function\n', ''],
+      ['bash', 'unset -v "$fn"', '🎉 function\n', ''],
+      ['zsh', 'disable -f', '🎉 function\n', ''],
+      ['zsh', 'disable -f --', '🎉 function\n', ''],
     ] as const)(
       'tracks the external dependency in %s after %s',
       (dialect, command, stdout, pragma) => {

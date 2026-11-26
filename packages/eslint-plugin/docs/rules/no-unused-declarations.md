@@ -73,8 +73,9 @@ Not counted:
 - **Builtins and calls to earlier top-level functions.** The rule excludes builtins and direct
   top-level calls after an unconditional definition of the same name when it sees no command
   that can remove functions. It preserves possibly external dependencies when it sees `unset`
-  without a variable-only option, or Zsh’s `unfunction` or `disable -f`, even inside another
-  function. Calls before definitions, after conditional
+  that may remove functions, or Zsh’s `unfunction` or `disable -f` with operands, even inside
+  another function. Bash `unset -v` only targets variables, including with an expanded operand.
+  Calls before definitions, after conditional
   definitions, or inside compound commands or functions can also refer to an external program.
   `# uses: cd` is stale even in a
   script that runs `cd`. Which names are builtins depends on `languageOptions.dialect`; see

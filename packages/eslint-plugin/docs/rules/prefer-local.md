@@ -3,9 +3,9 @@
 Require variables assigned inside a function to be declared `local`, so a function does not
 overwrite globals its callers rely on.
 
-| Configs          | Fixable | Languages |
-| ---------------- | ------- | --------- |
-| `agent-authored` | autofix | `sh/sh`   |
+| Configs         | Fixable     | Languages |
+| --------------- | ----------- | --------- |
+| `agent-authored` | not fixable | `sh/sh`   |
 
 ## Rule details
 
@@ -50,35 +50,14 @@ rest.
 `local` is not part of POSIX, so under `languageOptions: { dialect: 'posix' }` the rule reports
 nothing.
 
-**Autofix.** The fix inserts one `local <name> <name> …` statement as the first statement of the
-function body, naming every name the function leaks, and leaves the assignments untouched:
+Choose the variable’s scope when addressing the diagnostic. A `local` declaration changes the
+value that an expansion or a called function can see, and it prevents the caller from observing
+assignments after the function returns. ESLint leaves the source unchanged.
 
-```sh
-# before
-f() {
-  out=$(compute)
-}
-
-# after
-f() {
-  local out
-  out=$(compute)
-}
-```
-
-The fix does not rewrite `out=$(compute)` into `local out=$(compute)` on purpose. `local` is a
-command, so its exit status is its own, not that of `compute`: `local out=$(false)` succeeds, and
-`set -e` or `|| handle_error` never sees the failure (shellcheck SC2155). A separate declaration
-keeps the assignment's exit status intact.
-
-A name is reported without a fix when a visible read can see an inherited value before a plain
-assignment in the function body. This includes a read in the assignment itself, such as
-`count=$((count + 1))`, or an initial `+=` assignment. Each fixable report carries the same
-insertion, which declares all fixable names in one `local` statement. This lets `eslint --fix`
-apply the insertion in one pass even when the declaration includes more than ten names. The
-insertion can also cover a fixable name whose report a directive suppresses. On CRLF lines the
-new declaration ends with a comment that keeps the carriage return out of the variable name.
-A function whose body is not a `{ … }` block (`f() if …; fi`) is reported without a fix.
+If you choose local scope for a command substitution, a separate declaration preserves the
+assignment’s exit status. For example, use `local out` followed by `out=$(compute)`. With
+`local out=$(compute)`, the status belongs to `local`, which can hide a failure from `set -e`
+or `|| handle_error` (ShellCheck SC2155).
 
 ## Options
 

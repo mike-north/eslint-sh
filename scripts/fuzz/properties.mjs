@@ -29,9 +29,7 @@
  *   output differs (to name the rule) and for one program in four otherwise.
  *   Suggestions are exempt: they are allowed to change behaviour.
  * - `settle`: after `--fix`, linting the output finds nothing more to fix,
- *   and `--fix` reaches that point without cycling. A file that settles only
- *   because `sh/prefer-local` needed more than ESLint's ten passes is not a
- *   failure here (that is tracked separately).
+ *   and `--fix` reaches that point without cycling.
  * - `generator`: the original program misbehaved in a shell (failed, wrote to
  *   stderr or timed out), which is a bug in the generator, not in eslint-sh.
  */
@@ -54,8 +52,6 @@ const ALL_RULES_EVERY = 8;
 const MAX_AUTOFIX_PASSES = 10;
 /** Further passes tried on a file that has not settled after `MAX_AUTOFIX_PASSES`. */
 const EXTRA_FIX_PASSES = 40;
-/** The rule whose need for more than ten passes is known and is not reported here. */
-const KNOWN_SLOW_RULE = 'sh/prefer-local';
 
 /**
  * A parser-runtime failure (a Go runtime abort in the WebAssembly parser),
@@ -286,7 +282,7 @@ export async function createChecker({ runShells = true } = {}) {
 
   function check(program) {
     const failures = [];
-    const stats = { messages: 0, fixes: 0, suggestions: 0, behaviourRuns: 0, slowPreferLocal: 0 };
+    const stats = { messages: 0, fixes: 0, suggestions: 0, behaviourRuns: 0 };
     const { seed, dialect, minBashVersion, text } = program;
     const source = withoutBom(text);
     // Every rule runs on one program in `ALL_RULES_EVERY`, chosen by seed, so
@@ -607,14 +603,14 @@ export async function createChecker({ runShells = true } = {}) {
           'unsettled',
           `still fixable after ${MAX_AUTOFIX_PASSES + EXTRA_FIX_PASSES} passes`,
         );
-      } else if (rules.every((r) => r === KNOWN_SLOW_RULE)) stats.slowPreferLocal++;
-      else
+      } else {
         fail(
           'settle',
           rules.join(','),
           'slow',
           `needed more than ${MAX_AUTOFIX_PASSES} --fix passes`,
         );
+      }
     }
     return { failures, stats };
   }

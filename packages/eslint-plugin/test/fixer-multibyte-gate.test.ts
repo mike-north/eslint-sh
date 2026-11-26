@@ -69,12 +69,6 @@ const FIXTURES: readonly Fixture[] = [
     fix: 'set -euo pipefail\necho "你好 🎉"\n',
   },
   {
-    rule: 'prefer-local',
-    name: 'inserts local before the first statement of a function, among emoji and CJK',
-    code: 'echo "🎉 é"\nf() {\n  x="你好"\n}\necho "日本"\n',
-    fix: 'echo "🎉 é"\nf() {\n  local x\n  x="你好"\n}\necho "日本"\n',
-  },
-  {
     rule: 'no-unused-declarations',
     name: 'removes one name from a header declaration ahead of multibyte code',
     code: '# uses: jq curl\necho "你好" | jq .\n',

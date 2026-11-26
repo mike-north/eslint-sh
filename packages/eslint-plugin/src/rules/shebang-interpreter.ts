@@ -10,7 +10,29 @@ const ENV_OPTIONS_WITH_ARGUMENT = new Set([...(envWrapper?.argFlags ?? []), '-P'
 const ENV_OPTIONS_WITHOUT_ARGUMENT = new Set(
   envWrapper?.noArgFlags?.filter((flag) => flag !== '-0' && flag !== '--null'),
 );
-const ENV_SIGNAL_OPTIONS = /^--(?:default|ignore|block)-signal(?:=.*)?$/u;
+const ENV_SIGNAL_OPTION = /^--(?:default|ignore|block)-signal(?:=(.*))?$/u;
+
+/** Linux signal names and aliases, independent of the platform running ESLint. */
+const SIGNAL_NAMES = new Set(
+  (
+    'ABRT ALRM BUS CHLD CLD CONT FPE HUP ILL INT IO IOT KILL PIPE POLL PROF PWR QUIT SEGV ' +
+    'STKFLT STOP SYS TERM TRAP TSTP TTIN TTOU URG USR1 USR2 VTALRM WINCH XCPU XFSZ'
+  ).split(' '),
+);
+
+function isSignalSpec(operand: string): boolean {
+  if (operand === '') return true; // GNU env skips empty comma-separated fields.
+  if (!/^[A-Za-z0-9+-]+$/u.test(operand)) return false;
+  const signal = operand.toUpperCase().replace(/^SIG/u, '');
+  if (SIGNAL_NAMES.has(signal)) return true;
+  if (/^[0-9]+$/u.test(signal)) {
+    const number = Number(signal);
+    return (number >= 1 && number <= 31) || (number >= 34 && number <= 64);
+  }
+  if (signal === 'RTMIN' || signal === 'RTMAX') return true;
+  const offset = /^(?:RTMIN\+|RTMAX-)([0-9]+)$/u.exec(signal);
+  return offset !== null && Number(offset[1]) <= 30;
+}
 
 /** A `NAME=value` word, which `env` treats as an environment assignment. */
 const ENV_ASSIGNMENT = /^[^=]+=/u;
@@ -29,14 +51,17 @@ const SPLIT_ESCAPES = new Map([
   ['v', '\v'],
 ]);
 
-/** Splits env's argument string. An expansion makes that word's value unknown. */
-function splitEnvString(text: string): (string | null)[] | undefined {
-  const words: (string | null)[] = [];
+type EnvWord = string | { readonly mayDisappear: boolean };
+
+/** A word made entirely of unquoted expansions can disappear when they are unset. */
+function splitEnvString(text: string): EnvWord[] | undefined {
+  const words: EnvWord[] = [];
   let quote: '"' | "'" | undefined;
   let word: string | undefined;
   let expands = false;
   const finishWord = (): void => {
-    if (word !== undefined) words.push(expands ? null : word);
+    if (expands) words.push({ mayDisappear: word === undefined });
+    else if (word !== undefined) words.push(word);
     word = undefined;
     expands = false;
   };
@@ -65,7 +90,6 @@ function splitEnvString(text: string): (string | null)[] | undefined {
       const expansion = /^\$\{[A-Za-z_][A-Za-z0-9_]*\}/u.exec(text.slice(index));
       if (expansion === null) return undefined;
       index += expansion[0].length - 1;
-      word ??= '';
       expands = true;
     } else {
       word = (word ?? '') + char;
@@ -88,20 +112,27 @@ function basename(path: string): string {
  * still apply (GNU `env -- FOO=1 sh` runs `sh`). The caller handles the
  * split-string option before handing this function individual operands.
  */
-function envCommand(words: readonly (string | null)[]): string | undefined {
+function envCommand(words: readonly EnvWord[]): string | undefined {
   let index = 0;
   for (; index < words.length; index++) {
     const word = words[index];
-    if (word === null) return undefined;
+    if (typeof word !== 'string') return undefined;
     if (word === '--' || word === '-') {
       index++;
       break;
     }
     if (!word.startsWith('-')) break;
     if (ENV_OPTIONS_WITHOUT_ARGUMENT.has(word) || /^-[iv]+$/u.test(word)) continue;
-    if (ENV_SIGNAL_OPTIONS.test(word) || word === '--list-signal-handling') continue;
+    if (word === '--list-signal-handling') continue;
+    const signalOption = ENV_SIGNAL_OPTION.exec(word);
+    if (signalOption !== null) {
+      if (!(signalOption.at(1) ?? '').split(',').every(isSignalSpec)) return undefined;
+      continue;
+    }
     if (ENV_OPTIONS_WITH_ARGUMENT.has(word)) {
-      index++;
+      const argument = words.at(++index);
+      if (argument === undefined || (typeof argument !== 'string' && argument.mayDisappear))
+        return undefined;
       continue;
     }
     if (/^-(?:[iv]*[uCP]).+/u.test(word)) continue;
@@ -113,10 +144,12 @@ function envCommand(words: readonly (string | null)[]): string | undefined {
       continue;
     return undefined;
   }
-  return (
-    words.slice(index).find((operand) => operand === null || !ENV_ASSIGNMENT.test(operand)) ??
-    undefined
-  );
+  for (; index < words.length; index++) {
+    const operand = words[index];
+    if (typeof operand !== 'string') return undefined;
+    if (!ENV_ASSIGNMENT.test(operand)) return operand;
+  }
+  return undefined;
 }
 
 /**

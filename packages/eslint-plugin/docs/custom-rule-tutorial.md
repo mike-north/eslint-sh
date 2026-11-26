@@ -447,8 +447,10 @@ into an ESLint fix:
   represented as UTF-8 text throws a `TypeError`. A subtree replacement must contain every
   heredoc affected by the edit. An edited `File` can cover a deferred body after a pipeline, and
   printing is refused even for a `File` if a carriage return may affect the heredoc boundary.
-  When printing is refused, use a targeted text edit that preserves the heredoc bytes or report
-  without a fix.
+  When the parser supplies no body extent for an empty heredoc, a later carriage return can also
+  cause refusal. The guard is conservative about literal carriage returns inside an observed
+  heredoc extent. When printing is refused, use a targeted text edit that preserves the heredoc
+  bytes or report without a fix.
 
 `docs/examples/no-backticks-rule.mjs` reports backtick command substitution and fixes it to `$(…)`:
 

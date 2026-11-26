@@ -224,17 +224,10 @@ test('real rules: overlapping and adjacent fixes keep every character and add no
       groups: [[0, 30]],
     },
     {
-      name: 'two reports in one function carry the same local declaration at one offset',
-      rules: { 'sh/prefer-local': 'error' },
-      code: 'f() {\n  a=1\n  b="日本"\n}\n',
-      output: 'f() {\n  local a b\n  a=1\n  b="日本"\n}\n',
-      groups: [[8, 8]],
-    },
-    {
-      name: 'prefer-local and strict-mode edit different places in one file: no group',
-      rules: { 'sh/prefer-local': 'error', 'sh/require-strict-mode': 'error' },
-      code: '#!/bin/bash\nf() {\n  a=1\n}\n',
-      output: '#!/bin/bash\nset -euo pipefail\nf() {\n  local a\n  a=1\n}\n',
+      name: 'unused declarations and strict mode edit separate places in one file',
+      rules: { 'sh/no-unused-declarations': 'error', 'sh/require-strict-mode': 'error' },
+      code: '#!/bin/bash\n\n# uses: stale\n\nprintf "日本"\n',
+      output: '#!/bin/bash\nset -euo pipefail\n\n\nprintf "日本"\n',
       groups: [],
     },
   ];
