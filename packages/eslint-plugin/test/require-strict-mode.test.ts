@@ -291,13 +291,13 @@ describe('sh/require-strict-mode', () => {
         name: 'AC4: CRLF file with a shebang keeps CRLF',
         code: '#!/bin/bash\r\necho hi\r\n',
         errors: missing(ALL_DEFAULT_MISSING),
-        output: '#!/bin/bash\r\nset -euo pipefail\r\necho hi\r\n',
+        output: '#!/bin/bash\r\nset -euo pipefail #\r\necho hi\r\n',
       },
       {
         name: 'AC4: CRLF file without a shebang keeps CRLF',
         code: 'echo hi\r\n',
         errors: missing(ALL_DEFAULT_MISSING),
-        output: 'set -euo pipefail\r\necho hi\r\n',
+        output: 'set -euo pipefail #\r\necho hi\r\n',
       },
       {
         name: 'AC4: LF file without a shebang inserts at line 1',
@@ -321,7 +321,7 @@ describe('sh/require-strict-mode', () => {
         name: 'AC4: multibyte CJK and combining marks, CRLF',
         code: '#!/bin/bash # 日本語\r\necho "é 日本語"\r\n',
         errors: missing(ALL_DEFAULT_MISSING),
-        output: '#!/bin/bash # 日本語\r\nset -euo pipefail\r\necho "é 日本語"\r\n',
+        output: '#!/bin/bash # 日本語\r\nset -euo pipefail #\r\necho "é 日本語"\r\n',
       },
       {
         name: 'AC4: multibyte content before an out-of-window prologue, no shebang',

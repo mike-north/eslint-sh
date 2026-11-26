@@ -186,7 +186,12 @@ function bindingsOf(node: ShellNode, sourceCode: ShellSourceCode): Binding[] {
 }
 
 /** Node types whose contents run in a child process and cannot leak assignments. */
-const ISOLATED_SCOPES: ReadonlySet<string> = new Set(['Subshell', 'CmdSubst', 'ProcSubst']);
+const ISOLATED_SCOPES: ReadonlySet<string> = new Set([
+  'Subshell',
+  'CmdSubst',
+  'ProcSubst',
+  'CoprocClause',
+]);
 
 /** `BinaryCmd.op` values for `|` and `|&`, the pipeline operators. */
 const PIPE_OPS: ReadonlySet<unknown> = new Set([13, 14]);
@@ -220,7 +225,7 @@ function scopeBindings(root: ShellNode, sourceCode: ShellSourceCode, lastpipe: b
   const pending: ShellNode[] = [root];
   for (let node = pending.pop(); node !== undefined; node = pending.pop()) {
     if (node.type === 'FuncDecl' || ISOLATED_SCOPES.has(node.type)) continue;
-    if (node.type === 'Stmt' && node.background) continue;
+    if (node.type === 'Stmt' && (node.background || node.coprocess || node.disown)) continue;
     if (node.type === 'BinaryCmd' && PIPE_OPS.has(node.op)) {
       if (lastpipe && node.y !== undefined) pending.push(node.y);
       continue;

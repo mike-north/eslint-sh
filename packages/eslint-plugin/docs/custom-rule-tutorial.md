@@ -446,6 +446,8 @@ into an ESLint fix:
   accepts (`File`, `Stmt`, `Word`, `Assign`, a `Command` or a `WordPart`). Output that cannot be
   represented as UTF-8 text throws a `TypeError`. Use an edited `File` when the target range cannot
   be shown to contain every heredoc affected by the edit, such as a deferred body after a pipeline.
+  Whole-file printing can normalize literal carriage returns in heredoc bodies with the current
+  `sh-ast` parser.
 
 `docs/examples/no-backticks-rule.mjs` reports backtick command substitution and fixes it to `$(…)`:
 

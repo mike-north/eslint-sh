@@ -458,6 +458,40 @@ describe('criterion 2: Stmt roots replace exactly the statement range', () => {
     });
   };
 
+  it('refuses printing a call whose range includes an interleaved heredoc header', () => {
+    const source = "cat <<EOF --\nprintf '🎉 executed\\n'\nEOF\nprintf 'after\\n'\n";
+    expect(execFileSync('bash', ['-c', source], { encoding: 'utf8' })).toBe(
+      "printf '🎉 executed\\n'\nafter\n",
+    );
+    expect(() =>
+      verify(source, (context) => ({
+        CallExpr(node) {
+          if (node.range[0] !== 0) return;
+          const { sourceCode } = context;
+          sourceCode.getPrintedReplacement(node, sourceCode.getEditableSyntax(node));
+        },
+      })),
+    ).toThrow(expect.objectContaining({ code: 'ESLINT_SH_PRINT_HEREDOC_RANGE' }));
+  });
+
+  it('refuses printing a heredoc copied from another statement outside the replacement range', () => {
+    const source = 'echo 🎉\ncat <<EOF\nbody\nEOF\n';
+    expect(() =>
+      verify(source, (context) => ({
+        File() {
+          const { sourceCode } = context;
+          const [first, later] = sourceCode.ast.stmts;
+          const target = sourceCode.getEditableSyntax(first);
+          const donor = sourceCode.getEditableSyntax(later);
+          if (target.Type !== 'Stmt' || donor.Type !== 'Stmt')
+            throw new Error('expected statements');
+          target.Redirs = donor.Redirs;
+          sourceCode.getPrintedReplacement(first, target);
+        },
+      })),
+    ).toThrow(expect.objectContaining({ code: 'ESLINT_SH_PRINT_HEREDOC_RANGE' }));
+  });
+
   it('keeps the `;` terminator inside the statement range: `a; b` becomes `c; b`, not `c b`', () => {
     const fixed = fix('a; b\n', firstStatementRule(renameCommand));
     expect(fixed.output).toBe('c; b\n');

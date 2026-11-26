@@ -919,7 +919,7 @@ export class ShellSourceCode extends TextSourceCodeBase<{
     if (rootType === 'File') {
       return { range: [0, this.text.length], text: printed };
     }
-    if (!heredocsFitReplacement(node, root)) {
+    if (this.#intersectsEnclosingHeredocHeader(node) || !heredocsFitReplacement(node, root)) {
       throw Object.assign(
         new TypeError(
           'cannot print a subtree fix without its complete heredocs; print a File instead',
@@ -936,6 +936,20 @@ export class ShellSourceCode extends TextSourceCodeBase<{
       range: [node.range[0], node.range[1]],
       text: dropsTerminator ? `${printed};` : printed,
     };
+  }
+
+  /** A statement owns its redirects even when their headers sit between command arguments. */
+  #intersectsEnclosingHeredocHeader(node: ShNode): boolean {
+    const [start, end] = node.range;
+    for (let owner = this.getParent(node); owner !== undefined; owner = this.getParent(owner)) {
+      if (owner.type !== 'Stmt') continue;
+      for (const redirect of owner.redirs) {
+        if (redirect.op !== Hdoc && redirect.op !== DashHdoc) continue;
+        const headerEnd = redirect.word?.range[1] ?? redirect.range[1];
+        if (start < headerEnd && redirect.range[0] < end) return true;
+      }
+    }
+    return false;
   }
 
   /**

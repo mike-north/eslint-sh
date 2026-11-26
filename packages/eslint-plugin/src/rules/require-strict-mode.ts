@@ -134,14 +134,15 @@ export const requireStrictMode = createRule<[RequireStrictModeOptions], 'missing
           fix: fixSatisfies
             ? (fixer) => {
                 const eol = lineBreakOf(text);
-                if (!text.startsWith('#!'))
-                  return fixer.insertTextBeforeRange([0, 0], prologue + eol);
+                // A shell treats the carriage return in CRLF as part of a word.
+                const line = eol === '\r\n' ? `${prologue} #` : prologue;
+                if (!text.startsWith('#!')) return fixer.insertTextBeforeRange([0, 0], line + eol);
                 const shebangBreak = /\r\n|\n|\r/u.exec(text);
                 if (shebangBreak === null) {
                   return fixer.insertTextAfterRange([0, text.length], eol + prologue);
                 }
                 const bodyStart = shebangBreak.index + shebangBreak[0].length;
-                return fixer.insertTextBeforeRange([bodyStart, bodyStart], prologue + eol);
+                return fixer.insertTextBeforeRange([bodyStart, bodyStart], line + eol);
               }
             : null,
         });

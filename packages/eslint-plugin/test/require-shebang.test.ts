@@ -381,6 +381,41 @@ describe('criterion 5: byte order mark and empty files', () => {
 });
 
 describe.skipIf(process.platform !== 'linux')('direct execution after shebang autofix', () => {
+  it.each(['', '#!/usr/bin/env bash\n'])(
+    'combined shebang and strict-mode autofix keeps a CRLF body executable with header %j',
+    (header) => {
+      const body = 'printf "%s" "foo 🎉" # end\r\n';
+      const result = new Linter().verifyAndFix(
+        header + body,
+        {
+          files: ['**/*.sh'],
+          plugins: { sh: shPlugin },
+          language: 'sh/sh',
+          rules: { 'sh/require-shebang': 'error', 'sh/require-strict-mode': 'error' },
+        },
+        { filename: 'script.sh' },
+      );
+      const dir = mkdtempSync(join(tmpdir(), 'strict-shebang-'));
+      try {
+        const path = join(dir, 'script.sh');
+        writeFileSync(path, result.output, { mode: 0o700 });
+        const execution = spawnSync(
+          process.execPath,
+          ['-e', 'process.execve(process.argv[1], [process.argv[1]], process.env)', path],
+          { encoding: 'utf8' },
+        );
+        expect(result.messages).toEqual([]);
+        expect(result.output.startsWith('#!/usr/bin/env bash\n')).toBe(true);
+        expect(result.output.endsWith(body)).toBe(true);
+        expect(execution.status, execution.stderr).toBe(0);
+        expect(execution.stderr).toBe('');
+        expect(execution.stdout).toBe('foo 🎉');
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    },
+  );
+
   it.each([
     ['a CRLF file', '', '\r\n'],
     ['a BOM-prefixed file', '\uFEFF', '\n'],

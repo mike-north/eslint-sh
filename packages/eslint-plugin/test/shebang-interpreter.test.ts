@@ -10,10 +10,46 @@
  * @see docs/rules/require-shebang.md — "through `env` named by absolute path"
  */
 import { describe, expect, it } from 'vitest';
+import { spawnSync } from 'node:child_process';
 import { shebangShell } from '../src/rules/shebang-interpreter.js';
 import { verifyShell } from './helpers.js';
 
 describe('shebangShell: env spellings', () => {
+  it.each([
+    ['-vS bash', 'clustered verbose and split-string options'],
+    ['-S "bash" -e', 'quoted command'],
+    ['-S MODE="a b" bash', 'quoted assignment'],
+    ['-S bash\\_-e', 'escaped argument separator'],
+    ['-S bash # comment', 'split-string comment'],
+  ])('accepts env %s with %s in both shebang rules', (argument) => {
+    const text = `#!/usr/bin/env ${argument}\nprintf OK\n`;
+    if (process.platform === 'linux') {
+      const run = spawnSync('/usr/bin/env', [argument, '-c', 'printf OK'], { encoding: 'utf8' });
+      expect(run.status, run.stderr).toBe(0);
+      expect(run.stdout).toBe('OK');
+    }
+    expect(
+      verifyShell(text, {
+        languageOptions: { dialect: 'posix' },
+        rules: { 'sh/require-shebang': 'error', 'sh/shebang-matches-dialect': 'error' },
+      }).map((message) => message.messageId),
+    ).toEqual(['bashShebangPosixDialect']);
+  });
+
+  it('rejects an invalid env option before a recognized shell in both shebang rules', () => {
+    const argument = '-S --not-an-env-option bash';
+    if (process.platform === 'linux') {
+      const run = spawnSync('/usr/bin/env', [argument, '-c', 'printf OK'], { encoding: 'utf8' });
+      expect(run.status).toBe(125);
+      expect(run.stdout).toBe('');
+    }
+    expect(
+      verifyShell(`#!/usr/bin/env ${argument}\nprintf OK\n`, {
+        languageOptions: { dialect: 'posix' },
+        rules: { 'sh/require-shebang': 'error', 'sh/shebang-matches-dialect': 'error' },
+      }).map((message) => message.messageId),
+    ).toEqual(['unrecognizedInterpreter']);
+  });
   it('takes the word after -- as the command, even when it starts with a dash', () => {
     expect(shebangShell('/usr/bin/env -S -- -bash')).toBe('-bash');
   });

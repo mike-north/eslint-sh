@@ -23,6 +23,7 @@ This rule reads line 1 of the file and reports two problems:
   - through `env` named by absolute path: `#!/usr/bin/env bash`,
     `#!/usr/bin/env -S bash -e`. Use `-S` to pass options, `NAME=value` assignments,
     or shell arguments. Without it, `#!/usr/bin/env bash -e` names one command, `bash -e`.
+    Split-string forms support static quoting, escapes and comments, including `-vS`.
 
   The space-separated long form `#!/usr/bin/env --split-string bash -eu` is reported:
   GNU env receives `--split-string bash -eu` as one option name and rejects it. GNU

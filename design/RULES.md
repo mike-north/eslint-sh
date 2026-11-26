@@ -21,7 +21,7 @@ Config membership: R = `recommended`, A = `agent-authored` (superset of R plus c
 | `require-network-wrapper` | A* | — | configured network commands must be wrapped by X |
 | `no-unchecked-cd` | R, A | suggest | `cd` outside `&&`/<code>&#124;&#124;</code>/`if` context (subsumed by strict mode `-e`, kept for non-strict files) |
 | `no-masked-exit-status` | A | suggest | `local`/`export`/`readonly`/`declare`/`typeset` `x=$(cmd)` hides `cmd`'s exit status from `set -e` and `&&` (SC2155) |
-| `prefer-local` | A | fix | function-scope assignments require `local`, excluding assignments isolated in background jobs |
+| `prefer-local` | A | fix | function-scope assignments require `local`, excluding assignments isolated in background, coprocess, or disowned jobs |
 | `max-script-complexity` | A | — | caps on function count/nesting/statement count |
 | `shebang-matches-dialect` | R, A, P | — | shebang names a POSIX shell under `dialect: bash`, or bash under `dialect: posix` |
 | `compat/*` (version packs) | 3.2, P | suggest | feature gates driven by `minBashVersion`/`dialect` |

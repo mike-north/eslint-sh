@@ -3,21 +3,72 @@
  * "which shell does this file name?" gets one answer instead of re-deriving it.
  */
 
-/**
- * `env` options that consume the following word as their argument
- * (GNU coreutils and BSD spellings). Skipping that word keeps it from being
- * mistaken for the command `env` runs.
- */
-const ENV_OPTIONS_WITH_ARGUMENT: ReadonlySet<string> = new Set([
-  '-u',
-  '--unset',
-  '-C',
-  '--chdir',
-  '-P',
-]);
+import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-analysis';
+
+const envWrapper = DEFAULT_TRANSPARENT_WRAPPERS.find((spec) => spec.names.includes('env'));
+const ENV_OPTIONS_WITH_ARGUMENT = new Set([...(envWrapper?.argFlags ?? []), '-P']);
+const ENV_OPTIONS_WITHOUT_ARGUMENT = new Set(
+  envWrapper?.noArgFlags?.filter((flag) => flag !== '-0' && flag !== '--null'),
+);
 
 /** A `NAME=value` word, which `env` treats as an environment assignment. */
-const ENV_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/u;
+const ENV_ASSIGNMENT = /^[^=]+=/u;
+
+const SPLIT_ESCAPES = new Map([
+  ['"', '"'],
+  ["'", "'"],
+  ['#', '#'],
+  ['$', '$'],
+  ['\\', '\\'],
+  ['_', ' '],
+  ['f', '\f'],
+  ['n', '\n'],
+  ['r', '\r'],
+  ['t', '\t'],
+  ['v', '\v'],
+]);
+
+/** Reads the static subset of env's split-string argument grammar. */
+function splitEnvString(text: string): string[] | undefined {
+  const words: string[] = [];
+  let quote: '"' | "'" | undefined;
+  let word: string | undefined;
+  const finishWord = (): void => {
+    if (word !== undefined) words.push(word);
+    word = undefined;
+  };
+
+  for (let index = 0; index < text.length; index++) {
+    const char = text[index];
+    const next = text[index + 1];
+    if (char === quote || (quote === undefined && (char === '"' || char === "'"))) {
+      quote = quote === undefined ? char : undefined;
+      word ??= '';
+    } else if (char === '\\' && (quote !== "'" || next === '\\' || next === "'")) {
+      index++;
+      if (next === 'c' && quote === undefined) break;
+      if (next === '_' && quote === undefined) {
+        finishWord();
+        continue;
+      }
+      const decoded = SPLIT_ESCAPES.get(next);
+      if (decoded === undefined) return undefined;
+      word = (word ?? '') + decoded;
+    } else if (quote === undefined && /[ \t\n\v\f\r]/u.test(char)) {
+      finishWord();
+    } else if (char === '#' && word === undefined) {
+      break;
+    } else if (char === '$' && quote !== "'") {
+      // Variable expansion depends on the environment that launches the script.
+      return undefined;
+    } else {
+      word = (word ?? '') + char;
+    }
+  }
+  if (quote !== undefined) return undefined;
+  finishWord();
+  return words;
+}
 
 /** The final path segment of `path` (`/usr/local/bin/bash` → `bash`). */
 function basename(path: string): string {
@@ -32,21 +83,29 @@ function basename(path: string): string {
  * split-string option before handing this function individual operands.
  */
 function envCommand(words: readonly string[]): string | undefined {
-  for (let index = 0; index < words.length; index++) {
+  let index = 0;
+  for (; index < words.length; index++) {
     const word = words[index];
-    if (word === '--') {
-      return words.slice(index + 1).find((operand) => !ENV_ASSIGNMENT.test(operand));
+    if (word === '--' || word === '-') {
+      index++;
+      break;
     }
+    if (!word.startsWith('-')) break;
+    if (ENV_OPTIONS_WITHOUT_ARGUMENT.has(word) || /^-[iv]+$/u.test(word)) continue;
     if (ENV_OPTIONS_WITH_ARGUMENT.has(word)) {
       index++;
       continue;
     }
-    if (word.startsWith('-') || ENV_ASSIGNMENT.test(word)) {
+    if (/^-(?:[iv]*[uCP]).+/u.test(word)) continue;
+    if (
+      word.startsWith('--') &&
+      word.includes('=') &&
+      ENV_OPTIONS_WITH_ARGUMENT.has(word.slice(0, word.indexOf('=')))
+    )
       continue;
-    }
-    return word;
+    return undefined;
   }
-  return undefined;
+  return words.slice(index).find((operand) => !ENV_ASSIGNMENT.test(operand));
 }
 
 /**
@@ -74,12 +133,10 @@ export function shebangShell(interpreterSpec: string): string | undefined {
   }
   // The kernel supplies one argument. Only env's split-string form can turn
   // that argument into separate operands such as `bash` and `-e`.
-  const split = /^(?:-S|--split-string=)/u.exec(argument);
-  const words = argument
-    .slice(split?.[0].length ?? 0)
-    .split(/[ \t]+/u)
-    .filter(Boolean);
-  if (split === null && words.length !== 1) return undefined;
-  const command = envCommand(words);
+  const split = /^(?:-[iv]*S|--split-string=)/u.exec(argument);
+  const singleArgument = argument.replace(/[ \t]+$/u, '');
+  if (split === null && /[ \t]/u.test(singleArgument)) return undefined;
+  const words = split === null ? [singleArgument] : splitEnvString(argument.slice(split[0].length));
+  const command = words === undefined ? undefined : envCommand(words);
   return command === undefined ? undefined : basename(command);
 }

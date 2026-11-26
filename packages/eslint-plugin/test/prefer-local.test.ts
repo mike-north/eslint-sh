@@ -15,7 +15,10 @@
  * @see https://www.gnu.org/software/bash/manual/html_node/Shell-Functions.html
  * @see https://www.shellcheck.net/wiki/SC2155
  */
-import { describe } from 'vitest';
+import { execFileSync } from 'node:child_process';
+import { Linter } from 'eslint';
+import { describe, expect, it } from 'vitest';
+import shPlugin from '../src/index.js';
 import { preferLocal } from '../src/rules/prefer-local.js';
 import { runShellRuleTests } from './rule-tester.js';
 
@@ -28,6 +31,23 @@ function leak(name: string, fn: string, line: number, column: number) {
 }
 
 describe('sh/prefer-local', () => {
+  it('keeps the inherited variable when only a Bash coprocess assigns it', () => {
+    const source = 'f() { coproc { a=after; }; wait; printf "🎉 <%s>\\n" "$a"; }\na=before; f\n';
+    const result = new Linter().verifyAndFix(
+      source,
+      {
+        files: ['**/*.sh'],
+        plugins: { sh: shPlugin },
+        language: 'sh/sh',
+        rules: { 'sh/prefer-local': 'error' },
+      },
+      { filename: 'script.sh' },
+    );
+    expect(execFileSync('bash', ['-c', result.output], { encoding: 'utf8' })).toBe('🎉 <before>\n');
+    expect(result.messages).toEqual([]);
+    expect(result.output).toBe(source);
+  });
+
   runShellRuleTests('prefer-local', preferLocal, {
     valid: [
       // AC1: declared local/declare/typeset earlier in the function.
@@ -62,6 +82,11 @@ describe('sh/prefer-local', () => {
       {
         name: 'a background group assignment does not shadow an inherited variable',
         code: 'f() { { a=after; } & wait; printf "🎉 日本語 e\u0301 <%s>\\n" "$a"; }\na=before; f\n',
+      },
+      {
+        name: 'a disowned Zsh group does not shadow an inherited variable',
+        code: 'f() { { a=after; } &! wait; printf "<%s>\\n" "$a"; }\na=before; f\n',
+        languageOptions: { dialect: 'zsh' },
       },
 
       // AC1: pipeline elements run in subshells and cannot leak.
@@ -114,6 +139,18 @@ describe('sh/prefer-local', () => {
       },
     ],
     invalid: [
+      {
+        name: 'a top-level coprocess assignment does not exempt a foreground function assignment',
+        code: 'coproc { a=before; }\nf() { a=middle; }\nf\n',
+        output: 'coproc { a=before; }\nf() { local a; a=middle; }\nf\n',
+        errors: [leak('a', 'f', 2, 7)],
+      },
+      {
+        name: 'a top-level background assignment does not exempt a foreground function assignment',
+        code: 'a=before &\nf() { a=middle; }\nf\n',
+        output: 'a=before &\nf() { local a; a=middle; }\nf\n',
+        errors: [leak('a', 'f', 2, 7)],
+      },
       // AC1: plain assignment, read, for.
       {
         name: 'AC1: plain assignment',
