@@ -3,35 +3,46 @@
  * "which shell does this file name?" gets one answer instead of re-deriving it.
  */
 
-import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-analysis';
+const ENV_LONG_OPTIONS = new Map([
+  ['--argv0', 'a'],
+  ['--chdir', 'C'],
+  ['--unset', 'u'],
+  ['--ignore-environment', 'i'],
+  ['--debug', 'v'],
+]);
+const ENV_OPTIONS_WITH_ARGUMENT = new Set(['a', 'C', 'u']);
+const ENV_SIGNAL_OPTIONS = new Set(['--default-signal', '--ignore-signal', '--block-signal']);
 
-const envWrapper = DEFAULT_TRANSPARENT_WRAPPERS.find((spec) => spec.names.includes('env'));
-const ENV_OPTIONS_WITH_ARGUMENT = new Set([...(envWrapper?.argFlags ?? []), '-P']);
-const ENV_OPTIONS_WITHOUT_ARGUMENT = new Set(
-  envWrapper?.noArgFlags?.filter((flag) => flag !== '-0' && flag !== '--null'),
-);
-const ENV_SIGNAL_OPTION = /^--(?:default|ignore|block)-signal(?:=(.*))?$/u;
+/** Linux signal names in numeric order, starting at signal 1. */
+const SIGNAL_NAMES = (
+  'HUP INT QUIT ILL TRAP ABRT BUS FPE KILL USR1 SEGV USR2 PIPE ALRM TERM STKFLT CHLD CONT ' +
+  'STOP TSTP TTIN TTOU URG XCPU XFSZ VTALRM PROF WINCH IO PWR SYS'
+).split(' ');
+const SIGNAL_ALIASES = new Map([
+  ['IOT', 'ABRT'],
+  ['CLD', 'CHLD'],
+  ['POLL', 'IO'],
+]);
+const SIGNALS_WITHOUT_DISPOSITION = new Set([9, 19, 32, 33]);
 
-/** Linux signal names and aliases, independent of the platform running ESLint. */
-const SIGNAL_NAMES = new Set(
-  (
-    'ABRT ALRM BUS CHLD CLD CONT FPE HUP ILL INT IO IOT KILL PIPE POLL PROF PWR QUIT SEGV ' +
-    'STKFLT STOP SYS TERM TRAP TSTP TTIN TTOU URG USR1 USR2 VTALRM WINCH XCPU XFSZ'
-  ).split(' '),
-);
-
-function isSignalSpec(operand: string): boolean {
-  if (operand === '') return true; // GNU env skips empty comma-separated fields.
-  if (!/^[A-Za-z0-9+-]+$/u.test(operand)) return false;
-  const signal = operand.toUpperCase().replace(/^SIG/u, '');
-  if (SIGNAL_NAMES.has(signal)) return true;
+/** GNU operand2sig accepts both signal numbers and shell exit statuses. */
+function signalNumber(operand: string): number | undefined {
+  const uppercase = operand.replace(/[a-z]/gu, (char) => char.toUpperCase());
+  const signal = uppercase.replace(/^SIG/u, '');
   if (/^[0-9]+$/u.test(signal)) {
     const number = Number(signal);
-    return (number >= 1 && number <= 31) || (number >= 34 && number <= 64);
+    if (number > 0x7fffffff) return undefined;
+    const decoded = signal === uppercase ? number & (number >= 0xff ? 0xff : 0x7f) : number;
+    return decoded >= 1 && decoded <= 64 ? decoded : undefined;
   }
-  if (signal === 'RTMIN' || signal === 'RTMAX') return true;
-  const offset = /^(?:RTMIN\+|RTMAX-)([0-9]+)$/u.exec(signal);
-  return offset !== null && Number(offset[1]) <= 30;
+  const realtime = /^(RTMIN|RTMAX)(?:[ \t\n\v\f\r]*([+-]?[0-9]+))?$/u.exec(signal);
+  if (realtime !== null) {
+    const offset = Number(realtime.at(2) ?? '0');
+    const number = (realtime[1] === 'RTMIN' ? 34 : 64) + offset;
+    return number >= 34 && number <= 64 ? number : undefined;
+  }
+  const number = SIGNAL_NAMES.indexOf(SIGNAL_ALIASES.get(signal) ?? signal) + 1;
+  return number === 0 ? undefined : number;
 }
 
 /** A `NAME=value` word, which `env` treats as an environment assignment. */
@@ -51,19 +62,19 @@ const SPLIT_ESCAPES = new Map([
   ['v', '\v'],
 ]);
 
-type EnvWord = string | { readonly mayDisappear: boolean };
+type EnvWord = string | { readonly prefix: string; readonly mayDisappear: boolean };
 
 /** A word made entirely of unquoted expansions can disappear when they are unset. */
 function splitEnvString(text: string): EnvWord[] | undefined {
   const words: EnvWord[] = [];
   let quote: '"' | "'" | undefined;
   let word: string | undefined;
-  let expands = false;
+  let prefix: string | undefined;
   const finishWord = (): void => {
-    if (expands) words.push({ mayDisappear: word === undefined });
+    if (prefix !== undefined) words.push({ prefix, mayDisappear: word === undefined });
     else if (word !== undefined) words.push(word);
     word = undefined;
-    expands = false;
+    prefix = undefined;
   };
 
   for (let index = 0; index < text.length; index++) {
@@ -90,7 +101,7 @@ function splitEnvString(text: string): EnvWord[] | undefined {
       const expansion = /^\$\{[A-Za-z_][A-Za-z0-9_]*\}/u.exec(text.slice(index));
       if (expansion === null) return undefined;
       index += expansion[0].length - 1;
-      expands = true;
+      prefix ??= word ?? '';
     } else {
       word = (word ?? '') + char;
     }
@@ -112,42 +123,81 @@ function basename(path: string): string {
  * still apply (GNU `env -- FOO=1 sh` runs `sh`). The caller handles the
  * split-string option before handing this function individual operands.
  */
-function envCommand(words: readonly EnvWord[]): string | undefined {
+function envCommand(words: readonly EnvWord[], ignoreEnvironment: boolean): string | undefined {
   let index = 0;
+  let emptyDirectory = false;
+  let invalidUnset = false;
+  let invalidDisposition = false;
   for (; index < words.length; index++) {
     const word = words[index];
+    const prefix = typeof word === 'string' ? word : word.prefix;
+    if (!prefix.startsWith('-') || word === '-') break;
     if (typeof word !== 'string') return undefined;
-    if (word === '--' || word === '-') {
+    if (word === '--') {
       index++;
       break;
     }
-    if (!word.startsWith('-')) break;
-    if (ENV_OPTIONS_WITHOUT_ARGUMENT.has(word) || /^-[iv]+$/u.test(word)) continue;
     if (word === '--list-signal-handling') continue;
-    const signalOption = ENV_SIGNAL_OPTION.exec(word);
-    if (signalOption !== null) {
-      if (!(signalOption.at(1) ?? '').split(',').every(isSignalSpec)) return undefined;
-      continue;
+
+    let flags = word.slice(1);
+    let attached: string | undefined;
+    if (word.startsWith('--')) {
+      const equals = word.indexOf('=');
+      const option = equals === -1 ? word : word.slice(0, equals);
+      attached = equals === -1 ? undefined : word.slice(equals + 1);
+      if (ENV_SIGNAL_OPTIONS.has(option)) {
+        if (attached === undefined && option !== '--block-signal') {
+          // A bare disposition option replaces all preceding dispositions and ignores errors.
+          invalidDisposition = false;
+        }
+        for (const entry of attached?.split(',') ?? []) {
+          if (entry === '') continue;
+          const signal = signalNumber(entry);
+          if (signal === undefined) return undefined;
+          if (option === '--block-signal') {
+            if (signal === 32 || signal === 33) return undefined;
+          } else {
+            invalidDisposition ||= SIGNALS_WITHOUT_DISPOSITION.has(signal);
+          }
+        }
+        continue;
+      }
+      const flag = ENV_LONG_OPTIONS.get(option);
+      if (flag === undefined || (attached !== undefined && !ENV_OPTIONS_WITH_ARGUMENT.has(flag)))
+        return undefined;
+      flags = flag;
     }
-    if (ENV_OPTIONS_WITH_ARGUMENT.has(word)) {
-      const argument = words.at(++index);
+
+    for (let position = 0; position < flags.length; position++) {
+      const flag = flags[position];
+      if (flag === 'i') {
+        ignoreEnvironment = true;
+        continue;
+      }
+      if (flag === 'v') continue;
+      if (!ENV_OPTIONS_WITH_ARGUMENT.has(flag)) return undefined;
+      const argument = attached ?? (flags.slice(position + 1) || words.at(++index));
       if (argument === undefined || (typeof argument !== 'string' && argument.mayDisappear))
         return undefined;
-      continue;
+      if (flag === 'C') emptyDirectory = argument === '';
+      if (flag === 'u') {
+        const value = typeof argument === 'string' ? argument : argument.prefix;
+        invalidUnset ||= argument === '' || value.includes('=');
+      }
+      break;
     }
-    if (/^-(?:[iv]*[uCP]).+/u.test(word)) continue;
-    if (
-      word.startsWith('--') &&
-      word.includes('=') &&
-      ENV_OPTIONS_WITH_ARGUMENT.has(word.slice(0, word.indexOf('=')))
-    )
-      continue;
-    return undefined;
   }
+  if (words.at(index) === '-') {
+    ignoreEnvironment = true;
+    index++;
+  }
+  if (emptyDirectory || invalidDisposition || (invalidUnset && !ignoreEnvironment))
+    return undefined;
+
   for (; index < words.length; index++) {
     const operand = words[index];
-    if (typeof operand !== 'string') return undefined;
-    if (!ENV_ASSIGNMENT.test(operand)) return operand;
+    const prefix = typeof operand === 'string' ? operand : operand.prefix;
+    if (!ENV_ASSIGNMENT.test(prefix)) return typeof operand === 'string' ? operand : undefined;
   }
   return undefined;
 }
@@ -177,10 +227,11 @@ export function shebangShell(interpreterSpec: string): string | undefined {
   }
   // The kernel supplies one argument. Only env's split-string form can turn
   // that argument into separate operands such as `bash` and `-e`.
-  const split = /^(?:-[iv]*S|--split-string=)/u.exec(argument);
+  const split = /^(?:-([iv]*)S|--split-string=)/u.exec(argument);
   const singleArgument = argument.replace(/[ \t]+$/u, '');
   if (split === null && /[ \t]/u.test(singleArgument)) return undefined;
   const words = split === null ? [singleArgument] : splitEnvString(argument.slice(split[0].length));
-  const command = words === undefined ? undefined : envCommand(words);
+  const ignoreEnvironment = split?.at(1)?.includes('i') === true;
+  const command = words === undefined ? undefined : envCommand(words, ignoreEnvironment);
   return command === undefined ? undefined : basename(command);
 }
