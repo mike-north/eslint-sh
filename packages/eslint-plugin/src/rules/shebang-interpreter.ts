@@ -3,14 +3,16 @@
  * "which shell does this file name?" gets one answer instead of re-deriving it.
  */
 
-const ENV_LONG_OPTIONS = new Map([
-  ['--argv0', 'a'],
-  ['--chdir', 'C'],
-  ['--unset', 'u'],
-  ['--ignore-environment', 'i'],
-  ['--debug', 'v'],
+import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-analysis';
+
+// The shared wrapper table covers ordinary options. The shebang reader handles
+// GNU argv0 and signal options locally and requires env to execute a command.
+const envWrapper = DEFAULT_TRANSPARENT_WRAPPERS.find((spec) => spec.names.includes('env'));
+const ENV_OPTIONS_WITH_ARGUMENT = new Set([...(envWrapper?.argFlags ?? []), '-a', '--argv0']);
+const ENV_OPTIONS_WITHOUT_ARGUMENT = new Set([
+  ...(envWrapper?.noArgFlags?.filter((flag) => flag !== '-0' && flag !== '--null') ?? []),
+  '--list-signal-handling',
 ]);
-const ENV_OPTIONS_WITH_ARGUMENT = new Set(['a', 'C', 'u']);
 const ENV_SIGNAL_OPTIONS = new Set(['--default-signal', '--ignore-signal', '--block-signal']);
 
 /** Linux signal names in numeric order, starting at signal 1. */
@@ -62,7 +64,8 @@ const SPLIT_ESCAPES = new Map([
   ['v', '\v'],
 ]);
 
-type EnvWord = string | { readonly prefix: string; readonly mayDisappear: boolean };
+type EnvWord =
+  string | { readonly prefix: string; readonly literals: string; readonly mayDisappear: boolean };
 
 /** A word made entirely of unquoted expansions can disappear when they are unset. */
 function splitEnvString(text: string): EnvWord[] | undefined {
@@ -71,8 +74,9 @@ function splitEnvString(text: string): EnvWord[] | undefined {
   let word: string | undefined;
   let prefix: string | undefined;
   const finishWord = (): void => {
-    if (prefix !== undefined) words.push({ prefix, mayDisappear: word === undefined });
-    else if (word !== undefined) words.push(word);
+    if (prefix !== undefined) {
+      words.push({ prefix, literals: word ?? '', mayDisappear: word === undefined });
+    } else if (word !== undefined) words.push(word);
     word = undefined;
     prefix = undefined;
   };
@@ -111,6 +115,16 @@ function splitEnvString(text: string): EnvWord[] | undefined {
   return words;
 }
 
+/** Strip an option spelling that lies entirely before the first expansion. */
+function attachedValue(word: EnvWord, start: number): EnvWord {
+  if (typeof word === 'string') return word.slice(start);
+  return {
+    prefix: word.prefix.slice(start),
+    literals: word.literals.slice(start),
+    mayDisappear: false,
+  };
+}
+
 /** The final path segment of `path` (`/usr/local/bin/bash` → `bash`). */
 function basename(path: string): string {
   return path.slice(path.lastIndexOf('/') + 1);
@@ -128,29 +142,30 @@ function envCommand(words: readonly EnvWord[], ignoreEnvironment: boolean): stri
   let emptyDirectory = false;
   let invalidUnset = false;
   let invalidDisposition = false;
-  for (; index < words.length; index++) {
+  options: for (; index < words.length; index++) {
     const word = words[index];
     const prefix = typeof word === 'string' ? word : word.prefix;
+    if (typeof word !== 'string' && prefix === '') return undefined;
     if (!prefix.startsWith('-') || word === '-') break;
-    if (typeof word !== 'string') return undefined;
     if (word === '--') {
       index++;
       break;
     }
-    if (word === '--list-signal-handling') continue;
 
-    let flags = word.slice(1);
-    let attached: string | undefined;
-    if (word.startsWith('--')) {
-      const equals = word.indexOf('=');
-      const option = equals === -1 ? word : word.slice(0, equals);
-      attached = equals === -1 ? undefined : word.slice(equals + 1);
+    const long = prefix.startsWith('--');
+    const equals = long ? prefix.indexOf('=') : -1;
+    const longValue = equals === -1 ? undefined : attachedValue(word, equals + 1);
+    let flags: string[];
+    if (long) {
+      if (equals === -1 && typeof word !== 'string') return undefined;
+      const option = equals === -1 ? prefix : prefix.slice(0, equals);
       if (ENV_SIGNAL_OPTIONS.has(option)) {
-        if (attached === undefined && option !== '--block-signal') {
+        if (typeof longValue === 'object') return undefined;
+        if (longValue === undefined && option !== '--block-signal') {
           // A bare disposition option replaces all preceding dispositions and ignores errors.
           invalidDisposition = false;
         }
-        for (const entry of attached?.split(',') ?? []) {
+        for (const entry of longValue?.split(',') ?? []) {
           if (entry === '') continue;
           const signal = signalNumber(entry);
           if (signal === undefined) return undefined;
@@ -162,30 +177,33 @@ function envCommand(words: readonly EnvWord[], ignoreEnvironment: boolean): stri
         }
         continue;
       }
-      const flag = ENV_LONG_OPTIONS.get(option);
-      if (flag === undefined || (attached !== undefined && !ENV_OPTIONS_WITH_ARGUMENT.has(flag)))
-        return undefined;
-      flags = flag;
+      flags = [option];
+    } else {
+      flags = Array.from(prefix.slice(1), (flag) => `-${flag}`);
     }
 
     for (let position = 0; position < flags.length; position++) {
       const flag = flags[position];
-      if (flag === 'i') {
-        ignoreEnvironment = true;
+      if (ENV_OPTIONS_WITHOUT_ARGUMENT.has(flag)) {
+        if (longValue !== undefined) return undefined;
+        ignoreEnvironment ||= flag === '-i' || flag === '--ignore-environment';
         continue;
       }
-      if (flag === 'v') continue;
       if (!ENV_OPTIONS_WITH_ARGUMENT.has(flag)) return undefined;
-      const argument = attached ?? (flags.slice(position + 1) || words.at(++index));
+      const attached = long ? longValue : attachedValue(word, position + 2);
+      // An empty short-option suffix would leave the next word in the argument slot.
+      if (!long && typeof attached === 'object' && attached.literals === '') return undefined;
+      const argument = (!long && attached === '' ? undefined : attached) ?? words.at(++index);
       if (argument === undefined || (typeof argument !== 'string' && argument.mayDisappear))
         return undefined;
-      if (flag === 'C') emptyDirectory = argument === '';
-      if (flag === 'u') {
-        const value = typeof argument === 'string' ? argument : argument.prefix;
+      if (flag === '-C' || flag === '--chdir') emptyDirectory = argument === '';
+      if (flag === '-u' || flag === '--unset') {
+        const value = typeof argument === 'string' ? argument : argument.literals;
         invalidUnset ||= argument === '' || value.includes('=');
       }
-      break;
+      continue options;
     }
+    if (typeof word !== 'string') return undefined;
   }
   if (words.at(index) === '-') {
     ignoreEnvironment = true;
@@ -196,8 +214,8 @@ function envCommand(words: readonly EnvWord[], ignoreEnvironment: boolean): stri
 
   for (; index < words.length; index++) {
     const operand = words[index];
-    const prefix = typeof operand === 'string' ? operand : operand.prefix;
-    if (!ENV_ASSIGNMENT.test(prefix)) return typeof operand === 'string' ? operand : undefined;
+    const literals = typeof operand === 'string' ? operand : operand.literals;
+    if (!ENV_ASSIGNMENT.test(literals)) return typeof operand === 'string' ? operand : undefined;
   }
   return undefined;
 }

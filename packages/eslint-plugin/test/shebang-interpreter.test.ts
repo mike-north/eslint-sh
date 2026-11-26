@@ -30,7 +30,7 @@ const gnuEnv =
 /** Check both lint rules against a real executable fixture when GNU env is available. */
 function expectGnuShebang(
   options: string,
-  status: 0 | 125,
+  status: 0 | 1 | 125,
   assignment?: { readonly value: string | undefined; readonly stdout: string },
   splitFlag = '-S',
 ): void {
@@ -61,7 +61,7 @@ function expectGnuShebang(
         rules: { 'sh/require-shebang': 'error', 'sh/shebang-matches-dialect': 'error' },
       }).map((message) => message.messageId),
     ).toEqual(
-      status === 125
+      status !== 0
         ? ['unrecognizedInterpreter']
         : dialect === 'posix'
           ? ['bashShebangPosixDialect']
@@ -140,6 +140,48 @@ describe('shebangShell: env spellings', () => {
       expectGnuShebang(options, 0);
     },
   );
+
+  it.each([
+    '--argv0=shell -u A${ESLINT_SH_TEST_ENV_VALUE}=B',
+    '-u A${ESLINT_SH_TEST_ENV_VALUE}=B',
+    '--unset=A${ESLINT_SH_TEST_ENV_VALUE}=B',
+  ])('rejects a literal equals after an expansion in %s', (options) => {
+    expectGnuShebang(options, 125);
+  });
+
+  it('skips invalid expanded unset operands when env starts with an empty environment', () => {
+    expectGnuShebang('-u A${ESLINT_SH_TEST_ENV_VALUE}=B -i', 0);
+  });
+
+  it.each([
+    '--argv0=shell${ESLINT_SH_TEST_ENV_VALUE}',
+    '--argv0=${ESLINT_SH_TEST_ENV_VALUE}',
+    '-ashell${ESLINT_SH_TEST_ENV_VALUE}',
+    '-a${ESLINT_SH_TEST_ENV_VALUE}shell',
+    '--chdir=/tmp${ESLINT_SH_TEST_ENV_VALUE}',
+    '--unset=A${ESLINT_SH_TEST_ENV_VALUE}',
+    '-uA${ESLINT_SH_TEST_ENV_VALUE}',
+  ])('recognizes Bash after an expansion confined to the attached value in %s', (options) => {
+    expectGnuShebang(options, 0);
+  });
+
+  it('withholds recognition if an empty short-option suffix shifts the command', () => {
+    expectGnuShebang('-a${ESLINT_SH_TEST_ENV_VALUE} bash /bin/false', 1);
+  });
+
+  it('recognizes Bash when an expansion precedes the literal assignment separator', () => {
+    expectGnuShebang('MODE${ESLINT_SH_TEST_ENV_VALUE}=yes', 0, {
+      value: undefined,
+      stdout: '<yes>\n',
+    });
+  });
+
+  it('rejects an expansion that can alter option parsing before an assignment separator', () => {
+    expectGnuShebang('${ESLINT_SH_TEST_ENV_VALUE}MODE=yes', 125, {
+      value: '-u',
+      stdout: '',
+    });
+  });
 
   it.each([
     ['-vS bash', 'clustered verbose and split-string options'],
