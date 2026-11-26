@@ -16,6 +16,7 @@ import {
   isShellComment,
   projectedComments,
   projectedCoordinates,
+  someShellNode,
   syntaxForNode,
   traverseShell,
   viewForSyntax,
@@ -37,8 +38,8 @@ import type {
   SourceLocation,
   TraversalStep,
 } from '@eslint/core';
-import { SYNTAX_INTERFACES, printSync } from 'sh-ast';
-import type { Node as SyntaxNode, PrintOptions, Stmt, SyntaxPos } from 'sh-ast';
+import { DashHdoc, Hdoc, SYNTAX_INTERFACES, printSync } from 'sh-ast';
+import type { Node as SyntaxNode, PrintOptions, Redirect, Stmt, SyntaxPos } from 'sh-ast';
 import type {
   Argv0Resolution,
   CommandSite,
@@ -57,42 +58,51 @@ import type { CommandSiteIndex, ShellCommandInventory } from './command-resoluti
 import { resolveWord } from './word-resolution.js';
 
 /**
- * Refuses edited syntax whose string or byte values the upstream printer treats as layout.
- * Checking the edited tree also catches controls introduced by a rule, without refusing ordinary
- * text edits elsewhere in a file. The input filename is metadata, never printer output.
- * Iteration tolerates shared/cyclic records; sh-ast still validates
- * the printable syntax itself.
+ * Subtree edits must cover the original heredoc extents. The printer emits a
+ * heredoc's body and delimiter even when the parser ends the target at its
+ * header. An empty heredoc has no body position to establish its extent.
  */
-// format.ts's refusePrinterControlCharacters independently guards the formatter's source text.
-function refusePrinterControlCharacters(root: SyntaxNode): void {
-  const pending: unknown[] = [root.Type === 'File' ? { ...root, Name: '' } : root];
+function heredocsFitReplacement(target: ShNode, edited: SyntaxNode): boolean {
+  const [start, end] = target.range;
+  const originalOffsets = new Set<number>();
+  const hasDeferredHeredoc = someShellNode(target, (node) => {
+    if (node.type !== 'Redirect' || (node.op !== Hdoc && node.op !== DashHdoc)) return false;
+    if (node.hdoc === undefined || node.range[0] < start || node.range[1] > end) return true;
+    const original = syntaxForNode(node);
+    if (original?.Type !== 'Redirect') return true;
+    originalOffsets.add(original.OpPos.Offset);
+    return false;
+  });
+  if (hasDeferredHeredoc) return false;
+
+  // Edited records carry their original positions. Each printed heredoc must
+  // match a source redirect within the replacement range.
+  const pending: unknown[] = [edited];
   const seen = new Set<object>();
   while (pending.length > 0) {
     const current = pending.pop();
-    const unsafe =
-      (typeof current === 'string' && /[\v\f]/u.test(current)) ||
-      (current instanceof Uint8Array && current.some((byte) => byte === 0x0b || byte === 0x0c));
-    if (unsafe) {
-      throw Object.assign(
-        new TypeError(
-          'cannot print a text fix containing literal vertical tabs and form feeds: ' +
-            'the printer changes their value',
-        ),
-        { code: 'ESLINT_SH_PRINT_UNSAFE_TEXT' },
-      );
-    }
-    // A checked byte-valued string is a leaf; its individual numbers are not syntax children.
-    if (current instanceof Uint8Array) {
+    if (
+      current === null ||
+      typeof current !== 'object' ||
+      current instanceof Uint8Array ||
+      seen.has(current)
+    ) {
       continue;
     }
-    if (current !== null && typeof current === 'object' && !seen.has(current)) {
-      seen.add(current);
-      const children: unknown[] = Object.values(current);
-      for (const child of children) {
-        pending.push(child);
+    seen.add(current);
+    if ('Type' in current && current.Type === 'Redirect') {
+      const redirect = current as Partial<Redirect>;
+      if (redirect.Op === Hdoc || redirect.Op === DashHdoc) {
+        const offset = redirect.OpPos?.Offset;
+        if (offset === undefined || !originalOffsets.has(offset)) return false;
       }
     }
+    const children: unknown[] = Object.values(current);
+    for (const child of children) {
+      pending.push(child);
+    }
   }
+  return true;
 }
 
 /**
@@ -853,6 +863,8 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    * The range is `node.range`, except that a `File` root replaces the whole
    * text (`[0, text.length]`) whatever `node` is, which allows whole-file
    * regeneration. `options` is passed to `printSync` unchanged.
+   * Use a `File` root when a heredoc extends beyond the target range or the
+   * parser supplies no body extent within that range.
    *
    * The printer formats; it does not replay the source. Its output starts at
    * column 0 and indents nested lines with upstream's indentation (tabs by
@@ -879,8 +891,8 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    * @throws TypeError with `ESLINT_SH_FOREIGN_VIEW_NODE` when `node` has no original record in this file (see
    * {@link ShellSourceCode.getEditableSyntax}), when `edited` is not a
    * printable root (`ESLINT_SH_PRINT_ROOT`; the message names its type), or when the printer's output
-   * is not valid UTF-8 (`ESLINT_SH_PRINT_ENCODING`), or the edited syntax contains literal vertical tabs or
-   * form feeds that the printer cannot preserve (`ESLINT_SH_PRINT_UNSAFE_TEXT`). Non-UTF-8 output comes back
+   * is not valid UTF-8 (`ESLINT_SH_PRINT_ENCODING`), or a subtree replacement cannot cover the original
+   * or edited heredocs (`ESLINT_SH_PRINT_HEREDOC_RANGE`). Non-UTF-8 output comes back
    * from `printSync` as a `Uint8Array` and is never decoded lossily into a fix.
    * @throws `PrintError` (`SH_AST_SYNTAX_PRINT`), `PrintPanicError` (`SH_AST_SYNTAX_PRINT_PANIC`),
    * or `InputError` (`SH_AST_SYNTAX_INPUT`), passed through unchanged from sh-ast, when upstream's
@@ -894,7 +906,6 @@ export class ShellSourceCode extends TextSourceCodeBase<{
     const original = this.#originalSyntaxFor(node);
     const rootType = printableRootType(edited);
     const root = edited.Type === 'Stmt' ? { ...edited, Comments: null } : edited;
-    refusePrinterControlCharacters(root);
     const printed = printSync(root, options);
     if (typeof printed !== 'string') {
       throw Object.assign(
@@ -907,6 +918,14 @@ export class ShellSourceCode extends TextSourceCodeBase<{
     }
     if (rootType === 'File') {
       return { range: [0, this.text.length], text: printed };
+    }
+    if (!heredocsFitReplacement(node, root)) {
+      throw Object.assign(
+        new TypeError(
+          'cannot print a subtree fix without its complete heredocs; print a File instead',
+        ),
+        { code: 'ESLINT_SH_PRINT_HEREDOC_RANGE' },
+      );
     }
     const dropsTerminator =
       edited.Type === 'Stmt' &&

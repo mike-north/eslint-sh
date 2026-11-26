@@ -21,8 +21,8 @@ This rule reads line 1 of the file and reports two problems:
   accepted two ways:
   - by absolute path: `#!/bin/bash`, `#!/usr/local/bin/bash`, with any arguments after it;
   - through `env` named by absolute path: `#!/usr/bin/env bash`,
-    `#!/usr/bin/env -S bash -e`. The rule skips `env` options, their arguments and
-    `NAME=value` assignments to find the command `env` runs.
+    `#!/usr/bin/env -S bash -e`. Use `-S` to pass options, `NAME=value` assignments,
+    or shell arguments. Without it, `#!/usr/bin/env bash -e` names one command, `bash -e`.
 
   The space-separated long form `#!/usr/bin/env --split-string bash -eu` is reported:
   GNU env receives `--split-string bash -eu` as one option name and rejects it. GNU
@@ -51,7 +51,8 @@ For `missingShebang`, the fix inserts one line above line 1. The interpreter com
 | `zsh`              | `#!/usr/bin/env zsh`         | `#!/bin/zsh`                      |
 | `bats`             | `#!/usr/bin/env bats`        | `#!/bin/bats`                     |
 
-The inserted line ends with the file's own line break (`\r\n` in a CRLF file). For an empty
+The inserted line starts at byte zero and ends with LF, including in a CRLF file. The fix removes
+a leading UTF-8 byte order mark and preserves the original body and its line endings. For an empty
 file the fix produces exactly the shebang line and a newline.
 
 `unrecognizedInterpreter` has no fix. The file names some other interpreter, and choosing a

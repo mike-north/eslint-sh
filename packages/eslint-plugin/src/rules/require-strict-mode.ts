@@ -136,10 +136,12 @@ export const requireStrictMode = createRule<[RequireStrictModeOptions], 'missing
                 const eol = lineBreakOf(text);
                 if (!text.startsWith('#!'))
                   return fixer.insertTextBeforeRange([0, 0], prologue + eol);
-                const shebangEnd = text.search(/\r\n|\n|\r/u);
-                return shebangEnd === -1
-                  ? fixer.insertTextAfterRange([0, text.length], eol + prologue)
-                  : fixer.insertTextAfterRange([0, shebangEnd], eol + prologue);
+                const shebangBreak = /\r\n|\n|\r/u.exec(text);
+                if (shebangBreak === null) {
+                  return fixer.insertTextAfterRange([0, text.length], eol + prologue);
+                }
+                const bodyStart = shebangBreak.index + shebangBreak[0].length;
+                return fixer.insertTextBeforeRange([bodyStart, bodyStart], prologue + eol);
               }
             : null,
         });

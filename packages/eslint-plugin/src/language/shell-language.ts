@@ -27,6 +27,14 @@ const mutableShellVisitorKeys: Record<string, string[]> = Object.fromEntries(
   Object.entries(shellVisitorKeys).map(([type, keys]) => [type, [...keys]]),
 );
 
+/** ESLint tracks the BOM separately from the source text and its coordinates. */
+const sourcesWithBOM = new WeakSet<ShellSourceCode>();
+
+/** Whether the file had a BOM before ESLint stripped it. @internal */
+export function sourceHasBOM(sourceCode: ShellSourceCode): boolean {
+  return sourcesWithBOM.has(sourceCode);
+}
+
 /**
  * Strip the exact upstream filename/position prefix ESLint renders separately.
  * Upstream formats saturated line/column components as `?`; the source byte
@@ -194,7 +202,7 @@ export class ShellLanguage implements Language {
     parseResult: OkParseResult<ShellFile>,
     context: { languageOptions: ShellLanguageOptions },
   ): ShellSourceCode {
-    return new ShellSourceCode({
+    const sourceCode = new ShellSourceCode({
       text: file.body as string,
       ast: parseResult.ast,
       directivePrefix: context.languageOptions.directivePrefix ?? 'eslint',
@@ -203,5 +211,7 @@ export class ShellLanguage implements Language {
         ? {}
         : { minBashVersion: context.languageOptions.minBashVersion }),
     });
+    if (file.bom) sourcesWithBOM.add(sourceCode);
+    return sourceCode;
   }
 }

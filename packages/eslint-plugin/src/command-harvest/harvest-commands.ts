@@ -32,7 +32,7 @@ import type { WrapperSpec } from 'sh-analysis';
 import type { ShellCommandSite, ShellCommandUncertainty } from '../language/command-resolution.js';
 import type { ShellSourceCode } from '../language/shell-source-code.js';
 import { walkShell } from '../language/syntax-view.js';
-import type { ShellNode } from '../language/syntax-view.js';
+import type { ShellNode, ShellNodeOf } from '../language/syntax-view.js';
 import { builtinsForDialect } from './builtins/index.js';
 
 /**
@@ -48,6 +48,8 @@ export interface HarvestCommandsOptions {
    * Defaults to `DEFAULT_TRANSPARENT_WRAPPERS`.
    */
   readonly transparentWrappers?: readonly WrapperSpec[];
+  /** Whether an invocation of a name defined in the file can be excluded. */
+  readonly excludeFunction?: (name: string, site: ShellCommandSite) => boolean;
 }
 
 /**
@@ -81,6 +83,13 @@ export interface CommandHarvest {
   readonly uncertainties: readonly ShellCommandUncertainty[];
 }
 
+/** The names introduced by one declaration, including zsh's multi-name form. @internal */
+export function functionNames(node: ShellNodeOf<'FuncDecl'>): readonly string[] {
+  const names = node.names.map((lit) => lit.value);
+  if (node.name) names.push(node.name.value);
+  return names;
+}
+
 /**
  * The names of every function the file defines, anywhere in it (top level,
  * nested in another function, inside a conditional, …). Position is not read,
@@ -95,8 +104,7 @@ export function definedFunctionNames(sourceCode: ShellSourceCode): ReadonlySet<s
   const names = new Set<string>();
   walkShell(sourceCode.ast, (node) => {
     if (node.type !== 'FuncDecl') return;
-    if (node.name) names.add(node.name.value);
-    for (const lit of node.names) names.add(lit.value);
+    for (const name of functionNames(node)) names.add(name);
   });
   return names;
 }
@@ -119,7 +127,7 @@ function wordNodeAt(site: ShellCommandSite, index: number): ShellNode {
  *
  * - dynamic words, which name no knowable command;
  * - builtins of the file's dialect (`sourceCode.dialect`);
- * - functions the file defines anywhere.
+ * - functions the file defines anywhere, subject to `options.excludeFunction`.
  *
  * @throws `ShAnalyzeMaxDepthError` (`SH_ANALYSIS_MAX_DEPTH`, from `sh-analysis`) when the file's
  * nesting exceeds analysis's recursion guard: a partial harvest would miss
@@ -142,7 +150,8 @@ export function harvestCommands(
     for (const [position, word] of chain.entries()) {
       if (!word.static) continue;
       const name = word.text;
-      if (harvested.has(name) || builtins.has(name) || functions.has(name)) continue;
+      if (harvested.has(name) || builtins.has(name)) continue;
+      if (functions.has(name) && (options.excludeFunction?.(name, site) ?? true)) continue;
       harvested.set(name, { name, node: wordNodeAt(site, chainIndices[position]), site });
     }
   }

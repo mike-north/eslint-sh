@@ -5,12 +5,15 @@
  */
 
 /**
- * The line break an edit to `text` writes: the file's first line break, so a
- * CRLF file stays CRLF, or `\n` when `text` has none.
+ * The line break a body edit writes. A kernel-facing LF shebang can precede
+ * a CRLF body, so use the next break in that case. The default is LF.
  * @internal
  */
 export function lineBreakOf(text: string): string {
-  return /\r\n|\n|\r/u.exec(text)?.[0] ?? '\n';
+  const breaks = /\r\n|\n|\r/gu;
+  const first = breaks.exec(text)?.[0];
+  const body = first === '\n' && text.startsWith('#!') ? breaks.exec(text)?.[0] : first;
+  return body ?? '\n';
 }
 
 /**

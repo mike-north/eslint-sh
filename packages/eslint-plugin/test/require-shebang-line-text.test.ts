@@ -2,8 +2,7 @@
  * `sh/require-shebang`: how the rule reads the text of line 1 and the file's
  * line breaks. A U+FEFF character counts as a byte order mark only at the very
  * start of the file; the shebang quoted in an `unrecognizedInterpreter` report
- * leaves out trailing whitespace; and the inserted shebang ends with the
- * file's own line break, which is the break that ends line 1.
+ * leaves out trailing whitespace, and the inserted shebang ends with LF.
  *
  * Locations are counted by hand from each fixture (1-based columns,
  * `endColumn` exclusive); a report spans line 1 in full.
@@ -44,7 +43,7 @@ describe('sh/require-shebang: line 1 text', () => {
         ],
       },
       {
-        name: 'the inserted line break is the one ending line 1, not a later CRLF',
+        name: 'the inserted line ends with LF when later lines use CRLF',
         code: 'echo a\necho b\r\n',
         errors: [
           {

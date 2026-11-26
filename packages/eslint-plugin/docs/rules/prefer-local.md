@@ -36,6 +36,7 @@ What the rule does not report:
   allowed.
 - Anything in a subshell `( … )`, a command substitution `$( … )` or a process substitution, and
   functions whose body is a subshell (`f() ( … )`): those run in a child process, so nothing leaks.
+- Assignments in a background job, such as `x=1 &` or `{ x=1; } &`, are isolated from the enclosing function.
 - Anything in a pipeline element, such as `echo hi | read x` or `ls | while read -r line; do …; done`.
   Pipeline elements run in subshells, so the assignment is lost rather than leaked. The exception is
   a file that enables `shopt -s lastpipe` (anywhere in the file): the **last** element of each

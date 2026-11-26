@@ -556,6 +556,20 @@ describe('sh/no-unused-declarations', () => {
       expect(result.messages).toEqual([]);
     });
 
+    it.each([
+      ['before the same-named function is defined', '# uses: date\ndate +%s\ndate() { :; }\n'],
+      [
+        'after a conditional same-named function definition',
+        '# 🎉 日本語 e\u0301\n# uses: date\nif false; then date() { :; }; fi\ndate +%s\n',
+      ],
+      [
+        'inside a function called before the same-named function is defined',
+        '# uses: date\nclock() { date +%s; }\nclock\ndate() { :; }\n',
+      ],
+    ])('keeps an external dependency called %s', (_, source) => {
+      expect(fixWithPragma(source)).toEqual({ fixed: false, messages: [], output: source });
+    });
+
     it('criterion 6: CRLF — an all-unused line goes with its CRLF', () => {
       const result = fixWithPragma('#!/bin/bash\r\n# uses: jq curl\r\necho hi\r\n');
       expect(result.output).toBe('#!/bin/bash\r\necho hi\r\n');

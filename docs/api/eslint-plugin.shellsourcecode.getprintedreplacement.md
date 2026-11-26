@@ -6,7 +6,7 @@
 
 Prints `edited` with sh-ast's `printSync` and pairs the text with the source range it replaces, so a printed fix is `fix: (fixer) => fixer.replaceTextRange(r.range, r.text)`<!-- -->. `edited` is usually a copy from [ShellSourceCode.getEditableSyntax()](./eslint-plugin.shellsourcecode.geteditablesyntax.md) of `node` or of one of its ancestors.
 
-The range is `node.range`<!-- -->, except that a `File` root replaces the whole text (`[0, text.length]`<!-- -->) whatever `node` is, which allows whole-file regeneration. `options` is passed to `printSync` unchanged.
+The range is `node.range`<!-- -->, except that a `File` root replaces the whole text (`[0, text.length]`<!-- -->) whatever `node` is, which allows whole-file regeneration. `options` is passed to `printSync` unchanged. Use a `File` root when a heredoc extends beyond the target range or the parser supplies no body extent within that range.
 
 The printer formats; it does not replay the source. Its output starts at column 0 and indents nested lines with upstream's indentation (tabs by default, `Indent` spaces when `options.Indent` is set). Replacing a multi-line root nested inside other code, such as an `if` statement in a function body, therefore keeps the shell meaning but may change the formatting of its lines. Use a `Word` or `WordPart` root for a surgical fix that leaves the surrounding source as written.
 
@@ -97,7 +97,7 @@ The range to replace and the printed text to put there.
 
 ## Exceptions
 
-TypeError with `ESLINT_SH_FOREIGN_VIEW_NODE` when `node` has no original record in this file (see [ShellSourceCode.getEditableSyntax()](./eslint-plugin.shellsourcecode.geteditablesyntax.md)<!-- -->), when `edited` is not a printable root (`ESLINT_SH_PRINT_ROOT`<!-- -->; the message names its type), or when the printer's output is not valid UTF-8 (`ESLINT_SH_PRINT_ENCODING`<!-- -->), or the edited syntax contains literal vertical tabs or form feeds that the printer cannot preserve (`ESLINT_SH_PRINT_UNSAFE_TEXT`<!-- -->). Non-UTF-8 output comes back from `printSync` as a `Uint8Array` and is never decoded lossily into a fix.
+TypeError with `ESLINT_SH_FOREIGN_VIEW_NODE` when `node` has no original record in this file (see [ShellSourceCode.getEditableSyntax()](./eslint-plugin.shellsourcecode.geteditablesyntax.md)<!-- -->), when `edited` is not a printable root (`ESLINT_SH_PRINT_ROOT`<!-- -->; the message names its type), or when the printer's output is not valid UTF-8 (`ESLINT_SH_PRINT_ENCODING`<!-- -->), or a subtree replacement cannot cover the original or edited heredocs (`ESLINT_SH_PRINT_HEREDOC_RANGE`<!-- -->). Non-UTF-8 output comes back from `printSync` as a `Uint8Array` and is never decoded lossily into a fix.
 
 `PrintError` (`SH_AST_SYNTAX_PRINT`<!-- -->), `PrintPanicError` (`SH_AST_SYNTAX_PRINT_PANIC`<!-- -->), or `InputError` (`SH_AST_SYNTAX_INPUT`<!-- -->), passed through unchanged from sh-ast, when upstream's printer fails for `edited` or `options`<!-- -->.
 

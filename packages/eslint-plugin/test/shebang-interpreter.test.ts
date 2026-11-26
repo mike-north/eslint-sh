@@ -15,7 +15,7 @@ import { verifyShell } from './helpers.js';
 
 describe('shebangShell: env spellings', () => {
   it('takes the word after -- as the command, even when it starts with a dash', () => {
-    expect(shebangShell('/usr/bin/env -- -bash')).toBe('-bash');
+    expect(shebangShell('/usr/bin/env -S -- -bash')).toBe('-bash');
   });
 
   it('reads the command from an attached --split-string= value', () => {
@@ -31,15 +31,15 @@ describe('shebangShell: env spellings', () => {
   });
 
   it('skips NAME=value assignments that follow --, as GNU env applies them', () => {
-    expect(shebangShell('/usr/bin/env -- FOO=1 BAR=2 bash')).toBe('bash');
+    expect(shebangShell('/usr/bin/env -S -- FOO=1 BAR=2 bash')).toBe('bash');
   });
 
   it('names no command when only assignments follow --', () => {
-    expect(shebangShell('/usr/bin/env -- FOO=1')).toBeUndefined();
+    expect(shebangShell('/usr/bin/env -S -- FOO=1')).toBeUndefined();
   });
 
-  it('lets sh/require-shebang accept `#!/usr/bin/env -- FOO=1 bash`', () => {
-    const messages = verifyShell('#!/usr/bin/env -- FOO=1 bash\necho hi\n', {
+  it('lets sh/require-shebang accept `#!/usr/bin/env -S -- FOO=1 bash`', () => {
+    const messages = verifyShell('#!/usr/bin/env -S -- FOO=1 bash\necho hi\n', {
       rules: { 'sh/require-shebang': 'error' },
     });
     expect(messages).toEqual([]);

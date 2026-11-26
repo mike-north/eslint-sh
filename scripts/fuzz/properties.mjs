@@ -18,7 +18,7 @@
  *   with its `range`. A character here is a code point; graphemes are
  *   outside the language's coordinate contract (see
  *   `packages/eslint-plugin/src/language/source-coordinates.ts`).
- * - `line-ending`: an edit to a CRLF file writes no bare `\n`, and an edit
+ * - `line-ending`: an edit to a CRLF body writes no bare `\n`, and an edit
  *   to an LF file writes no `\r`.
  * - `edit-parses`: every fix and every suggestion, applied alone, and the
  *   whole `--fix` output, still parse under the program's dialect.
@@ -165,6 +165,11 @@ export function lineEndingProblem(ending, text) {
   if (ending === 'crlf' && /(?:^|[^\r])\n/u.test(text)) return 'writes a bare \\n into a CRLF file';
   if (ending === 'lf' && text.includes('\r')) return 'writes a \\r into an LF file';
   return null;
+}
+
+/** The kernel-facing line uses LF even when the shell body uses CRLF. */
+function withoutLfShebang(text) {
+  return text.replace(/^#![^\r\n]+\n/u, '');
 }
 
 /** A short, single-line excerpt of a value for a failure report. */
@@ -351,7 +356,11 @@ export async function createChecker({ runShells = true } = {}) {
               `${kind}-range`,
               `${where}: ${problem}; edit ${excerpt(edit)}`,
             );
-          const endingProblem = lineEndingProblem(sourceEnding, edit.text);
+          const insertsShebang = ruleId === 'sh/require-shebang' && from === 0 && to === 0;
+          const endingProblem = lineEndingProblem(
+            sourceEnding,
+            insertsShebang ? withoutLfShebang(edit.text) : edit.text,
+          );
           if (endingProblem)
             fail('line-ending', ruleId, kind, `${where}: ${endingProblem}; edit ${excerpt(edit)}`);
         }
@@ -505,7 +514,8 @@ export async function createChecker({ runShells = true } = {}) {
     const fixed = fixLoop(text, first.messages, MAX_AUTOFIX_PASSES);
     if (fixed === null) return { failures, stats };
     const output = fixed.output;
-    if (ending === 'crlf' && /(?:^|[^\r])\n/u.test(output)) {
+    const outputBody = text.startsWith('#!') ? output : withoutLfShebang(output);
+    if (ending === 'crlf' && /(?:^|[^\r])\n/u.test(outputBody)) {
       fail('line-ending', '(fix-all)', 'fix-all', 'the --fix output has a bare \\n in a CRLF file');
     } else if (ending === 'lf' && output.includes('\r')) {
       fail('line-ending', '(fix-all)', 'fix-all', 'the --fix output has a \\r in an LF file');

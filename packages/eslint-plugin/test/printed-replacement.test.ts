@@ -19,6 +19,7 @@
  * @see https://github.com/mike-north/sh-ast/tree/main/packages/sh-ast#editing-and-printing
  * @see https://pkg.go.dev/mvdan.cc/sh/v3/syntax#Printer.Print
  */
+import { execFileSync } from 'node:child_process';
 import { Linter } from 'eslint';
 import type { Linter as LinterNS } from 'eslint';
 import { describe, expect, it } from 'vitest';
@@ -429,7 +430,7 @@ describe('criterion 2: getPrintedReplacement prints an edited copy into a fix', 
 
 describe('criterion 2: Stmt roots replace exactly the statement range', () => {
   /** A rule that edits a copy of the first top-level statement with `edit` and replaces it. */
-  function firstStatementRule(edit: (stmt: Node) => void) {
+  function firstStatementRule(edit?: (stmt: Node) => void) {
     return (context: ITestContext): Visitors => ({
       File() {
         const { sourceCode } = context;
@@ -438,7 +439,7 @@ describe('criterion 2: Stmt roots replace exactly the statement range', () => {
           return;
         }
         const copy = sourceCode.getEditableSyntax(node);
-        edit(copy);
+        edit?.(copy);
         const { range, text } = sourceCode.getPrintedReplacement(node, copy);
         if (sourceCode.text.slice(range[0], range[1]) !== text) {
           context.report({ node, message: 'rewrite', fix: (f) => f.replaceTextRange(range, text) });
@@ -461,6 +462,61 @@ describe('criterion 2: Stmt roots replace exactly the statement range', () => {
     const fixed = fix('a; b\n', firstStatementRule(renameCommand));
     expect(fixed.output).toBe('c; b\n');
     expect(commandWords(fixed.output)).toEqual([['c'], ['b']]);
+  });
+
+  it.each([
+    [
+      'a same-line command',
+      "cat <<EOF; printf 'separate\\n'\n🎉 日本語 e\u0301\nEOF\nprintf 'after\\n'\n",
+      '🎉 日本語 e\u0301\nseparate\nafter\n',
+      [['cat'], ['printf', 'separate\\n'], ['printf', 'after\\n']],
+    ],
+    [
+      'a pipeline',
+      "# 🎉 日本語 e\u0301\ncat <<EOF | cat\nbody\nEOF\nprintf 'after\\n'\n",
+      'body\nafter\n',
+      [['cat'], ['cat'], ['printf', 'after\\n']],
+    ],
+  ])('refuses printing a deferred heredoc that would corrupt %s', (_, source, stdout, words) => {
+    expect(() => verify(source, firstStatementRule())).toThrow(
+      expect.objectContaining({ code: 'ESLINT_SH_PRINT_HEREDOC_RANGE' }),
+    );
+
+    const result = fix(source, (context) => ({
+      File(node) {
+        const { sourceCode } = context;
+        const copy = sourceCode.getEditableSyntax(node);
+        const { range, text } = sourceCode.getPrintedReplacement(node, copy);
+        if (sourceCode.text !== text) {
+          context.report({
+            node,
+            message: 'reformat',
+            fix: (f) => f.replaceTextRange(range, text),
+          });
+        }
+      },
+    }));
+    expect(result.messages).toEqual([]);
+    expect(commandWords(result.output)).toEqual(words);
+    expect(execFileSync('bash', ['-c', result.output], { encoding: 'utf8' })).toBe(stdout);
+  });
+
+  it('prints a compound statement whose range contains the heredoc and its closing delimiter', () => {
+    const source = '{\n  cat <<EOF\n🎉 日本語 e\u0301\nEOF\n}; echo after\n';
+    const result = fix(source, firstStatementRule());
+    expect(result.output).toBe('{\n\tcat <<EOF\n🎉 日本語 e\u0301\nEOF\n}; echo after\n');
+    expect(execFileSync('bash', ['-c', result.output], { encoding: 'utf8' })).toBe(
+      '🎉 日本語 e\u0301\nafter\n',
+    );
+  });
+
+  it.each([
+    ['an empty deferred heredoc', 'cat <<EOF\nEOF\nprintf done\n'],
+    ['a deferred heredoc on CRLF input', '# 🎉\r\ncat <<EOF | cat\r\nbody\r\nEOF\r\n'],
+  ])('refuses printing %s outside the statement range', (_, source) => {
+    expect(() => verify(source, firstStatementRule())).toThrow(
+      expect.objectContaining({ code: 'ESLINT_SH_PRINT_HEREDOC_RANGE' }),
+    );
   });
 
   it('keeps a `;` terminator inside an if condition', () => {
@@ -518,6 +574,21 @@ describe('criterion 2: Stmt roots replace exactly the statement range', () => {
     expect(commentsAfter).toBe(2);
   });
 });
+
+it.each(['\v', '\f'])(
+  'printed word fixes preserve literal control %j in quoted text',
+  (control) => {
+    const source = `printf '%s' 'old 🎉 日本語 e\u0301${control}end'\n`;
+    const result = fix(
+      source,
+      quotedWordRule((value) => value.replace('old', 'new')),
+    );
+    expect(result).toEqual({ fixed: true, messages: [], output: source.replace('old', 'new') });
+    expect(execFileSync('bash', ['-c', result.output], { encoding: 'utf8' })).toBe(
+      `new 🎉 日本語 e\u0301${control}end`,
+    );
+  },
+);
 
 describe('criterion 4: multibyte text, identical occurrences and CRLF source', () => {
   it('rewrites a word containing emoji, CJK and a combining mark after the same characters', () => {

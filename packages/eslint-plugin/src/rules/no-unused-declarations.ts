@@ -31,7 +31,8 @@
  *   (`../command-harvest/harvest-commands.ts`), with the wrapper table built
  *   by the same `harvestWrapperTable` from the same inputs as
  *   `no-undeclared-commands`, so a command that rule calls used is never
- *   reported here.
+ *   reported here. A function namesake also counts as possibly external
+ *   unless a direct top-level definition precedes the direct top-level call.
  * - **Used as an argument.** A name is also used when it is the complete
  *   static text of any argument word of any command, because many commands
  *   run their arguments (`xargs jq`, `find -exec jq {} \;`, `watch jq`).
@@ -72,9 +73,10 @@ import type { RuleTextEditor } from '@eslint/core';
 import type { Argv0Resolution, WordResolution, WrapperSpec } from 'sh-analysis';
 
 import { resolveTransparentWrappers } from './resolve-transparent-wrappers.js';
-import { harvestCommands } from '../command-harvest/harvest-commands.js';
+import { functionNames, harvestCommands } from '../command-harvest/harvest-commands.js';
 import { harvestWrapperTable } from '../command-harvest/wrapper-table.js';
 import type { ShellCommandSite } from '../language/command-resolution.js';
+import type { ShellSourceCode } from '../language/shell-source-code.js';
 import { createRule } from './create-rule.js';
 import type {
   FileDeclaredCommand,
@@ -229,6 +231,18 @@ function namesFor(text: string): readonly string[] {
   return base === null ? [text] : [text, base];
 }
 
+/** Only direct, synchronous top-level definitions give us a source-order guarantee. */
+function topLevelFunctionEnds(sourceCode: ShellSourceCode): ReadonlyMap<string, number> {
+  const ends = new Map<string, number>();
+  for (const stmt of sourceCode.ast.stmts) {
+    if (stmt.cmd?.type !== 'FuncDecl' || stmt.background || stmt.coprocess || stmt.disown) continue;
+    for (const name of functionNames(stmt.cmd)) {
+      if (!ends.has(name)) ends.set(name, stmt.range[1]);
+    }
+  }
+  return ends;
+}
+
 /**
  * How a report names where an out-of-script declaration lives: `path:line`
  * (or `path` when the line is unknown) for a file, the description for a
@@ -297,7 +311,18 @@ export const noUnusedDeclarations = createRule<
         if (sites.some((site) => runsUnknownCode(site, completenessWrappers))) return;
 
         const used = new Set<string>();
-        for (const name of harvestCommands(sourceCode, { transparentWrappers }).commands.keys()) {
+        const functionEnds = topLevelFunctionEnds(sourceCode);
+        const harvest = harvestCommands(sourceCode, {
+          transparentWrappers,
+          excludeFunction(name, site) {
+            const end = functionEnds.get(name);
+            if (end === undefined || end > site.node.range[0]) return false;
+            // A nested call can run earlier than its source position suggests.
+            const stmt = sourceCode.getParent(site.node);
+            return stmt?.type === 'Stmt' && sourceCode.getParent(stmt) === sourceCode.ast;
+          },
+        });
+        for (const name of harvest.commands.keys()) {
           for (const each of namesFor(name)) used.add(each);
         }
         for (const site of sites) {

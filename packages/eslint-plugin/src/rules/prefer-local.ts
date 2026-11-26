@@ -209,7 +209,8 @@ function enablesLastpipe(root: ShellNode, sourceCode: ShellSourceCode): boolean 
 
 /**
  * Every binding in `root`'s own scope, in source order. Nested function
- * definitions and isolated scopes (subshells, substitutions) are not entered.
+ * definitions and isolated scopes (subshells, substitutions, background jobs)
+ * are not entered.
  * Pipeline elements run in subshells, so only the last element of a pipeline
  * is entered, and only when `lastpipe` is enabled.
  */
@@ -219,6 +220,7 @@ function scopeBindings(root: ShellNode, sourceCode: ShellSourceCode, lastpipe: b
   const pending: ShellNode[] = [root];
   for (let node = pending.pop(); node !== undefined; node = pending.pop()) {
     if (node.type === 'FuncDecl' || ISOLATED_SCOPES.has(node.type)) continue;
+    if (node.type === 'Stmt' && node.background) continue;
     if (node.type === 'BinaryCmd' && PIPE_OPS.has(node.op)) {
       if (lastpipe && node.y !== undefined) pending.push(node.y);
       continue;

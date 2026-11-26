@@ -55,6 +55,14 @@ describe('sh/prefer-local', () => {
         code: 'f() {\n  (x=1)\n  echo $(y=2)\n}\n',
       },
       { name: 'AC1: a subshell-bodied function cannot leak', code: 'f() ( x=1 )\n' },
+      {
+        name: 'a background assignment does not shadow an inherited variable',
+        code: 'f() { a=after & wait; printf "<%s>\\n" "$a"; }\na=before; f\n',
+      },
+      {
+        name: 'a background group assignment does not shadow an inherited variable',
+        code: 'f() { { a=after; } & wait; printf "🎉 日本語 e\u0301 <%s>\\n" "$a"; }\na=before; f\n',
+      },
 
       // AC1: pipeline elements run in subshells and cannot leak.
       { name: 'AC1: read as the last pipeline element', code: 'f() {\n  echo hi | read x\n}\n' },
