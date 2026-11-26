@@ -116,9 +116,30 @@ function hasLoneSurrogate(s) {
   return /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/u.test(s);
 }
 
-/** `text` with one ESLint edit (`{ range, text }`) applied. */
-function applyEdit(text, edit) {
-  return text.slice(0, edit.range[0]) + edit.text + text.slice(edit.range[1]);
+/** The text ESLint uses for source coordinates, after stripping a leading BOM. */
+function withoutBom(text) {
+  return text.startsWith('\uFEFF') ? text.slice(1) : text;
+}
+
+/** Accept ESLint's BOM removal range only when there is a BOM to remove. */
+function editRangeProblem(text, source, [from, to]) {
+  if (from === -1 && to === 0 && text.startsWith('\uFEFF')) return null;
+  return (
+    boundaryProblem(source, from) ??
+    boundaryProblem(source, to) ??
+    (from > to ? `range [${from}, ${to}] is reversed` : null)
+  );
+}
+
+/** Applies disjoint edits expressed in ordinary text coordinates. */
+function applyTextEdits(text, edits) {
+  for (const {
+    range: [from, to],
+    text: replacement,
+  } of [...edits].reverse()) {
+    text = text.slice(0, from) + replacement + text.slice(to);
+  }
+  return text;
 }
 
 /**
@@ -128,7 +149,7 @@ function applyEdit(text, edit) {
  * applied in batches of non-overlapping edits, one parse per batch, and only
  * the edits of a batch that fails are parsed one by one.
  */
-export function editsThatBreakParsing(text, edits, parses) {
+export function editsThatBreakParsing(text, edits, parses, applyEdits = applyTextEdits) {
   const batches = [];
   for (const entry of [...edits].sort((a, b) => a.edit.range[0] - b.edit.range[0])) {
     // First batch whose last edit ends before this one starts (touching insertions excluded).
@@ -138,11 +159,13 @@ export function editsThatBreakParsing(text, edits, parses) {
   }
   const broken = [];
   for (const batch of batches) {
-    let combined = text;
-    for (const { edit } of [...batch].reverse()) combined = applyEdit(combined, edit);
+    const combined = applyEdits(
+      text,
+      batch.map(({ edit }) => edit),
+    );
     if (parses(combined)) continue;
     for (const entry of batch) {
-      if (!parses(applyEdit(text, entry.edit))) {
+      if (!parses(applyEdits(text, [entry.edit]))) {
         entry.breaks = true;
         broken.push(entry);
       }
@@ -192,6 +215,12 @@ export async function createChecker({ runShells = true } = {}) {
   const SourceCodeFixer = pluginRequire(
     join(dirname(eslintEntry), 'linter', 'source-code-fixer.js'),
   );
+  const applyEdits = (text, edits) =>
+    SourceCodeFixer.applyFixes(
+      text,
+      edits.map((fix) => ({ fix })),
+      true,
+    ).output;
   const shAst = await import(pathToFileURL(pluginRequire.resolve('sh-ast')).href);
   const { default: plugin, commentPragma } = await import(
     pathToFileURL(join(pluginDir, 'dist', 'index.js')).href
@@ -242,7 +271,7 @@ export async function createChecker({ runShells = true } = {}) {
   /** Whether `text` parses as `dialect`; any throw other than a parse error is a runtime failure. */
   function parses(text, dialect) {
     try {
-      shAst.parseSync(text, { Variant: variants[dialect] });
+      shAst.parseSync(withoutBom(text), { Variant: variants[dialect] });
       return true;
     } catch (error) {
       if (error instanceof shAst.ParseError || error instanceof shAst.LangError) return false;
@@ -259,6 +288,7 @@ export async function createChecker({ runShells = true } = {}) {
     const failures = [];
     const stats = { messages: 0, fixes: 0, suggestions: 0, behaviourRuns: 0, slowPreferLocal: 0 };
     const { seed, dialect, minBashVersion, text } = program;
+    const source = withoutBom(text);
     // Every rule runs on one program in `ALL_RULES_EVERY`, chosen by seed, so
     // rules without edits are still checked for crashes and locations.
     const config = configFor(dialect, minBashVersion, seed % ALL_RULES_EVERY === 0);
@@ -321,7 +351,8 @@ export async function createChecker({ runShells = true } = {}) {
     };
 
     /** Checks every message's location and every edit's range against `source`. */
-    const checkMessages = (source, messages, label) => {
+    const checkMessages = (rawText, messages, label) => {
+      const source = withoutBom(rawText);
       const starts = lineStarts(source);
       const sourceEnding = lineEndingsOf(source);
       for (const m of messages) {
@@ -345,9 +376,7 @@ export async function createChecker({ runShells = true } = {}) {
         for (const [kind, edit] of edits) {
           const [from, to] = edit.range;
           const problem =
-            boundaryProblem(source, from) ??
-            boundaryProblem(source, to) ??
-            (from > to ? `range [${from}, ${to}] is reversed` : null) ??
+            editRangeProblem(rawText, source, edit.range) ??
             (hasLoneSurrogate(edit.text) ? 'replacement text holds a lone surrogate' : null);
           if (problem)
             fail(
@@ -356,7 +385,10 @@ export async function createChecker({ runShells = true } = {}) {
               `${kind}-range`,
               `${where}: ${problem}; edit ${excerpt(edit)}`,
             );
-          const insertsShebang = ruleId === 'sh/require-shebang' && from === 0 && to === 0;
+          const insertsShebang =
+            ruleId === 'sh/require-shebang' &&
+            to === 0 &&
+            (from === 0 || (from === -1 && rawText.startsWith('\uFEFF')));
           const endingProblem = lineEndingProblem(
             sourceEnding,
             insertsShebang ? withoutLfShebang(edit.text) : edit.text,
@@ -480,7 +512,7 @@ export async function createChecker({ runShells = true } = {}) {
       return { failures, stats };
     }
     checkMessages(text, first.messages, 'original');
-    checkTree(text, first.sourceCode);
+    checkTree(source, first.sourceCode);
     stats.messages += first.messages.length;
 
     // ---- each edit alone
@@ -500,12 +532,16 @@ export async function createChecker({ runShells = true } = {}) {
         const key = JSON.stringify(edit);
         if (checkedEdits.has(key)) continue;
         checkedEdits.add(key);
-        const [from, to] = edit.range;
-        if (boundaryProblem(text, from) || boundaryProblem(text, to) || from > to) continue; // reported above
+        if (editRangeProblem(text, source, edit.range)) continue; // reported above
         edits.push({ m, ruleId, kind, edit });
       }
     }
-    for (const broken of editsThatBreakParsing(text, edits, (t) => parses(t, dialect))) {
+    for (const broken of editsThatBreakParsing(
+      text,
+      edits,
+      (t) => parses(t, dialect),
+      applyEdits,
+    )) {
       const { m, ruleId, kind, edit } = broken;
       fail('edit-parses', ruleId, kind, `${m.line}:${m.column} edit ${excerpt(edit)}`);
     }
@@ -514,7 +550,7 @@ export async function createChecker({ runShells = true } = {}) {
     const fixed = fixLoop(text, first.messages, MAX_AUTOFIX_PASSES);
     if (fixed === null) return { failures, stats };
     const output = fixed.output;
-    const outputBody = text.startsWith('#!') ? output : withoutLfShebang(output);
+    const outputBody = source.startsWith('#!') ? output : withoutLfShebang(output);
     if (ending === 'crlf' && /(?:^|[^\r])\n/u.test(outputBody)) {
       fail('line-ending', '(fix-all)', 'fix-all', 'the --fix output has a bare \\n in a CRLF file');
     } else if (ending === 'lf' && output.includes('\r')) {
@@ -543,7 +579,7 @@ export async function createChecker({ runShells = true } = {}) {
       if (singleRuns.size >= singleLimit) break;
       if (singleRuns.has(ruleId)) continue;
       singleRuns.add(ruleId);
-      sameBehaviour(applyEdit(text, edit), ruleId, 'fix');
+      sameBehaviour(applyEdits(text, [edit]), ruleId, 'fix');
     }
 
     // ---- settling
