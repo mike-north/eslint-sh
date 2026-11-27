@@ -154,11 +154,13 @@ option when invoked through a kernel shebang. GNU's equals form
 `#!/usr/bin/env --split-string=bash -eu` receives credit; macOS env does not support that long
 option. Use an absolute env path and `-S` for both systems. A carriage return retained in a
 direct shell flag or inside a quoted split-string flag is passed as part of the argument.
-The rule validates statically known options for the named interpreter. Bash accepts startup
+The rule validates the startup options when the executable is named `bash` or `dash`. Bash accepts
 options such as `--posix` before short flags and `-O extglob` alongside them. A rejected flag,
 such as `-B` in a dash cluster, invalidates the startup options. The startup tables follow
-Bash 5.3 and dash 0.5.12 with `pipefail` support. Other recognized interpreter names use the
-shared `set`-style reader.
+Bash 5.3 and dash 0.5.12 with `pipefail` support. For `sh` and other recognized interpreter
+names, the shared `set`-style reader keeps the option changes it can read before the first
+unknown flag. For example, `env -S sh -euV` gets credit for `-e` and `-u` because the
+meaning of `-V` depends on which implementation runs as `sh`.
 
 ```js
 // eslint.config.js

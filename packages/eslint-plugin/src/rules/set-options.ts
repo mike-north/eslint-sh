@@ -333,8 +333,9 @@ function startupOptionChanges(
  * The option changes the shebang line passes to the shell (read by
  * the shared prologue definition and by
  * `compat/no-nounset-empty-array`). Read startup flags from the same argv
- * the interpreter checks use. An unknown or malformed option can invalidate
- * earlier changes before the shell starts reading the script.
+ * the interpreter checks use. Bash and dash validate the whole startup option
+ * list. Other recognized interpreter names keep the changes from the prefix
+ * the generic reader understands.
  *
  * @internal
  */
@@ -350,6 +351,5 @@ export function shebangOptionChanges(text: string): readonly SetOptionChange[] {
   if (invocation.shell === 'bash' || invocation.shell === 'dash') {
     return startupOptionChanges(invocation.args, invocation.shell);
   }
-  const parsed = parseSetArguments(invocation.args);
-  return parsed.stoppedBy === 'malformed' || parsed.stoppedBy === 'unknown' ? [] : parsed.changes;
+  return parseSetArguments(invocation.args).changes;
 }

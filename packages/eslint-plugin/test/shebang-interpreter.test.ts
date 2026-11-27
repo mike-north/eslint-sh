@@ -32,24 +32,35 @@ const envVersion =
     : undefined;
 const gnuEnv = envVersion?.status === 0 && supportsGnuEnv(envVersion.stdout) ? envPath : undefined;
 
-function runShebang(source: string, value?: string) {
+function runShebang(source: string, value?: string, shellForSh?: 'bash' | 'dash') {
   const dir = mkdtempSync(join(tmpdir(), 'native-shebang-'));
   const script = join(dir, 'script.sh');
   try {
+    if (shellForSh !== undefined) symlinkSync('/bin/' + shellForSh, join(dir, 'sh'));
     writeFileSync(script, source, { mode: 0o700 });
     return spawnSync(script, [], {
       cwd: dir,
       encoding: 'utf8',
-      env: { PATH: '/usr/bin:/bin', LC_ALL: 'C', ESLINT_SH_TEST_ENV_VALUE: value, X: value },
+      env: {
+        PATH: shellForSh === undefined ? '/usr/bin:/bin' : dir + ':/usr/bin:/bin',
+        LC_ALL: 'C',
+        ESLINT_SH_TEST_ENV_VALUE: value,
+        X: value,
+      },
     });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 }
 
-function runGnuShebang(argument: string, body: string, value?: string) {
+function runGnuShebang(
+  argument: string,
+  body: string,
+  value?: string,
+  shellForSh?: 'bash' | 'dash',
+) {
   if (gnuEnv === undefined) return undefined;
-  return runShebang(`#!${gnuEnv} ${argument}\n${body}`, value);
+  return runShebang(`#!${gnuEnv} ${argument}\n${body}`, value, shellForSh);
 }
 
 function expectInterpreterDiagnostics(source: string, shell?: 'bash' | 'posix'): void {
@@ -510,6 +521,16 @@ describe('shebangShell: env spellings', () => {
       expect(run).toMatchObject({ status, stdout: status === 0 ? 'OK\n' : '' });
     expectShebangDiagnostics(argument, DASH_STRICT_BODY, 'posix');
     expectStrictShebang(argument, 'posix', DASH_STRICT_BODY, status === 0);
+  });
+
+  it.each([
+    ['-S sh -euV', 'dash'],
+    ['-S sh -euI', 'dash'],
+    ['-S sh -eu -O extglob', 'bash'],
+  ] as const)('keeps strict flags from %s when sh resolves to %s', (argument, shellForSh) => {
+    const run = runGnuShebang(argument, DASH_STRICT_BODY, undefined, shellForSh);
+    if (run !== undefined) expect(run).toMatchObject({ status: 0, stdout: 'OK\n' });
+    expectStrictShebang(argument, 'posix', DASH_STRICT_BODY, true);
   });
 
   it('skips an assignment with an empty name before the shell', () => {
