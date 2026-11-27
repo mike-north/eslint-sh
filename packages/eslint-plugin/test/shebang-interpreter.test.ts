@@ -524,6 +524,21 @@ describe('shebangShell: env spellings', () => {
   });
 
   it.each([
+    ['--split-s=bash -eu /dev/null', 'bash'],
+    ['--split-s=dash -eu /dev/null', 'posix'],
+    ['-S bash -eu -- /dev/null', 'bash'],
+    ['-S dash -eu - /dev/null', 'posix'],
+  ] as const)(
+    'withholds strict-mode credit when %s reads an earlier script operand',
+    (argument, dialect) => {
+      const run = runGnuShebang(argument, DASH_STRICT_BODY);
+      if (run !== undefined) expect(run).toMatchObject({ status: 0, stdout: '' });
+      expectShebangDiagnostics(argument, DASH_STRICT_BODY, dialect);
+      expectStrictShebang(argument, dialect, DASH_STRICT_BODY, false, ['errexit', 'nounset']);
+    },
+  );
+
+  it.each([
     ['-S sh -euV', 'dash'],
     ['-S sh -euI', 'dash'],
     ['-S sh -eu -O extglob', 'bash'],

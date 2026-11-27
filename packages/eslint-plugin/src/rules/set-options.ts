@@ -290,7 +290,7 @@ function startupOptionChanges(
     if (arg === null) return [];
     if (arg === '-' || arg === '--') break;
     const sign = arg[0];
-    if (sign !== '-' && sign !== '+') break;
+    if (sign !== '-' && sign !== '+') return [];
     const enable = sign === '-';
     for (const flag of arg.slice(1)) {
       if (flag === 'o' || (shell === 'bash' && flag === 'O')) {
@@ -326,7 +326,9 @@ function startupOptionChanges(
       changes.push({ option, enable });
     }
   }
-  return readsStdin ? [] : changes;
+  // The kernel appends this file's path after the explicit arguments.
+  // An operand left after an option terminator selects a different script.
+  return readsStdin || index < args.length ? [] : changes;
 }
 
 /**
