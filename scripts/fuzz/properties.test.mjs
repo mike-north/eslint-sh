@@ -104,6 +104,22 @@ describe('editsThatBreakParsing', () => {
   });
 });
 
+it('checks a CRLF shebang fix that replaces a leading BOM in ESLint coordinates', async () => {
+  const checker = await createChecker({ runShells: false });
+  try {
+    const { failures, stats } = checker.check({
+      seed: 1,
+      dialect: 'bash',
+      text: '\uFEFFprintf "%s" "日本語 🎉 e\u0301" # end\r\n',
+      expectedStatus: 0,
+    });
+    assert.deepEqual(failures, []);
+    assert.equal(stats['fix:sh/require-shebang'], 1);
+  } finally {
+    checker.dispose();
+  }
+});
+
 describe('createChecker end to end', { skip: shellsUnavailable() ?? false }, () => {
   let checker;
   before(async () => {

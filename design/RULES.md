@@ -9,7 +9,7 @@ Config membership: R = `recommended`, A = `agent-authored` (superset of R plus c
 | Rule | Configs | Fix | One-liner |
 |---|---|---|---|
 | `require-strict-mode` | R, A | fix | `set -euo pipefail` (`set -eu` under `posix`; configurable) present near the top |
-| `require-shebang` | R, A | fix | first line is a recognized shebang matching the configured dialect |
+| `require-shebang` | R, A | fix | first line names a recognized shell, using split-string syntax for multiple env operands |
 | `quote-expansions` | R, A | suggest | unquoted `$var`/`$(...)` in list contexts |
 | `no-dynamic-invocation` | A | — | argv[0] must be statically enumerable |
 | `no-eval` | R, A | — | `eval`, and `source` of non-literal paths |
@@ -21,7 +21,7 @@ Config membership: R = `recommended`, A = `agent-authored` (superset of R plus c
 | `require-network-wrapper` | A* | — | configured network commands must be wrapped by X |
 | `no-unchecked-cd` | R, A | suggest | `cd` outside `&&`/<code>&#124;&#124;</code>/`if` context (subsumed by strict mode `-e`, kept for non-strict files) |
 | `no-masked-exit-status` | A | suggest | `local`/`export`/`readonly`/`declare`/`typeset` `x=$(cmd)` hides `cmd`'s exit status from `set -e` and `&&` (SC2155) |
-| `prefer-local` | A | fix | function-level variables declared `local` |
+| `prefer-local` | A | no | function-scope assignments require `local`, excluding assignments isolated in background, coprocess, or disowned jobs. Choosing local scope is a manual edit because it can change what callers observe |
 | `max-script-complexity` | A | — | caps on function count/nesting/statement count |
 | `shebang-matches-dialect` | R, A, P | — | shebang names a POSIX shell under `dialect: bash`, or bash under `dialect: posix` |
 | `compat/*` (version packs) | 3.2, P | suggest | feature gates driven by `minBashVersion`/`dialect` |
@@ -40,7 +40,7 @@ Reports any statement whose executed command cannot be statically enumerated: `"
 
 ### `no-undeclared-commands` / `no-unused-declarations` — pluggable convention
 
-Consume the `DeclarationConvention` interface (PACKAGES.md). eslint-sh determines *usage* (via the harvest logic: every static command name, minus shell builtins and functions defined in-file, following configured transparent wrappers); the convention determines *declaration*. `no-unused-declarations` autofixes by deleting the stale declaration through a convention-provided edit hook, since only the convention knows its own syntax. The builtin list is dialect-aware (bash builtins vs POSIX special builtins) and versioned data, not hardcoded in rule logic. The two rules use different completeness policies on purpose: `no-undeclared-commands` reports wherever usage is known, but `no-unused-declarations` reports nothing in a file that may run code it cannot read (a dynamic command, an embedded command string, `eval`, a code-string `trap`, a sourced file, or a shell reading stdin), because over-reporting an undeclared command is safe and deleting a declaration is not.
+Consume the `DeclarationConvention` interface (PACKAGES.md). eslint-sh determines *usage* (via the harvest logic: every static command name, minus shell builtins and functions defined in-file, following configured transparent wrappers); the convention determines *declaration*. `no-unused-declarations` autofixes by deleting the stale declaration through a convention-provided edit hook, since only the convention knows its own syntax. The builtin list is dialect-aware (bash builtins vs POSIX special builtins) and versioned data, not hardcoded in rule logic. The two rules use different completeness policies on purpose: `no-undeclared-commands` reports wherever usage is known, but `no-unused-declarations` reports nothing in a file that may run code it cannot read (a dynamic command, an embedded command string, `eval`, a code-string `trap`, a sourced file, or a shell reading stdin), because over-reporting an undeclared command is safe and deleting a declaration is not. For unused declarations, an invocation of a same-named function remains a possible external use unless a direct top-level definition precedes a direct top-level call and the supported command inventory shows no command that can remove definitions, such as non-variable-only `unset` or Zsh `unfunction` and `disable -f`.
 
 ### `require-network-wrapper` — configurable wrapper contract
 

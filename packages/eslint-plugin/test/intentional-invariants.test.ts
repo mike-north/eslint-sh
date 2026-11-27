@@ -87,7 +87,7 @@ it('identifies a fabricated Word without treating it as an unresolved word', () 
   expect(error).toHaveProperty('code', 'ESLINT_SH_WORD_NODE');
 });
 
-it('identifies source API argument shapes and content-preservation refusals', () => {
+it('identifies invalid source API argument shapes', () => {
   const text = 'echo hi\n';
   const p = parseWithPositionsSync(text);
   const source = new ShellSourceCode({ text, ast: adaptSyntaxFile(p.File, text, p.Positions) });
@@ -96,24 +96,6 @@ it('identifies source API argument shapes and content-preservation refusals', ()
     [
       () => source.getIndexFromLoc(null as unknown as { line: number; column: number }),
       'ESLINT_SH_SOURCE_LOCATION',
-    ],
-    [
-      () =>
-        source.getPrintedReplacement(source.ast, {
-          ...p.File,
-          Name: '',
-          Stmts: [
-            {
-              ...p.File.Stmts?.[0],
-              Type: 'Stmt',
-              Cmd: {
-                Type: 'CallExpr',
-                Args: [{ Type: 'Word', Parts: [{ Type: 'Lit', Value: 'x\v' }] }],
-              },
-            },
-          ],
-        } as File),
-      'ESLINT_SH_PRINT_UNSAFE_TEXT',
     ],
   ] as const) {
     const error = failure(run);

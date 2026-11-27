@@ -3,16 +3,18 @@
  * of where a file establishes shell options. These outcomes exercise ESLint's
  * config validation, both consumers, and actual fixer bytes.
  */
+import { spawnSync } from 'node:child_process';
 import { Linter } from 'eslint';
 import { describe, expect, it } from 'vitest';
 import sh from '../src/index.js';
+import { verifyShell } from './helpers.js';
 
 /** Builds a real shell config; unknown inputs deliberately reach ESLint validation. */
 function config(
   options: Record<string, unknown> = {},
   prologue?: unknown,
   ignoreWhenErrexit = true,
-) {
+): Linter.Config {
   return {
     files: ['**/*.sh'],
     plugins: { sh },
@@ -39,6 +41,70 @@ const BOTH = [
   ['sh/require-strict-mode', 'missingStrictMode'],
   ['sh/no-unchecked-cd', 'uncheckedCd'],
 ];
+
+describe('shell edits use the terminator of the edited line', () => {
+  it.each([
+    ['an LF body after a shebang', '#!/bin/bash\n', '\n'],
+    ['a file without a shebang', '', '\n'],
+    ['an unterminated body after a shebang', '#!/bin/bash\n', ''],
+  ])('preserves a quoted carriage return in %s when inserting strict mode', (_, header, ending) => {
+    const body = `printf '<%s>\\n' '🎉 a\rb'${ending}`;
+    const source = header + body;
+    const fixed = new Linter().verifyAndFix(source, config(), { filename: 'script.sh' });
+    for (const script of [source, fixed.output]) {
+      const run = spawnSync('bash', ['-c', script], { encoding: 'utf8' });
+      expect(run.status, run.stderr).toBe(0);
+      expect(run.stdout).toBe('<🎉 a\rb>\n');
+    }
+    expect(fixed.output).toBe(`${header}set -euo pipefail\n${body}`);
+    expect(fixed.messages).toEqual([]);
+  });
+
+  it.each([
+    {
+      description: 'uses LF for its suggestion after an unrelated CRLF comment',
+      rule: 'require-tty-guard',
+      body: 'read \\\n  value\nprintf OK\n',
+      edited: 'if [ -t 0 ]; then\nread \\\n  value\nfi\nprintf OK\n',
+      stdout: 'OK',
+    },
+    {
+      description: 'uses LF for its suggestion after an unrelated CRLF comment',
+      rule: 'no-masked-exit-status',
+      body: 'export value=$(printf hi)\nprintf \'<%s>\\n\' "$value"\n',
+      edited: 'value=$(printf hi)\nexport value\nprintf \'<%s>\\n\' "$value"\n',
+      stdout: '<hi>\n',
+    },
+    {
+      description: 'keeps inserted CRLF out of shell syntax',
+      rule: 'require-tty-guard',
+      body: 'read $( #\r\n  printf value #\r\n) #\r\nprintf OK\n',
+      edited: 'if [ -t 0 ]; then #\r\nread $( #\r\n  printf value #\r\n) #\r\nfi #\r\nprintf OK\n',
+      stdout: 'OK',
+    },
+    {
+      description: 'keeps inserted CRLF out of shell syntax',
+      rule: 'no-masked-exit-status',
+      body: 'export value=$(printf hi) #\r\nprintf \'<%s>\\n\' "$value"\n',
+      edited: 'value=$(printf hi) #\r\nexport value #\r\nprintf \'<%s>\\n\' "$value"\n',
+      stdout: '<hi>\n',
+    },
+  ])('$rule $description', ({ rule, body, edited, stdout }) => {
+    const header = '#!/bin/bash\n# 🎉 日本語\r\n';
+    const source = header + body;
+    const [message] = verifyShell(source, { rules: { [`sh/${rule}`]: 'error' } });
+    const edit = message.suggestions?.[0]?.fix;
+    if (edit === undefined) throw new Error('Expected an editor suggestion');
+    const [start, end] = edit.range;
+    const result = source.slice(0, start) + edit.text + source.slice(end);
+    for (const script of [source, result]) {
+      const run = spawnSync('bash', ['-c', script], { encoding: 'utf8', input: 'sample\n' });
+      expect(run.status, run.stderr).toBe(0);
+      expect(run.stdout).toBe(stdout);
+    }
+    expect(result).toBe(header + edited);
+  });
+});
 
 describe('requiredOptions is an ESLint-validated requirement', () => {
   it.each([
@@ -73,7 +139,7 @@ describe('requiredOptions is an ESLint-validated requirement', () => {
     const linter = new Linter();
     const cfg = config({ requiredOptions: ['nounset', 'pipefail', 'errexit', 'posix'] });
     const source = '#!/bin/bash # 日本語 🚀\r\necho "é café"\r\n';
-    const expected = '#!/bin/bash # 日本語 🚀\r\nset -ueo pipefail -o posix\r\necho "é café"\r\n';
+    const expected = '#!/bin/bash # 日本語 🚀\r\nset -ueo pipefail -o posix #\r\necho "é café"\r\n';
     const fixed = linter.verifyAndFix(source, cfg, { filename: 'script.sh' });
     expect(Buffer.from(fixed.output)).toEqual(Buffer.from(expected));
     expect(fixed.messages).toEqual([]);

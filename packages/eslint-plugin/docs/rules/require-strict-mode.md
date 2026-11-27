@@ -63,7 +63,8 @@ set -euo pipefail
 cd "$1"
 ```
 
-It uses the file's own line ending, so a CRLF file stays CRLF. The fix is
+The prologue uses the body’s line ending. With CRLF, the fix adds a trailing `#` so the shell
+reads the carriage return as comment text. The fix is
 offered only when inserting the prologue would satisfy the rule. For example, `set -e` followed by
 `set +e` in the window is reported with no fix, because the `set +e` would turn `errexit` off
 again. Decide what that `set +e` is for, then edit the file by hand.
@@ -150,6 +151,7 @@ Relative interpreters such as `#!env -S bash -eu` receive no credit. Neither doe
 option when invoked through a kernel shebang. GNU's equals form
 `#!/usr/bin/env --split-string=bash -eu` receives credit; macOS env does not support that long
 option. Use an absolute env path and `-S` for both systems.
+A lone carriage return in an env split string can hide subsequent shell options from the rule.
 
 ```js
 // eslint.config.js

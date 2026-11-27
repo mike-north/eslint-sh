@@ -1,4 +1,4 @@
-/** The actual ESLint --fix command must refuse printed fixes that corrupt literal control bytes. */
+/** ESLint --fix preserves literal control bytes in quoted text. */
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -52,7 +52,7 @@ describe('printed fix content safety through ESLint CLI', () => {
 
   for (const control of ['\v', '\f']) {
     for (const location of ['source', 'edited string', 'edited bytes']) {
-      it(`refuses U+${control.charCodeAt(0).toString(16)} in ${location}`, () => {
+      it(`preserves U+${control.charCodeAt(0).toString(16)} in ${location}`, () => {
         // ESLint canonicalizes its base directory, so fixture paths must use that same spelling.
         const dir = realpathSync(mkdtempSync(join(tmpdir(), 'printed-fix-safety-')));
         const path = join(dir, 'script.sh');
@@ -74,10 +74,9 @@ describe('printed fix content safety through ESLint CLI', () => {
         );
         expect(result.error).toBeUndefined();
         expect(result.stdout).toBe('');
-        expect.soft(readFileSync(path)).toEqual(Buffer.from(source));
-        expect(result.status).toBe(2);
-        expect(result.stderr).toContain('TypeError');
-        expect(result.stderr).toContain('vertical tabs and form feeds');
+        expect(result.status, result.stderr).toBe(0);
+        expect(result.stderr).toBe('');
+        expect(readFileSync(path)).toEqual(Buffer.from(`echo '%s' 'a${control}b'\n`));
       });
     }
   }

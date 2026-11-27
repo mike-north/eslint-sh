@@ -86,8 +86,7 @@ that keeps behaviour may change the result. So the generator keeps these invaria
   `set -euo pipefail` (the `require-strict-mode` fix) therefore changes nothing.
 - Every variable name is unique to its program. A function reads only its own variables, its
   arguments and the constants assigned before any function. Nothing outside a function reads
-  what it assigns. Declaring a function's variables `local` (the `prefer-local` fix)
-  therefore changes nothing.
+  what it assigns.
 - `cd` always enters a directory the sandbox has, and comes back out.
 
 `generator.test.mjs` checks these invariants by running generated programs in real shells,
@@ -108,7 +107,7 @@ and target. It then checks:
 | `line-ending` | An edit writes no bare `\n` into a CRLF file and no `\r` into an LF file. The same holds for the whole `--fix` output.                                                                                                                                                                                                   |
 | `edit-parses` | Every fix and every suggestion, applied alone, still parses. So does the `--fix` output.                                                                                                                                                                                                                                 |
 | `behaviour`   | The `--fix` output runs exactly like the original: same exit status, stdout and stderr. Bash programs run under `bash`; POSIX programs under both `dash` and `bash --posix`. Fixes applied alone are checked the same way whenever the `--fix` output differs (to name the rule), and otherwise for one program in four. |
-| `settle`      | After `--fix`, nothing more is fixable, and repeated `--fix` does not cycle. A file that settles only because `sh/prefer-local` needs more than ten passes is counted (`slowPreferLocal`) but not reported. That case is fixed separately.                                                                               |
+| `settle`      | After `--fix`, nothing more is fixable, and repeated `--fix` does not cycle.                                                                                                                                                                                                                                             |
 | `generator`   | The original misbehaved in a shell. This is a generator bug, not an eslint-sh bug.                                                                                                                                                                                                                                       |
 
 Suggestions are exempt from `behaviour`, because a suggestion may change behaviour. A
@@ -123,7 +122,7 @@ edits' line breaks separately.
 `--fix` is ESLint's own: the same `SourceCodeFixer` and pass loop as `Linter#verifyAndFix`,
 up to ten passes, started from the messages of the first lint rather than linting the
 original twice. The run's summary counts fixes and suggestions per rule
-(`fix:sh/prefer-local=…`), which shows that every rule with an edit was exercised.
+(`fix:sh/require-shebang=…`), which shows that every rule with an edit was exercised.
 
 ## The sandbox
 

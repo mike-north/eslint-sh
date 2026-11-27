@@ -52,8 +52,7 @@ replace them with literal commands:
 
 **Used.** Otherwise, a declared name is used when any of the following holds:
 
-- **The script runs it as a command.** The rule counts commands exactly as
-  `sh/no-undeclared-commands` does, so a command that rule counts as used is never reported
+- **The script runs it as a command.** A command that `sh/no-undeclared-commands` counts as used is never reported
   here. That covers commands anywhere in the file: the top level, loops, conditionals,
   pipelines, and command substitutions (`$(…)` and backquotes) in any position. It also covers
   function bodies, including a function that is never called. That is deliberately cautious: the
@@ -71,8 +70,14 @@ replace them with literal commands:
 
 Not counted:
 
-- **Builtins and functions defined in the file are not used commands.** Declaring one is
-  reported unless the name also appears as an argument word. `# uses: cd` is stale even in a
+- **Builtins and calls to earlier top-level functions.** The rule excludes builtins and direct
+  top-level calls after an unconditional definition of the same name when it sees no command
+  that can remove functions. It preserves possibly external dependencies when it sees `unset`
+  that may remove functions, or Zsh’s `unfunction` or `disable -f` with operands, even inside
+  another function. Bash `unset -v` only targets variables, including with an expanded operand.
+  Calls before definitions, after conditional
+  definitions, or inside compound commands or functions can also refer to an external program.
+  `# uses: cd` is stale even in a
   script that runs `cd`. Which names are builtins depends on `languageOptions.dialect`; see
   [`sh/no-undeclared-commands`](./no-undeclared-commands.md#rule-details) for the lists.
 - **Commands run on another host are not counted.** In `ssh host 'jq . f'`, the remote host

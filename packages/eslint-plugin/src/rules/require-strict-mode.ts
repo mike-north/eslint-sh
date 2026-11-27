@@ -42,7 +42,7 @@ import {
   resolveStrictModePrologue,
   setStatementChanges,
 } from './strict-mode-prologue.js';
-import { lineBreakOf } from '../language/line-breaks.js';
+import { shellLineBreakOf } from '../language/line-breaks.js';
 
 /** The policy's required options; prologue recognition is a shared project fact. @internal */
 export interface RequireStrictModeOptions {
@@ -133,13 +133,16 @@ export const requireStrictMode = createRule<[RequireStrictModeOptions], 'missing
           },
           fix: fixSatisfies
             ? (fixer) => {
-                const eol = lineBreakOf(text);
-                if (!text.startsWith('#!'))
-                  return fixer.insertTextBeforeRange([0, 0], prologue + eol);
-                const shebangEnd = text.search(/\r\n|\n|\r/u);
-                return shebangEnd === -1
-                  ? fixer.insertTextAfterRange([0, text.length], eol + prologue)
-                  : fixer.insertTextAfterRange([0, shebangEnd], eol + prologue);
+                let bodyStart = 0;
+                if (text.startsWith('#!')) {
+                  const headerEnd = text.indexOf('\n');
+                  if (headerEnd === -1) {
+                    return fixer.insertTextAfterRange([0, text.length], '\n' + prologue);
+                  }
+                  bodyStart = headerEnd + 1;
+                }
+                const lineBreak = shellLineBreakOf(text, bodyStart);
+                return fixer.insertTextBeforeRange([bodyStart, bodyStart], prologue + lineBreak);
               }
             : null,
         });

@@ -84,15 +84,11 @@ export const shebangMatchesDialect = createRule<[], ShebangMatchesDialectMessage
     const { sourceCode } = context;
     return {
       File() {
+        const text = sourceCode.text.startsWith(BOM) ? sourceCode.text.slice(1) : sourceCode.text;
+        if (!text.startsWith('#!')) return;
         const firstLine = sourceCode.lines[0] ?? '';
         const shebangLine = firstLine.startsWith(BOM) ? firstLine.slice(1) : firstLine;
-        if (!shebangLine.startsWith('#!')) {
-          return;
-        }
-        const messageId = mismatchFor(
-          shebangShell(shebangLine.slice('#!'.length)),
-          sourceCode.dialect,
-        );
+        const messageId = mismatchFor(shebangShell(text.slice('#!'.length)), sourceCode.dialect);
         if (messageId === undefined) {
           return;
         }

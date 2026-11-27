@@ -24,11 +24,13 @@
  * @see https://eslint.org/docs/latest/extend/custom-rules#applying-fixes
  * @see https://eslint.org/docs/latest/use/configure/configuration-files#configuring-shared-settings
  */
+import { spawnSync } from 'node:child_process';
 import { Linter } from 'eslint';
 import type { Linter as LinterNS } from 'eslint';
 import { describe, expect, it } from 'vitest';
 import shPlugin, { commentPragma } from '../../src/index.js';
 import type { DeclarationConvention } from '../../src/index.js';
+import type { ShellDialect } from '../../src/language/shell-language-options.js';
 import { noUnusedDeclarations } from '../../src/rules/no-unused-declarations.js';
 import { verifyShell } from '../helpers.js';
 import { runShellRuleTests } from '../rule-tester.js';
@@ -62,6 +64,12 @@ function unused(command: string, line: number, column: number, endColumn: number
 describe('sh/no-unused-declarations', () => {
   runShellRuleTests('no-unused-declarations', noUnusedDeclarations, {
     valid: [
+      {
+        name: 'keeps an external dependency after Zsh unfunction removes its namesake',
+        code: '# uses: date\ndate() { :; }\nfn=date\nunfunction "$fn"\ndate -u +%Z\n',
+        settings: withPragma,
+        languageOptions: { dialect: 'zsh' },
+      },
       {
         name: 'criterion 1: every declared command is used',
         code: '# uses: jq curl\ncurl -s x | jq .\n',
@@ -530,6 +538,7 @@ describe('sh/no-unused-declarations', () => {
       settings: {
         sh: { declarationConvention: typeof commentPragma; transparentWrappers?: string[] };
       } = withPragma,
+      dialect: ShellDialect = 'bash',
     ): LinterNS.FixReport {
       return new Linter().verifyAndFix(
         code,
@@ -537,6 +546,7 @@ describe('sh/no-unused-declarations', () => {
           files: ['**/*.sh'],
           plugins: { sh: shPlugin },
           language: 'sh/sh',
+          languageOptions: { dialect },
           settings,
           rules,
         },
@@ -555,6 +565,53 @@ describe('sh/no-unused-declarations', () => {
       expect(result.output).toBe('echo hi\n');
       expect(result.messages).toEqual([]);
     });
+
+    it.each([
+      ['before the same-named function is defined', '# uses: date\ndate +%s\ndate() { :; }\n'],
+      [
+        'after a conditional same-named function definition',
+        '# 🎉 日本語 e\u0301\n# uses: date\nif false; then date() { :; }; fi\ndate +%s\n',
+      ],
+      [
+        'inside a function called before the same-named function is defined',
+        '# uses: date\nclock() { date +%s; }\nclock\ndate() { :; }\n',
+      ],
+    ])('keeps an external dependency called %s', (_, source) => {
+      expect(fixWithPragma(source)).toEqual({ fixed: false, messages: [], output: source });
+    });
+
+    it.each([
+      ['a direct unset', 'fn=date\nunset -f "$fn"\n'],
+      ['an unset inside a called function', 'remove() { builtin unset -f "$1"; }\nremove "$fn"\n'],
+    ])('keeps the external dependency after %s removes its namesake', (_, removal) => {
+      const body = `date() { printf 'function 🎉\\n'; }\nfn=date\n${removal}date -u +%Z\n`;
+      const result = fixWithPragma(`# uses: date stale\n${body}`);
+      expect(result).toEqual({ fixed: true, messages: [], output: `# uses: date\n${body}` });
+    });
+
+    it.each([
+      ['zsh', 'disable -f "$fn"', 'UTC\n', '# uses: date\n'],
+      ['bash', 'unset -v fn', '🎉 function\n', ''],
+      ['bash', 'unset -v "$fn"', '🎉 function\n', ''],
+      ['zsh', 'disable -f', '🎉 function\n', ''],
+      ['zsh', 'disable -f --', '🎉 function\n', ''],
+    ] as const)(
+      'tracks the external dependency in %s after %s',
+      (dialect, command, stdout, pragma) => {
+        const body = `date() { printf '🎉 function\\n'; }\nfn=date\n${command}\ndate -u +%Z\n`;
+        const source = `# uses: date stale\n${body}`;
+        const run = spawnSync(dialect, [dialect === 'zsh' ? '-fc' : '-c', source], {
+          encoding: 'utf8',
+        });
+        const error = run.error as NodeJS.ErrnoException | undefined;
+        if (dialect !== 'zsh' || error?.code !== 'ENOENT') {
+          expect(run.status, run.stderr).toBe(0);
+          expect(run.stdout).toBe(stdout);
+        }
+        const result = fixWithPragma(source, undefined, withPragma, dialect);
+        expect(result).toEqual({ fixed: true, messages: [], output: pragma + body });
+      },
+    );
 
     it('criterion 6: CRLF — an all-unused line goes with its CRLF', () => {
       const result = fixWithPragma('#!/bin/bash\r\n# uses: jq curl\r\necho hi\r\n');

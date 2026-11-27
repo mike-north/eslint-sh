@@ -34,7 +34,7 @@ import { DashHdoc, Hdoc } from 'sh-ast';
 import type { ShellNode, ShellNodeOf } from '../language/syntax-view.js';
 import type { ShellSourceCode } from '../language/shell-source-code.js';
 import { createRule } from './create-rule.js';
-import { lineBreakOf } from '../language/line-breaks.js';
+import { lineBreakOf, shellLineBreakOf } from '../language/line-breaks.js';
 
 /** Registry name of this rule. */
 const RULE_NAME = 'require-tty-guard';
@@ -216,10 +216,14 @@ function wrapInGuard(
   stmtText: string,
   endsInHeredoc: boolean,
 ): string {
-  const eol = lineBreakOf(text);
+  const end = start + stmtText.length;
+  const closing = text.startsWith('\r\n', end) ? 'fi #' : 'fi';
   const startsLine = /^[ \t]*$/u.test(text.slice(text.lastIndexOf('\n', start - 1) + 1, start));
-  if (startsLine && stmtText.includes('\n')) return `if [ -t 0 ]; then${eol}${stmtText}${eol}fi`;
-  return `if [ -t 0 ]; then ${stmtText}${endsInHeredoc ? eol : '; '}fi`;
+  if (startsLine && stmtText.includes('\n')) {
+    const bodyEnd = endsInHeredoc ? lineBreakOf(text, end) : shellLineBreakOf(text, end);
+    return `if [ -t 0 ]; then${shellLineBreakOf(text, start)}${stmtText}${bodyEnd}${closing}`;
+  }
+  return `if [ -t 0 ]; then ${stmtText}${endsInHeredoc ? lineBreakOf(text, end) : '; '}${closing}`;
 }
 
 /** Built-in rule `sh/require-tty-guard`. @internal */

@@ -10,12 +10,456 @@
  * @see docs/rules/require-shebang.md — "through `env` named by absolute path"
  */
 import { describe, expect, it } from 'vitest';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { shebangShell } from '../src/rules/shebang-interpreter.js';
 import { verifyShell } from './helpers.js';
 
+function supportsGnuEnv(version: string): boolean {
+  const match = /^env \(GNU coreutils\) (\d+)\.(\d+)(?:[.\s]|$)/u.exec(version);
+  if (match === null) return false;
+  const major = Number(match[1]);
+  const minor = Number(match[2]);
+  return major > 9 || (major === 9 && minor >= 7);
+}
+
+const envPath = process.env.ESLINT_SH_TEST_GNU_ENV ?? '/usr/bin/env';
+const envVersion =
+  process.platform === 'linux'
+    ? spawnSync(envPath, ['--version'], { encoding: 'utf8' })
+    : undefined;
+const gnuEnv = envVersion?.status === 0 && supportsGnuEnv(envVersion.stdout) ? envPath : undefined;
+
+function runShebang(source: string, value?: string) {
+  const dir = mkdtempSync(join(tmpdir(), 'native-shebang-'));
+  const script = join(dir, 'script.sh');
+  try {
+    writeFileSync(script, source, { mode: 0o700 });
+    return spawnSync(script, [], {
+      cwd: dir,
+      encoding: 'utf8',
+      env: { PATH: process.env.PATH, ESLINT_SH_TEST_ENV_VALUE: value },
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+function runGnuShebang(argument: string, body: string, value?: string) {
+  if (gnuEnv === undefined) return undefined;
+  return runShebang(`#!${gnuEnv} ${argument}\n${body}`, value);
+}
+
+function expectInterpreterDiagnostics(source: string, shell?: 'bash' | 'posix'): void {
+  for (const dialect of ['posix', 'bash'] as const) {
+    const messageId =
+      shell === undefined
+        ? 'unrecognizedInterpreter'
+        : shell === dialect
+          ? undefined
+          : dialect === 'bash'
+            ? 'posixShebangBashDialect'
+            : 'bashShebangPosixDialect';
+    expect(
+      verifyShell(source, {
+        languageOptions: { dialect },
+        rules: { 'sh/require-shebang': 'error', 'sh/shebang-matches-dialect': 'error' },
+      }).map((message) => message.messageId),
+    ).toEqual(messageId === undefined ? [] : [messageId]);
+  }
+}
+
+function expectShebangDiagnostics(argument: string, body: string, shell?: 'bash' | 'posix'): void {
+  expectInterpreterDiagnostics(`#!/usr/bin/env ${argument}\n${body}`, shell);
+}
+
+/** Check both lint rules against an executable fixture with GNU env 9.7 or later. */
+function expectGnuShebang(
+  options: string,
+  status: 0 | 1 | 125,
+  assignment?: { readonly value: string | undefined; readonly stdout: string },
+  splitFlag = '-S',
+): void {
+  const shebang = `${splitFlag} ${options} bash`;
+  const body = assignment === undefined ? `printf '🎉 OK\\n'\n` : `printf '<%s>\\n' "$MODE"\n`;
+  const stdout = assignment?.stdout ?? (status === 0 ? '🎉 OK\n' : '');
+  const run = runGnuShebang(shebang, body, assignment?.value);
+  if (run !== undefined) {
+    expect(run.status, run.stderr).toBe(status);
+    expect(run.stdout).toBe(stdout);
+  }
+
+  expectShebangDiagnostics(shebang, body, status === 0 ? 'bash' : undefined);
+}
+
+describe('shebangShell: direct interpreter paths', () => {
+  it.each(['dash', 'bash'])(
+    'preserves the carriage return before an optional argument in the %s path on CRLF input',
+    (shell) => {
+      const source = `#!/bin/${shell}\r -e\r\nprintf '🎉 OK\\n'\n`;
+      if (process.platform === 'linux') {
+        const run = runShebang(source);
+        expect(run.error).toMatchObject({ code: 'ENOENT' });
+      }
+      expectInterpreterDiagnostics(source);
+    },
+  );
+
+  it('retains bare direct dash recognition for the CRLF lint input convention', () => {
+    const source = "#!/bin/dash\r\nprintf '🎉 OK\\n'\n";
+    if (process.platform === 'linux') {
+      const run = runShebang(source);
+      expect(run.error).toMatchObject({ code: 'ENOENT' });
+    }
+    expectInterpreterDiagnostics(source, 'posix');
+  });
+});
+
 describe('shebangShell: env spellings', () => {
+  it.each([
+    ['-S dash \x00"', 0],
+    ['dash\x00suffix', 0],
+    ['dash \x00suffix', 127],
+    ['dash\t\x00suffix', 127],
+    ['dash \x00', 127],
+    ['-S dash "before\x00"', 125],
+  ])('uses only the env argument bytes before NUL in %j', (argument, status) => {
+    const body = "printf '🎉 OK\\n'\n";
+    const run = runGnuShebang(argument, body);
+    if (run !== undefined) {
+      expect(run.status, run.stderr).toBe(status);
+      expect(run.stdout).toBe(status === 0 ? '🎉 OK\n' : '');
+    }
+    expectShebangDiagnostics(argument, body, status === 0 ? 'posix' : undefined);
+  });
+
+  it.each(['dash \t', '-S \r dash', '-S\rdash', '-S dash\r'])(
+    'recognizes dash with the physical shebang argument %j',
+    (argument) => {
+      const body = "printf '🎉 OK\\n'\n";
+      const run = runGnuShebang(argument, body);
+      if (run !== undefined) expect(run).toMatchObject({ status: 0, stdout: '🎉 OK\n' });
+      expectShebangDiagnostics(argument, body, 'posix');
+    },
+  );
+
+  it('retains bare dash recognition for the CRLF lint input convention', () => {
+    const argument = 'dash\r';
+    const body = "printf '🎉 OK\\n'\n";
+    const run = runGnuShebang(argument, body);
+    if (run !== undefined) expect(run).toMatchObject({ status: 127, stdout: '' });
+    expectShebangDiagnostics(argument, body, 'posix');
+  });
+
+  it('keeps a Unicode line separator inside the physical shebang argument', () => {
+    const argument = '-S dash\u2028env';
+    const body = "printf '🎉 OK\\n'\n";
+    const run = runGnuShebang(argument, body);
+    if (run !== undefined) expect(run).toMatchObject({ status: 127, stdout: '' });
+    expectShebangDiagnostics(argument, body);
+  });
+
+  it.each([
+    { option: 'bash ${ESLINT_SH_TEST_ENV_VALUE}#\\q', statuses: [0, 125, 125], recognized: false },
+    {
+      option: 'bash \r${ESLINT_SH_TEST_ENV_VALUE}#\\q',
+      statuses: [0, 125, 125],
+      recognized: false,
+    },
+    { option: 'bash ${ESLINT_SH_TEST_ENV_VALUE} #\\q', statuses: [0, 127, 127], recognized: true },
+    { option: 'bash ${ESLINT_SH_TEST_ENV_VALUE}#word', statuses: [0, 127, 127], recognized: true },
+    {
+      option: '-a ${ESLINT_SH_TEST_ENV_VALUE}#word bash',
+      statuses: [125, 0, 0],
+      recognized: false,
+    },
+  ])('accounts for a hash after an expansion in $option', ({ option, statuses, recognized }) => {
+    const argument = `-S ${option}`;
+    const body = "printf '🎉 OK\\n'\n";
+    for (const [index, value] of [undefined, '', 'prefix'].entries()) {
+      const run = runGnuShebang(argument, body, value);
+      if (run !== undefined) {
+        const status = statuses[index];
+        expect(run.status, run.stderr).toBe(status);
+        expect(run.stdout).toBe(status === 0 ? '🎉 OK\n' : '');
+      }
+    }
+    expectShebangDiagnostics(argument, body, recognized ? 'bash' : undefined);
+  });
+
+  it.each([
+    ['env (GNU coreutils) 9.1\n', false],
+    ['env (GNU coreutils) 9.7\n', true],
+    ['env (uutils coreutils) 0.10.0\n', false],
+  ])('selects a GNU env oracle with argv0 support for %j', (version, supported) => {
+    expect(supportsGnuEnv(version)).toBe(supported);
+  });
+
+  it.each(['absolute', 'relative'])(
+    'recognizes a bare %s env command path containing a space',
+    (kind) => {
+      const body = "printf '🎉 OK\\n'\n";
+      const arg = kind === 'absolute' ? '/tmp/bash dir/bash' : './bash dir/bash';
+      if (gnuEnv !== undefined) {
+        const dir = mkdtempSync(join(tmpdir(), 'gnu-env-path-'));
+        try {
+          mkdirSync(join(dir, 'bash dir'));
+          symlinkSync('/bin/bash', join(dir, 'bash dir', 'bash'));
+          const interpreter = kind === 'absolute' ? join(dir, 'bash dir', 'bash') : arg;
+          const script = join(dir, 'script.sh');
+          writeFileSync(script, `#!${gnuEnv} ${interpreter}\n${body}`, { mode: 0o700 });
+          const run = spawnSync(script, [], { cwd: dir, encoding: 'utf8' });
+          expect(run.status, run.stderr).toBe(0);
+          expect(run.stdout).toBe('🎉 OK\n');
+        } finally {
+          rmSync(dir, { recursive: true, force: true });
+        }
+      }
+      expectShebangDiagnostics(arg, body, 'bash');
+    },
+  );
+
+  it.each([
+    '--default-signal=141',
+    '--block-signal=269',
+    '--default-signal=RTMIN-0',
+    '--default-signal=RTMAX+0',
+    '--default-signal=32 --default-signal',
+  ])('recognizes the shell for GNU signal operand %s', (options) => {
+    expectGnuShebang(options, 0);
+  });
+
+  it.each([
+    '--ignore-signal=STOP',
+    '--ignore-signal=KILL',
+    '--default-signal=KILL',
+    '--ignore-signal=9',
+    '--default-signal=KILL --block-signal=KILL',
+    '--default-signal --ignore-signal=STOP',
+    '--default-signal=KILL --default-signal=',
+  ])('rejects an explicit disposition that GNU env cannot install: %s', (options) => {
+    expectGnuShebang(options, 125);
+  });
+
+  it.each([
+    '--block-signal=KILL',
+    '--default-signal',
+    '--default-signal=KILL --default-signal',
+    '--ignore-signal=STOP --default-signal',
+  ])('recognizes the shell when GNU env can apply the signal options: %s', (options) => {
+    expectGnuShebang(options, 0);
+  });
+
+  it.each(['--argv0=shell', '--argv0 shell', '-a shell', '-ashell', '-vC /tmp', '-iu PATH'])(
+    'consumes the GNU env option argument in %s',
+    (options) => {
+      expectGnuShebang(options, 0);
+    },
+  );
+
+  it.each([undefined, '-C /tmp', 'a=b # with spaces'])(
+    'skips an assignment with a fixed prefix and expansion value %s',
+    (value) => {
+      expectGnuShebang('-- MODE=${ESLINT_SH_TEST_ENV_VALUE}', 0, {
+        value,
+        stdout: `<${value ?? ''}>\n`,
+      });
+    },
+  );
+
+  it('skips a fixed assignment before the command without an option terminator', () => {
+    expectGnuShebang('MODE="${ESLINT_SH_TEST_ENV_VALUE}"', 0, { value: '🎉', stdout: '<🎉>\n' });
+  });
+
+  it('recognizes that -i before -S disables unsetting', () => {
+    expectGnuShebang('-u A=B', 0, undefined, '-iS');
+  });
+
+  it.each(['-C ""', '-u ""', '-u A=B', '-C /tmp -C ""', '-P /tmp'])(
+    'rejects an unusable GNU env option sequence: %s',
+    (options) => {
+      expectGnuShebang(options, 125);
+    },
+  );
+
+  it.each(['-C "" -C /tmp', '-u A=B -i', '-u "" -- -'])(
+    'recognizes the shell when later GNU env options make %s usable',
+    (options) => {
+      expectGnuShebang(options, 0);
+    },
+  );
+
+  it.each([
+    '--argv0=shell -u A${ESLINT_SH_TEST_ENV_VALUE}=B',
+    '-u A${ESLINT_SH_TEST_ENV_VALUE}=B',
+    '--unset=A${ESLINT_SH_TEST_ENV_VALUE}=B',
+  ])('rejects a literal equals after an expansion in %s', (options) => {
+    expectGnuShebang(options, 125);
+  });
+
+  it('skips invalid expanded unset operands when env starts with an empty environment', () => {
+    expectGnuShebang('-u A${ESLINT_SH_TEST_ENV_VALUE}=B -i', 0);
+  });
+
+  it.each(['-u ${ESLINT_SH_TEST_ENV_VALUE} -i', '-i -u ${ESLINT_SH_TEST_ENV_VALUE} --'])(
+    'recognizes dash whether the option argument disappears or stays in %s',
+    (options) => {
+      const argument = `-S ${options} /bin/dash`;
+      const body = "printf '🎉 OK\\n'\n";
+      for (const value of [undefined, '', 'NAME', 'X=yes', '-C', '中🎉']) {
+        const run = runGnuShebang(argument, body, value);
+        if (run !== undefined) {
+          expect(run).toMatchObject({ status: 0, stdout: '🎉 OK\n' });
+        }
+      }
+      expectShebangDiagnostics(argument, body, 'posix');
+    },
+  );
+
+  it.each([
+    ['-C ${ESLINT_SH_TEST_ENV_VALUE}', '/tmp', [125, 125, 0]],
+    ['-u ${ESLINT_SH_TEST_ENV_VALUE} --', 'X=yes', [0, 125, 125]],
+  ])(
+    'withholds recognition when a disappearing argument can make %s fail',
+    (options, value, statuses) => {
+      const argument = `-S ${options} /bin/dash`;
+      const body = "printf '🎉 OK\\n'\n";
+      for (const [index, operand] of [undefined, '', value].entries()) {
+        const run = runGnuShebang(argument, body, operand);
+        if (run !== undefined) {
+          const status = statuses[index];
+          expect(run.status, run.stderr).toBe(status);
+          expect(run.stdout).toBe(status === 0 ? '🎉 OK\n' : '');
+        }
+      }
+      expectShebangDiagnostics(argument, body);
+    },
+  );
+
+  it('withholds recognition when a disappearing argument selects a different executable', () => {
+    const argument = '-vS -a ${ESLINT_SH_TEST_ENV_VALUE} /bin/bash /bin/dash';
+    const body = "printf '🎉 OK\\n'\n";
+    for (const [value, command] of [
+      [undefined, '/bin/dash'],
+      ['', '/bin/bash'],
+    ] as const) {
+      const run = runGnuShebang(argument, body, value);
+      if (run !== undefined) expect(run.stderr).toContain(`executing: ${command}\n`);
+    }
+    expectShebangDiagnostics(argument, body);
+  });
+
+  it.each([
+    '--argv0=shell${ESLINT_SH_TEST_ENV_VALUE}',
+    '--argv0=${ESLINT_SH_TEST_ENV_VALUE}',
+    '-ashell${ESLINT_SH_TEST_ENV_VALUE}',
+    '-a${ESLINT_SH_TEST_ENV_VALUE}shell',
+    '--chdir=/tmp${ESLINT_SH_TEST_ENV_VALUE}',
+    '--unset=A${ESLINT_SH_TEST_ENV_VALUE}',
+    '-uA${ESLINT_SH_TEST_ENV_VALUE}',
+  ])('recognizes Bash after an expansion confined to the attached value in %s', (options) => {
+    expectGnuShebang(options, 0);
+  });
+
+  it('withholds recognition if an empty short-option suffix shifts the command', () => {
+    expectGnuShebang('-a${ESLINT_SH_TEST_ENV_VALUE} bash /bin/false', 1);
+  });
+
+  it('recognizes Bash when an expansion precedes the literal assignment separator', () => {
+    expectGnuShebang('MODE${ESLINT_SH_TEST_ENV_VALUE}=yes', 0, {
+      value: undefined,
+      stdout: '<yes>\n',
+    });
+  });
+
+  it('rejects an expansion that can alter option parsing before an assignment separator', () => {
+    expectGnuShebang('${ESLINT_SH_TEST_ENV_VALUE}MODE=yes', 125, {
+      value: '-u',
+      stdout: '',
+    });
+  });
+
+  it.each([
+    ['-vS bash', 'clustered verbose and split-string options'],
+    ['-S "bash" -e', 'quoted command'],
+    ['-S MODE="a b" bash', 'quoted assignment'],
+    ['-S bash\\_-e', 'escaped argument separator'],
+    ['-S bash # comment', 'split-string comment'],
+    ['-S --default-signal=PIPE bash', 'GNU env signal reset'],
+    ['-S --default-signal= bash', 'an empty signal list'],
+    ['-S --ignore-signal=sigpipe bash', 'a case-insensitive signal name'],
+    ['-S --block-signal=13,INT bash', 'a list of signal names and numbers'],
+    ['-S --default-signal=RTMIN+1 bash', 'a real-time signal'],
+    ['-S -C "/tmp${ESLINT_SH_TEST_UNSET_ENV_OPTION}" bash', 'a guaranteed env option argument'],
+    [
+      '-S -C /tmp${ESLINT_SH_TEST_UNSET_ENV_OPTION} bash',
+      'a literal prefix in an env option argument',
+    ],
+    ['-S bash -c "printf OK" "${UNSET_ARG}"', 'interpreter argument with an expansion'],
+  ])('accepts env %s with %s in both shebang rules', (argument) => {
+    const text = `#!/usr/bin/env ${argument}\nprintf OK\n`;
+    if (gnuEnv !== undefined) {
+      const run = spawnSync(gnuEnv, [argument, '-c', 'printf OK'], {
+        encoding: 'utf8',
+        env: { PATH: process.env.PATH },
+      });
+      expect(run.status, run.stderr).toBe(0);
+      expect(run.stdout).toBe('OK');
+    }
+    expect(
+      verifyShell(text, {
+        languageOptions: { dialect: 'posix' },
+        rules: { 'sh/require-shebang': 'error', 'sh/shebang-matches-dialect': 'error' },
+      }).map((message) => message.messageId),
+    ).toEqual(['bashShebangPosixDialect']);
+  });
+
+  it('rejects an invalid env option before a recognized shell in both shebang rules', () => {
+    const argument = '-S --not-an-env-option bash';
+    if (gnuEnv !== undefined) {
+      const run = spawnSync(gnuEnv, [argument, '-c', 'printf OK'], { encoding: 'utf8' });
+      expect(run.status).toBe(125);
+      expect(run.stdout).toBe('');
+    }
+    expect(
+      verifyShell(`#!/usr/bin/env ${argument}\nprintf OK\n`, {
+        languageOptions: { dialect: 'posix' },
+        rules: { 'sh/require-shebang': 'error', 'sh/shebang-matches-dialect': 'error' },
+      }).map((message) => message.messageId),
+    ).toEqual(['unrecognizedInterpreter']);
+  });
+
+  it.each([
+    [
+      '-S -C ${ESLINT_SH_TEST_UNSET_ENV_OPTION}',
+      'an expansion that can disappear before the interpreter',
+    ],
+    ['-S --ignore-signal=NO_SUCH_SIGNAL', 'an unknown signal name'],
+    ['-S --default-signal=999', 'an out-of-range signal number'],
+    ['-S --block-signal=PIPE,NO_SUCH_SIGNAL', 'an invalid entry in a signal list'],
+  ])('rejects env %s with %s in both shebang rules', (options) => {
+    const argument = `${options} bash`;
+    if (gnuEnv !== undefined) {
+      const run = spawnSync(gnuEnv, [argument, '-c', 'printf OK'], {
+        encoding: 'utf8',
+        env: { PATH: process.env.PATH },
+      });
+      expect(run.status, run.stderr).toBe(125);
+      expect(run.stdout).toBe('');
+    }
+    for (const dialect of ['bash', 'posix'] as const) {
+      expect(
+        verifyShell(`#!/usr/bin/env ${argument}\nprintf OK\n`, {
+          languageOptions: { dialect },
+          rules: { 'sh/require-shebang': 'error', 'sh/shebang-matches-dialect': 'error' },
+        }).map((message) => message.messageId),
+      ).toEqual(['unrecognizedInterpreter']);
+    }
+  });
   it('takes the word after -- as the command, even when it starts with a dash', () => {
-    expect(shebangShell('/usr/bin/env -- -bash')).toBe('-bash');
+    expect(shebangShell('/usr/bin/env -S -- -bash')).toBe('-bash');
   });
 
   it('reads the command from an attached --split-string= value', () => {
@@ -31,15 +475,15 @@ describe('shebangShell: env spellings', () => {
   });
 
   it('skips NAME=value assignments that follow --, as GNU env applies them', () => {
-    expect(shebangShell('/usr/bin/env -- FOO=1 BAR=2 bash')).toBe('bash');
+    expect(shebangShell('/usr/bin/env -S -- FOO=1 BAR=2 bash')).toBe('bash');
   });
 
   it('names no command when only assignments follow --', () => {
-    expect(shebangShell('/usr/bin/env -- FOO=1')).toBeUndefined();
+    expect(shebangShell('/usr/bin/env -S -- FOO=1')).toBeUndefined();
   });
 
-  it('lets sh/require-shebang accept `#!/usr/bin/env -- FOO=1 bash`', () => {
-    const messages = verifyShell('#!/usr/bin/env -- FOO=1 bash\necho hi\n', {
+  it('lets sh/require-shebang accept `#!/usr/bin/env -S -- FOO=1 bash`', () => {
+    const messages = verifyShell('#!/usr/bin/env -S -- FOO=1 bash\necho hi\n', {
       rules: { 'sh/require-shebang': 'error' },
     });
     expect(messages).toEqual([]);

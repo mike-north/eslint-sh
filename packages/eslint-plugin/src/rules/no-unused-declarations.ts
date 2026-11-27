@@ -31,7 +31,9 @@
  *   (`../command-harvest/harvest-commands.ts`), with the wrapper table built
  *   by the same `harvestWrapperTable` from the same inputs as
  *   `no-undeclared-commands`, so a command that rule calls used is never
- *   reported here.
+ *   reported here. A function namesake also counts as possibly external
+ *   unless a direct top-level definition precedes the direct top-level call
+ *   and the script has no observed command that can remove definitions.
  * - **Used as an argument.** A name is also used when it is the complete
  *   static text of any argument word of any command, because many commands
  *   run their arguments (`xargs jq`, `find -exec jq {} \;`, `watch jq`).
@@ -72,9 +74,11 @@ import type { RuleTextEditor } from '@eslint/core';
 import type { Argv0Resolution, WordResolution, WrapperSpec } from 'sh-analysis';
 
 import { resolveTransparentWrappers } from './resolve-transparent-wrappers.js';
-import { harvestCommands } from '../command-harvest/harvest-commands.js';
+import { functionNames, harvestCommands } from '../command-harvest/harvest-commands.js';
 import { harvestWrapperTable } from '../command-harvest/wrapper-table.js';
 import type { ShellCommandSite } from '../language/command-resolution.js';
+import type { ShellDialect } from '../language/shell-language-options.js';
+import type { ShellSourceCode } from '../language/shell-source-code.js';
 import { createRule } from './create-rule.js';
 import type {
   FileDeclaredCommand,
@@ -82,7 +86,7 @@ import type {
 } from '../declaration-conventions/declaration-convention.js';
 import { getDeclaredCommands } from '../declaration-conventions/get-declared-commands.js';
 import { resolveDeclarationConvention } from './resolve-declaration-convention.js';
-import { SHELL_WRAPPER } from './transparent-wrappers.js';
+import { BUILTIN_WRAPPER, SHELL_WRAPPER } from './transparent-wrappers.js';
 
 /** The registry name of this rule (`sh/no-unused-declarations` in a user's config). */
 const RULE_NAME = 'no-unused-declarations';
@@ -163,6 +167,41 @@ function resolveEffective(site: ShellCommandSite, table: readonly WrapperSpec[])
   }
 }
 
+/** Whether a resolved command can remove a function from command lookup. */
+function canRemoveFunctions(
+  site: ShellCommandSite,
+  resolution: Argv0Resolution,
+  dialect: ShellDialect,
+): boolean {
+  const { effective, chainIndices } = resolution;
+  if (!effective.static) return false;
+  const command = effective.text;
+  if (dialect === 'zsh' && command === 'unfunction') return true;
+  if (command !== 'unset' && !(dialect === 'zsh' && command === 'disable')) return false;
+
+  let flags = '';
+  const args = site.argv.slice((chainIndices.at(-1) ?? 0) + 1);
+  let index = 0;
+  let unknownOptions = false;
+  for (; index < args.length; index++) {
+    const word = args[index];
+    if (!word.static) {
+      unknownOptions = true;
+      break;
+    }
+    if (word.text === '--') {
+      index++;
+      break;
+    }
+    if (!/^-[a-z]+$/iu.test(word.text)) break;
+    flags += word.text.slice(1);
+  }
+  if (index === args.length) return false;
+  // Bash rejects combining -v with -f, including when an expansion supplies -f.
+  if (command === 'unset' && dialect === 'bash' && flags.includes('v')) return false;
+  return unknownOptions || flags.includes('f') || (command === 'unset' && !flags.includes('v'));
+}
+
 /** A short-option cluster that includes `c` (`-c`, `-ec`, `-xc`): a shell's command-string flag. */
 const COMMAND_STRING_CLUSTER = /^-[A-Za-z]*c[A-Za-z]*$/u;
 
@@ -199,18 +238,9 @@ function passesShellCommandString(argv: readonly WordResolution[]): boolean {
  *   With {@link SHELL_WRAPPER} followed, a script operand would be the
  *   effective command and `-c` would be an embedded command, so a shell that
  *   is still the effective command reads its code from standard input
- *   (`curl x | bash`, `bash < script`, `bash -s`);
- * - it hands a command string to a shell named in its arguments (see
- *   {@link passesShellCommandString}).
- *
- * `completenessWrappers` is the table to follow (see the rule's `create`).
+ *   (`curl x | bash`, `bash < script`, `bash -s`).
  */
-function runsUnknownCode(
-  site: ShellCommandSite,
-  completenessWrappers: readonly WrapperSpec[],
-): boolean {
-  if (passesShellCommandString(site.argv)) return true;
-  const resolution = resolveEffective(site, completenessWrappers);
+function runsUnknownCode(site: ShellCommandSite, resolution: Argv0Resolution): boolean {
   const { effective, chainIndices } = resolution;
   if (!effective.static) return true;
   const { text } = effective;
@@ -227,6 +257,18 @@ function runsUnknownCode(
 function namesFor(text: string): readonly string[] {
   const base = pathBasename(text);
   return base === null ? [text] : [text, base];
+}
+
+/** Only direct, synchronous top-level definitions give us a source-order guarantee. */
+function topLevelFunctionEnds(sourceCode: ShellSourceCode): ReadonlyMap<string, number> {
+  const ends = new Map<string, number>();
+  for (const stmt of sourceCode.ast.stmts) {
+    if (stmt.cmd?.type !== 'FuncDecl' || stmt.background || stmt.coprocess || stmt.disown) continue;
+    for (const name of functionNames(stmt.cmd)) {
+      if (!ends.has(name)) ends.set(name, stmt.range[1]);
+    }
+  }
+  return ends;
 }
 
 /**
@@ -276,13 +318,17 @@ export const noUnusedDeclarations = createRule<
       context,
       harvestWrapperTable(sourceCode.dialect),
     );
-    // The completeness check follows the harvest's table plus shells
+    // The completeness check follows the harvest's table plus `builtin` and shells
     // invoked as commands, so `bash -c '…'` and `sh -c '…'` resolve to an
     // embedded command (as in `no-dynamic-invocation`) instead of stopping
     // at the shell. `env -S` is already embedded in the defaults. Path
     // forms (`/bin/bash`, `/usr/bin/env`) are followed per site by
     // `resolveEffective`.
-    const completenessWrappers: readonly WrapperSpec[] = [...transparentWrappers, SHELL_WRAPPER];
+    const completenessWrappers: readonly WrapperSpec[] = [
+      ...transparentWrappers,
+      BUILTIN_WRAPPER,
+      SHELL_WRAPPER,
+    ];
     // Bound once so the hook keeps its convention as `this`, however it is written.
     const removeDeclaration = convention.removeDeclaration?.bind(convention);
 
@@ -294,10 +340,28 @@ export const noUnusedDeclarations = createRule<
           return;
         }
         const sites = inventory.commands;
-        if (sites.some((site) => runsUnknownCode(site, completenessWrappers))) return;
+        let mayRemoveFunctions = false;
+        for (const site of sites) {
+          if (passesShellCommandString(site.argv)) return;
+          const resolution = resolveEffective(site, completenessWrappers);
+          if (runsUnknownCode(site, resolution)) return;
+          // A removal in a function or a trap can happen at a later call site.
+          mayRemoveFunctions ||= canRemoveFunctions(site, resolution, sourceCode.dialect);
+        }
 
         const used = new Set<string>();
-        for (const name of harvestCommands(sourceCode, { transparentWrappers }).commands.keys()) {
+        const functionEnds = mayRemoveFunctions ? undefined : topLevelFunctionEnds(sourceCode);
+        const harvest = harvestCommands(sourceCode, {
+          transparentWrappers,
+          excludeFunction(name, site) {
+            const end = functionEnds?.get(name);
+            if (end === undefined || end > site.node.range[0]) return false;
+            // A nested call can run earlier than its source position suggests.
+            const stmt = sourceCode.getParent(site.node);
+            return stmt?.type === 'Stmt' && sourceCode.getParent(stmt) === sourceCode.ast;
+          },
+        });
+        for (const name of harvest.commands.keys()) {
           for (const each of namesFor(name)) used.add(each);
         }
         for (const site of sites) {

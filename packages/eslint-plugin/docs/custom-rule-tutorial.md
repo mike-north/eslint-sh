@@ -443,9 +443,15 @@ into an ESLint fix:
 - `getPrintedReplacement(node, edited, options)` prints `edited` with sh-ast's `printSync` and
   returns `{ range, text }`, ready for `fixer.replaceTextRange(range, text)`. The range is
   `node.range`, or the whole file when `edited` is a `File`. `edited` must be a root `printSync`
-  accepts (`File`, `Stmt`, `Word`, `Assign`, a `Command` or a `WordPart`), and output that is not
-  valid UTF-8 or edited syntax containing literal vertical tabs or form feeds throws a `TypeError`
-  instead of becoming a fix. A `File`'s `Name` is unprinted metadata and does not trigger that refusal.
+  accepts (`File`, `Stmt`, `Word`, `Assign`, a `Command` or a `WordPart`). Output that cannot be
+  represented as UTF-8 text throws a `TypeError`. A subtree replacement must contain every
+  heredoc affected by the edit. An edited `File` can cover a deferred body after a pipeline, and
+  printing is refused even for a `File` if a carriage return may affect the heredoc boundary.
+  When the parser supplies no body extent for an empty heredoc, a later carriage return can also
+  cause refusal. The guard is conservative about literal carriage returns inside an observed
+  heredoc extent. Printing also refuses replacements that change the positions of carriage
+  returns in the replaced text, including in quoted words. When printing is refused, use a
+  targeted text edit that preserves the affected bytes or report without a fix.
 
 `docs/examples/no-backticks-rule.mjs` reports backtick command substitution and fixes it to `$(…)`:
 

@@ -19,6 +19,7 @@
  * @see https://github.com/mike-north/sh-ast/tree/main/packages/sh-ast#editing-and-printing
  * @see https://pkg.go.dev/mvdan.cc/sh/v3/syntax#Printer.Print
  */
+import { execFileSync } from 'node:child_process';
 import { Linter } from 'eslint';
 import type { Linter as LinterNS } from 'eslint';
 import { describe, expect, it } from 'vitest';
@@ -425,11 +426,52 @@ describe('criterion 2: getPrintedReplacement prints an edited copy into a fix', 
     // `Indent: 2` indents the nested statement with two spaces instead of a tab.
     expect(messages[0]?.fix?.text).toBe('if true; then\n  echo old\nfi');
   });
+
+  it.each([
+    ['File', 'vertical tab', '\v'],
+    ['File', 'form feed', '\f'],
+    ['CallExpr', 'vertical tab', '\v'],
+    ['CallExpr', 'form feed', '\f'],
+  ])(
+    'refuses %s printing that would drop a CR from quoted text with a %s',
+    (root, _name, control) => {
+      const stdout = Buffer.from(`🎉 a${control}b\r\n中e\u0301`);
+      const source = `printf '%s' '${stdout.toString()}'\n`;
+      expect(execFileSync('bash', ['-c', source])).toEqual(stdout);
+
+      let refusal: unknown;
+      const result = fix(source, (context) => ({
+        [root](node) {
+          const { sourceCode } = context;
+          try {
+            const { range, text } = sourceCode.getPrintedReplacement(
+              node,
+              sourceCode.getEditableSyntax(node),
+            );
+            if (text !== sourceCode.text.slice(...range)) {
+              context.report({
+                node,
+                message: 'reformat',
+                fix: (f) => f.replaceTextRange(range, text),
+              });
+            }
+          } catch (error) {
+            refusal = error;
+          }
+        },
+      }));
+
+      expect(execFileSync('bash', ['-c', result.output])).toEqual(stdout);
+      expect(refusal).toMatchObject({ code: 'ESLINT_SH_PRINT_UNSAFE_TEXT' });
+      expect(result.fixed).toBe(false);
+      expect(result.output).toBe(source);
+    },
+  );
 });
 
 describe('criterion 2: Stmt roots replace exactly the statement range', () => {
   /** A rule that edits a copy of the first top-level statement with `edit` and replaces it. */
-  function firstStatementRule(edit: (stmt: Node) => void) {
+  function firstStatementRule(edit?: (stmt: Node) => void) {
     return (context: ITestContext): Visitors => ({
       File() {
         const { sourceCode } = context;
@@ -438,7 +480,7 @@ describe('criterion 2: Stmt roots replace exactly the statement range', () => {
           return;
         }
         const copy = sourceCode.getEditableSyntax(node);
-        edit(copy);
+        edit?.(copy);
         const { range, text } = sourceCode.getPrintedReplacement(node, copy);
         if (sourceCode.text.slice(range[0], range[1]) !== text) {
           context.report({ node, message: 'rewrite', fix: (f) => f.replaceTextRange(range, text) });
@@ -457,10 +499,133 @@ describe('criterion 2: Stmt roots replace exactly the statement range', () => {
     });
   };
 
+  it('refuses printing a call whose range includes an interleaved heredoc header', () => {
+    const source = "cat <<EOF --\nprintf '🎉 executed\\n'\nEOF\nprintf 'after\\n'\n";
+    expect(execFileSync('bash', ['-c', source], { encoding: 'utf8' })).toBe(
+      "printf '🎉 executed\\n'\nafter\n",
+    );
+    expect(() =>
+      verify(source, (context) => ({
+        CallExpr(node) {
+          if (node.range[0] !== 0) return;
+          const { sourceCode } = context;
+          sourceCode.getPrintedReplacement(node, sourceCode.getEditableSyntax(node));
+        },
+      })),
+    ).toThrow(expect.objectContaining({ code: 'ESLINT_SH_PRINT_HEREDOC_RANGE' }));
+  });
+
+  it.each(['File', 'Stmt'])(
+    'refuses %s printing that could turn heredoc data into commands',
+    (root) => {
+      const body = "cat <<':' --\n:\r\nprintf '🎉 marker\\n'\n:\n";
+      const prefix = root === 'File' ? '' : 'body\n';
+      const source = root === 'File' ? body : `{\n${body.replace(' --\n', ` --\n${prefix}`)}}\n`;
+      const stdout = `${prefix}:\r\nprintf '🎉 marker\\n'\n`;
+      expect(execFileSync('bash', ['-c', source], { encoding: 'utf8' })).toBe(stdout);
+      let refusal: unknown;
+      const result = fix(source, (context) => ({
+        [root](node) {
+          if (node.range[0] !== 0) return;
+          const { sourceCode } = context;
+          try {
+            const copy = sourceCode.getEditableSyntax(node);
+            const { range, text } = sourceCode.getPrintedReplacement(node, copy);
+            if (sourceCode.text !== text) {
+              context.report({
+                node,
+                message: 'reformat',
+                fix: (f) => f.replaceTextRange(range, text),
+              });
+            }
+          } catch (error) {
+            refusal = error;
+          }
+        },
+      }));
+      expect(execFileSync('bash', ['-c', result.output], { encoding: 'utf8' })).toBe(stdout);
+      expect(refusal).toMatchObject({ code: 'ESLINT_SH_PRINT_HEREDOC_TEXT' });
+      expect(result.output).toBe(source);
+    },
+  );
+
+  it('refuses printing a heredoc copied from another statement outside the replacement range', () => {
+    const source = 'echo 🎉\ncat <<EOF\nbody\nEOF\n';
+    expect(() =>
+      verify(source, (context) => ({
+        File() {
+          const { sourceCode } = context;
+          const [first, later] = sourceCode.ast.stmts;
+          const target = sourceCode.getEditableSyntax(first);
+          const donor = sourceCode.getEditableSyntax(later);
+          if (target.Type !== 'Stmt' || donor.Type !== 'Stmt')
+            throw new Error('expected statements');
+          target.Redirs = donor.Redirs;
+          sourceCode.getPrintedReplacement(first, target);
+        },
+      })),
+    ).toThrow(expect.objectContaining({ code: 'ESLINT_SH_PRINT_HEREDOC_RANGE' }));
+  });
+
   it('keeps the `;` terminator inside the statement range: `a; b` becomes `c; b`, not `c b`', () => {
     const fixed = fix('a; b\n', firstStatementRule(renameCommand));
     expect(fixed.output).toBe('c; b\n');
     expect(commandWords(fixed.output)).toEqual([['c'], ['b']]);
+  });
+
+  it.each([
+    [
+      'a same-line command',
+      "cat <<EOF; printf 'separate\\n'\n🎉 日本語 e\u0301\nEOF\nprintf 'after\\n'\n",
+      '🎉 日本語 e\u0301\nseparate\nafter\n',
+      [['cat'], ['printf', 'separate\\n'], ['printf', 'after\\n']],
+    ],
+    [
+      'a pipeline',
+      "# 🎉 日本語 e\u0301\ncat <<EOF | cat\nbody\nEOF\nprintf 'after\\n'\n",
+      'body\nafter\n',
+      [['cat'], ['cat'], ['printf', 'after\\n']],
+    ],
+  ])('refuses printing a deferred heredoc that would corrupt %s', (_, source, stdout, words) => {
+    expect(() => verify(source, firstStatementRule())).toThrow(
+      expect.objectContaining({ code: 'ESLINT_SH_PRINT_HEREDOC_RANGE' }),
+    );
+
+    const result = fix(source, (context) => ({
+      File(node) {
+        const { sourceCode } = context;
+        const copy = sourceCode.getEditableSyntax(node);
+        const { range, text } = sourceCode.getPrintedReplacement(node, copy);
+        if (sourceCode.text !== text) {
+          context.report({
+            node,
+            message: 'reformat',
+            fix: (f) => f.replaceTextRange(range, text),
+          });
+        }
+      },
+    }));
+    expect(result.messages).toEqual([]);
+    expect(commandWords(result.output)).toEqual(words);
+    expect(execFileSync('bash', ['-c', result.output], { encoding: 'utf8' })).toBe(stdout);
+  });
+
+  it('prints a compound statement whose range contains the heredoc and its closing delimiter', () => {
+    const source = '{\n  cat <<EOF\n🎉 日本語 e\u0301\nEOF\n}; echo after\n';
+    const result = fix(source, firstStatementRule());
+    expect(result.output).toBe('{\n\tcat <<EOF\n🎉 日本語 e\u0301\nEOF\n}; echo after\n');
+    expect(execFileSync('bash', ['-c', result.output], { encoding: 'utf8' })).toBe(
+      '🎉 日本語 e\u0301\nafter\n',
+    );
+  });
+
+  it.each([
+    ['an empty deferred heredoc', 'cat <<EOF\nEOF\nprintf done\n'],
+    ['a deferred heredoc on CRLF input', '# 🎉\r\ncat <<EOF | cat\r\nbody\r\nEOF\r\n'],
+  ])('refuses printing %s outside the statement range', (_, source) => {
+    expect(() => verify(source, firstStatementRule())).toThrow(
+      expect.objectContaining({ code: 'ESLINT_SH_PRINT_HEREDOC_RANGE' }),
+    );
   });
 
   it('keeps a `;` terminator inside an if condition', () => {
@@ -518,6 +683,21 @@ describe('criterion 2: Stmt roots replace exactly the statement range', () => {
     expect(commentsAfter).toBe(2);
   });
 });
+
+it.each(['\v', '\f'])(
+  'printed word fixes preserve literal control %j in quoted text',
+  (control) => {
+    const source = `printf '%s' 'old 🎉 日本語 e\u0301${control}end'\n`;
+    const result = fix(
+      source,
+      quotedWordRule((value) => value.replace('old', 'new')),
+    );
+    expect(result).toEqual({ fixed: true, messages: [], output: source.replace('old', 'new') });
+    expect(execFileSync('bash', ['-c', result.output], { encoding: 'utf8' })).toBe(
+      `new 🎉 日本語 e\u0301${control}end`,
+    );
+  },
+);
 
 describe('criterion 4: multibyte text, identical occurrences and CRLF source', () => {
   it('rewrites a word containing emoji, CJK and a combining mark after the same characters', () => {

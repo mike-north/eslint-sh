@@ -25,6 +25,7 @@
  * text in case a caller hands one through.
  */
 import type { ShellDialect } from '../language/shell-language-options.js';
+import { sourceHasBOM } from '../language/shell-language.js';
 import { createRule } from './create-rule.js';
 import { shebangShell } from './shebang-interpreter.js';
 
@@ -137,7 +138,7 @@ export const requireShebang = createRule<[RequireShebangOptions], RequireShebang
 
         if (text.startsWith('#!')) {
           const shebangLine = firstLine.startsWith(BOM) ? firstLine.slice(1) : firstLine;
-          const shell = shebangShell(shebangLine.slice('#!'.length));
+          const shell = shebangShell(text.slice('#!'.length));
           if (shell === undefined || !RECOGNIZED_SHELLS.has(shell)) {
             context.report({
               loc,
@@ -149,13 +150,14 @@ export const requireShebang = createRule<[RequireShebangOptions], RequireShebang
         }
 
         const shebang = shebangFor(sourceCode.dialect, style);
-        // Keep the file's own line-ending style: a CRLF file gets a CRLF shebang.
-        const lineBreak = /^[^\n]*\r\n/u.test(sourceCode.text) ? '\r\n' : '\n';
         context.report({
           loc,
           messageId: 'missingShebang',
           data: { shebang },
-          fix: (fixer) => fixer.insertTextBeforeRange([0, 0], `${shebang}${lineBreak}`),
+          // ESLint strips the BOM from source coordinates. A range crossing
+          // zero tells its fixer to remove the BOM. The kernel needs LF here.
+          fix: (fixer) =>
+            fixer.replaceTextRange([sourceHasBOM(sourceCode) ? -1 : 0, 0], `${shebang}\n`),
         });
       },
     };

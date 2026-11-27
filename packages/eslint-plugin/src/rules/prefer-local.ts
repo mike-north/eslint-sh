@@ -30,15 +30,9 @@
  * Only the first assignment to a name in a function is reported: the
  * declaration that fixes it covers the rest.
  *
- * **Autofix.** The fix inserts one `local <name> <name> …` statement, naming
- * every name the function leaks, as the first statement of the function body
- * and leaves the assignments alone. Every report in the function carries that
- * same fix, so one pass settles the function whatever its number of names. Rewriting `x=$(cmd)` into
- * `local x=$(cmd)` would make the statement's exit status that of `local`,
- * masking a failure of `cmd` (shellcheck SC2155); a separate declaration keeps
- * the assignment's own status. A function whose body is not a `{ … }` block
- * (`f() if …; fi`) is reported without a fix, since it has no statement list
- * to insert into.
+ * Adding a local declaration can change reads through dynamic scope and
+ * which writes remain visible to the caller. Choosing that scope is a manual
+ * edit.
  *
  * `local` is not POSIX, so the rule is inert under `dialect: "posix"`.
  *
@@ -50,7 +44,6 @@ import { childNodes, walkShell } from '../language/syntax-view.js';
 import type { ShellSourceCode } from '../language/shell-source-code.js';
 import { createRule } from './create-rule.js';
 import { compileUserPattern } from './user-pattern.js';
-import { lineBreakOf } from '../language/line-breaks.js';
 
 /**
  * The rule's single options object.
@@ -186,7 +179,12 @@ function bindingsOf(node: ShellNode, sourceCode: ShellSourceCode): Binding[] {
 }
 
 /** Node types whose contents run in a child process and cannot leak assignments. */
-const ISOLATED_SCOPES: ReadonlySet<string> = new Set(['Subshell', 'CmdSubst', 'ProcSubst']);
+const ISOLATED_SCOPES: ReadonlySet<string> = new Set([
+  'Subshell',
+  'CmdSubst',
+  'ProcSubst',
+  'CoprocClause',
+]);
 
 /** `BinaryCmd.op` values for `|` and `|&`, the pipeline operators. */
 const PIPE_OPS: ReadonlySet<unknown> = new Set([13, 14]);
@@ -209,7 +207,8 @@ function enablesLastpipe(root: ShellNode, sourceCode: ShellSourceCode): boolean 
 
 /**
  * Every binding in `root`'s own scope, in source order. Nested function
- * definitions and isolated scopes (subshells, substitutions) are not entered.
+ * definitions and isolated scopes (subshells, substitutions, background jobs)
+ * are not entered.
  * Pipeline elements run in subshells, so only the last element of a pipeline
  * is entered, and only when `lastpipe` is enabled.
  */
@@ -219,6 +218,7 @@ function scopeBindings(root: ShellNode, sourceCode: ShellSourceCode, lastpipe: b
   const pending: ShellNode[] = [root];
   for (let node = pending.pop(); node !== undefined; node = pending.pop()) {
     if (node.type === 'FuncDecl' || ISOLATED_SCOPES.has(node.type)) continue;
+    if (node.type === 'Stmt' && (node.background || node.coprocess || node.disown)) continue;
     if (node.type === 'BinaryCmd' && PIPE_OPS.has(node.op)) {
       if (lastpipe && node.y !== undefined) pending.push(node.y);
       continue;
@@ -239,7 +239,6 @@ const preferLocal = createRule<[PreferLocalOptions], 'preferLocal'>({
       description:
         'require variables assigned inside a function to be declared `local`, unless intentionally global',
     },
-    fixable: 'code',
     schema: [
       {
         type: 'object',
@@ -271,7 +270,6 @@ const preferLocal = createRule<[PreferLocalOptions], 'preferLocal'>({
     // `local` is not POSIX: under `posix` there is nothing to declare with.
     if (sourceCode.dialect === 'posix') return {};
 
-    const text = sourceCode.text;
     const lastpipe = enablesLastpipe(sourceCode.ast, sourceCode);
 
     // Names assigned or declared outside every function, with where each
@@ -289,31 +287,6 @@ const preferLocal = createRule<[PreferLocalOptions], 'preferLocal'>({
       );
     };
 
-    /**
-     * The one `local` declaration that covers `names`, as `[index, text]`, or
-     * `null` when the function has no `{ … }` block with a first statement to
-     * insert before. Every report of a function carries this same insertion
-     * (with the function's whole name list), because fixes that insert at one
-     * offset conflict: ESLint applies one per pass and stops after 10, so a
-     * function with more than 10 names would otherwise never settle.
-     */
-    const insertionFor = (
-      func: ShellNodeOf<'FuncDecl'>,
-      names: readonly string[],
-    ): readonly [number, string] | null => {
-      const block = func.body?.cmd;
-      if (block?.type !== 'Block') return null;
-      const first = block.stmts.at(0);
-      if (first === undefined) return null;
-      const lineStart = Math.max(
-        text.lastIndexOf('\n', first.range[0] - 1),
-        text.lastIndexOf('\r', first.range[0] - 1),
-      );
-      const indent = text.slice(lineStart + 1, first.range[0]);
-      const separator = /^[ \t]*$/u.test(indent) ? lineBreakOf(text) + indent : '; ';
-      return [first.range[0], `local ${names.join(' ')}${separator}`];
-    };
-
     return {
       FuncDecl(func) {
         const { body } = func;
@@ -322,7 +295,6 @@ const preferLocal = createRule<[PreferLocalOptions], 'preferLocal'>({
         const global = topLevelBefore(func.range[0]);
         const declared = new Set<string>();
         const functionName = func.name?.value ?? '';
-        const leaks: Binding[] = [];
         for (const binding of scopeBindings(body, sourceCode, lastpipe)) {
           const { name } = binding;
           if (binding.kind !== 'assign') {
@@ -338,24 +310,10 @@ const preferLocal = createRule<[PreferLocalOptions], 'preferLocal'>({
             continue;
           }
           declared.add(name);
-          leaks.push(binding);
-        }
-        if (leaks.length === 0) return;
-        const insertion = insertionFor(
-          func,
-          leaks.map((binding) => binding.name),
-        );
-        for (const binding of leaks) {
-          const { name } = binding;
           context.report({
             node: binding.node,
             messageId: 'preferLocal',
             data: { name, function: functionName },
-            fix:
-              insertion === null
-                ? null
-                : (fixer) =>
-                    fixer.insertTextBeforeRange([insertion[0], insertion[0]], insertion[1]),
           });
         }
       },

@@ -7,11 +7,15 @@
  * @see https://man7.org/linux/man-pages/man2/execve.2.html — "Interpreter scripts" (the `#!` line)
  * @see https://www.gnu.org/software/coreutils/manual/html_node/env-invocation.html — `env -S`, `-u`, `NAME=value`
  */
+import { Linter } from 'eslint';
 import type { RuleTester } from 'eslint';
-import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import shPlugin from '../src/index.js';
 import type { ShellDialect } from '../src/language/shell-language-options.js';
 import { requireShebang } from '../src/rules/require-shebang.js';
 import { verifyShell } from './helpers.js';
@@ -85,15 +89,30 @@ describe('criterion 2: unrecognized interpreter', () => {
       ),
       { name: 'whitespace after #!', code: '#! /bin/bash\necho hi\n' },
       { name: 'interpreter arguments', code: '#!/bin/bash -euo pipefail\necho hi\n' },
-      { name: 'env with an assignment', code: '#!/usr/bin/env LC_ALL=C bash\necho hi\n' },
-      { name: 'env with a flag', code: '#!/usr/bin/env -i bash\necho hi\n' },
-      { name: 'env with --', code: '#!/usr/bin/env -- bash\necho hi\n' },
+      {
+        name: 'env split-string with an assignment',
+        code: '#!/usr/bin/env -S LC_ALL=C bash\necho hi\n',
+      },
+      { name: 'env split-string with a flag', code: '#!/usr/bin/env -S -i bash\necho hi\n' },
+      { name: 'env split-string with --', code: '#!/usr/bin/env -S -- bash\necho hi\n' },
       { name: 'env with an absolute command', code: '#!/usr/bin/env /bin/bash\necho hi\n' },
       { name: 'env at a location other than /usr/bin', code: '#!/bin/env bash\necho hi\n' },
       { name: 'env -S glued to its command', code: '#!/usr/bin/env -Sbash -e\necho hi\n' },
       { name: 'trailing whitespace', code: '#!/bin/bash   \necho hi\n' },
     ],
     invalid: [
+      {
+        name: 'env without split-string receives bash -e as a single kernel argument',
+        code: '#!/usr/bin/env bash -e\nprintf ok\n',
+        output: null,
+        errors: [{ messageId: 'unrecognizedInterpreter' }],
+      },
+      {
+        name: 'env needs split-string to separate a flag from the shell name',
+        code: '#!/usr/bin/env -i bash\nprintf ok\n',
+        output: null,
+        errors: [{ messageId: 'unrecognizedInterpreter' }],
+      },
       {
         name: 'the issue example: #!/usr/bin/python3',
         code: '#!/usr/bin/python3\necho hi\n',
@@ -137,7 +156,7 @@ describe('criterion 2: unrecognized interpreter', () => {
       },
       {
         name: 'env -u consumes its argument, so the command is the next word',
-        code: '#!/usr/bin/env -u bash python3\necho hi\n',
+        code: '#!/usr/bin/env -S -u bash python3\necho hi\n',
         output: null,
         errors: [{ messageId: 'unrecognizedInterpreter' }],
       },
@@ -256,9 +275,9 @@ describe('criterion 4: autofix from the configured dialect and style', () => {
         errors: [missingAt(8)],
       },
       {
-        name: 'a CRLF file gets a CRLF shebang line',
+        name: 'a CRLF file gets an LF-terminated interpreter line',
         code: 'echo hi\r\n',
-        output: '#!/usr/bin/env bash\r\necho hi\r\n',
+        output: '#!/usr/bin/env bash\necho hi\r\n',
         errors: [missingAt(8)],
       },
       {
@@ -346,11 +365,10 @@ describe('criterion 5: byte order mark and empty files', () => {
         errors: [missingAt(1, '#!/bin/sh')],
       },
       {
-        // ESLint strips the BOM before linting and restores it in front of the fixed text.
-        name: 'a BOM with no shebang after it still reports',
-        code: '\uFEFFecho hi\n',
-        output: '\uFEFF#!/usr/bin/env bash\necho hi\n',
-        errors: [missingAt(8)],
+        name: 'the autofix replaces a BOM with a shebang at byte zero',
+        code: '\uFEFFecho "🎉"\n',
+        output: '#!/usr/bin/env bash\necho "🎉"\n',
+        errors: [missingAt(10)],
       },
       {
         name: 'a BOM before an unrecognized shebang still reports it',
@@ -359,6 +377,78 @@ describe('criterion 5: byte order mark and empty files', () => {
         errors: [{ messageId: 'unrecognizedInterpreter', data: { shebang: '#!/usr/bin/python3' } }],
       },
     ],
+  });
+});
+
+describe.skipIf(process.platform !== 'linux')('direct execution after shebang autofix', () => {
+  it.each(['', '#!/usr/bin/env bash\n'])(
+    'combined shebang and strict-mode autofix keeps a CRLF body executable with header %j',
+    (header) => {
+      const body = 'printf "%s" "foo 🎉" # end\r\n';
+      const result = new Linter().verifyAndFix(
+        header + body,
+        {
+          files: ['**/*.sh'],
+          plugins: { sh: shPlugin },
+          language: 'sh/sh',
+          rules: { 'sh/require-shebang': 'error', 'sh/require-strict-mode': 'error' },
+        },
+        { filename: 'script.sh' },
+      );
+      const dir = mkdtempSync(join(tmpdir(), 'strict-shebang-'));
+      try {
+        const path = join(dir, 'script.sh');
+        writeFileSync(path, result.output, { mode: 0o700 });
+        const execution = spawnSync(
+          process.execPath,
+          ['-e', 'process.execve(process.argv[1], [process.argv[1]], process.env)', path],
+          { encoding: 'utf8' },
+        );
+        expect(result.messages).toEqual([]);
+        expect(result.output.startsWith('#!/usr/bin/env bash\n')).toBe(true);
+        expect(result.output.endsWith(body)).toBe(true);
+        expect(execution.status, execution.stderr).toBe(0);
+        expect(execution.stderr).toBe('');
+        expect(execution.stdout).toBe('foo 🎉');
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    },
+  );
+
+  it.each([
+    ['a CRLF file', '', '\r\n'],
+    ['a BOM-prefixed file', '\uFEFF', '\n'],
+  ])('executes %s with its inserted shebang', (_, prefix, lineBreak) => {
+    const text = `printf '%s' '🎉 日本語 e\u0301' # end${lineBreak}`;
+    const result = new Linter().verifyAndFix(
+      prefix + text,
+      {
+        files: ['**/*.sh'],
+        plugins: { sh: shPlugin },
+        language: 'sh/sh',
+        rules: { 'sh/require-shebang': 'error' },
+      },
+      { filename: 'script.sh' },
+    );
+    const dir = mkdtempSync(join(tmpdir(), 'fixed-shebang-'));
+    try {
+      const path = join(dir, 'script.sh');
+      writeFileSync(path, result.output, { mode: 0o700 });
+      const execution = spawnSync(
+        process.execPath,
+        ['-e', 'process.execve(process.argv[1], [process.argv[1]], process.env)', path],
+        { encoding: 'utf8' },
+      );
+      expect(result.messages).toEqual([]);
+      expect(execution.error).toBeUndefined();
+      expect(execution.status, execution.stderr).toBe(0);
+      expect(execution.stderr).toBe('');
+      expect(execution.stdout).toBe('🎉 日本語 e\u0301');
+      expect(result.output).toBe(`#!/usr/bin/env bash\n${text}`);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

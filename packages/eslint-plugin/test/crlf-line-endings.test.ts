@@ -166,13 +166,13 @@ describe('rules lint CRLF input like its LF equivalent', () => {
     ]);
   });
 
-  it('require-tty-guard: the guard wrapping a multi-line `select` writes CRLF line breaks', () => {
+  it('require-tty-guard: a multi-line `select` gets CRLF with comments shielding the new tokens', () => {
     const code = 'select d in a b; do\r\n  break\r\ndone\r\n';
     const [message] = lintRule(code, 'require-tty-guard');
     expect(message.suggestions?.map((s) => s.fix)).toEqual([
       {
         range: [0, 34],
-        text: 'if [ -t 0 ]; then\r\nselect d in a b; do\r\n  break\r\ndone\r\nfi',
+        text: 'if [ -t 0 ]; then #\r\nselect d in a b; do\r\n  break\r\ndone #\r\nfi #',
       },
     ]);
   });
