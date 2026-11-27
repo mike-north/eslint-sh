@@ -1,6 +1,6 @@
 /**
- * Shared reading of a shebang line's interpreter, so every rule that asks
- * "which shell does this file name?" gets one answer instead of re-deriving it.
+ * Read the kernel's interpreter path and optional argument, then apply the GNU
+ * env argument grammar when the path names env. A shebang is a shell comment.
  */
 
 import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-analysis';
@@ -8,12 +8,46 @@ import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-analysis';
 // The shared wrapper table covers ordinary options. The shebang reader handles
 // GNU argv0 and signal options locally and requires env to execute a command.
 const envWrapper = DEFAULT_TRANSPARENT_WRAPPERS.find((spec) => spec.names.includes('env'));
-const ENV_OPTIONS_WITH_ARGUMENT = new Set([...(envWrapper?.argFlags ?? []), '-a', '--argv0']);
+const ENV_OPTIONS_WITH_ARGUMENT = new Set([
+  ...(envWrapper?.argFlags ?? []),
+  '-a',
+  '--argv0',
+  '-S',
+  '--split-string',
+]);
 const ENV_OPTIONS_WITHOUT_ARGUMENT = new Set([
   ...(envWrapper?.noArgFlags?.filter((flag) => flag !== '-0' && flag !== '--null') ?? []),
   '--list-signal-handling',
 ]);
 const ENV_SIGNAL_OPTIONS = new Set(['--default-signal', '--ignore-signal', '--block-signal']);
+const ENV_LONG_OPTIONS = [
+  ...[...ENV_OPTIONS_WITH_ARGUMENT, ...ENV_OPTIONS_WITHOUT_ARGUMENT].filter((flag) =>
+    flag.startsWith('--'),
+  ),
+  ...ENV_SIGNAL_OPTIONS,
+  // These participate in abbreviation matching even though none can run a command.
+  '--null',
+  '--help',
+  '--version',
+];
+
+/** GNU getopt_long gives an exact spelling priority over unique prefixes. */
+function longEnvOption(prefix: string): string | undefined {
+  if (ENV_LONG_OPTIONS.includes(prefix)) return prefix;
+  const matches = ENV_LONG_OPTIONS.filter((flag) => flag.startsWith(prefix));
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
+/** The interpreter names accepted by require-shebang. @internal */
+export const RECOGNIZED_SHELLS: ReadonlySet<string> = new Set([
+  'bash',
+  'sh',
+  'dash',
+  'ksh',
+  'mksh',
+  'zsh',
+  'bats',
+]);
 
 /** Linux signal names in numeric order, starting at signal 1. */
 const SIGNAL_NAMES = (
@@ -47,9 +81,6 @@ function signalNumber(operand: string): number | undefined {
   return number === 0 ? undefined : number;
 }
 
-/** A `NAME=value` word, which `env` treats as an environment assignment. */
-const ENV_ASSIGNMENT = /^[^=]+=/u;
-
 const SPLIT_ESCAPES = new Map([
   ['"', '"'],
   ["'", "'"],
@@ -64,8 +95,13 @@ const SPLIT_ESCAPES = new Map([
   ['v', '\v'],
 ]);
 
-type EnvWord =
-  string | { readonly prefix: string; readonly literals: string; readonly mayDisappear: boolean };
+interface EnvExpansion {
+  readonly prefix: string;
+  readonly literals: string;
+  readonly mayDisappear: boolean;
+}
+
+type EnvWord = string | EnvExpansion;
 
 function mayDisappear(word: EnvWord): boolean {
   return typeof word !== 'string' && word.mayDisappear;
@@ -122,7 +158,10 @@ function splitEnvString(text: string): EnvWord[] | undefined {
   }
   if (quote !== undefined) return undefined;
   finishWord();
-  return possibleCommentAt === undefined ? words : words.slice(0, possibleCommentAt);
+  if (possibleCommentAt === undefined) return words;
+  // With an unset variable the rest of this split vanishes. With a set variable
+  // it can insert arguments before any operands left over from an outer split.
+  return [...words.slice(0, possibleCommentAt), { prefix: '', literals: '', mayDisappear: false }];
 }
 
 /** Strip an option spelling that lies entirely before the first expansion. */
@@ -144,18 +183,25 @@ interface EnvOptions {
   ignoreEnvironment: boolean;
   invalidUnset: boolean;
   invalidDisposition: boolean;
-  /** The directory operand, or the option index when its value is dynamic. */
-  directory: string | number | undefined;
+  /** The directory operand, or the source word when its value is dynamic. */
+  directory: EnvWord | undefined;
 }
 
 interface EnvCommand {
   readonly executable: string;
   readonly directory: EnvOptions['directory'];
+  readonly args: ShebangInvocation['args'];
+}
+
+interface EnvReading {
+  readonly words: readonly EnvWord[];
+  readonly index: number;
+  readonly state: EnvOptions;
 }
 
 interface EnvArgumentChoice {
+  readonly words: readonly EnvWord[];
   readonly flag: string;
-  readonly optionIndex: number;
   readonly argumentIndex: number;
   readonly state: EnvOptions;
 }
@@ -164,7 +210,7 @@ function recordOptionArgument(
   options: EnvOptions,
   flag: string,
   argument: EnvWord,
-  optionIndex: number,
+  source = argument,
 ): void {
   if (flag === '-C' || flag === '--chdir') {
     // A present expansion-only field can be empty. A later -C can replace it.
@@ -172,7 +218,7 @@ function recordOptionArgument(
       ? ''
       : typeof argument === 'string'
         ? argument
-        : optionIndex;
+        : source;
   }
   if (flag === '-u' || flag === '--unset') {
     const value = typeof argument === 'string' ? argument : argument.literals;
@@ -181,17 +227,13 @@ function recordOptionArgument(
 }
 
 /**
- * Read until the command or the next disappearing option argument. `--`
- * ends options, but assignments after it still apply.
+ * Read until the command or a disappearing option argument. `--` ends
+ * options, and assignments after it still apply.
  */
-function readEnvCommand(
-  words: readonly EnvWord[],
-  index: number,
-  initialOptions: EnvOptions,
-): EnvCommand | EnvArgumentChoice | undefined {
-  const state = { ...initialOptions };
+function readEnvCommand(reading: EnvReading): EnvCommand | EnvArgumentChoice | undefined {
+  let { words, index } = reading;
+  const state = { ...reading.state };
   options: for (; index < words.length; index++) {
-    const optionIndex = index;
     const word = words[index];
     const prefix = typeof word === 'string' ? word : word.prefix;
     if (typeof word !== 'string' && prefix === '') return undefined;
@@ -207,7 +249,8 @@ function readEnvCommand(
     let flags: string[];
     if (long) {
       if (equals === -1 && typeof word !== 'string') return undefined;
-      const option = equals === -1 ? prefix : prefix.slice(0, equals);
+      const option = longEnvOption(equals === -1 ? prefix : prefix.slice(0, equals));
+      if (option === undefined) return undefined;
       if (ENV_SIGNAL_OPTIONS.has(option)) {
         if (typeof longValue === 'object') return undefined;
         if (longValue === undefined && option !== '--block-signal') {
@@ -246,10 +289,20 @@ function readEnvCommand(
       if (argument === undefined) {
         return undefined;
       }
-      if (mayDisappear(argument)) {
-        return { flag, optionIndex, argumentIndex: index, state };
+      if (flag === '-S' || flag === '--split-string') {
+        // GNU discards the processed options, retains their effects, and starts
+        // option parsing again with the split value followed by the unused argv.
+        if (typeof argument !== 'string') return undefined;
+        const split = splitEnvString(argument);
+        if (split === undefined) return undefined;
+        words = [...split, ...words.slice(index + 1)];
+        index = -1;
+        continue options;
       }
-      recordOptionArgument(state, flag, argument, optionIndex);
+      if (mayDisappear(argument)) {
+        return { words, flag, argumentIndex: index, state };
+      }
+      recordOptionArgument(state, flag, argument, attached === argument ? word : argument);
       continue options;
     }
     if (typeof word !== 'string') return undefined;
@@ -268,31 +321,64 @@ function readEnvCommand(
   for (; index < words.length; index++) {
     const operand = words[index];
     const literals = typeof operand === 'string' ? operand : operand.literals;
-    if (!ENV_ASSIGNMENT.test(literals)) {
+    // Once getopt stops, any literal '=' guarantees an assignment, even when
+    // the name is empty or its entire value comes from an expansion.
+    if (!literals.includes('=')) {
       return typeof operand === 'string'
-        ? { executable: operand, directory: state.directory }
+        ? {
+            executable: operand,
+            directory: state.directory,
+            args: words.slice(index + 1).map((arg) => (typeof arg === 'string' ? arg : null)),
+          }
         : undefined;
     }
   }
   return undefined;
 }
 
-function envCommand(words: readonly EnvWord[], ignoreEnvironment: boolean): string | undefined {
+function commonArguments(
+  first: ShebangInvocation['args'],
+  second: ShebangInvocation['args'],
+): ShebangInvocation['args'] {
+  let index = 0;
+  while (index < first.length && index < second.length && first[index] === second[index]) index++;
+  return index === first.length && index === second.length
+    ? first
+    : [...first.slice(0, index), null];
+}
+
+function envCommand(words: readonly EnvWord[]): EnvCommand | undefined {
   const initial: EnvOptions = {
-    ignoreEnvironment,
+    ignoreEnvironment: false,
     invalidUnset: false,
     invalidDisposition: false,
     directory: undefined,
   };
-  const pending = [{ index: 0, state: initial }];
-  // Distinct readings can reach the same suffix with the same options.
-  const seen = new Set<string>();
+  const pending: EnvReading[] = [{ words, index: 0, state: initial }];
+  // Distinct readings can reach the same suffix with the same options. Retain
+  // each dynamic directory's identity since its literal text omits expansions.
+  const seen = new Map<readonly EnvWord[], Set<string>>();
+  const dynamicDirectories = new Map<EnvExpansion, number>();
   let expected: EnvCommand | undefined;
   for (let reading = pending.pop(); reading !== undefined; reading = pending.pop()) {
-    const key = JSON.stringify(reading);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    const result = readEnvCommand(words, reading.index, reading.state);
+    const { words: argv, index, state } = reading;
+    const { directory } = state;
+    let directoryId: string | number | undefined;
+    if (typeof directory === 'object') {
+      directoryId = dynamicDirectories.get(directory) ?? dynamicDirectories.size;
+      dynamicDirectories.set(directory, directoryId);
+    } else {
+      directoryId = directory;
+    }
+    const key = JSON.stringify([index, { ...state, directory: directoryId }]);
+    let seenForArgv = seen.get(argv);
+    if (seenForArgv === undefined) {
+      seenForArgv = new Set();
+      seen.set(argv, seenForArgv);
+    }
+    if (seenForArgv.has(key)) continue;
+    seenForArgv.add(key);
+    const result = readEnvCommand(reading);
     if (result === undefined) return undefined;
     if ('executable' in result) {
       if (
@@ -301,36 +387,46 @@ function envCommand(words: readonly EnvWord[], ignoreEnvironment: boolean): stri
       ) {
         return undefined;
       }
-      expected = result;
+      expected =
+        expected === undefined
+          ? result
+          : { ...result, args: commonArguments(expected.args, result.args) };
       continue;
     }
     // Each successive word can fill the argument when the preceding fields disappear.
-    let index = result.argumentIndex;
-    for (let argument = words.at(index); ; argument = words.at(++index)) {
+    const { words: remainingArgv } = result;
+    let argumentIndex = result.argumentIndex;
+    for (
+      let argument = remainingArgv.at(argumentIndex);
+      ;
+      argument = remainingArgv.at(++argumentIndex)
+    ) {
       if (argument === undefined) return undefined;
       const state = { ...result.state };
-      recordOptionArgument(state, result.flag, argument, result.optionIndex);
-      pending.push({ index: index + 1, state });
+      recordOptionArgument(state, result.flag, argument);
+      pending.push({ words: remainingArgv, index: argumentIndex + 1, state });
       if (!mayDisappear(argument)) break;
     }
   }
-  return expected?.executable;
+  return expected;
+}
+
+/** An interpreter selected from the kernel header. @internal */
+export interface ShebangInvocation {
+  readonly shell: string;
+  /** Arguments before the script path. Null marks a run-time-dependent argument. */
+  readonly args: readonly (string | null)[];
 }
 
 /**
- * The shell basename a shebang's interpreter part (from the text after `#!`)
- * runs, or `undefined` when it names no usable interpreter: either an absolute
- * path (`/usr/local/bin/bash` → `bash`), or an absolute path to `env` whose
- * command is the shell (`/usr/bin/env bash`, `/usr/bin/env -S bash -e` →
- * `bash`). A relative interpreter (`#!bash`) yields `undefined`: the kernel
- * would resolve it against the caller's working directory, not `PATH`.
- *
- * Which names count as a shell, and whether one agrees with the configured
- * dialect, are the callers' questions; this only answers "what runs".
+ * Read the interpreter basename and its initial arguments from the text
+ * after `#!`. An absolute path names the interpreter directly or, for `env`,
+ * through its command operand. A relative path depends on the caller's
+ * working directory.
  *
  * @internal
  */
-export function shebangShell(interpreterSpec: string): string | undefined {
+export function readShebangInvocation(interpreterSpec: string): ShebangInvocation | undefined {
   const lf = interpreterSpec.indexOf('\n');
   const line = lf === -1 ? interpreterSpec : interpreterSpec.slice(0, lf);
   const nul = line.indexOf('\x00');
@@ -342,16 +438,20 @@ export function shebangShell(interpreterSpec: string): string | undefined {
   if (match === null) {
     return undefined;
   }
-  const [, interpreter, argument = ''] = match;
+  const interpreter = match[1];
+  const argument = match.at(2);
   const name = basename(interpreter);
   if (name !== 'env') {
-    return name;
+    return { shell: name, args: argument === undefined ? [] : [argument] };
   }
-  // The kernel supplies one argument. Only env's split-string form can turn
-  // that argument into separate operands such as `bash` and `-e`.
-  const split = /^(?:-([iv]*)S|--split-string=)/u.exec(argument);
-  const words = split === null ? [argument] : splitEnvString(argument.slice(split[0].length));
-  const ignoreEnvironment = split?.at(1)?.includes('i') === true;
-  const command = words === undefined ? undefined : envCommand(words, ignoreEnvironment);
-  return command === undefined ? undefined : basename(command);
+  // Start with the single argument the kernel supplies before the script path.
+  const command = argument === undefined ? undefined : envCommand([argument]);
+  return command === undefined
+    ? undefined
+    : { shell: basename(command.executable), args: command.args };
+}
+
+/** The interpreter basename, independent of its arguments. @internal */
+export function shebangShell(interpreterSpec: string): string | undefined {
+  return readShebangInvocation(interpreterSpec)?.shell;
 }

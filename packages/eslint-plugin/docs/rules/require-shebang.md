@@ -26,14 +26,20 @@ This rule reads line 1 of the file and reports two problems:
     `/opt/shell tools/bash` names Bash, while `bash -e` is a literal command name. In a Linux
     shebang, the argument delivered to `env` ends at LF or NUL. Blanks immediately before NUL
     remain part of the argument.
-    Split-string forms support static quoting, escapes and comments, including `-vS`.
+    Split-string forms support static quoting, escapes and comments, including `-vS` and
+    nested splitting with `-S` or `--split-string`. GNU env restarts option processing after
+    each split, keeping the effects of earlier options.
     GNU `env` options such as `--argv0=shell` and `--default-signal=PIPE` can precede the shell
-    name. Signal lists use Linux signal names, numbers, or GNU shell-status operands. An
+    name. Unambiguous long-option abbreviations such as `--split-s=bash -e` are accepted.
+    An ambiguous abbreviation such as `--ignore` leaves the interpreter unrecognized.
+    Signal lists use Linux signal names, numbers, or GNU shell-status operands. An
     explicit disposition for `SIGKILL` or `SIGSTOP` is rejected unless a later bare disposition
-    option replaces it. After options end, the rule recognizes an expanded assignment with
-    literal name text before a literal `=`, as in `MODE${SUFFIX}=yes`. A static empty name
-    (`=yes`) or a name made only of expansions (`-- ${NAME}=yes`) leaves the interpreter
-    unrecognized. An expansion can fill an attached value without obscuring a known option, as
+    option replaces it. GNU env applies assignments containing a literal `=`, including
+    `=yes` and `MODE${SUFFIX}=yes`. After option processing ends, a name made only of
+    expansions, as in `-- ${NAME}=yes`, is also recognized as an assignment. While options
+    are still being read, an expanded name at the start of a word can introduce another
+    option, so the interpreter stays unrecognized. An expansion can fill an attached value
+    without obscuring a known option, as
     in `--argv0=shell${SUFFIX}`. If an option argument can disappear, recognition requires all
     readings to have usable options and the same executable operand.
     An expansion after a statically named shell can still change split-string parsing. An
@@ -172,8 +178,7 @@ The rule does not detect sourced libraries on its own.
 ## Limitations
 
 - The rules model GNU coreutils 9.7 `env` on Linux. Other implementations such as uutils differ on
-  numeric signals and option abbreviations. The rules require full long-option names and handle
-  only the initial `-S` split.
+  numeric signals and option abbreviations. Re-splitting requires statically known input.
 - The Linux kernel's shebang byte limit falls outside the model. Recognition uses physical
   LF or NUL, including when the argument contains a Unicode line separator.
 - A bare CRLF shebang such as `#!/bin/dash` or `#!/usr/bin/env dash` reports

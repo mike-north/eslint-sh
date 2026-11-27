@@ -27,7 +27,7 @@
 import type { ShellDialect } from '../language/shell-language-options.js';
 import { sourceHasBOM } from '../language/shell-language.js';
 import { createRule } from './create-rule.js';
-import { shebangShell } from './shebang-interpreter.js';
+import { RECOGNIZED_SHELLS, shebangShell } from './shebang-interpreter.js';
 
 /**
  * How the fix spells the interpreter it inserts: `env` resolves the shell
@@ -54,21 +54,6 @@ export interface RequireShebangOptions {
  * @internal
  */
 export type RequireShebangMessageIds = 'missingShebang' | 'unrecognizedInterpreter';
-
-/**
- * Interpreter basenames this rule accepts in a shebang. Any of them makes the
- * file's interpreter explicit; which one is right for the configured dialect
- * is a separate rule's question.
- */
-const RECOGNIZED_SHELLS: ReadonlySet<string> = new Set([
-  'bash',
-  'sh',
-  'dash',
-  'ksh',
-  'mksh',
-  'zsh',
-  'bats',
-]);
 
 /**
  * The interpreter the autofix names for each configured dialect. `posix` has

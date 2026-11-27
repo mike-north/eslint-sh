@@ -118,6 +118,19 @@ describe('shebangShell: direct interpreter paths', () => {
       expectInterpreterDiagnostics(source);
     },
   );
+
+  it('does not credit a direct Bash flag when Linux appends a terminal CR to it', () => {
+    const source = "#!/bin/bash -e\r\nprintf '🎉 OK\\n'\n";
+    if (process.platform === 'linux') {
+      expect(runShebang(source)).toMatchObject({ status: 1, stdout: '' });
+    }
+    expect(
+      verifyShell(source, {
+        settings: { sh: { strictModePrologue: { allowShebangOnly: true } } },
+        rules: { 'sh/require-strict-mode': ['error', { requiredOptions: ['errexit'] }] },
+      }).map((message) => message.messageId),
+    ).toEqual(['missingStrictMode']);
+  });
 });
 
 describe('shebangShell: env spellings', () => {
@@ -264,6 +277,142 @@ describe('shebangShell: env spellings', () => {
       expectGnuShebang(options, 0);
     },
   );
+
+  it.each([
+    '--arg=shell',
+    '--ignore-e --unset=',
+    '--uns=ESLINT_SH_TEST_ENV_VALUE',
+    '--chdi=/tmp',
+    '--def=PIPE',
+    '--ignore-s=USR1',
+    '--blo=USR2',
+    '--li',
+    '--deb',
+  ])('recognizes the shell after the unambiguous GNU long option %s', (options) => {
+    expectGnuShebang(options, 0);
+  });
+
+  it.each([
+    ['--split-s=bash', 0, true],
+    ['--s= bash', 0, true],
+    ['--split-s bash', 125, false],
+    ['-S --de bash', 125, false],
+    ['-S --ignore=PIPE bash', 125, false],
+    ['-S --deb= bash', 125, false],
+    ['-S --nu bash', 125, false],
+    ['-S --v bash', 0, false],
+    ['-S --h bash', 0, false],
+    ['-S -- --split-s bash', 127, false],
+  ])('recognizes only a shell GNU env invokes for %j (exit %i)', (argument, status, runsShell) => {
+    const body = "printf '🎉 OK\\n'\n";
+    const run = runGnuShebang(argument, body);
+    if (run !== undefined) {
+      expect(run.status, run.stderr).toBe(status);
+      expect(run.stdout.includes('🎉 OK')).toBe(runsShell);
+    }
+    expectShebangDiagnostics(argument, body, runsShell ? 'bash' : undefined);
+  });
+
+  it.each([
+    ['-i -S "-u A=B"', '-vS'],
+    ['--split-string= --split-s ""', '-S'],
+    ['-S "# ignore this text"', '-S'],
+    ['-vS-i', '-S'],
+  ])('re-splits nested GNU env options %s under %s', (options, splitFlag) => {
+    expectGnuShebang(options, 0, undefined, splitFlag);
+  });
+
+  it('expands a variable during a nested split before env clears its environment', () => {
+    expectGnuShebang("-i -S 'MODE=${ESLINT_SH_TEST_ENV_VALUE}'", 0, {
+      value: '中🎉',
+      stdout: '<中🎉>\n',
+    });
+  });
+
+  it('reports a nested split whose decoded argument has an unterminated quote', () => {
+    expectGnuShebang(`-S '"'`, 125);
+  });
+
+  it('withholds recognition when the nested split string depends on the environment', () => {
+    const argument = '-S --split-s=${ESLINT_SH_TEST_ENV_VALUE} bash';
+    const body = "printf '🎉 OK\\n'\n";
+    for (const [value, status] of [
+      [undefined, 0],
+      ['--no-such-option', 125],
+    ] as const) {
+      const run = runGnuShebang(argument, body, value);
+      if (run !== undefined) expect(run.status, run.stderr).toBe(status);
+    }
+    expectShebangDiagnostics(argument, body);
+  });
+
+  it('withholds recognition when a nested comment can introduce an earlier operand', () => {
+    const argument = "-S -S '${ESLINT_SH_TEST_ENV_VALUE}#comment' bash";
+    const body = "printf '🎉 OK\\n'\n";
+    for (const [value, status] of [
+      [undefined, 0],
+      ['other', 127],
+    ] as const) {
+      const run = runGnuShebang(argument, body, value);
+      if (run !== undefined) expect(run.status, run.stderr).toBe(status);
+    }
+    expectShebangDiagnostics(argument, body);
+  });
+
+  it('skips an assignment with an empty name before the shell', () => {
+    expectGnuShebang('=yes', 0);
+  });
+
+  it.each(['--', 'MODE=first'])(
+    'skips an expansion-only assignment name once %s ends option parsing',
+    (terminator) => {
+      for (const value of [undefined, '', 'NAME', '-u', '中🎉']) {
+        expectGnuShebang(`${terminator} \${ESLINT_SH_TEST_ENV_VALUE}=yes`, 0, {
+          value,
+          stdout: terminator === '--' ? '<>\n' : '<first>\n',
+        });
+      }
+    },
+  );
+
+  it('withholds recognition when an expansion-only name can become an env option', () => {
+    const argument = '-S ${ESLINT_SH_TEST_ENV_VALUE}=yes dash';
+    const body = "printf '🎉 OK\\n'\n";
+    for (const [value, status] of [
+      [undefined, 0],
+      ['', 0],
+      ['NAME', 0],
+      ['-u', 125],
+    ] as const) {
+      const run = runGnuShebang(argument, body, value);
+      if (run !== undefined) expect(run.status, run.stderr).toBe(status);
+    }
+    expectShebangDiagnostics(argument, body);
+  });
+
+  it.each([
+    ['-S bash\r-e\r-o\rpipefail', 0],
+    ['-S bash -e -o pipefail\r', 0],
+    ['--split-s=-S "-S bash\r-e" -o pipefail', 0],
+    ['-S -a other =yes "bash" -e\\_-o pipefail', 0],
+    ['-S bash "-e\r" -o pipefail', 1],
+    ['-S --fake bash -e -o pipefail', 125],
+  ])('reads strict-mode options from the actual shell argv in %j', (argument, status) => {
+    const body = "case $- in *e*) shopt -qo pipefail && printf '🎉 OK\\n';; esac\n";
+    const run = runGnuShebang(argument, body);
+    if (run !== undefined) {
+      expect(run.status, run.stderr).toBe(status);
+      expect(run.stdout).toBe(status === 0 ? '🎉 OK\n' : '');
+    }
+    expect(
+      verifyShell(`#!/usr/bin/env ${argument}\n${body}`, {
+        settings: { sh: { strictModePrologue: { allowShebangOnly: true } } },
+        rules: {
+          'sh/require-strict-mode': ['error', { requiredOptions: ['errexit', 'pipefail'] }],
+        },
+      }).map((message) => message.messageId),
+    ).toEqual(status === 0 ? [] : ['missingStrictMode']);
+  });
 
   it.each([undefined, '-C /tmp', 'a=b # with spaces'])(
     'skips an assignment with a fixed prefix and expansion value %s',

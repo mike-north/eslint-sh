@@ -64,6 +64,10 @@ Reports files lacking the required shell options within the first N (default 5) 
 
 Prologue recognition is a shared project fact, `settings: { sh: { strictModePrologue: { allowShebangOnly: false, withinStatements: 5 } } }`, read by both `require-strict-mode` and `no-unchecked-cd`. Its optional boolean and positive integer fields default to false and five. A shared resolver validates and normalizes per rule creation without a cross-file/config cache; explicit malformed values throw a named configuration error, following the existing settings convention. The rules agree on shebang `-e` when allowed and on a sixth-statement `set -e` in a window of ten. `no-unchecked-cd` retains `ignoreWhenErrexit: false` to report despite that fact. Required option lists stay with `require-strict-mode`; shared recognition carries no policy requirement.
 
+### Shebang recognition
+
+`require-shebang`, `shebang-matches-dialect`, and the reader for shebang options use the physical interpreter header. A terminal CR on a bare interpreter name is part of the name on Linux. Absolute-path GNU env shebangs support unambiguous long options, repeated splits of static arguments, and assignments with an empty name. An expansion-only assignment name is accepted once option processing ends. The prologue reader applies statically known `set`-style flags from the resulting interpreter arguments.
+
 ### `quote-expansions` — suggestion
 
 Reports unquoted `ParamExp`/`CmdSubst` in word positions subject to splitting/globbing (command args, `for` lists, array elements — not `[[ ]]`, not RHS of assignment, not case words: the exemption list is the spec's hard part, enumerated with a fixture per exemption). Suggestion (not autofix) wraps in double quotes — suggestion because quoting can change intended splitting behavior. Overlaps SC2086 deliberately: teams adopting eslint-sh without shellcheck still need this one; docs say "disable here if you run shellcheck" and the `recommended` config keeps it at warn. (`agent-authored`: error.)

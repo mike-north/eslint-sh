@@ -135,7 +135,9 @@ throw a configuration error naming the shared binding when either rule loads for
   with `set` statements in the window. Only spellings the operating system passes to the shell as
   written are read:
   - `#!/usr/bin/env -S bash -euo pipefail`: `env -S` splits the rest of the line into words, so
-    every word after the shell name is read.
+    the rule reads the resulting shell arguments. This also handles GNU env options before the
+    shell, unambiguous long-option abbreviations, and nested splits of static arguments.
+    An unquoted carriage return in a split string separates arguments like a space.
   - `#!/bin/bash -eu`: the kernel passes everything after the interpreter as **one** argument, so
     exactly one flag word is read. `#!/bin/bash -e -u` arrives as the single argument `-e -u`,
     which the shell rejects, so it counts as nothing.
@@ -150,8 +152,9 @@ Relative interpreters such as `#!env -S bash -eu` receive no credit. Neither doe
 `#!/usr/bin/env --split-string bash -eu`: GNU env rejects the space-separated long
 option when invoked through a kernel shebang. GNU's equals form
 `#!/usr/bin/env --split-string=bash -eu` receives credit; macOS env does not support that long
-option. Use an absolute env path and `-S` for both systems.
-A lone carriage return in an env split string can hide subsequent shell options from the rule.
+option. Use an absolute env path and `-S` for both systems. A carriage return retained in a
+direct shell flag or inside a quoted split-string flag is passed as part of the argument.
+The rule gives credit for statically known, well-formed `set`-style options.
 
 ```js
 // eslint.config.js
