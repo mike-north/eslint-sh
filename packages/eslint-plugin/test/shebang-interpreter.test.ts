@@ -124,7 +124,7 @@ function expectStrictShebang(
   ).toEqual(accepted ? [] : ['missingStrictMode']);
 }
 
-function differentialArguments(shell: 'bash' | 'dash'): string[] {
+function differentialArguments(shell: 'bash' | 'dash' | 'sh'): string[] {
   const command = './' + shell;
   const forms = [
     (words: string) => '-S ' + words,
@@ -150,14 +150,37 @@ function differentialArguments(shell: 'bash' | 'dash'): string[] {
   ];
   const startup =
     shell === 'bash'
-      ? ['--posix -eu', '-e -O extglob -u', '-eu -O unknown_shopt', '-eu --posix']
-      : ['-euVI', '-eu -o noclobber', '-eu -s +s', '-eu -o posix'];
+      ? [
+          '--posix -eu',
+          '-e -O extglob -u',
+          '-eu -O unknown_shopt',
+          '-eu --posix',
+          '--rcfile "${X}" -eu',
+          '-eu -o vi',
+          '-eu -o emacs',
+        ]
+      : shell === 'dash'
+        ? ['-euVI', '-eu -o noclobber', '-eu -s +s', '-eu -o posix']
+        : [
+            '-euV',
+            '-euI',
+            '-euV +e',
+            '-euV -- /dev/null',
+            '-euV /dev/null',
+            '-euV -c "printf command"',
+            '-euV -s',
+            '-eu -O extglob',
+          ];
 
   return [
     ...forms.flatMap((form) => common.map((flags) => form((command + ' ' + flags).trimEnd()))),
     ...startup.map((flags) => '--split-s=' + command + ' ' + flags),
     command,
     command + '\r',
+    command + '\v',
+    command + '\f',
+    command + '\u00a0',
+    command + ' \t\x00suffix',
     '-S ' + command + '\r-eu',
     '-S ' + command + ' -eu\r',
     '-S ' + command + ' "-eu\r"',
@@ -167,6 +190,7 @@ function differentialArguments(shell: 'bash' | 'dash'): string[] {
     '-S -- =yes MODE="a b" ' + command + ' -eu',
     "-S --spl='" + command + " -eu'",
     '-S --unset="" ' + command + ' -eu',
+    '-iS -u ${X} -C. ' + command + ' -eu',
   ];
 }
 
@@ -184,12 +208,17 @@ it.skipIf(gnuEnv === undefined)(
     try {
       // Record the selected executable before forwarding the original arguments
       // to the real shell. It can reject the flags or choose a different input.
-      for (const shell of ['bash', 'dash'] as const) {
+      for (const shell of ['bash', 'dash', 'sh'] as const) {
+        const executable = shell === 'sh' ? 'dash' : shell;
         const wrapper =
-          "#!/bin/dash\nprintf 'selected:" + shell + "\\n' >&2\nexec /bin/" + shell + ' "$@"\n';
+          "#!/bin/dash\nprintf 'selected:" +
+          executable +
+          "\\n' >&2\nexec /bin/" +
+          executable +
+          ' "$@"\n';
         writeFileSync(join(root, shell), wrapper, { mode: 0o700 });
       }
-      const headers = (['bash', 'dash'] as const).flatMap(differentialArguments);
+      const headers = (['bash', 'dash', 'sh'] as const).flatMap(differentialArguments);
       for (const argument of headers) {
         writeFileSync(script, '#!' + gnuEnv + ' ' + argument + '\n' + body, { mode: 0o700 });
         const run = spawnSync(script, [], {
@@ -656,6 +685,23 @@ describe('shebangShell: env spellings', () => {
     expectStrictShebang(argument, 'bash', body, true, ['posix', 'errexit', 'nounset']);
   });
 
+  it('credits Bash strict flags after a guaranteed rcfile argument', () => {
+    const argument = '-S bash --rcfile "${X}" -eu';
+    for (const value of [undefined, '', '-u', '/dev/null', 'two words']) {
+      const run = runGnuShebang(argument, DASH_STRICT_BODY, value);
+      if (run !== undefined) expect(run).toMatchObject({ status: 0, stdout: 'OK\n' });
+    }
+    expectStrictShebang(argument, 'bash', DASH_STRICT_BODY, true, ['errexit', 'nounset']);
+  });
+
+  it.each(['vi', 'emacs'])('does not credit the Bash editing mode %s in a script', (option) => {
+    const argument = '-S bash -o ' + option;
+    const body = 'if [[ -o ' + option + " ]]; then printf 'ON\\n'; else printf 'OFF\\n'; fi\n";
+    const run = runGnuShebang(argument, body);
+    if (run !== undefined) expect(run).toMatchObject({ status: 0, stdout: 'OFF\n' });
+    expectStrictShebang(argument, 'bash', body, false, [option]);
+  });
+
   it.each([
     ['--split-s=dash -euB', 2],
     ['-S dash -euB', 2],
@@ -688,12 +734,64 @@ describe('shebangShell: env spellings', () => {
   it.each([
     ['-S sh -euV', 'dash'],
     ['-S sh -euI', 'dash'],
-    ['-S sh -eu -O extglob', 'bash'],
   ] as const)('keeps strict flags from %s when sh resolves to %s', (argument, shellForSh) => {
     const run = runGnuShebang(argument, DASH_STRICT_BODY, undefined, shellForSh);
     if (run !== undefined) expect(run).toMatchObject({ status: 0, stdout: 'OK\n' });
     expectStrictShebang(argument, 'posix', DASH_STRICT_BODY, true);
   });
+
+  it.each([
+    ['--split-s=sh -eu -- /dev/null', 0, ''],
+    ['--split-s=sh -eu /dev/null', 0, ''],
+    ['--split-s=sh -eu -c "printf command"', 0, 'command'],
+    ['--split-s=sh -eu -s', 0, ''],
+    ['--split-s=sh -euB', 2, ''],
+    ['-S sh -euV -- /dev/null', 0, ''],
+    ['-S sh -euV /dev/null', 0, ''],
+    ['-S sh -euV -c "printf command"', 0, 'command'],
+    ['-S sh -euV -s', 0, ''],
+  ])(
+    'withholds credit for sh with alternate input or rejected startup flags in %s',
+    (argument, status, stdout) => {
+      const run = runGnuShebang(argument, DASH_STRICT_BODY, undefined, 'dash');
+      if (run !== undefined) expect(run).toMatchObject({ status, stdout });
+      expectShebangDiagnostics(argument, DASH_STRICT_BODY, 'posix');
+      expectStrictShebang(argument, 'posix', DASH_STRICT_BODY, false);
+    },
+  );
+
+  it('withholds Bash-only startup flag credit when sh might be dash', () => {
+    const argument = '-S sh -eu -O extglob';
+    const dash = runGnuShebang(argument, DASH_STRICT_BODY, undefined, 'dash');
+    const bash = runGnuShebang(argument, DASH_STRICT_BODY, undefined, 'bash');
+    if (dash !== undefined) expect(dash).toMatchObject({ status: 2, stdout: '' });
+    if (bash !== undefined) expect(bash).toMatchObject({ status: 0, stdout: 'OK\n' });
+    expectStrictShebang(argument, 'posix', DASH_STRICT_BODY, false);
+  });
+
+  it('does not treat Bats runner arguments as shell startup flags', () => {
+    expectStrictShebang('-S bats -eu', 'bash', DASH_STRICT_BODY, false, ['errexit', 'nounset']);
+  });
+
+  it.each([
+    ['\v', '\\v'],
+    ['\f', '\\f'],
+    ['\u00a0', '\\u00a0'],
+    ['\u0085', '\\u0085'],
+    [' \t\x00suffix', '\\x20\\t'],
+  ])(
+    'shows the literal trailing whitespace in an invalid env interpreter %j',
+    (suffix, escaped) => {
+      const argument = 'dash' + suffix;
+      const run = runGnuShebang(argument, DASH_STRICT_BODY);
+      if (run !== undefined) expect(run).toMatchObject({ status: 127, stdout: '' });
+      const [finding] = verifyShell('#!/usr/bin/env ' + argument + '\n' + DASH_STRICT_BODY, {
+        rules: { 'sh/require-shebang': 'error' },
+      });
+      expect(finding.messageId).toBe('unrecognizedInterpreter');
+      expect(finding.message).toContain("'#!/usr/bin/env dash" + escaped + "'");
+    },
+  );
 
   it('skips an assignment with an empty name before the shell', () => {
     expectGnuShebang('=yes', 0);

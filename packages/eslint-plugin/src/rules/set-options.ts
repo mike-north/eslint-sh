@@ -18,7 +18,12 @@
  * @see https://pubs.opengroup.org/onlinepubs/9799919799/utilities/V3_chap02.html#set
  */
 
-import { readShebangInvocation, RECOGNIZED_SHELLS } from './shebang-interpreter.js';
+import {
+  DYNAMIC_SHEBANG_ARGUMENT,
+  readShebangInvocation,
+  RECOGNIZED_SHELLS,
+  type ShebangArgument,
+} from './shebang-interpreter.js';
 
 /**
  * Every long option name `set -o` accepts in bash or POSIX sh, mapped to the
@@ -129,6 +134,28 @@ const BASH_SHOPT_NAMES = new Set(
     'progcomp progcomp_alias promptvars restricted_shell shift_verbose sourcepath varredir_close xpg_echo'
   ).split(' '),
 );
+
+type StartupShell = 'bash' | 'dash' | 'sh' | 'posix' | 'zsh';
+
+// Shared startup spellings for shells without a dedicated option table.
+const POSIX_STARTUP_FLAGS = 'abCefmnuvx';
+const POSIX_STARTUP_NAMES = new Set([
+  'allexport',
+  'errexit',
+  'ignoreeof',
+  'monitor',
+  'noclobber',
+  'noglob',
+  'noexec',
+  'nolog',
+  'notify',
+  'nounset',
+  'verbose',
+  'vi',
+  'xtrace',
+]);
+const ZSH_STARTUP_NAMES = new Set(['errexit', 'noexec', 'nounset', 'verbose', 'xtrace']);
+const EDITING_MODES = new Set(['vi', 'emacs']);
 
 /**
  * One option change a `set`-style argument list asks for: turn the named
@@ -261,12 +288,18 @@ export function formatSetCommand(options: readonly string[]): string {
 }
 
 function startupOptionChanges(
-  args: readonly (string | null)[],
-  shell: 'bash' | 'dash',
+  args: readonly ShebangArgument[],
+  shell: StartupShell,
 ): readonly SetOptionChange[] {
   const changes: SetOptionChange[] = [];
+  const generic = shell !== 'bash' && shell !== 'dash';
+  const portableFlags = shell === 'zsh' ? 'enuvx' : POSIX_STARTUP_FLAGS;
+  const portableNames = shell === 'zsh' ? ZSH_STARTUP_NAMES : POSIX_STARTUP_NAMES;
   let index = 0;
   let readsStdin = false;
+  let dynamicRcfile = false;
+  let interactive = false;
+  let dashExtension = false;
   if (shell === 'bash') {
     // Bash consumes long options in an initial pass. Both -posix and --posix
     // work there, but a long option after a short flag cluster is invalid.
@@ -279,7 +312,9 @@ function startupOptionChanges(
         return [];
       }
       if (flag === 'init-file' || flag === 'rcfile') {
-        if (typeof args.at(index++) !== 'string') return [];
+        const filename = args.at(index++);
+        dynamicRcfile = filename === DYNAMIC_SHEBANG_ARGUMENT;
+        if (typeof filename !== 'string' && !dynamicRcfile) return [];
       }
       if (flag === 'posix' || flag === 'verbose') changes.push({ option: flag, enable: true });
     }
@@ -287,8 +322,9 @@ function startupOptionChanges(
 
   while (index < args.length) {
     const arg = args[index++];
-    if (arg === null) return [];
+    if (typeof arg !== 'string') return [];
     if (arg === '-' || arg === '--') break;
+    if (generic && arg === '+') return [];
     const sign = arg[0];
     if (sign !== '-' && sign !== '+') return [];
     const enable = sign === '-';
@@ -299,15 +335,16 @@ function startupOptionChanges(
         if (flag === 'O') {
           if (!BASH_SHOPT_NAMES.has(name)) return [];
         } else {
-          if (
-            shell === 'bash'
-              ? !Object.hasOwn(SET_OPTION_FLAGS, name)
-              : !DASH_STARTUP_OPTIONS.has(name)
-          ) {
-            return [];
-          }
+          const supported = generic
+            ? portableNames.has(name)
+            : shell === 'bash'
+              ? Object.hasOwn(SET_OPTION_FLAGS, name)
+              : DASH_STARTUP_OPTIONS.has(name);
+          if (!supported) return [];
           if (shell === 'dash' && name === 'stdin') readsStdin = enable;
-          changes.push({ option: name, enable });
+          if (!EDITING_MODES.has(name) && (!dashExtension || !enable)) {
+            changes.push({ option: name, enable });
+          }
         }
         continue;
       }
@@ -315,29 +352,44 @@ function startupOptionChanges(
       // Options on a command string or standard input give the file no credit.
       if (flag === 'c') return [];
       if (flag === 's') {
+        if (generic) return [];
         readsStdin = shell === 'bash' || enable;
         continue;
       }
-      if (flag === 'l' || (shell === 'bash' && (flag === 'i' || flag === 'r'))) continue;
+      if (shell === 'bash' && flag === 'i') {
+        interactive = enable;
+        continue;
+      }
+      if ((!generic && flag === 'l') || (shell === 'bash' && flag === 'r')) continue;
       if (shell === 'bash' && flag === 'D') return [];
+      // Zsh accepts -f at startup to skip rc files.
+      if (shell === 'zsh' && flag === 'f') continue;
+      if (shell === 'sh' && (flag === 'I' || flag === 'V')) {
+        // Keep the recognized prefix for dash-style sh invocations. Continue
+        // validating the suffix and account for any flags it turns off.
+        dashExtension = true;
+        continue;
+      }
+      if (generic && !portableFlags.includes(flag)) return [];
       const option =
-        shell === 'bash' ? OPTION_NAME_BY_FLAG.get(flag) : DASH_STARTUP_NAMES.get(flag);
+        shell === 'dash' ? DASH_STARTUP_NAMES.get(flag) : OPTION_NAME_BY_FLAG.get(flag);
       if (option === undefined) return [];
-      changes.push({ option, enable });
+      if (!EDITING_MODES.has(option) && (!dashExtension || !enable)) {
+        changes.push({ option, enable });
+      }
     }
   }
   // The kernel appends this file's path after the explicit arguments.
   // An operand left after an option terminator selects a different script.
-  return readsStdin || index < args.length ? [] : changes;
+  return readsStdin || (interactive && dynamicRcfile) || index < args.length ? [] : changes;
 }
 
 /**
  * The option changes the shebang line passes to the shell (read by
  * the shared prologue definition and by
  * `compat/no-nounset-empty-array`). Read startup flags from the same argv
- * the interpreter checks use. Bash and dash validate the whole startup option
- * list. Other recognized interpreter names keep the changes from the prefix
- * the generic reader understands.
+ * the interpreter checks use. Credit requires a supported startup option list
+ * and selection of the script path appended by the kernel.
  *
  * @internal
  */
@@ -350,8 +402,10 @@ export function shebangOptionChanges(text: string): readonly SetOptionChange[] {
   ) {
     return [];
   }
-  if (invocation.shell === 'bash' || invocation.shell === 'dash') {
-    return startupOptionChanges(invocation.args, invocation.shell);
+  const { shell, args } = invocation;
+  if (shell === 'bats') return [];
+  if (shell === 'bash' || shell === 'dash' || shell === 'sh' || shell === 'zsh') {
+    return startupOptionChanges(args, shell);
   }
-  return parseSetArguments(invocation.args).changes;
+  return startupOptionChanges(args, 'posix');
 }

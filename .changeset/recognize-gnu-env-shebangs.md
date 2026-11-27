@@ -10,3 +10,5 @@ Validate Bash and dash startup options separately, including Bash's `-O` and lea
 Keep strict-mode flags before an unknown startup option when the interpreter is named `sh` or another shell without a dedicated option table.
 
 Withhold shebang strict-mode credit when Bash or dash reads an explicit script operand before the linted file's path.
+
+Validate startup flags and input selection for other shell names, withhold interactive editing mode credit, and escape retained trailing whitespace in interpreter diagnostics. Merge superseded GNU env directory choices to bound work across nested splits. Recognize static Bash strict flags after a guaranteed noninteractive rcfile argument.

@@ -181,8 +181,9 @@ The rule does not detect sourced libraries on its own.
   LF or NUL, including when the argument contains a Unicode line separator.
 - A bare CRLF shebang such as `#!/bin/dash` or `#!/usr/bin/env dash` reports
   `unrecognizedInterpreter`. Linux looks up `/bin/dash\r` directly in the first case and
-  passes `dash\r` to GNU `env` in the second. The diagnostic displays the carriage return as
-  `\r`. A CR in the direct interpreter path before an argument also remains part of the path.
+  passes `dash\r` to GNU `env` in the second. The diagnostic escapes whitespace that Linux
+  retains at the end of the header, such as `\r`, `\v`, `\f`, or `\u00a0`. A CR in the direct
+  interpreter path before an argument also remains part of the path.
 - Recognition identifies the executable operand. Executable lookup, working-directory
   availability, and what the interpreter does with its arguments depend on the runtime.
 

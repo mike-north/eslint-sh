@@ -160,9 +160,12 @@ such as `-B` in a dash cluster, invalidates the startup options. The rule credit
 flags when the shell selects the script path appended by the kernel. An earlier script operand,
 a command string selected by `-c`, or standard input selected by `-s` supplies different input.
 The startup tables follow Bash 5.3 and dash 0.5.12 with `pipefail` support. For `sh` and other
-recognized interpreter names, the shared `set`-style reader keeps the option changes it can
-read before the first unknown flag. For example, `env -S sh -euV` gets credit for `-e` and `-u`
-because the meaning of `-V` depends on which implementation runs as `sh`.
+recognized interpreter names, the reader accepts a conservative subset of startup options and
+requires the kernel-appended script to be the input. Unsupported flags invalidate credit.
+For dash-style `sh -euV` or `sh -euI`, the preceding portable flags count if the remaining
+arguments are valid and keep this file as input. The Bats runner uses its own argument grammar.
+The reader gives neither `vi` nor `emacs` startup credit for scripts. A quoted expansion can
+supply the single filename after Bash's `--rcfile` or `--init-file` in a noninteractive invocation.
 
 ```js
 // eslint.config.js

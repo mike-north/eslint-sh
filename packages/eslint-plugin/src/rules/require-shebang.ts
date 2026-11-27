@@ -27,7 +27,7 @@
 import type { ShellDialect } from '../language/shell-language-options.js';
 import { sourceHasBOM } from '../language/shell-language.js';
 import { createRule } from './create-rule.js';
-import { RECOGNIZED_SHELLS, shebangShell } from './shebang-interpreter.js';
+import { kernelShebangLine, RECOGNIZED_SHELLS, shebangShell } from './shebang-interpreter.js';
 
 /**
  * How the fix spells the interpreter it inserts: `env` resolves the shell
@@ -69,6 +69,27 @@ const SHELL_FOR_DIALECT: Readonly<Record<ShellDialect, string>> = {
 
 /** The UTF-8 byte order mark as it appears in a decoded string. */
 const BOM = '\uFEFF';
+
+const WHITESPACE_ESCAPES = new Map([
+  [' ', '\\x20'],
+  ['\t', '\\t'],
+  ['\v', '\\v'],
+  ['\f', '\\f'],
+  ['\r', '\\r'],
+]);
+
+function displayShebang(text: string): string {
+  const line = kernelShebangLine(text);
+  let end = line.length;
+  while (end > 0 && /[\p{White_Space}\uFEFF]/u.test(line[end - 1])) end--;
+  const suffix = Array.from(
+    line.slice(end),
+    (character) =>
+      WHITESPACE_ESCAPES.get(character) ??
+      '\\u' + character.charCodeAt(0).toString(16).padStart(4, '0'),
+  ).join('');
+  return line.slice(0, end).replaceAll('\r', '\\r') + suffix;
+}
 
 /** The shebang line the fix inserts for `dialect`, in the configured `style`. */
 function shebangFor(dialect: ShellDialect, style: ShebangStyle): string {
@@ -124,11 +145,10 @@ export const requireShebang = createRule<[RequireShebangOptions], RequireShebang
         if (text.startsWith('#!')) {
           const shell = shebangShell(text.slice('#!'.length));
           if (shell === undefined || !RECOGNIZED_SHELLS.has(shell)) {
-            const [shebangLine] = text.split('\n', 1);
             context.report({
               loc,
               messageId: 'unrecognizedInterpreter',
-              data: { shebang: shebangLine.replaceAll('\r', '\\r').trimEnd() },
+              data: { shebang: displayShebang(text) },
             });
           }
           return;

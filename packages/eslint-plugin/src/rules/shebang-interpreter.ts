@@ -104,6 +104,9 @@ interface EnvExpansion {
 
 type EnvWord = string | EnvExpansion;
 
+/** A single argument whose value depends on the environment. @internal */
+export const DYNAMIC_SHEBANG_ARGUMENT = Symbol('dynamic shebang argument');
+
 interface EnvSplitWord {
   readonly word: EnvWord;
   /** An unset expansion can remove this field or turn the rest into a comment. */
@@ -334,13 +337,13 @@ function readEnvOperand(
   }
   if (typeof word !== 'string') return undefined;
 
-  const shellArgs: (string | null)[] = [];
+  const shellArgs: ShebangArgument[] = [];
   for (let arg = next; arg !== null; arg = arg.next) {
-    if (typeof arg.word !== 'string' || arg.absent !== undefined) {
+    if (arg.absent !== undefined) {
       shellArgs.push(null);
       break;
     }
-    shellArgs.push(arg.word);
+    shellArgs.push(typeof arg.word === 'string' ? arg.word : DYNAMIC_SHEBANG_ARGUMENT);
   }
   return { executable: word, directory: state.directory, args: shellArgs };
 }
@@ -452,11 +455,27 @@ function envCommand(argument: string): EnvCommand | undefined {
   return expected;
 }
 
+/** A static or dynamic argument, or null where the remaining argv is uncertain. @internal */
+export type ShebangArgument = string | typeof DYNAMIC_SHEBANG_ARGUMENT | null;
+
 /** An interpreter selected from the kernel header. @internal */
 export interface ShebangInvocation {
   readonly shell: string;
-  /** Arguments before the script path. Null marks a run-time-dependent argument. */
-  readonly args: readonly (string | null)[];
+  /** Arguments before the kernel-supplied script path. */
+  readonly args: readonly ShebangArgument[];
+}
+
+/** Apply the kernel's LF, NUL, and blank handling to the physical header. @internal */
+export function kernelShebangLine(text: string): string {
+  const lf = text.indexOf('\n');
+  const line = lf === -1 ? text : text.slice(0, lf);
+  const nul = line.indexOf('\x00');
+  // A NUL ends the argument without trimming preceding spaces or tabs.
+  if (nul !== -1) return line.slice(0, nul);
+  if (lf === -1) return line;
+  let end = line.length;
+  while (end > 0 && (line[end - 1] === ' ' || line[end - 1] === '\t')) end--;
+  return line.slice(0, end);
 }
 
 /**
@@ -468,14 +487,7 @@ export interface ShebangInvocation {
  * @internal
  */
 export function readShebangInvocation(interpreterSpec: string): ShebangInvocation | undefined {
-  const lf = interpreterSpec.indexOf('\n');
-  const line = lf === -1 ? interpreterSpec : interpreterSpec.slice(0, lf);
-  const nul = line.indexOf('\x00');
-  // Linux trims space and tab at the LF boundary. An earlier NUL ends the
-  // argument without trimming preceding blanks.
-  const kernelLine =
-    nul !== -1 ? line.slice(0, nul) : lf === -1 ? line : line.replace(/[ \t]+$/u, '');
-  const match = /^[ \t]*(\/[^ \t]+)(?:[ \t]+(.*))?/su.exec(kernelLine);
+  const match = /^[ \t]*(\/[^ \t]+)(?:[ \t]+(.*))?/su.exec(kernelShebangLine(interpreterSpec));
   if (match === null) {
     return undefined;
   }
