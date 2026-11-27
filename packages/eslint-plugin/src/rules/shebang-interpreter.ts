@@ -343,11 +343,9 @@ export function shebangShell(interpreterSpec: string): string | undefined {
     return undefined;
   }
   const [, interpreter, argument = ''] = match;
-  const crlf = lf !== -1 && nul === -1 && line.endsWith('\r');
   const name = basename(interpreter);
   if (name !== 'env') {
-    // The terminal CR belongs to the path only when there is no argument.
-    return crlf && argument === '' ? name.slice(0, -1) : name;
+    return name;
   }
   // The kernel supplies one argument. Only env's split-string form can turn
   // that argument into separate operands such as `bash` and `-e`.
@@ -355,8 +353,5 @@ export function shebangShell(interpreterSpec: string): string | undefined {
   const words = split === null ? [argument] : splitEnvString(argument.slice(split[0].length));
   const ignoreEnvironment = split?.at(1)?.includes('i') === true;
   const command = words === undefined ? undefined : envCommand(words, ignoreEnvironment);
-  if (command === undefined) return undefined;
-  const shell = basename(command);
-  // Keep the lint convention for bare interpreter names on CRLF input.
-  return crlf && split === null ? shell.replace(/[ \t]*\r$/u, '') : shell;
+  return command === undefined ? undefined : basename(command);
 }

@@ -107,14 +107,17 @@ describe('shebangShell: direct interpreter paths', () => {
     },
   );
 
-  it('retains bare direct dash recognition for the CRLF lint input convention', () => {
-    const source = "#!/bin/dash\r\nprintf '🎉 OK\\n'\n";
-    if (process.platform === 'linux') {
-      const run = runShebang(source);
-      expect(run.error).toMatchObject({ code: 'ENOENT' });
-    }
-    expectInterpreterDiagnostics(source, 'posix');
-  });
+  it.each(['dash', 'bash'])(
+    'rejects a bare direct %s path with a trailing carriage return',
+    (shell) => {
+      const source = `#!/bin/${shell}\r\nprintf '🎉 OK\\n'\n`;
+      if (process.platform === 'linux') {
+        const run = runShebang(source);
+        expect(run.error).toMatchObject({ code: 'ENOENT' });
+      }
+      expectInterpreterDiagnostics(source);
+    },
+  );
 });
 
 describe('shebangShell: env spellings', () => {
@@ -145,13 +148,16 @@ describe('shebangShell: env spellings', () => {
     },
   );
 
-  it('retains bare dash recognition for the CRLF lint input convention', () => {
-    const argument = 'dash\r';
-    const body = "printf '🎉 OK\\n'\n";
-    const run = runGnuShebang(argument, body);
-    if (run !== undefined) expect(run).toMatchObject({ status: 127, stdout: '' });
-    expectShebangDiagnostics(argument, body, 'posix');
-  });
+  it.each(['dash', 'bash'])(
+    'rejects a bare env %s operand with a trailing carriage return',
+    (shell) => {
+      const argument = `${shell}\r`;
+      const body = "printf '🎉 OK\\n'\n";
+      const run = runGnuShebang(argument, body);
+      if (run !== undefined) expect(run).toMatchObject({ status: 127, stdout: '' });
+      expectShebangDiagnostics(argument, body);
+    },
+  );
 
   it('keeps a Unicode line separator inside the physical shebang argument', () => {
     const argument = '-S dash\u2028env';

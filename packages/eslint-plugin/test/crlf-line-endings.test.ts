@@ -194,8 +194,10 @@ describe('rules lint CRLF input like its LF equivalent', () => {
   it('no-unused-declarations: a declared `ls` used at a CRLF line end is used', () => {
     expect(lintRule('# uses: ls\r\nls\r\n', 'no-unused-declarations')).toEqual([]);
   });
+});
 
-  it('require-shebang: `#!/bin/bash\\r\\n` is a recognized shebang', () => {
-    expect(lintRule('#!/bin/bash\r\necho ok\r\n', 'require-shebang')).toEqual([]);
-  });
+it('require-shebang reports the CR appended to a bare interpreter path', () => {
+  expect(lintRule('#!/bin/bash\r\necho ok\r\n', 'require-shebang')).toMatchObject([
+    { messageId: 'unrecognizedInterpreter' },
+  ]);
 });
