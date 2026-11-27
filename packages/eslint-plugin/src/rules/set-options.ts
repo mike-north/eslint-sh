@@ -215,5 +215,7 @@ export function shebangOptionChanges(text: string): readonly SetOptionChange[] {
   ) {
     return [];
   }
-  return parseSetArguments(invocation.args).changes;
+  const { changes, stoppedBy } = parseSetArguments(invocation.args);
+  // A malformed startup argument can prevent the shell from reading the file.
+  return stoppedBy === 'malformed' ? [] : changes;
 }

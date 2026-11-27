@@ -148,6 +148,8 @@ function differentialArguments(shell: (typeof differentialShells)[number]): stri
     '-eu -- /dev/null',
     '-eu - /dev/null',
     '-eu ""',
+    '"-eu x"',
+    '"-eu\tx"',
     '-eu -c "printf command"',
     '-eu -s',
     shell === 'sh' ? '-euB -c ":"' : '-euB',
@@ -255,20 +257,63 @@ it.skipIf(gnuEnv === undefined)(
   30_000,
 );
 
-function expectMainStartupCredit(header: string, envChangesStartup = false): void {
+function expectParsedStartupCredit(header: string, envChangesStartup = false): void {
   const invocation = header.startsWith('#!')
     ? readShebangInvocation(header.slice(2) + '\n')
     : undefined;
-  // origin/main delegates startup credit to the same unchanged argument parser.
+  const parsed = parseSetArguments(invocation?.args ?? []);
   expect(shebangOptionChanges(header + '\n:\n'), header).toEqual(
-    envChangesStartup ? [] : parseSetArguments(invocation?.args ?? []).changes,
+    envChangesStartup || parsed.stoppedBy === 'malformed' ? [] : parsed.changes,
   );
 }
 
-it('uses the original option parser for the generated GNU env headers', () => {
+it.each([
+  ['direct dash rejects one startup argument containing a blank', '#!/bin/dash -eu x', '-eu x', 2],
+  [
+    'dash rejects one quoted GNU env startup argument containing a blank',
+    '#!/usr/bin/env -S /bin/dash "-eu x"',
+    '-eu x',
+    2,
+  ],
+  ['direct dash credits a valid startup cluster', '#!/bin/dash -eu', '-eu', 0],
+  ['GNU env dash credits a valid startup cluster', '#!/usr/bin/env -S dash -eu', '-eu', 0],
+] as const)('%s', (_name, header, argument, status) => {
+  const usesEnv = header.startsWith('#!/usr/bin/env ');
+  const source = header + '\n' + DASH_STRICT_BODY;
+  const native = usesEnv
+    ? runGnuShebang(header.slice('#!/usr/bin/env '.length), DASH_STRICT_BODY)
+    : process.platform === 'linux'
+      ? runShebang(source)
+      : undefined;
+  if (native !== undefined) {
+    expect(native).toMatchObject({ status, stdout: status === 0 ? 'OK\n' : '' });
+  }
+  expect(readShebangInvocation(header.slice(2) + '\n')?.args).toEqual([argument]);
+  const messages = verifyShell(source, {
+    languageOptions: { dialect: 'posix' },
+    settings: { sh: { strictModePrologue: { allowShebangOnly: true } } },
+    rules: { 'sh/require-strict-mode': ['error', { requiredOptions: ['errexit', 'nounset'] }] },
+  });
+  expect(
+    messages.map((message) => message.messageId),
+    header,
+  ).toEqual(status === 0 ? [] : ['missingStrictMode']);
+  if (status !== 0) expect(messages[0].message).toContain('errexit, nounset');
+});
+
+it('preserves the recognized prefix before a malformed in-script set flag', () => {
+  expect(
+    verifyShell("#!/bin/dash\nset '-eu x'\n:\n", {
+      languageOptions: { dialect: 'posix' },
+      rules: { 'sh/require-strict-mode': ['error', { requiredOptions: ['errexit', 'nounset'] }] },
+    }),
+  ).toEqual([]);
+});
+
+it('applies the shared option parser and startup guards to generated GNU env headers', () => {
   for (const shell of differentialShells) {
     for (const argument of differentialArguments(shell)) {
-      expectMainStartupCredit(
+      expectParsedStartupCredit(
         '#!/usr/bin/env ' + argument,
         argument.includes(' --chdi=. ') || argument.startsWith('-iS -u ${X} -C. '),
       );
@@ -381,32 +426,46 @@ const reviewedEnvArguments = [
   '-S ./ksh -eu --noerrexit',
 ];
 
-it('matches the original option parser on the review reproducers', () => {
+it('applies the shared option parser and startup guards to the review reproducers', () => {
   for (const argument of reviewedEnvArguments)
-    expectMainStartupCredit('#!/usr/bin/env ' + argument);
+    expectParsedStartupCredit('#!/usr/bin/env ' + argument);
   for (const header of ['\ufeff#!/usr/bin/env -S bash -eu', '\ufeff#!/bin/dash -eu']) {
-    expectMainStartupCredit(header);
+    expectParsedStartupCredit(header);
   }
 });
 
 it.each([
-  ['Zsh -eb', '-S ./zsh -eb', '-S zsh -eb', 'zsh', ['errexit', 'notify']],
-  ['ksh93 +c', '-S ./ksh -eu +c', '-S ksh -eu +c', 'bash', ['errexit', 'nounset']],
-  ['mksh +c', '-S ./mksh -eu +c', '-S mksh -eu +c', 'bash', ['errexit', 'nounset']],
-  ['ksh93 +cu', '-S ./ksh -eu +cu', '-S ksh -eu +cu', 'bash', ['errexit', 'nounset']],
-  ['mksh +cu', '-S ./mksh -eu +cu', '-S mksh -eu +cu', 'bash', ['errexit', 'nounset']],
-  ['ksh93 +-rc', '-S ./ksh -eu +-rc', '-S ksh -eu +-rc', 'bash', ['errexit', 'nounset']],
-  ['Bash -t', '--split-s=/bin/bash -eu -t', '-S /bin/bash -eu -t', 'bash', ['errexit', 'nounset']],
-  ['sh nolog', '--split-s=./sh -euo nolog', '-S ./sh -euo nolog', 'posix', ['errexit', 'nounset']],
-  ['dash -m', '-S ./dash -m', '-S dash -m', 'posix', ['monitor']],
-  ['Bash -m', '-S ./bash -m', '-S bash -m', 'bash', ['monitor']],
-  ['Zsh -m', '-S ./zsh -m', '-S zsh -m', 'zsh', ['monitor']],
+  ['Zsh -eb', '-S ./zsh -eb', '-S zsh -eb', 'zsh', ['errexit', 'notify'], true],
+  ['ksh93 +c', '-S ./ksh -eu +c', '-S ksh -eu +c', 'bash', ['errexit', 'nounset'], false],
+  ['mksh +c', '-S ./mksh -eu +c', '-S mksh -eu +c', 'bash', ['errexit', 'nounset'], false],
+  ['ksh93 +cu', '-S ./ksh -eu +cu', '-S ksh -eu +cu', 'bash', ['errexit', 'nounset'], false],
+  ['mksh +cu', '-S ./mksh -eu +cu', '-S mksh -eu +cu', 'bash', ['errexit', 'nounset'], false],
+  ['ksh93 +-rc', '-S ./ksh -eu +-rc', '-S ksh -eu +-rc', 'bash', ['errexit', 'nounset'], false],
+  [
+    'Bash -t',
+    '--split-s=/bin/bash -eu -t',
+    '-S /bin/bash -eu -t',
+    'bash',
+    ['errexit', 'nounset'],
+    true,
+  ],
+  [
+    'sh nolog',
+    '--split-s=./sh -euo nolog',
+    '-S ./sh -euo nolog',
+    'posix',
+    ['errexit', 'nounset'],
+    true,
+  ],
+  ['dash -m', '-S ./dash -m', '-S dash -m', 'posix', ['monitor'], true],
+  ['Bash -m', '-S ./bash -m', '-S bash -m', 'bash', ['monitor'], true],
+  ['Zsh -m', '-S ./zsh -m', '-S zsh -m', 'zsh', ['monitor'], true],
 ] as const)(
-  '%s keeps credit from the canonical -S spelling',
-  (_name, argument, canonical, dialect, options) => {
+  '%s receives the same credit as the canonical -S spelling',
+  (_name, argument, canonical, dialect, options, credited) => {
     const header = (value: string): string => '#!/usr/bin/env ' + value + '\n:\n';
     expect(shebangOptionChanges(header(argument))).toEqual(shebangOptionChanges(header(canonical)));
-    expectStrictShebang(argument, dialect, ':\n', true, options);
+    expectStrictShebang(argument, dialect, ':\n', credited, options);
   },
 );
 
@@ -424,7 +483,7 @@ it('withholds credit for directory and argv0 overrides in the reviewed env heade
     '-S --chdir=other /bin/dash -eu',
     '-S --chdi=. /bin/dash -eu',
   ]) {
-    expectMainStartupCredit('#!/usr/bin/env ' + argument, true);
+    expectParsedStartupCredit('#!/usr/bin/env ' + argument, true);
   }
 });
 
@@ -550,7 +609,7 @@ describe('shebangShell: direct interpreter paths', () => {
   it('passes the trailing CR of a direct Bash flag to the option reader', () => {
     const header = '#!/bin/bash -e\r';
     expect(readShebangInvocation(header.slice(2) + '\n')?.args).toEqual(['-e\r']);
-    expectMainStartupCredit(header);
+    expectParsedStartupCredit(header);
   });
 });
 
