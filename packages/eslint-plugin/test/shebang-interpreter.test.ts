@@ -9,7 +9,7 @@
  * @see https://www.gnu.org/software/coreutils/manual/html_node/env-invocation.html
  * @see docs/rules/require-shebang.md — "through `env` named by absolute path"
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -78,6 +78,7 @@ function expectInterpreterDiagnostics(source: string, shell?: 'bash' | 'posix'):
         languageOptions: { dialect },
         rules: { 'sh/require-shebang': 'error', 'sh/shebang-matches-dialect': 'error' },
       }).map((message) => message.messageId),
+      source,
     ).toEqual(messageId === undefined ? [] : [messageId]);
   }
 }
@@ -102,8 +103,107 @@ function expectStrictShebang(
       settings: { sh: { strictModePrologue: { allowShebangOnly: true } } },
       rules: { 'sh/require-strict-mode': ['error', { requiredOptions }] },
     }).map((message) => message.messageId),
+    argument,
   ).toEqual(accepted ? [] : ['missingStrictMode']);
 }
+
+function differentialArguments(shell: 'bash' | 'dash'): string[] {
+  const command = './' + shell;
+  const forms = [
+    (words: string) => '-S ' + words,
+    (words: string) => '--split-s=' + words,
+    (words: string) => "-S --s '" + words + "'",
+  ];
+  const common = [
+    '',
+    '-e',
+    '-u',
+    '-eu',
+    '-eu +e',
+    '-eu +u',
+    '-eu --',
+    '-eu -',
+    '-eu /dev/null',
+    '-eu -- /dev/null',
+    '-eu - /dev/null',
+    '-eu ""',
+    '-eu -c "printf command"',
+    '-eu -s',
+    '-euB',
+  ];
+  const startup =
+    shell === 'bash'
+      ? ['--posix -eu', '-e -O extglob -u', '-eu -O unknown_shopt', '-eu --posix']
+      : ['-euVI', '-eu -o noclobber', '-eu -s +s', '-eu -o posix'];
+
+  return [
+    ...forms.flatMap((form) => common.map((flags) => form((command + ' ' + flags).trimEnd()))),
+    ...startup.map((flags) => '--split-s=' + command + ' ' + flags),
+    command,
+    command + '\r',
+    '-S ' + command + '\r-eu',
+    '-S ' + command + ' -eu\r',
+    '-S ' + command + ' "-eu\r"',
+    '-S --ignore-e --uns= --chdi=. ' + command + ' -eu',
+    '-S --ign ' + command + ' -eu',
+    '-S -- --ign ' + command + ' -eu',
+    '-S -- =yes MODE="a b" ' + command + ' -eu',
+    "-S --spl='" + command + " -eu'",
+    '-S --unset="" ' + command + ' -eu',
+  ];
+}
+
+it.skipIf(gnuEnv === undefined)(
+  'matches native interpreter selection and strict-mode credit for generated GNU env shebangs',
+  () => {
+    if (gnuEnv === undefined) return;
+    const root = mkdtempSync(join(tmpdir(), 'gnu-shebang-differential-'));
+    const script = join(root, 'script.sh');
+    const body =
+      'case "${BASH_VERSION-}" in "") shell=dash;; *) shell=bash;; esac\n' +
+      'case $- in *e*) e=1;; *) e=0;; esac\n' +
+      'case $- in *u*) u=1;; *) u=0;; esac\n' +
+      'printf \'body:%s:%s:%s\\n\' "$shell" "$e" "$u"\n';
+    try {
+      // Record the selected executable before forwarding the original arguments
+      // to the real shell. It can reject the flags or choose a different input.
+      for (const shell of ['bash', 'dash'] as const) {
+        const wrapper =
+          "#!/bin/dash\nprintf 'selected:" + shell + "\\n' >&2\nexec /bin/" + shell + ' "$@"\n';
+        writeFileSync(join(root, shell), wrapper, { mode: 0o700 });
+      }
+      const headers = (['bash', 'dash'] as const).flatMap(differentialArguments);
+      for (const argument of headers) {
+        writeFileSync(script, '#!' + gnuEnv + ' ' + argument + '\n' + body, { mode: 0o700 });
+        const run = spawnSync(script, [], {
+          cwd: root,
+          encoding: 'utf8',
+          env: { PATH: '/usr/bin:/bin', LC_ALL: 'C' },
+          input: "printf 'stdin'\n",
+          timeout: 2_000,
+        });
+        expect(run.error, argument).toBeUndefined();
+        expect(run.signal, argument).toBeNull();
+        expect([0, 1, 2, 125, 127], argument).toContain(run.status);
+        const selected = /^selected:(bash|dash)$/mu.exec(run.stderr)?.[1];
+        const observed = /^body:(bash|dash):([01]):([01])\n$/u.exec(run.stdout);
+        if (observed === null) {
+          expect(['', 'command', 'stdin'], argument).toContain(run.stdout);
+        } else {
+          expect(run.status, argument).toBe(0);
+          expect(observed[1], argument).toBe(selected);
+        }
+        const dialect = selected === 'dash' ? 'posix' : 'bash';
+        expectShebangDiagnostics(argument, body, selected === undefined ? undefined : dialect);
+        expectStrictShebang(argument, dialect, body, observed?.[2] === '1', ['errexit']);
+        expectStrictShebang(argument, dialect, body, observed?.[3] === '1', ['nounset']);
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  },
+  15_000,
+);
 
 /** Check both lint rules against an executable fixture with GNU env 9.7 or later. */
 function expectGnuShebang(
@@ -470,21 +570,24 @@ describe('shebangShell: env spellings', () => {
       if (run !== undefined) expect(run).toMatchObject({ status: 0, stdout: 'OK\n' });
     }
     expectShebangDiagnostics(argument(14), body, 'posix');
-    // A separate process bounds the time spent on a reader that expands every
-    // equivalent state. The longer lint input is independent of the kernel cap.
-    const run = spawnSync(
-      process.execPath,
-      [
-        '--experimental-strip-types',
-        '--input-type=module',
-        '-e',
-        'const { shebangShell } = await import(process.argv[1]); process.stdout.write(shebangShell(process.argv[2]));',
-        new URL('../src/rules/shebang-interpreter.ts', import.meta.url).href,
-        '/usr/bin/env ' + argument(32),
-      ],
-      { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', LC_ALL: 'C' }, timeout: 4_000 },
-    );
-    expect(run).toMatchObject({ status: 0, stdout: 'dash' });
+    // Bound argument and state key creation for a lint-only header beyond the
+    // kernel limit. Abort inside the reader before a regression can fan out.
+    const repetitions = 128;
+    const budget = 32 * repetitions;
+    let keys = 0;
+    const stringify = JSON.stringify;
+    const spy = vi.spyOn(JSON, 'stringify').mockImplementation((...args) => {
+      if (++keys > budget) throw new Error('GNU env reader exceeded its linear key budget');
+      return stringify(...args);
+    });
+    let shell: string | undefined;
+    try {
+      shell = shebangShell('/usr/bin/env ' + argument(repetitions));
+    } finally {
+      spy.mockRestore();
+    }
+    expect(shell).toBe('dash');
+    expect(keys).toBeGreaterThan(0);
   }, 10_000);
 
   it.each([
