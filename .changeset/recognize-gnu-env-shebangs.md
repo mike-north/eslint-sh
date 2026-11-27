@@ -18,3 +18,5 @@ Preserve startup credit around lone plus and minus arguments according to the in
 Bound GNU env shebang analysis by the original argument length, with a minimum work budget that covers attached split nesting in a 256-byte Linux shebang.
 
 Credit native startup options for ksh93, mksh, and Zsh, including Zsh's `-C`, `-a`, and their `-o` forms. Preserve earlier startup flags across accepted switches that leave them intact and still select the linted script.
+
+Read attached startup option names such as mksh's `-opipefail` and distinguish ksh93's `+-` short clusters from Zsh's signed long options.

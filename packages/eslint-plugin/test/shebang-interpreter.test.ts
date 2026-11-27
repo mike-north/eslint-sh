@@ -38,11 +38,13 @@ function supportsGnuEnv(version: string): boolean {
 }
 
 const envPath = process.env.ESLINT_SH_TEST_GNU_ENV ?? '/usr/bin/env';
+const nativeEnvironment = { PATH: '/usr/bin:/bin', LC_ALL: 'C' };
 const envVersion =
   process.platform === 'linux'
-    ? spawnSync(envPath, ['--version'], { encoding: 'utf8' })
+    ? spawnSync(envPath, ['--version'], { encoding: 'utf8', env: nativeEnvironment })
     : undefined;
 const gnuEnv = envVersion?.status === 0 && supportsGnuEnv(envVersion.stdout) ? envPath : undefined;
+const shellFixtureDirectory = process.env.ESLINT_SH_TEST_SHELL_FIXTURES;
 
 function runShebang(source: string, value?: string, shellForSh?: 'bash' | 'dash') {
   const dir = mkdtempSync(join(tmpdir(), 'native-shebang-'));
@@ -263,7 +265,7 @@ it.skipIf(gnuEnv === undefined)(
           run = spawnSync(script, [], {
             cwd: root,
             encoding: 'utf8',
-            env: { PATH: '/usr/bin:/bin', LC_ALL: 'C' },
+            env: nativeEnvironment,
             stdio: [stdin, 'pipe', 'pipe'],
             timeout: 2_000,
           });
@@ -292,6 +294,104 @@ it.skipIf(gnuEnv === undefined)(
     }
   },
   30_000,
+);
+
+const startupShells = ['bash', 'dash', 'ksh', 'mksh', 'zsh'] as const;
+// The columns follow startupShells. An empty field means this file's body did
+// not run. The other fields describe options observed in the running body.
+const startupSpellings = [
+  ['-eu -opipefail', '', '', 'euP', 'euP', 'euP'],
+  ['-eu -onoclobber', '', '', 'euC', 'euC', 'euC'],
+  ['-euopipefail', '', '', 'euP', 'euP', 'euP'],
+  ['-eopipefail -u', '', '', 'euP', 'euP', 'euP'],
+  ['-eou pipefail', 'euP', 'euP', '', '', ''],
+  ['-euo pipefail', 'euP', 'euP', 'euP', 'euP', 'euP'],
+  ['-euo pipefail +opipefail', '', '', 'eu', 'eu', 'eu'],
+  ['-euC +onoclobber', '', '', 'eu', 'eu', 'eu'],
+  ['-eu --pipefail', '', '', 'euP', '', 'euP'],
+  ['-eu +-clobber', '', '', '', '', 'euC'],
+  ['-eu +-noclobber', '', '', 'euC', '', 'eu'],
+  ['-eu +-e', '', '', 'u', '', ''],
+  ['-eu +--u', '', '', 'e', '', ''],
+  ['-eu ++clobber', '', '', '', '', ''],
+  ['-eu -+clobber', '', '', '', '', ''],
+  ['-eu +- +u', '', '', 'e', '', ''],
+  ['-eu ++', '', '', 'eu', '', ''],
+  ['-eu +v-', '', '', 'eu', '', 'eu'],
+  ['-eu +v- +u', '', '', 'e', '', ''],
+  ['-eu +v- /dev/null', '', '', '', '', ''],
+  ['-eu -opipefail /dev/null', '', '', '', '', ''],
+  ['-eu -opipefail -s', '', '', '', '', ''],
+  ['-eu -opipefail -c ":"', '', '', '', '', ''],
+  ['-eu -ostdin', '', '', '', '', ''],
+] as const;
+
+it.each(startupShells)(
+  'matches %s startup flags for attached, separated, and signed named options',
+  (shell) => {
+    const fixture = shell === 'ksh' ? 'ksh93' : shell;
+    const executable =
+      shell === 'bash' || shell === 'dash'
+        ? '/bin/' + shell
+        : shellFixtureDirectory === undefined
+          ? undefined
+          : join(shellFixtureDirectory, fixture);
+    const root = mkdtempSync(join(tmpdir(), 'native-startup-options-'));
+    const script = join(root, 'script.sh');
+    // Print only the option state witnessed in this file.
+    const body =
+      "printf 'body:'\n" +
+      'case $- in *e*) printf e;; esac\n' +
+      'case $- in *u*) printf u;; esac\n' +
+      'case $- in *C*) printf C;; esac\n' +
+      (shell === 'bash' || shell === 'dash'
+        ? 'set -o | awk \'$1 == "pipefail" && $2 == "on" { printf "P" }\'\n'
+        : 'if [[ -o pipefail ]]; then printf P; fi\n');
+    try {
+      if (gnuEnv !== undefined && executable !== undefined) {
+        symlinkSync(executable, join(root, shell));
+      }
+      for (const [flags, ...states] of startupSpellings) {
+        const argument = `-S ./${shell} ${flags}`;
+        const expected = states[startupShells.indexOf(shell)];
+        let observed: string = expected;
+        if (gnuEnv !== undefined && executable !== undefined) {
+          writeFileSync(script, `#!${gnuEnv} ${argument}\n${body}`, { mode: 0o700 });
+          const run = spawnSync(script, [], {
+            cwd: root,
+            encoding: 'utf8',
+            env: nativeEnvironment,
+            stdio: ['ignore', 'pipe', 'pipe'],
+            timeout: 2_000,
+          });
+          expect(run.error, argument).toBeUndefined();
+          expect(run.signal, argument).toBeNull();
+          const output = expected === '' ? '' : 'body:' + expected;
+          expect(run.stdout, argument).toBe(output);
+          if (output !== '') expect(run.status, argument).toBe(0);
+          observed = run.stdout.slice('body:'.length);
+        }
+        expect(shebangShell('/usr/bin/env ' + argument)).toBe(shell);
+        for (const [flag, option] of [
+          ['e', 'errexit'],
+          ['u', 'nounset'],
+          ['C', 'noclobber'],
+          ['P', 'pipefail'],
+        ]) {
+          expectStrictShebang(
+            argument,
+            shell === 'dash' ? 'posix' : 'bash',
+            body,
+            observed.includes(flag),
+            [option],
+          );
+        }
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  },
+  10_000,
 );
 
 /** Check both lint rules against an executable fixture with GNU env 9.7 or later. */

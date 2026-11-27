@@ -137,6 +137,15 @@ const BASH_SHOPT_NAMES = new Set(
 
 type StartupShell = 'bash' | 'dash' | 'sh' | 'posix' | 'ksh' | 'mksh' | 'zsh';
 
+// These shells take the rest of the word after -o or +o as the option name.
+// Each value lists the signs allowed before a hyphen in a standalone named
+// option. mksh supports attached -o names without a standalone long form.
+const ATTACHED_STARTUP_NAMES: Readonly<Partial<Record<StartupShell, string>>> = {
+  ksh: '-',
+  mksh: '',
+  zsh: '-+',
+};
+
 // Shared startup spellings for shells without a dedicated option table.
 const POSIX_STARTUP_FLAGS = 'abCefmnuvx';
 const POSIX_STARTUP_NAMES = new Set([
@@ -431,6 +440,7 @@ function startupOptionChanges(
   const changes: SetOptionChange[] = [];
   const generic = shell === 'sh' || shell === 'posix';
   const korn = shell === 'ksh' || shell === 'mksh';
+  const longOptionSigns = ATTACHED_STARTUP_NAMES[shell];
   let index = 0;
   let readsStdin = false;
   let dynamicRcfile = false;
@@ -465,7 +475,7 @@ function startupOptionChanges(
       break;
     }
     if (arg === '-' || arg === '--') break;
-    if (arg === '+-' && (shell === 'ksh' || shell === 'zsh')) break;
+    if ((shell === 'ksh' && arg === '++') || (shell === 'zsh' && arg === '+-')) break;
     if (arg === '+') {
       // Korn shells and Zsh stop here. Bash and dash continue reading flags.
       if (shell === 'mksh' || shell === 'zsh') break;
@@ -480,21 +490,21 @@ function startupOptionChanges(
     for (let offset = 0; offset < flags.length; offset++) {
       const flag = flags[offset];
       let change: SetOptionChange | undefined;
-      const long = (shell === 'zsh' || shell === 'ksh') && offset === 0 && flag === '-';
+      const long = offset === 0 && flag === '-' && longOptionSigns?.includes(sign) === true;
       if (flag === 'o' || (shell === 'bash' && flag === 'O') || long) {
-        const inline = shell === 'zsh' || shell === 'ksh' ? flags.slice(offset + 1) : '';
-        const name = long
-          ? shell === 'zsh'
-            ? inline.replaceAll('-', '_')
-            : inline
-          : inline || args.at(index++);
+        const inline = longOptionSigns === undefined ? '' : flags.slice(offset + 1);
+        const name = long ? inline : inline || args.at(index++);
         if (typeof name !== 'string') return [];
         if (flag === 'O') {
           if (!BASH_SHOPT_NAMES.has(name)) return [];
           continue;
         }
-        change = namedStartupOption(shell, name, enable);
-        if (shell === 'zsh' || shell === 'ksh') offset = flags.length;
+        change = namedStartupOption(
+          shell,
+          long && shell === 'zsh' ? name.replaceAll('-', '_') : name,
+          enable,
+        );
+        if (longOptionSigns !== undefined) offset = flags.length;
       } else if (flag === 'c') {
         return [];
       } else if (flag === 's') {
@@ -507,6 +517,10 @@ function startupOptionChanges(
       } else if ((!generic && flag === 'l') || (shell === 'bash' && flag === 'r')) {
         continue;
       } else if (shell === 'zsh') {
+        if (flag === '-' && offset === flags.length - 1) {
+          endOptions = true;
+          break;
+        }
         // -b ends option parsing after this word. Known non-policy flags
         // leave earlier options intact while we keep checking input selection.
         if (flag === 'b' && !zshShLetters) {
@@ -523,6 +537,8 @@ function startupOptionChanges(
           if (flag === 'D') return [];
           // ksh93 uses -E for startup files.
           if (flag === 'E') continue;
+          // ksh93 scans + clusters past hyphens. Only -- starts a named option.
+          if (!enable && flag === '-') continue;
         }
         if (shell === 'sh' && (flag === 'I' || flag === 'V')) {
           // Keep the recognized prefix for dash-style sh invocations.

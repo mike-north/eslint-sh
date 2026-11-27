@@ -163,6 +163,9 @@ The startup tables follow Bash 5.3, dash 0.5.12 with `pipefail` support, ksh93, 
 Each table uses the shell's own option spellings. For example, Zsh uses `-F` for `noglob` and
 accepts `-C` and `-o noclobber` for `noclobber`. Accepted switches unrelated to the required
 options preserve startup credit while the reader continues checking input selection.
+Ksh93, mksh, and Zsh consume the attached name in `-opipefail` or `+opipefail`. Bash and dash
+require a separate name after the cluster. Ksh93 uses `--name` for standalone long options.
+Zsh also accepts `+-name` to reverse the named option.
 Zsh's `sh_option_letters` switch selects its alternate letters for the remaining flags.
 For `sh` and other interpreter names without a dedicated table, the reader uses a conservative
 subset and still requires the kernel-appended script to be the input.
