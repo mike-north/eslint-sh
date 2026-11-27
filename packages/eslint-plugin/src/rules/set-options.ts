@@ -1,9 +1,7 @@
 /**
  * A model of the shell's `set` option-flag syntax, shared by rules that ask
- * "which shell options does this `set` command (or this shell invocation)
- * turn on or off?".
- *
- * It knows two things and nothing else:
+ * "which options does this `set` command turn on or off?". Shebangs for named
+ * Bash and dash use their startup grammars over the interpreter's arguments.
  *
  * - the option names `set -o` accepts in bash and POSIX sh, and the
  *   single-letter flag each one has (if any);
@@ -67,6 +65,69 @@ const OPTION_NAME_BY_FLAG: ReadonlyMap<string, string> = new Map(
   Object.entries(SET_OPTION_FLAGS).flatMap(([name, flag]) =>
     flag === undefined ? [] : [[flag, name] as const],
   ),
+);
+
+// Startup options in Bash 5.3 and dash 0.5.12 with pipefail.
+// Bash: shell.c, flags.c, builtins/set.def and builtins/shopt.def.
+// dash: src/options.c and the privileged-mode startup option.
+const DASH_STARTUP_OPTIONS = new Map<string, string | undefined>([
+  ['errexit', 'e'],
+  ['noglob', 'f'],
+  ['ignoreeof', 'I'],
+  ['interactive', 'i'],
+  ['monitor', 'm'],
+  ['noexec', 'n'],
+  ['stdin', 's'],
+  ['xtrace', 'x'],
+  ['verbose', 'v'],
+  ['vi', 'V'],
+  ['emacs', 'E'],
+  ['noclobber', 'C'],
+  ['allexport', 'a'],
+  ['notify', 'b'],
+  ['nounset', 'u'],
+  ['privileged', 'p'],
+  ['nolog', undefined],
+  ['pipefail', undefined],
+  ['debug', undefined],
+]);
+
+const DASH_STARTUP_NAMES = new Map(
+  Array.from(DASH_STARTUP_OPTIONS).flatMap(([name, flag]) =>
+    flag === undefined ? [] : [[flag, name] as const],
+  ),
+);
+
+const BASH_LONG_FLAGS = new Set([
+  'debug',
+  'debugger',
+  'dump-po-strings',
+  'dump-strings',
+  'help',
+  'init-file',
+  'login',
+  'noediting',
+  'noprofile',
+  'norc',
+  'posix',
+  'pretty-print',
+  'rcfile',
+  'restricted',
+  'verbose',
+  'version',
+]);
+
+const BASH_SHOPT_NAMES = new Set(
+  (
+    'array_expand_once assoc_expand_once autocd bash_source_fullpath cdable_vars cdspell ' +
+    'checkhash checkjobs checkwinsize cmdhist compat31 compat32 compat40 compat41 compat42 ' +
+    'compat43 compat44 complete_fullquote direxpand dirspell dotglob execfail expand_aliases ' +
+    'extdebug extglob extquote failglob force_fignore globasciiranges globskipdots globstar ' +
+    'gnu_errfmt histappend histreedit histverify hostcomplete huponexit inherit_errexit ' +
+    'interactive_comments lastpipe lithist localvar_inherit localvar_unset login_shell mailwarn ' +
+    'no_empty_cmd_completion nocaseglob nocasematch noexpand_translation nullglob patsub_replacement ' +
+    'progcomp progcomp_alias promptvars restricted_shell shift_verbose sourcepath varredir_close xpg_echo'
+  ).split(' '),
 );
 
 /**
@@ -199,10 +260,79 @@ export function formatSetCommand(options: readonly string[]): string {
   return words.join(' ');
 }
 
+function startupOptionChanges(
+  args: readonly (string | null)[],
+  shell: 'bash' | 'dash',
+): readonly SetOptionChange[] {
+  const changes: SetOptionChange[] = [];
+  let index = 0;
+  let readsStdin = false;
+  if (shell === 'bash') {
+    // Bash consumes long options in an initial pass. Both -posix and --posix
+    // work there, but a long option after a short flag cluster is invalid.
+    for (let arg = args.at(index); typeof arg === 'string'; arg = args.at(index)) {
+      if (!arg.startsWith('-')) break;
+      const flag = arg.slice(arg.startsWith('--') ? 2 : 1);
+      if (!BASH_LONG_FLAGS.has(flag)) break;
+      index++;
+      if (['help', 'version', 'dump-po-strings', 'dump-strings', 'pretty-print'].includes(flag)) {
+        return [];
+      }
+      if (flag === 'init-file' || flag === 'rcfile') {
+        if (typeof args.at(index++) !== 'string') return [];
+      }
+      if (flag === 'posix' || flag === 'verbose') changes.push({ option: flag, enable: true });
+    }
+  }
+
+  while (index < args.length) {
+    const arg = args[index++];
+    if (arg === null) return [];
+    if (arg === '-' || arg === '--') break;
+    const sign = arg[0];
+    if (sign !== '-' && sign !== '+') break;
+    const enable = sign === '-';
+    for (const flag of arg.slice(1)) {
+      if (flag === 'o' || (shell === 'bash' && flag === 'O')) {
+        const name = args.at(index++);
+        if (typeof name !== 'string') return [];
+        if (flag === 'O') {
+          if (!BASH_SHOPT_NAMES.has(name)) return [];
+        } else {
+          if (
+            shell === 'bash'
+              ? !Object.hasOwn(SET_OPTION_FLAGS, name)
+              : !DASH_STARTUP_OPTIONS.has(name)
+          ) {
+            return [];
+          }
+          if (shell === 'dash' && name === 'stdin') readsStdin = enable;
+          changes.push({ option: name, enable });
+        }
+        continue;
+      }
+      // These switches affect how the shell selects its input or starts up.
+      // Options on a command string or standard input give the file no credit.
+      if (flag === 'c') return [];
+      if (flag === 's') {
+        readsStdin = shell === 'bash' || enable;
+        continue;
+      }
+      if (flag === 'l' || (shell === 'bash' && (flag === 'i' || flag === 'r'))) continue;
+      if (shell === 'bash' && flag === 'D') return [];
+      const option =
+        shell === 'bash' ? OPTION_NAME_BY_FLAG.get(flag) : DASH_STARTUP_NAMES.get(flag);
+      if (option === undefined) return [];
+      changes.push({ option, enable });
+    }
+  }
+  return readsStdin ? [] : changes;
+}
+
 /**
  * The option changes the shebang line passes to the shell (read by
  * the shared prologue definition and by
- * `compat/no-nounset-empty-array`). Read set-style flags from the same argv
+ * `compat/no-nounset-empty-array`). Read startup flags from the same argv
  * the interpreter checks use. An unknown or malformed option can invalidate
  * earlier changes before the shell starts reading the script.
  *
@@ -216,6 +346,9 @@ export function shebangOptionChanges(text: string): readonly SetOptionChange[] {
     (invocation.shell !== 'ash' && !RECOGNIZED_SHELLS.has(invocation.shell))
   ) {
     return [];
+  }
+  if (invocation.shell === 'bash' || invocation.shell === 'dash') {
+    return startupOptionChanges(invocation.args, invocation.shell);
   }
   const parsed = parseSetArguments(invocation.args);
   return parsed.stoppedBy === 'malformed' || parsed.stoppedBy === 'unknown' ? [] : parsed.changes;

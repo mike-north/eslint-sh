@@ -40,7 +40,7 @@ function runShebang(source: string, value?: string) {
     return spawnSync(script, [], {
       cwd: dir,
       encoding: 'utf8',
-      env: { PATH: process.env.PATH, ESLINT_SH_TEST_ENV_VALUE: value },
+      env: { PATH: '/usr/bin:/bin', LC_ALL: 'C', ESLINT_SH_TEST_ENV_VALUE: value, X: value },
     });
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -73,6 +73,25 @@ function expectInterpreterDiagnostics(source: string, shell?: 'bash' | 'posix'):
 
 function expectShebangDiagnostics(argument: string, body: string, shell?: 'bash' | 'posix'): void {
   expectInterpreterDiagnostics(`#!/usr/bin/env ${argument}\n${body}`, shell);
+}
+
+const BASH_STRICT_BODY = "case $- in *u*e*|*e*u*) shopt -qo pipefail && printf 'OK\\n';; esac\n";
+const DASH_STRICT_BODY = "case $- in *u*e*|*e*u*) printf 'OK\\n';; esac\n";
+
+function expectStrictShebang(
+  argument: string,
+  dialect: 'bash' | 'posix',
+  body: string,
+  accepted: boolean,
+  requiredOptions?: readonly string[],
+): void {
+  expect(
+    verifyShell('#!/usr/bin/env ' + argument + '\n' + body, {
+      languageOptions: { dialect },
+      settings: { sh: { strictModePrologue: { allowShebangOnly: true } } },
+      rules: { 'sh/require-strict-mode': ['error', { requiredOptions }] },
+    }).map((message) => message.messageId),
+  ).toEqual(accepted ? [] : ['missingStrictMode']);
 }
 
 /** Check both lint rules against an executable fixture with GNU env 9.7 or later. */
@@ -357,6 +376,42 @@ describe('shebangShell: env spellings', () => {
       if (run !== undefined) expect(run.status, run.stderr).toBe(status);
     }
     expectShebangDiagnostics(argument, body);
+  });
+
+  it.each([
+    ['-S bash -euo pipefail -O extglob', 0],
+    ['--split-s=bash -O extglob -euo pipefail', 0],
+    ['-S bash --posix -euo pipefail', 0],
+    ['-S bash -euo pipefail --posix', 1],
+    ['-S bash -euo pipefail -O no_such_shopt', 2],
+  ])('validates Bash startup options in %s before crediting strict flags', (argument, status) => {
+    const run = runGnuShebang(argument, BASH_STRICT_BODY);
+    if (run !== undefined)
+      expect(run).toMatchObject({ status, stdout: status === 0 ? 'OK\n' : '' });
+    expectShebangDiagnostics(argument, BASH_STRICT_BODY, 'bash');
+    expectStrictShebang(argument, 'bash', BASH_STRICT_BODY, status === 0);
+  });
+
+  it('credits the posix option selected in the Bash long-option pass', () => {
+    const argument = '-S bash --posix -eu';
+    const body = "shopt -qo posix && printf 'OK\\n'\n";
+    const run = runGnuShebang(argument, body);
+    if (run !== undefined) expect(run).toMatchObject({ status: 0, stdout: 'OK\n' });
+    expectStrictShebang(argument, 'bash', body, true, ['posix', 'errexit', 'nounset']);
+  });
+
+  it.each([
+    ['--split-s=dash -euB', 2],
+    ['-S dash -euB', 2],
+    ['-S dash -eu -o posix', 2],
+    ['-S dash -euI -o pipefail', 0],
+    ['-S dash -eu -s +s', 0],
+  ])('validates dash startup options in %s before crediting strict flags', (argument, status) => {
+    const run = runGnuShebang(argument, DASH_STRICT_BODY);
+    if (run !== undefined)
+      expect(run).toMatchObject({ status, stdout: status === 0 ? 'OK\n' : '' });
+    expectShebangDiagnostics(argument, DASH_STRICT_BODY, 'posix');
+    expectStrictShebang(argument, 'posix', DASH_STRICT_BODY, status === 0);
   });
 
   it('skips an assignment with an empty name before the shell', () => {
