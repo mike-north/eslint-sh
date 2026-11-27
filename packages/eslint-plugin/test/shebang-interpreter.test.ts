@@ -11,7 +11,15 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  closeSync,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { readShebangInvocation, shebangShell } from '../src/rules/shebang-interpreter.js';
@@ -124,7 +132,12 @@ function expectStrictShebang(
   ).toEqual(accepted ? [] : ['missingStrictMode']);
 }
 
-function differentialArguments(shell: 'bash' | 'dash' | 'sh'): string[] {
+interface DifferentialHeader {
+  readonly argument: string;
+  readonly readsStdin: boolean;
+}
+
+function differentialArguments(shell: 'bash' | 'dash' | 'sh'): DifferentialHeader[] {
   const command = './' + shell;
   const forms = [
     (words: string) => '-S ' + words,
@@ -138,8 +151,12 @@ function differentialArguments(shell: 'bash' | 'dash' | 'sh'): string[] {
     '-eu',
     '-eu +e',
     '-eu +u',
+    '+ -eu',
+    '-eu +',
     '-eu --',
     '-eu -',
+    '- -eu',
+    '-eu -- +',
     '-eu /dev/null',
     '-eu -- /dev/null',
     '-eu - /dev/null',
@@ -172,9 +189,7 @@ function differentialArguments(shell: 'bash' | 'dash' | 'sh'): string[] {
             '-eu -O extglob',
           ];
 
-  return [
-    ...forms.flatMap((form) => common.map((flags) => form((command + ' ' + flags).trimEnd()))),
-    ...startup.map((flags) => '--split-s=' + command + ' ' + flags),
+  const otherHeaders = [
     command,
     command + '\r',
     command + '\v',
@@ -192,6 +207,19 @@ function differentialArguments(shell: 'bash' | 'dash' | 'sh'): string[] {
     '-S --unset="" ' + command + ' -eu',
     '-iS -u ${X} -C. ' + command + ' -eu',
   ];
+  return [
+    ...forms.flatMap((form) =>
+      common.map((flags) => ({
+        argument: form((command + ' ' + flags).trimEnd()),
+        readsStdin: flags.endsWith(' -s'),
+      })),
+    ),
+    ...startup.map((flags) => ({
+      argument: '--split-s=' + command + ' ' + flags,
+      readsStdin: flags.endsWith(' -s'),
+    })),
+    ...otherHeaders.map((argument) => ({ argument, readsStdin: false })),
+  ];
 }
 
 it.skipIf(gnuEnv === undefined)(
@@ -200,12 +228,14 @@ it.skipIf(gnuEnv === undefined)(
     if (gnuEnv === undefined) return;
     const root = mkdtempSync(join(tmpdir(), 'gnu-shebang-differential-'));
     const script = join(root, 'script.sh');
+    const stdinScript = join(root, 'stdin.sh');
     const body =
       'case "${BASH_VERSION-}" in "") shell=dash;; *) shell=bash;; esac\n' +
       'case $- in *e*) e=1;; *) e=0;; esac\n' +
       'case $- in *u*) u=1;; *) u=0;; esac\n' +
       'printf \'body:%s:%s:%s\\n\' "$shell" "$e" "$u"\n';
     try {
+      writeFileSync(stdinScript, "printf 'stdin'\n");
       // Record the selected executable before forwarding the original arguments
       // to the real shell. It can reject the flags or choose a different input.
       for (const shell of ['bash', 'dash', 'sh'] as const) {
@@ -219,20 +249,29 @@ it.skipIf(gnuEnv === undefined)(
         writeFileSync(join(root, shell), wrapper, { mode: 0o700 });
       }
       const headers = (['bash', 'dash', 'sh'] as const).flatMap(differentialArguments);
-      for (const argument of headers) {
+      for (const { argument, readsStdin } of headers) {
         writeFileSync(script, '#!' + gnuEnv + ' ' + argument + '\n' + body, { mode: 0o700 });
-        const run = spawnSync(script, [], {
-          cwd: root,
-          encoding: 'utf8',
-          env: { PATH: '/usr/bin:/bin', LC_ALL: 'C' },
-          input: "printf 'stdin'\n",
-          timeout: 2_000,
-        });
+        // Only stdin cases get an input descriptor. Reading a file avoids a pipe write
+        // to a child that rejects its arguments or exits before reading stdin.
+        const stdin = readsStdin ? openSync(stdinScript, 'r') : 'ignore';
+        let run;
+        try {
+          run = spawnSync(script, [], {
+            cwd: root,
+            encoding: 'utf8',
+            env: { PATH: '/usr/bin:/bin', LC_ALL: 'C' },
+            stdio: [stdin, 'pipe', 'pipe'],
+            timeout: 2_000,
+          });
+        } finally {
+          if (typeof stdin === 'number') closeSync(stdin);
+        }
         expect(run.error, argument).toBeUndefined();
         expect(run.signal, argument).toBeNull();
         expect([0, 1, 2, 125, 127], argument).toContain(run.status);
         const selected = /^selected:(bash|dash)$/mu.exec(run.stderr)?.[1];
         const observed = /^body:(bash|dash):([01]):([01])\n$/u.exec(run.stdout);
+        if (readsStdin) expect(run.stdout, argument).toBe('stdin');
         if (observed === null) {
           expect(['', 'command', 'stdin'], argument).toContain(run.stdout);
         } else {
@@ -248,7 +287,7 @@ it.skipIf(gnuEnv === undefined)(
       rmSync(root, { recursive: true, force: true });
     }
   },
-  15_000,
+  30_000,
 );
 
 /** Check both lint rules against an executable fixture with GNU env 9.7 or later. */
