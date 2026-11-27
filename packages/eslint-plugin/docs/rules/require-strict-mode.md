@@ -154,29 +154,29 @@ option when invoked through a kernel shebang. GNU's equals form
 `#!/usr/bin/env --split-string=bash -eu` receives credit; macOS env does not support that long
 option. Use an absolute env path and `-S` for both systems. A carriage return retained in a
 direct shell flag or inside a quoted split-string flag is passed as part of the argument.
-The rule validates the startup options when the executable is named `bash` or `dash`. Bash accepts
-options such as `--posix` before short flags and `-O extglob` alongside them. A rejected flag,
-such as `-B` in a dash cluster, invalidates the startup options. The rule credits Bash and dash
-flags when the shell selects the script path appended by the kernel. An earlier script operand,
-a command string selected by `-c`, or standard input selected by `-s` supplies different input.
-The startup tables follow Bash 5.3, dash 0.5.12 with `pipefail` support, ksh93, mksh, and Zsh 5.9.
-Each table uses the shell's own option spellings. For example, Zsh uses `-F` for `noglob` and
-accepts `-C` and `-o noclobber` for `noclobber`. Accepted switches unrelated to the required
-options preserve startup credit while the reader continues checking input selection.
-Ksh93, mksh, and Zsh consume the attached name in `-opipefail` or `+opipefail`. Bash and dash
-require a separate name after the cluster. Ksh93 uses `--name` for standalone long options.
-Zsh also accepts `+-name` to reverse the named option.
-Zsh's `sh_option_letters` switch selects its alternate letters for the remaining flags.
-For `sh` and other interpreter names without a dedicated table, the reader uses a conservative
-subset and still requires the kernel-appended script to be the input.
-For Bash, dash, and Bash- or dash-style `sh`, a lone `+` allows option parsing to continue.
-In ksh, mksh, and zsh, it ends option parsing, as a lone `-` does in all of these shells.
-In ksh93, a lone `+` or `-` also clears `xtrace` and `verbose`.
-An operand after an option terminator still selects a different script.
-For dash-style `sh -euV` or `sh -euI`, the preceding portable flags count if the remaining
-arguments are valid and keep this file as input. The Bats runner uses its own argument grammar.
-The reader gives neither `vi` nor `emacs` startup credit for scripts. A quoted expansion can
-supply the single filename after Bash's `--rcfile` or `--init-file` in a noninteractive invocation.
+The rule credits startup options only when the interpreter selects the script path appended
+by the kernel. An earlier script operand, a command string selected by `-c`, or standard input
+selected by `-s` supplies different input.
+
+The startup reader uses a closed grammar for Bash 5.3, dash 0.5.12 with `pipefail` support,
+ksh93, mksh, and Zsh 5.9. It covers supported short clusters, exact `-o` names, and listed long
+options such as Bash's leading `--posix`. Bash also supports `-O extglob` and a single filename
+after `--rcfile` or `--init-file` for a noninteractive script. Ksh93, mksh, and Zsh consume an
+attached name in `-opipefail`. Bash and dash take the name from the next argument and continue
+reading the cluster. Zsh supports `+-name` for named options. Ksh93 uses `--name` for that form.
+
+For `sh`, the reader uses options both Bash and dash accept and apply to the script.
+This includes the strict options in `sh -euo pipefail` and the portable flags in `sh -epu`
+or `sh -eu +i`. Dash-specific `I` and `V` flags require a shebang that names dash.
+For Bash, dash, and `sh`, a lone `+` allows option parsing to continue. In ksh93, mksh, and Zsh,
+it ends option parsing. An operand left after an option terminator selects a different script.
+
+Mode-changing and compatibility spellings preserve only previously recognized flags whose
+effects the reader can verify. Examples include ksh93's `pipe_fail`, `pipe-fail`, and `--pipe`,
+editing-mode switches, and changes to privileged or restricted mode. The reader credits dash's
+named `emacs` and `vi` settings when they apply to the script. GNU env `-a` and `--argv0`
+can change how the shell interprets its arguments and withhold startup-option credit. The Bats
+runner uses its own argument grammar.
 
 ```js
 // eslint.config.js

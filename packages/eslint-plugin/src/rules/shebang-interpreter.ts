@@ -191,6 +191,7 @@ interface EnvOptions {
   ignoreEnvironment: boolean;
   invalidUnset: boolean;
   invalidDisposition: boolean;
+  argv0Overridden: boolean;
   /** Zero denotes the current directory, an empty string is invalid, and null denotes differing readings. */
   directory: number | '' | null;
 }
@@ -198,6 +199,7 @@ interface EnvOptions {
 interface EnvCommand {
   readonly executable: string;
   readonly directory: EnvOptions['directory'];
+  readonly argv0Overridden: boolean;
   readonly args: EnvArgument | null;
 }
 
@@ -420,7 +422,12 @@ function readEnvOperand(
     return { args: next, state, mode: 'assignments' };
   }
   if (typeof word !== 'string') return undefined;
-  return { executable: word, directory: state.directory, args: next };
+  return {
+    executable: word,
+    directory: state.directory,
+    argv0Overridden: state.argv0Overridden,
+    args: next,
+  };
 }
 
 function shellArguments(
@@ -453,6 +460,7 @@ function readEnvArgument(
     return split === undefined ? undefined : { args: split, state, mode: 'options' };
   }
   const updated = { ...state };
+  if (flag === '-a' || flag === '--argv0') updated.argv0Overridden = true;
   if (flag === '-C' || flag === '--chdir') {
     const literals = typeof word === 'string' ? word : word.literals;
     updated.directory = word === '.' ? 0 : literals === '' ? '' : args.wordId;
@@ -498,6 +506,7 @@ function readEnvCommand(argument: string, budget: EnvReadBudget): ShebangInvocat
     ignoreEnvironment: false,
     invalidUnset: false,
     invalidDisposition: false,
+    argv0Overridden: false,
     directory: 0,
   };
   const argumentsByValue = new EnvArguments(budget);
@@ -509,6 +518,7 @@ function readEnvCommand(argument: string, budget: EnvReadBudget): ShebangInvocat
   const seen = new Map<string, EnvOptions['directory']>();
   let expected: EnvCommand | undefined;
   let argsAgree = true;
+  let argv0Overridden = false;
   for (let reading = pending.pop(); reading !== undefined; reading = pending.pop()) {
     budget.charge(1);
     const { args, mode } = reading;
@@ -520,6 +530,7 @@ function readEnvCommand(argument: string, budget: EnvReadBudget): ShebangInvocat
       state.ignoreEnvironment,
       state.invalidUnset,
       state.invalidDisposition,
+      state.argv0Overridden,
     ]);
     const previousDirectory = seen.get(key);
     if (previousDirectory === state.directory || previousDirectory === null) continue;
@@ -536,6 +547,7 @@ function readEnvCommand(argument: string, budget: EnvReadBudget): ShebangInvocat
       pending.push(result);
       continue;
     }
+    argv0Overridden ||= result.argv0Overridden;
     if (expected === undefined) {
       expected = result;
       continue;
@@ -552,6 +564,7 @@ function readEnvCommand(argument: string, budget: EnvReadBudget): ShebangInvocat
   if (expected === undefined) return undefined;
   return {
     shell: basename(expected.executable),
+    ...(argv0Overridden ? { argv0Overridden: true } : {}),
     // Startup credit needs the whole argument list. Once readings disagree,
     // later readings cannot recover it.
     args: argsAgree ? shellArguments(expected.args, budget) : [null],
@@ -564,6 +577,8 @@ export type ShebangArgument = string | typeof DYNAMIC_SHEBANG_ARGUMENT | null;
 /** An interpreter selected from the kernel header. @internal */
 export interface ShebangInvocation {
   readonly shell: string;
+  /** GNU env can change the executable's startup identity independently of its path. */
+  readonly argv0Overridden?: true;
   /** Arguments before the kernel-supplied script path. */
   readonly args: readonly ShebangArgument[];
 }

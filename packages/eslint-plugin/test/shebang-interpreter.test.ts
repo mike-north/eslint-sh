@@ -27,6 +27,11 @@ import {
   readShebangInvocation,
   shebangShell,
 } from '../src/rules/shebang-interpreter.js';
+import {
+  applySetOptionChanges,
+  parseSetArguments,
+  shebangOptionChanges,
+} from '../src/rules/set-options.js';
 import { verifyShell } from './helpers.js';
 
 function supportsGnuEnv(version: string): boolean {
@@ -179,15 +184,15 @@ function differentialArguments(shell: 'bash' | 'dash' | 'sh'): DifferentialHeade
           '-eu -O unknown_shopt',
           '-eu --posix',
           '--rcfile "${X}" -eu',
-          '-eu -o vi',
-          '-eu -o emacs',
+          '-eu -opipefail',
+          '-eou pipefail',
         ]
       : shell === 'dash'
-        ? ['-euVI', '-eu -o noclobber', '-eu -s +s', '-eu -o posix']
+        ? ['-euI', '-eu -o noclobber', '-eu -s +s', '-eu -o posix']
         : [
-            '-euV',
-            '-euI',
-            '-euV +e',
+            '-euo pipefail',
+            '-eou pipefail',
+            '-eu +i',
             '-euV -- /dev/null',
             '-euV /dev/null',
             '-euV -c "printf command"',
@@ -297,6 +302,13 @@ it.skipIf(gnuEnv === undefined)(
 );
 
 const startupShells = ['bash', 'dash', 'ksh', 'mksh', 'zsh'] as const;
+type NativeStartupShell = (typeof startupShells)[number];
+
+function startupExecutable(shell: NativeStartupShell): string | undefined {
+  if (shell === 'bash' || shell === 'dash') return '/bin/' + shell;
+  if (shellFixtureDirectory === undefined) return undefined;
+  return join(shellFixtureDirectory, shell === 'ksh' ? 'ksh93' : shell);
+}
 // The columns follow startupShells. An empty field means this file's body did
 // not run. The other fields describe options observed in the running body.
 const startupSpellings = [
@@ -329,13 +341,7 @@ const startupSpellings = [
 it.each(startupShells)(
   'matches %s startup flags for attached, separated, and signed named options',
   (shell) => {
-    const fixture = shell === 'ksh' ? 'ksh93' : shell;
-    const executable =
-      shell === 'bash' || shell === 'dash'
-        ? '/bin/' + shell
-        : shellFixtureDirectory === undefined
-          ? undefined
-          : join(shellFixtureDirectory, fixture);
+    const executable = startupExecutable(shell);
     const root = mkdtempSync(join(tmpdir(), 'native-startup-options-'));
     const script = join(root, 'script.sh');
     // Print only the option state witnessed in this file.
@@ -392,6 +398,381 @@ it.each(startupShells)(
     }
   },
   10_000,
+);
+
+const startupOracleBody =
+  "{ printf 'body\\n'; set -o | awk " +
+  '\'{for (i=1;i<NF;i++) if ($(i+1)=="on" || $(i+1)=="off") print $i,$(i+1)}\'; }\n';
+
+function observedStartupOptions(
+  env: string,
+  argument: string,
+  executable: string,
+  name: string,
+  directory: string,
+): ReadonlySet<string> {
+  const script = join(directory, 'script');
+  symlinkSync(executable, join(directory, name));
+  writeFileSync(script, `#!${env} ${argument}\n${startupOracleBody}`, { mode: 0o700 });
+  const native = spawnSync(script, [], {
+    cwd: directory,
+    encoding: 'utf8',
+    env: nativeEnvironment,
+    stdio: ['ignore', 'pipe', 'pipe'],
+    timeout: 2_000,
+  });
+  expect(native.error, argument).toBeUndefined();
+  expect(native.signal, argument).toBeNull();
+  if (!native.stdout.startsWith('body\n')) return new Set();
+  const on = new Set<string>();
+  const inverse = new Map([
+    ['clobber', 'noclobber'],
+    ['glob', 'noglob'],
+    ['unset', 'nounset'],
+    ['ignorebraces', 'braceexpand'],
+    ['nobanghist', 'histexpand'],
+    ['nohashcmds', 'hashall'],
+    ['nonotify', 'notify'],
+  ]);
+  const names = new Map([
+    ['banghist', 'histexpand'],
+    ['chaselinks', 'physical'],
+    ['hashcmds', 'hashall'],
+    ['interactivecomments', 'interactive-comments'],
+    ['singlecommand', 'onecmd'],
+    ['trackall', 'hashall'],
+  ]);
+  for (const line of native.stdout.split('\n').slice(1)) {
+    const [option, state] = line.split(' ');
+    const inverted = inverse.get(option);
+    if (inverted !== undefined && state === 'off') on.add(inverted);
+    if (state === 'on') on.add(names.get(option) ?? option);
+  }
+  return on;
+}
+
+const startupRegressions = [
+  [
+    'argv0 changes Zsh emulation',
+    'zsh',
+    '-S --argv0=sh ./zsh -euo pipefail -F',
+    'errexit nounset pipefail',
+    false,
+  ],
+  [
+    'argv0 with an abbreviated split changes Zsh emulation',
+    'zsh',
+    '--split-s=--argv0=sh ./zsh -euo pipefail -F',
+    'errexit nounset pipefail',
+    false,
+  ],
+  [
+    'argv0 survives a nested split',
+    'zsh',
+    "-S -a sh -S './zsh -euo pipefail -F'",
+    'errexit nounset pipefail',
+    false,
+  ],
+  [
+    'ksh93 rejects a double-negated long option',
+    'ksh',
+    '-S ./ksh --no-noglob -euo pipefail',
+    'errexit nounset pipefail',
+    false,
+  ],
+  [
+    'ksh93 rejects a double-negated separate name',
+    'ksh',
+    '-S ./ksh -o no-noclobber -eu',
+    'errexit nounset',
+    false,
+  ],
+  [
+    'Bash cannot reverse a restricted short option',
+    'bash',
+    '-S ./bash -r +r -eu',
+    'errexit nounset',
+    false,
+  ],
+  [
+    'Bash cannot reverse a restricted long option',
+    'bash',
+    '-S ./bash --restricted -eu +r',
+    'errexit nounset',
+    false,
+  ],
+  [
+    'sh keeps common pipefail and strict flags',
+    'sh',
+    '-S ./sh -euo pipefail',
+    'errexit nounset pipefail',
+    true,
+  ],
+  ['sh keeps common flags around privileged mode', 'sh', '-S ./sh -epu', 'errexit nounset', true],
+  [
+    'sh keeps common flags before disabling interactive mode',
+    'sh',
+    '-S ./sh -eu +i',
+    'errexit nounset',
+    true,
+  ],
+  [
+    'ksh93 preserves legacy flags before pipe_fail',
+    'ksh',
+    '-S ./ksh -eu -o pipe_fail',
+    'errexit nounset',
+    true,
+  ],
+  [
+    'ksh93 preserves legacy flags before pipe-fail',
+    'ksh',
+    '-S ./ksh -eu -o pipe-fail',
+    'errexit nounset',
+    true,
+  ],
+  [
+    'ksh93 preserves legacy flags before --pipe',
+    'ksh',
+    '-S ./ksh -eu --pipe',
+    'errexit nounset',
+    true,
+  ],
+  [
+    'ksh93 POSIX reversal never invents brace expansion credit',
+    'ksh',
+    '-S ./ksh +B +o posix',
+    'braceexpand',
+    false,
+  ],
+  ['dash preserves legacy emacs credit', 'dash', '-S ./dash -o emacs', 'emacs', true],
+  ['dash preserves legacy vi credit', 'dash', '-S ./dash -o vi', 'vi', true],
+  [
+    'ksh93 long privileged mode gives no credit',
+    'ksh',
+    '-S ./ksh --privileged',
+    'privileged',
+    false,
+  ],
+  [
+    'mksh attached privileged mode gives no credit',
+    'mksh',
+    '-S ./mksh -oprivileged',
+    'privileged',
+    false,
+  ],
+] as const;
+
+it.each(startupRegressions)('%s', (_name, shell, argument, required, expected) => {
+  const options = required.split(' ');
+  const natives = shell === 'sh' ? (['bash', 'dash'] as const) : [shell];
+  for (const native of natives) {
+    const executable = startupExecutable(native);
+    if (gnuEnv === undefined || executable === undefined) continue;
+    const directory = mkdtempSync(join(tmpdir(), 'startup-regression-'));
+    try {
+      const observed = observedStartupOptions(gnuEnv, argument, executable, shell, directory);
+      expect(
+        options.every((option) => observed.has(option)),
+        argument,
+      ).toBe(expected);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  }
+  expect(shebangShell('/usr/bin/env ' + argument)).toBe(shell);
+  expectStrictShebang(
+    argument,
+    shell === 'sh' || shell === 'dash' ? 'posix' : 'bash',
+    ':\n',
+    expected,
+    options,
+  );
+});
+
+it.each([
+  ['-S ./ksh -eu -o pipe_fail', 'bash', ['pipefail']],
+  ['-S ./ksh --pipe -eu', 'bash', ['errexit', 'nounset']],
+  ['--split-s=./dash -eu -o vi', 'posix', ['errexit', 'nounset', 'vi']],
+  ['-S ./ksh -o posix +o posix', 'bash', ['braceexpand']],
+  ['-S --argv0=bash bash -eu', 'bash', ['errexit', 'nounset']],
+] as const)(
+  'does not add credit beyond main for the compatibility spelling %s',
+  (argument, dialect, options) => {
+    for (const option of options) expectStrictShebang(argument, dialect, ':\n', false, [option]);
+  },
+);
+
+it('withholds startup credit when only one GNU env reading overrides argv0', () => {
+  const argument = "-iS -u ${X} -ash -S 'bash -eu'";
+  for (const value of [undefined, 'defined']) {
+    const observed = runGnuShebang(argument, DASH_STRICT_BODY, value);
+    if (observed !== undefined) expect(observed).toMatchObject({ status: 0, stdout: 'OK\n' });
+  }
+  expectShebangDiagnostics(argument, DASH_STRICT_BODY, 'bash');
+  expectStrictShebang(argument, 'bash', DASH_STRICT_BODY, false, ['errexit', 'nounset']);
+});
+
+it('keeps portable ash credit within the legacy grammar', () => {
+  expectStrictShebang('-S ash -eu', 'posix', ':\n', true, ['errexit', 'nounset']);
+  expectStrictShebang('--split-s=ash -eu', 'posix', ':\n', false, ['errexit', 'nounset']);
+});
+
+function generatedStartupArguments(shell: string): string[] {
+  let seed = 0x9c30b17;
+  function choose<T>(choices: readonly T[]): T {
+    seed = (Math.imul(seed, 1_664_525) + 1_013_904_223) >>> 0;
+    return choices[(seed >>> 16) % choices.length];
+  }
+  const forms = [
+    (command: string) => '-S ' + command,
+    (command: string) => '--split-string=' + command,
+    (command: string) => `-S --s '${command}'`,
+  ];
+  const classes = [
+    '-euo pipefail',
+    '-uoerrexit',
+    '-eou pipefail',
+    '-euC +onoclobber',
+    '-a -e',
+    '-eu -opipefail',
+    '-eu -onoclobber',
+    '-eu -c ":"',
+    '-eu -s',
+    '-eu /dev/null',
+    '-eu -- /dev/null',
+    '-eu +',
+    '-eu -',
+    '-eu ++',
+    '-eu +v-',
+    '-eu +-clobber',
+    '-eu -o pipe_fail',
+    '-eu -o pipe-fail',
+    '-eu --pipe',
+    '--no-noglob -euo pipefail',
+    '-o no-noclobber -eu',
+    '--no-glob -eu',
+    '-eu -o no-errexit',
+    '-eu --no-errexit',
+    '-r +r -eu',
+    '--restricted -eu +r',
+    '-eu +r',
+    '-eu -r',
+    '-epu',
+    '-eu +i',
+    '-eu -i',
+    '-euV',
+    '-euI',
+    '+B +o posix',
+    '-B -o posix',
+    '-B +o posix',
+    '-B -o posix -B',
+    '-B -o posix +o posix',
+    '-o posix +o posix',
+    '-eu -o posix',
+    '-o emacs',
+    '-o vi',
+    '-o vi -o emacs',
+    '-o emacs -o vi',
+    '-eu -o emacs +o vi',
+    '-eu -o vi +o emacs',
+    '--privileged',
+    '-oprivileged',
+    '-o privileged',
+    '--posix -eu',
+    '-eu -O extglob',
+    '-eu -O invalid',
+    '--rcfile /dev/null -eu',
+    '-eu -o sh_option_letters',
+    '-o sh_option_letters -f',
+    '-eu -J',
+    '-eu -f',
+    '-eu -o pipefail +o pipefail',
+    '-eu -o unknown',
+  ];
+  // Zsh's -B and -H name other options. Start the legacy policy options
+  // off so a default-on setting cannot masquerade as an effect of those letters.
+  if (shell === 'zsh') classes.push('-eu +o braceexpand -B', '-eu +o histexpand -H');
+  else classes.push('-eu -B', '-eu -H');
+  if (shell === 'bash') {
+    classes.push(
+      '--verbose -eu',
+      '--noprofile --norc -eu',
+      '--noediting -eu',
+      '--init-file /dev/null -eu',
+      '-e -O extglob -u',
+      '-eu -O nullglob',
+      '-Ca -E -T -P',
+    );
+  } else if (shell === 'dash') {
+    classes.push('-Ca -I -b', '-eu -s +s');
+  } else if (shell === 'ksh') {
+    classes.push('-h -H -o functrace', '+B +o posix -B', '-eu -G');
+  } else if (shell === 'mksh') {
+    classes.push('-h -o physical', '-eu -X');
+  } else if (shell === 'zsh') {
+    classes.push('-CFa -57', '-k -w -t', '+IK', '-o hash_cmds', '-o noclobber', '-o allexport');
+  }
+  const result = classes.flatMap((flags) => [
+    '-S ./' + shell + ' ' + flags,
+    choose(forms)('./' + shell + ' ' + flags + choose(['', ' -e', ' +u', ' --', ' /dev/null'])),
+  ]);
+  for (const argv0 of ['-a sh', '-ash', '--argv0=sh', '--argv0 sh', '--argv0=']) {
+    result.push(choose(forms)(argv0 + ' ./' + shell + ' -euo pipefail'));
+  }
+  return [...new Set(result)];
+}
+
+// The env forms recognized by the origin/main startup reader. Its unchanged
+// set parser keeps changes before an unrecognized word or flag.
+function mainStartupCredit(argument: string): ReadonlySet<string> {
+  const [split, ...words] = argument.split(/\s+/u);
+  const args =
+    split === '-S'
+      ? words.slice(1)
+      : split.startsWith('--split-string=')
+        ? words.slice(split === '--split-string=' ? 1 : 0)
+        : [];
+  return applySetOptionChanges(new Set(), parseSetArguments(args).changes);
+}
+
+it.skipIf(gnuEnv === undefined)(
+  'retains native-backed main startup credit and gives no unsupported credit across seeded shell spellings',
+  () => {
+    if (gnuEnv === undefined) return;
+    for (const shell of [...startupShells, 'sh'] as const) {
+      const implementations = shell === 'sh' ? (['bash', 'dash'] as const) : [shell];
+      for (const argument of generatedStartupArguments(shell)) {
+        let native: ReadonlySet<string> | undefined;
+        for (const implementation of implementations) {
+          const executable = startupExecutable(implementation);
+          if (executable === undefined) continue;
+          const directory = mkdtempSync(join(tmpdir(), 'startup-property-'));
+          try {
+            const observed = observedStartupOptions(gnuEnv, argument, executable, shell, directory);
+            native =
+              native === undefined
+                ? observed
+                : new Set([...native].filter((opt) => observed.has(opt)));
+          } finally {
+            rmSync(directory, { recursive: true, force: true });
+          }
+        }
+        if (native === undefined) continue;
+        const head = applySetOptionChanges(
+          new Set(),
+          shebangOptionChanges('#!/usr/bin/env ' + argument),
+        );
+        const main = mainStartupCredit(argument);
+        for (const option of head)
+          expect.soft(native, `P1: ${argument} (${option})`).toContain(option);
+        for (const option of main) {
+          if (native.has(option))
+            expect.soft(head, `P2: ${argument} (${option})`).toContain(option);
+        }
+      }
+    }
+  },
+  30_000,
 );
 
 /** Check both lint rules against an executable fixture with GNU env 9.7 or later. */
@@ -964,14 +1345,16 @@ describe('shebangShell: env spellings', () => {
     },
   );
 
-  it.each([
-    ['-S sh -euV', 'dash'],
-    ['-S sh -euI', 'dash'],
-  ] as const)('keeps strict flags from %s when sh resolves to %s', (argument, shellForSh) => {
-    const run = runGnuShebang(argument, DASH_STRICT_BODY, undefined, shellForSh);
-    if (run !== undefined) expect(run).toMatchObject({ status: 0, stdout: 'OK\n' });
-    expectStrictShebang(argument, 'posix', DASH_STRICT_BODY, true);
-  });
+  it.each(['-S sh -euV', '-S sh -euI'])(
+    'withholds dash-only startup flags in %s when sh can also be Bash',
+    (argument) => {
+      const dash = runGnuShebang(argument, DASH_STRICT_BODY, undefined, 'dash');
+      const bash = runGnuShebang(argument, DASH_STRICT_BODY, undefined, 'bash');
+      if (dash !== undefined) expect(dash).toMatchObject({ status: 0, stdout: 'OK\n' });
+      if (bash !== undefined) expect(bash.stdout).toBe('');
+      expectStrictShebang(argument, 'posix', DASH_STRICT_BODY, false);
+    },
+  );
 
   it.each([
     ['--split-s=sh -eu -- /dev/null', 0, ''],
@@ -1035,12 +1418,20 @@ describe('shebangShell: env spellings', () => {
     ['-eu +-', 'nounset'],
     ['-onoclobber', 'noclobber'],
     ['-eu -o sh_option_letters', 'nounset'],
-    ['-o sh_option_letters -f', 'noglob'],
-    ['-o sh_option_letters -b', 'notify'],
-    ['-o sh_option_letters +o sh_option_letters -F', 'noglob'],
   ])('keeps Zsh startup credit for %s (%s)', (flags, option) => {
     expectStrictShebang('-S zsh ' + flags, 'bash', DASH_STRICT_BODY, true, [option]);
   });
+
+  it.each([
+    ['-o sh_option_letters -f', 'noglob'],
+    ['-o sh_option_letters -b', 'notify'],
+    ['-o sh_option_letters +o sh_option_letters -F', 'noglob'],
+  ])(
+    'does not add Zsh credit beyond main in alternate option-letter mode for %s',
+    (flags, option) => {
+      expectStrictShebang('-S zsh ' + flags, 'bash', DASH_STRICT_BODY, false, [option]);
+    },
+  );
 
   it.each([
     '-eu -A',
@@ -1221,7 +1612,7 @@ describe('shebangShell: env spellings', () => {
           'sh/require-strict-mode': ['error', { requiredOptions: ['errexit', 'pipefail'] }],
         },
       }).map((message) => message.messageId),
-    ).toEqual(status === 0 ? [] : ['missingStrictMode']);
+    ).toEqual(status === 0 && !argument.startsWith('-S -a ') ? [] : ['missingStrictMode']);
   });
 
   it.each([undefined, '-C /tmp', 'a=b # with spaces'])(
