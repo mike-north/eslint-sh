@@ -15,4 +15,6 @@ Validate startup flags and input selection for other shell names, withhold inter
 
 Preserve startup credit around lone plus and minus arguments according to the interpreter's option handling. Share startup argument suffixes across GNU env readings to avoid copying them at every nested split.
 
-Bound GNU env shebang analysis by the original argument length, withholding recognition and startup-option credit when repeated splitting exhausts the budget.
+Bound GNU env shebang analysis by the original argument length, with a minimum work budget that covers attached split nesting in a 256-byte Linux shebang.
+
+Credit native startup options for ksh93, mksh, and Zsh, including Zsh's `-C`, `-a`, and their `-o` forms. Preserve earlier startup flags across accepted switches that leave them intact and still select the linted script.

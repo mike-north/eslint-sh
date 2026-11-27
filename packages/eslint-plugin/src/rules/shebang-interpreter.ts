@@ -212,6 +212,9 @@ interface EnvArgument {
 }
 
 const ENV_WORK_PER_CODE_UNIT = 64;
+// Attached splits repeatedly scan a shrinking suffix. Reserve work for these
+// scans and alternate readings of headers that fit in Linux's 256-byte buffer.
+const ENV_KERNEL_HEADER_WORK = 16 * 256 ** 2;
 const ENV_BUDGET_EXHAUSTED = new Error('GNU env shebang work budget exhausted');
 
 /**
@@ -225,7 +228,7 @@ export class EnvReadBudget {
   private remaining: number;
 
   constructor(length: number) {
-    this.remaining = ENV_WORK_PER_CODE_UNIT * length;
+    this.remaining = Math.max(ENV_WORK_PER_CODE_UNIT * length, ENV_KERNEL_HEADER_WORK);
   }
 
   charge(units: number): void {

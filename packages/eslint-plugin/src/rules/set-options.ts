@@ -135,7 +135,7 @@ const BASH_SHOPT_NAMES = new Set(
   ).split(' '),
 );
 
-type StartupShell = 'bash' | 'dash' | 'sh' | 'posix' | 'ksh' | 'zsh';
+type StartupShell = 'bash' | 'dash' | 'sh' | 'posix' | 'ksh' | 'mksh' | 'zsh';
 
 // Shared startup spellings for shells without a dedicated option table.
 const POSIX_STARTUP_FLAGS = 'abCefmnuvx';
@@ -154,8 +154,145 @@ const POSIX_STARTUP_NAMES = new Set([
   'vi',
   'xtrace',
 ]);
-const ZSH_STARTUP_NAMES = new Set(['errexit', 'noexec', 'nounset', 'verbose', 'xtrace']);
+// Korn shells use trackall for command hashing. Their startup tables differ
+// on the letters for brace expansion, history expansion, and single commands.
+const KORN_STARTUP_NAMES = [
+  ...POSIX_STARTUP_NAMES,
+  ...'braceexpand emacs gmacs interactive markdirs pipefail posix privileged restricted trackall viraw bgnice'.split(
+    ' ',
+  ),
+];
+const KSH_STARTUP_NAMES = new Set([
+  ...KORN_STARTUP_NAMES,
+  ...'backslashctrl clobber exec functrace glob globcasedetect globstar histexpand histreedit histverify letoctal log login_shell multiline rc showme unset'.split(
+    ' ',
+  ),
+]);
+const MKSH_STARTUP_NAMES = new Set([
+  ...KORN_STARTUP_NAMES,
+  ...'asis inherit-xtrace login nohup physical sh stdin utf8-mode vi-esccomplete vi-tabcomplete'.split(
+    ' ',
+  ),
+]);
+const KSH_STARTUP_FLAGS = 'BCDEGHabefhiklmnprtuvx';
+const MKSH_STARTUP_FLAGS = 'CUXabefhiklmnpruvx';
+const KORN_OPTION_ALIASES = new Map([
+  ['trackall', 'hashall'],
+  ['clobber', 'noclobber'],
+  ['exec', 'noexec'],
+  ['glob', 'noglob'],
+  ['log', 'nolog'],
+  ['unset', 'nounset'],
+]);
+
+// Native Zsh 5.9 spellings (Src/options.c). The letters map through the same
+// names as -o so that aliases and inversions have a single interpretation.
+const ZSH_STARTUP_FLAGS = new Map(
+  Object.entries({
+    '5': 'notify',
+    '7': 'ignoreeof',
+    C: 'noclobber',
+    F: 'noglob',
+    I: 'ignorebraces',
+    K: 'nohistexpand',
+    a: 'allexport',
+    e: 'errexit',
+    k: 'interactivecomments',
+    m: 'monitor',
+    n: 'noexec',
+    p: 'privileged',
+    t: 'singlecommand',
+    u: 'nounset',
+    v: 'verbose',
+    w: 'chaselinks',
+    x: 'xtrace',
+  }),
+);
+const ZSH_OTHER_FLAGS = '01234689BDEGHJLMNOPQRSTUVWXYZdfghilry';
+const ZSH_SH_STARTUP_FLAGS = new Map([
+  ...Array.from(ZSH_STARTUP_FLAGS).filter(([flag]) => 'Caemnptuvx'.includes(flag)),
+  ['b', 'notify'],
+  ['f', 'noglob'],
+]);
+const ZSH_OPTION_ALIASES = new Map([
+  ...KORN_OPTION_ALIASES,
+  ['banghist', 'histexpand'],
+  ['chaselinks', 'physical'],
+  ['hashcmds', 'hashall'],
+  ['histnofunctions', 'nolog'],
+  ['ignorebraces', 'braceexpand'],
+  ['interactivecomments', 'interactive-comments'],
+  ['singlecommand', 'onecmd'],
+  ['stdin', 'shinstdin'],
+]);
+const ZSH_INVERTED_OPTIONS = new Set(['clobber', 'exec', 'glob', 'ignorebraces', 'log', 'unset']);
+const ZSH_STARTUP_NAMES = new Set(
+  (
+    'aliases aliasfuncdef allexport alwayslastprompt alwaystoend appendcreate appendhistory autocd ' +
+    'autocontinue autolist automenu autonamedirs autoparamkeys autoparamslash autopushd autoremoveslash ' +
+    'autoresume badpattern banghist bareglobqual bashautolist bashrematch beep bgnice braceccl bsdecho ' +
+    'caseglob casematch casepaths cbases cprecedences cdablevars cdsilent chasedots chaselinks checkjobs ' +
+    'checkrunningjobs clobber clobberempty combiningchars completealiases completeinword continueonerror ' +
+    'correct correctall cshjunkiehistory cshjunkieloops cshjunkiequotes cshnullcmd cshnullglob debugbeforecmd ' +
+    'emacs equals errexit errreturn exec extendedglob extendedhistory evallineno flowcontrol forcefloat ' +
+    'functionargzero glob globalexport globalrcs globassign globcomplete globdots globstarshort globsubst ' +
+    'hashcmds hashdirs hashexecutablesonly hashlistall histallowclobber histbeep histexpiredupsfirst ' +
+    'histfcntllock histfindnodups histignorealldups histignoredups histignorespace histlexwords histnofunctions ' +
+    'histnostore histsubstpattern histreduceblanks histsavebycopy histsavenodups histverify hup ignorebraces ' +
+    'ignoreclosebraces ignoreeof incappendhistory incappendhistorytime interactive interactivecomments ' +
+    'ksharrays kshautoload kshglob kshoptionprint kshtypeset kshzerosubscript listambiguous listbeep ' +
+    'listpacked listrowsfirst listtypes localoptions localloops localpatterns localtraps login longlistjobs ' +
+    'magicequalsubst mailwarning markdirs menucomplete monitor multibyte multifuncdef multios nomatch ' +
+    'notify nullglob numericglobsort octalzeroes overstrike pathdirs pathscript pipefail posixaliases ' +
+    'posixargzero posixbuiltins posixcd posixidentifiers posixjobs posixstrings posixtraps printeightbit ' +
+    'printexitvalue privileged promptbang promptcr promptpercent promptsp promptsubst pushdignoredups ' +
+    'pushdminus pushdsilent pushdtohome rcexpandparam rcquotes rcs recexact rematchpcre restricted rmstarsilent ' +
+    'rmstarwait sharehistory shfileexpansion shglob shinstdin shnullcmd shoptionletters shortloops shortrepeat ' +
+    'shwordsplit singlecommand singlelinezle sourcetrace sunkeyboardhack transientrprompt trapsasync ' +
+    'typesetsilent typesettounset unset verbose vi warncreateglobal warnnestedvar xtrace zle braceexpand ' +
+    'dotglob hashall histappend histexpand log mailwarn onecmd physical promptvars stdin trackall dvorak'
+  ).split(' '),
+);
 const EDITING_MODES = new Set(['vi', 'emacs']);
+
+function namedStartupOption(
+  shell: StartupShell,
+  name: string,
+  enable: boolean,
+): SetOptionChange | undefined {
+  switch (shell) {
+    case 'bash':
+      return Object.hasOwn(SET_OPTION_FLAGS, name) ? { option: name, enable } : undefined;
+    case 'dash':
+      return DASH_STARTUP_OPTIONS.has(name) ? { option: name, enable } : undefined;
+    case 'ksh': {
+      // ksh93 accepts both names such as "noclobber" and inverted "no-clobber".
+      const inverted = !KSH_STARTUP_NAMES.has(name) && name.startsWith('no');
+      const base = inverted ? name.slice(2).replace(/^[-_]/u, '') : name;
+      if (!KSH_STARTUP_NAMES.has(base)) return undefined;
+      return {
+        option: KORN_OPTION_ALIASES.get(base) ?? base,
+        enable: enable !== (inverted !== (KORN_OPTION_ALIASES.has(base) && base !== 'trackall')),
+      };
+    }
+    case 'mksh':
+      return MKSH_STARTUP_NAMES.has(name)
+        ? { option: KORN_OPTION_ALIASES.get(name) ?? name, enable }
+        : undefined;
+    case 'zsh': {
+      const spelling = name.replaceAll('_', '').toLowerCase();
+      const inverted = !ZSH_STARTUP_NAMES.has(spelling) && spelling.startsWith('no');
+      const base = inverted ? spelling.slice(2) : spelling;
+      if (!ZSH_STARTUP_NAMES.has(base)) return undefined;
+      return {
+        option: ZSH_OPTION_ALIASES.get(base) ?? base,
+        enable: enable !== (inverted !== ZSH_INVERTED_OPTIONS.has(base)),
+      };
+    }
+    default:
+      return POSIX_STARTUP_NAMES.has(name) ? { option: name, enable } : undefined;
+  }
+}
 
 /**
  * One option change a `set`-style argument list asks for: turn the named
@@ -292,15 +429,14 @@ function startupOptionChanges(
   shell: StartupShell,
 ): readonly SetOptionChange[] {
   const changes: SetOptionChange[] = [];
-  const generic = shell !== 'bash' && shell !== 'dash';
-  const portableFlags = shell === 'zsh' ? 'enuvx' : POSIX_STARTUP_FLAGS;
-  const portableNames = shell === 'zsh' ? ZSH_STARTUP_NAMES : POSIX_STARTUP_NAMES;
-  const supportsPipefail = shell === 'ksh' || shell === 'zsh';
+  const generic = shell === 'sh' || shell === 'posix';
+  const korn = shell === 'ksh' || shell === 'mksh';
   let index = 0;
   let readsStdin = false;
   let dynamicRcfile = false;
   let interactive = false;
   let dashExtension = false;
+  let zshShLetters = false;
   if (shell === 'bash') {
     // Bash consumes long options in an initial pass. Both -posix and --posix
     // work there, but a long option after a short flag cluster is invalid.
@@ -324,66 +460,100 @@ function startupOptionChanges(
   while (index < args.length) {
     const arg = args[index++];
     if (typeof arg !== 'string') return [];
+    if (shell === 'ksh' && (arg === '-' || arg === '+')) {
+      changes.push({ option: 'xtrace', enable: false }, { option: 'verbose', enable: false });
+      break;
+    }
     if (arg === '-' || arg === '--') break;
+    if (arg === '+-' && (shell === 'ksh' || shell === 'zsh')) break;
     if (arg === '+') {
       // Korn shells and Zsh stop here. Bash and dash continue reading flags.
-      if (shell === 'ksh' || shell === 'zsh') break;
+      if (shell === 'mksh' || shell === 'zsh') break;
       if (shell === 'posix') return [];
       continue;
     }
     const sign = arg[0];
     if (sign !== '-' && sign !== '+') return [];
     const enable = sign === '-';
-    for (const flag of arg.slice(1)) {
-      if (flag === 'o' || (shell === 'bash' && flag === 'O')) {
-        const name = args.at(index++);
+    const flags = arg.slice(1);
+    let endOptions = false;
+    for (let offset = 0; offset < flags.length; offset++) {
+      const flag = flags[offset];
+      let change: SetOptionChange | undefined;
+      const long = (shell === 'zsh' || shell === 'ksh') && offset === 0 && flag === '-';
+      if (flag === 'o' || (shell === 'bash' && flag === 'O') || long) {
+        const inline = shell === 'zsh' || shell === 'ksh' ? flags.slice(offset + 1) : '';
+        const name = long
+          ? shell === 'zsh'
+            ? inline.replaceAll('-', '_')
+            : inline
+          : inline || args.at(index++);
         if (typeof name !== 'string') return [];
         if (flag === 'O') {
           if (!BASH_SHOPT_NAMES.has(name)) return [];
-        } else {
-          const supported = generic
-            ? portableNames.has(name) || (supportsPipefail && name === 'pipefail')
-            : shell === 'bash'
-              ? Object.hasOwn(SET_OPTION_FLAGS, name)
-              : DASH_STARTUP_OPTIONS.has(name);
-          if (!supported) return [];
-          if (shell === 'dash' && name === 'stdin') readsStdin = enable;
-          if (!EDITING_MODES.has(name) && (!dashExtension || !enable)) {
-            changes.push({ option: name, enable });
-          }
+          continue;
         }
-        continue;
-      }
-      // These switches affect how the shell selects its input or starts up.
-      // Options on a command string or standard input give the file no credit.
-      if (flag === 'c') return [];
-      if (flag === 's') {
+        change = namedStartupOption(shell, name, enable);
+        if (shell === 'zsh' || shell === 'ksh') offset = flags.length;
+      } else if (flag === 'c') {
+        return [];
+      } else if (flag === 's') {
         if (generic) return [];
         readsStdin = shell === 'bash' || enable;
         continue;
-      }
-      if (shell === 'bash' && flag === 'i') {
+      } else if (shell === 'bash' && flag === 'i') {
         interactive = enable;
         continue;
-      }
-      if ((!generic && flag === 'l') || (shell === 'bash' && flag === 'r')) continue;
-      if (shell === 'bash' && flag === 'D') return [];
-      // Zsh accepts -f at startup to skip rc files.
-      if (shell === 'zsh' && flag === 'f') continue;
-      if (shell === 'sh' && (flag === 'I' || flag === 'V')) {
-        // Keep the recognized prefix for dash-style sh invocations. Continue
-        // validating the suffix and account for any flags it turns off.
-        dashExtension = true;
+      } else if ((!generic && flag === 'l') || (shell === 'bash' && flag === 'r')) {
         continue;
+      } else if (shell === 'zsh') {
+        // -b ends option parsing after this word. Known non-policy flags
+        // leave earlier options intact while we keep checking input selection.
+        if (flag === 'b' && !zshShLetters) {
+          endOptions = true;
+          continue;
+        }
+        if (' \t\v\f\r\n'.includes(flag) && /^[ \t\v\f\r\n]+$/u.test(flags.slice(offset))) break;
+        const otherFlags = zshShLetters ? 'ilrTX' : ZSH_OTHER_FLAGS;
+        if (otherFlags.includes(flag)) continue;
+        const name = (zshShLetters ? ZSH_SH_STARTUP_FLAGS : ZSH_STARTUP_FLAGS).get(flag);
+        if (name !== undefined) change = namedStartupOption(shell, name, enable);
+      } else {
+        if (shell === 'ksh') {
+          if (flag === 'D') return [];
+          // ksh93 uses -E for startup files.
+          if (flag === 'E') continue;
+        }
+        if (shell === 'sh' && (flag === 'I' || flag === 'V')) {
+          // Keep the recognized prefix for dash-style sh invocations.
+          dashExtension = true;
+          continue;
+        }
+        if (generic && !POSIX_STARTUP_FLAGS.includes(flag)) return [];
+        if (shell === 'ksh' && !KSH_STARTUP_FLAGS.includes(flag)) return [];
+        if (shell === 'mksh' && !MKSH_STARTUP_FLAGS.includes(flag)) return [];
+        const option =
+          shell === 'dash' ? DASH_STARTUP_NAMES.get(flag) : OPTION_NAME_BY_FLAG.get(flag);
+        if (option === undefined && korn) continue;
+        if (option !== undefined) change = { option, enable };
       }
-      if (generic && !portableFlags.includes(flag)) return [];
-      const option =
-        shell === 'dash' ? DASH_STARTUP_NAMES.get(flag) : OPTION_NAME_BY_FLAG.get(flag);
-      if (option === undefined) return [];
-      if (!EDITING_MODES.has(option) && (!dashExtension || !enable)) {
-        changes.push({ option, enable });
+      if (change === undefined) return [];
+      if (change.option === 'stdin' || change.option === 'shinstdin') {
+        readsStdin = change.enable;
+      } else if (change.option === 'shoptionletters') {
+        zshShLetters = change.enable;
+      } else if (
+        Object.hasOwn(SET_OPTION_FLAGS, change.option) &&
+        !EDITING_MODES.has(change.option) &&
+        (!dashExtension || !change.enable)
+      ) {
+        changes.push(change);
+        if (shell === 'ksh' && change.option === 'posix') {
+          changes.push({ option: 'braceexpand', enable: !change.enable });
+        }
       }
     }
+    if (endOptions) break;
   }
   // The kernel appends this file's path after the explicit arguments.
   // An operand left after an option terminator selects a different script.
@@ -410,12 +580,12 @@ export function shebangOptionChanges(text: string): readonly SetOptionChange[] {
   }
   const { shell, args } = invocation;
   if (shell === 'bats') return [];
-  if (shell === 'mksh') return startupOptionChanges(args, 'ksh');
   if (
     shell === 'bash' ||
     shell === 'dash' ||
     shell === 'sh' ||
     shell === 'ksh' ||
+    shell === 'mksh' ||
     shell === 'zsh'
   ) {
     return startupOptionChanges(args, shell);

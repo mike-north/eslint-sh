@@ -177,10 +177,11 @@ The rule does not detect sourced libraries on its own.
 
 - The rules model GNU coreutils 9.7 `env` on Linux. Other implementations such as uutils differ on
   numeric signals and option abbreviations. Re-splitting requires statically known input.
-- The GNU env reader allows 64 work units per UTF-16 code unit in env's original shebang argument.
-  All readings share that budget. A deeply nested attached split such as repeated `-S-S` can use
-  it up even when GNU env runs the script. Exhaustion leaves the interpreter unrecognized and
-  withholds shebang startup-option credit.
+- The GNU env reader shares a work budget across all readings. It allows 64 work units per UTF-16
+  code unit in env's original shebang argument, with a minimum of 1,048,576 units to cover
+  nested splits within Linux's 256-byte shebang buffer. A much longer header with deeply nested
+  splits can exhaust the budget. Exhaustion leaves the interpreter unrecognized and withholds
+  shebang startup-option credit.
 - The Linux kernel's shebang byte limit falls outside the model. Recognition uses physical
   LF or NUL, including when the argument contains a Unicode line separator.
 - A bare CRLF shebang such as `#!/bin/dash` or `#!/usr/bin/env dash` reports

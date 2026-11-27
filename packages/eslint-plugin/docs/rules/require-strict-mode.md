@@ -159,12 +159,16 @@ options such as `--posix` before short flags and `-O extglob` alongside them. A 
 such as `-B` in a dash cluster, invalidates the startup options. The rule credits Bash and dash
 flags when the shell selects the script path appended by the kernel. An earlier script operand,
 a command string selected by `-c`, or standard input selected by `-s` supplies different input.
-The startup tables follow Bash 5.3 and dash 0.5.12 with `pipefail` support. For `sh` and other
-recognized interpreter names, the reader accepts a conservative subset of startup options and
-requires the kernel-appended script to be the input. For `ksh`, `mksh`, and `zsh`, that subset
-includes `-o pipefail`. Unsupported flags invalidate credit.
+The startup tables follow Bash 5.3, dash 0.5.12 with `pipefail` support, ksh93, mksh, and Zsh 5.9.
+Each table uses the shell's own option spellings. For example, Zsh uses `-F` for `noglob` and
+accepts `-C` and `-o noclobber` for `noclobber`. Accepted switches unrelated to the required
+options preserve startup credit while the reader continues checking input selection.
+Zsh's `sh_option_letters` switch selects its alternate letters for the remaining flags.
+For `sh` and other interpreter names without a dedicated table, the reader uses a conservative
+subset and still requires the kernel-appended script to be the input.
 For Bash, dash, and Bash- or dash-style `sh`, a lone `+` allows option parsing to continue.
 In ksh, mksh, and zsh, it ends option parsing, as a lone `-` does in all of these shells.
+In ksh93, a lone `+` or `-` also clears `xtrace` and `verbose`.
 An operand after an option terminator still selects a different script.
 For dash-style `sh -euV` or `sh -euI`, the preceding portable flags count if the remaining
 arguments are valid and keep this file as input. The Bats runner uses its own argument grammar.

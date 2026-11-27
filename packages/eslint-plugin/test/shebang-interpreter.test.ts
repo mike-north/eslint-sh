@@ -665,19 +665,37 @@ describe('shebangShell: env spellings', () => {
     expectBoundedEnvReading(argument(repetitions), 32 * repetitions, 'dash');
   }, 10_000);
 
-  it('withholds shebang recognition and strict-mode credit at the attached split work limit', () => {
+  it('recognizes kernel-sized shebangs with repeated attached splits', () => {
     const argument = (count: number): string => '-S'.repeat(count) + ' /bin/dash -eu';
     for (const count of [8, 100]) {
       const native = runGnuShebang(argument(count), DASH_STRICT_BODY);
       if (native !== undefined) expect(native).toMatchObject({ status: 0, stdout: 'OK\n' });
+      expectShebangDiagnostics(argument(count), DASH_STRICT_BODY, 'posix');
+      expectStrictShebang(argument(count), 'posix', DASH_STRICT_BODY, true);
     }
-    expectShebangDiagnostics(argument(8), DASH_STRICT_BODY, 'posix');
-    expectStrictShebang(argument(8), 'posix', DASH_STRICT_BODY, true);
-    expectShebangDiagnostics(argument(100), DASH_STRICT_BODY);
-    expectStrictShebang(argument(100), 'posix', DASH_STRICT_BODY, false);
   });
 
-  it.each([128, 512, 2_048])(
+  it.each([' sh', ' /bin/dash -eu'])(
+    'recognizes maximal attached split nesting at 256 bytes with the suffix %j',
+    (suffix) => {
+      const body = suffix.endsWith('-eu') ? DASH_STRICT_BODY : "printf 'OK\\n'\n";
+      function atKernelLimit(env: string): string {
+        const available = 256 - Buffer.byteLength(`#!${env} ${suffix}\n`);
+        return '-S'.repeat(Math.floor(available / 2)) + ' '.repeat(available % 2) + suffix;
+      }
+      if (gnuEnv !== undefined) {
+        const argument = atKernelLimit(gnuEnv);
+        expect(Buffer.byteLength(`#!${gnuEnv} ${argument}\n`)).toBe(256);
+        expect(runGnuShebang(argument, body)).toMatchObject({ status: 0, stdout: 'OK\n' });
+      }
+      const argument = atKernelLimit('/usr/bin/env');
+      expect(Buffer.byteLength(`#!/usr/bin/env ${argument}\n`)).toBe(256);
+      expectShebangDiagnostics(argument, body, 'posix');
+      if (suffix.endsWith('-eu')) expectStrictShebang(argument, 'posix', body, true);
+    },
+  );
+
+  it.each([8_192, 12_288, 16_384])(
     'bounds work on %i attached splits by the argument length',
     (count) => {
       const argument = '-S'.repeat(count) + ' /bin/dash -eu';
@@ -895,6 +913,101 @@ describe('shebangShell: env spellings', () => {
       'pipefail',
     ]);
   });
+
+  it.each([
+    ['-C', 'noclobber'],
+    ['-o noclobber', 'noclobber'],
+    ['-a', 'allexport'],
+    ['-o allexport', 'allexport'],
+    ['-F', 'noglob'],
+    ['-5', 'notify'],
+    ['-7', 'ignoreeof'],
+    ['-k', 'interactive-comments'],
+    ['+I', 'braceexpand'],
+    ['+K', 'histexpand'],
+    ['-w', 'physical'],
+    ['-o hash_cmds', 'hashall'],
+    ['-t', 'onecmd'],
+    ['-p', 'privileged'],
+    ['-eu -J', 'nounset'],
+    ['-eu -o extendedglob', 'errexit'],
+    ['-eu -b', 'nounset'],
+    ['-eu +-', 'nounset'],
+    ['-onoclobber', 'noclobber'],
+    ['-eu -o sh_option_letters', 'nounset'],
+    ['-o sh_option_letters -f', 'noglob'],
+    ['-o sh_option_letters -b', 'notify'],
+    ['-o sh_option_letters +o sh_option_letters -F', 'noglob'],
+  ])('keeps Zsh startup credit for %s (%s)', (flags, option) => {
+    expectStrictShebang('-S zsh ' + flags, 'bash', DASH_STRICT_BODY, true, [option]);
+  });
+
+  it.each([
+    '-eu -A',
+    '-eu -o keyword',
+    '-eu -o shin_stdin',
+    '-eu --stdin',
+    '-eu -J -c "printf command"',
+    '-eu -J -s',
+    '-eu -J /dev/null',
+    '-eu -J -b -x',
+    '-eu -o no_errexit',
+    '-eu --no-errexit',
+    '-eu -b /dev/null',
+    '-eu -o extendedglob +u',
+    '-eu -o sh_option_letters -b /dev/null',
+  ])('withholds Zsh strict-mode credit for %s', (flags) => {
+    expectStrictShebang('-S zsh ' + flags, 'bash', DASH_STRICT_BODY, false, ['errexit', 'nounset']);
+  });
+
+  it.each([
+    ['ksh -G -e', 'errexit'],
+    ['ksh -eu -E', 'nounset'],
+    ['ksh -eu --posix', 'errexit'],
+    ['ksh -eu +-', 'errexit'],
+    ['ksh -H', 'histexpand'],
+    ['ksh -h', 'hashall'],
+    ['ksh -o functrace', 'functrace'],
+    ['mksh -h', 'hashall'],
+    ['mksh -o physical', 'physical'],
+    ['mksh -eu -o nounset', 'nounset'],
+    ['mksh -eu -X', 'errexit'],
+  ])('keeps Korn shell startup credit for %s (%s)', (invocation, option) => {
+    expectStrictShebang('-S ' + invocation, 'bash', DASH_STRICT_BODY, true, [option]);
+  });
+
+  it.each([
+    ['ksh -eu -D', 'errexit'],
+    ['ksh -E', 'errtrace'],
+    ['ksh -B -o posix', 'braceexpand'],
+    ['ksh -eu --no-errexit', 'errexit'],
+    ['ksh -x +', 'xtrace'],
+    ['ksh -v -', 'verbose'],
+    ['mksh -eu -o stdin', 'errexit'],
+  ])('withholds Korn shell startup credit for %s (%s)', (invocation, option) => {
+    expectStrictShebang('-S ' + invocation, 'bash', DASH_STRICT_BODY, false, [option]);
+  });
+
+  it.each([
+    ['bash', 'bash', '-Ca', 'noclobber'],
+    ['bash', 'bash', '-Ca', 'allexport'],
+    ['bash', 'bash', '-P', 'physical'],
+    ['bash', 'bash', '-E', 'errtrace'],
+    ['bash', 'bash', '-T', 'functrace'],
+    ['dash', 'posix', '-Ca', 'noclobber'],
+    ['dash', 'posix', '-Ca', 'allexport'],
+    ['dash', 'posix', '-I', 'ignoreeof'],
+    ['dash', 'posix', '-b', 'notify'],
+  ] as const)(
+    'keeps %s startup credit in the %s dialect for %s (%s)',
+    (shell, dialect, flags, option) => {
+      const argument = `-S ${shell} ${flags}`;
+      const body = `set -o | awk '$1 == "${option}" && $2 == "on" { print "OK" }'\n`;
+      const native = runGnuShebang(argument, body);
+      if (native !== undefined) expect(native).toMatchObject({ status: 0, stdout: 'OK\n' });
+      expectStrictShebang(argument, dialect, body, true, [option]);
+    },
+  );
 
   it.each([
     ['+ -eu', true],
