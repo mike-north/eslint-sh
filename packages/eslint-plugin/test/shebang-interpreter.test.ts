@@ -90,6 +90,23 @@ function expectShebangDiagnostics(argument: string, body: string, shell?: 'bash'
 const BASH_STRICT_BODY = "case $- in *u*e*|*e*u*) shopt -qo pipefail && printf 'OK\\n';; esac\n";
 const DASH_STRICT_BODY = "case $- in *u*e*|*e*u*) printf 'OK\\n';; esac\n";
 
+function expectBoundedEnvReading(argument: string, budget: number, expected: string): void {
+  let keys = 0;
+  const stringify = JSON.stringify;
+  const spy = vi.spyOn(JSON, 'stringify').mockImplementation((...args) => {
+    if (++keys > budget) throw new Error('GNU env reader exceeded its linear key budget');
+    return stringify(...args);
+  });
+  let shell: string | undefined;
+  try {
+    shell = shebangShell('/usr/bin/env ' + argument);
+  } finally {
+    spy.mockRestore();
+  }
+  expect(shell).toBe(expected);
+  expect(keys).toBeGreaterThan(0);
+}
+
 function expectStrictShebang(
   argument: string,
   dialect: 'bash' | 'posix',
@@ -573,22 +590,49 @@ describe('shebangShell: env spellings', () => {
     // Bound argument and state key creation for a lint-only header beyond the
     // kernel limit. Abort inside the reader before a regression can fan out.
     const repetitions = 128;
-    const budget = 32 * repetitions;
-    let keys = 0;
-    const stringify = JSON.stringify;
-    const spy = vi.spyOn(JSON, 'stringify').mockImplementation((...args) => {
-      if (++keys > budget) throw new Error('GNU env reader exceeded its linear key budget');
-      return stringify(...args);
-    });
-    let shell: string | undefined;
-    try {
-      shell = shebangShell('/usr/bin/env ' + argument(repetitions));
-    } finally {
-      spy.mockRestore();
-    }
-    expect(shell).toBe('dash');
-    expect(keys).toBeGreaterThan(0);
+    expectBoundedEnvReading(argument(repetitions), 32 * repetitions, 'dash');
   }, 10_000);
+
+  it('merges distinct directory choices before a final directory override', () => {
+    const argument = (count: number): string =>
+      '-iS ' +
+      Array.from({ length: count }, (_, index) => '-u ${X} -C' + String(index) + ' --s= ').join(
+        '',
+      ) +
+      '-C. /bin/dash -eu';
+    for (const value of [undefined, '', 'A=B']) {
+      const run = runGnuShebang(argument(8), DASH_STRICT_BODY, value);
+      if (run !== undefined) expect(run).toMatchObject({ status: 0, stdout: 'OK\n' });
+    }
+    expectShebangDiagnostics(argument(8), DASH_STRICT_BODY, 'posix');
+    expectStrictShebang(argument(8), 'posix', DASH_STRICT_BODY, true);
+    const repetitions = 128;
+    expectBoundedEnvReading(argument(repetitions), 48 * repetitions, 'dash');
+  }, 10_000);
+
+  it('merges a conditional change to the current directory with the unchanged directory', () => {
+    const argument = '-iS -u ${X} -C. /bin/dash -eu';
+    for (const value of [undefined, '', 'A=B', '-C', '中🎉']) {
+      const run = runGnuShebang(argument, DASH_STRICT_BODY, value);
+      if (run !== undefined) expect(run).toMatchObject({ status: 0, stdout: 'OK\n' });
+    }
+    expectShebangDiagnostics(argument, DASH_STRICT_BODY, 'posix');
+    expectStrictShebang(argument, 'posix', DASH_STRICT_BODY, true);
+  });
+
+  it('withholds recognition when an invalid directory choice reaches execution', () => {
+    const argument = '-iS -u ${X} -C./missing-directory /bin/dash -eu';
+    for (const [value, status] of [
+      [undefined, 0],
+      ['set', 125],
+    ] as const) {
+      const run = runGnuShebang(argument, DASH_STRICT_BODY, value);
+      if (run !== undefined)
+        expect(run).toMatchObject({ status, stdout: status === 0 ? 'OK\n' : '' });
+    }
+    expectShebangDiagnostics(argument, DASH_STRICT_BODY);
+    expectStrictShebang(argument, 'posix', DASH_STRICT_BODY, false);
+  });
 
   it.each([
     ['-S bash -euo pipefail -O extglob', 0],

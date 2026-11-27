@@ -188,8 +188,8 @@ interface EnvOptions {
   ignoreEnvironment: boolean;
   invalidUnset: boolean;
   invalidDisposition: boolean;
-  /** The interned directory operand, with an empty string marking possible failure. */
-  directory: number | '' | undefined;
+  /** Zero denotes the current directory, an empty string is invalid, and null denotes differing readings. */
+  directory: number | '' | null;
 }
 
 interface EnvCommand {
@@ -320,7 +320,12 @@ function readEnvOperand(
       mode: 'assignments',
     };
   }
-  if (state.directory === '' || state.invalidDisposition || state.invalidUnset) {
+  if (
+    state.directory === '' ||
+    state.directory === null ||
+    state.invalidDisposition ||
+    state.invalidUnset
+  ) {
     return undefined;
   }
   // Any literal '=' guarantees an assignment once getopt has stopped.
@@ -356,7 +361,7 @@ function readEnvArgument(
   const updated = { ...state };
   if (flag === '-C' || flag === '--chdir') {
     const literals = typeof word === 'string' ? word : word.literals;
-    updated.directory = literals === '' ? '' : args.wordId;
+    updated.directory = word === '.' ? 0 : literals === '' ? '' : args.wordId;
   }
   if (!state.ignoreEnvironment && (flag === '-u' || flag === '--unset')) {
     // An expansion can supply '=' even when the name has literal text.
@@ -400,23 +405,34 @@ function envCommand(argument: string): EnvCommand | undefined {
     ignoreEnvironment: false,
     invalidUnset: false,
     invalidDisposition: false,
-    directory: undefined,
+    directory: 0,
   };
   const argumentsByValue = new EnvArguments();
   const pending: EnvReading[] = [
     { args: argumentsByValue.prepend(argument, null), state: initial, mode: 'options' },
   ];
-  const seen = new Set<string>();
+  // Only the last -C takes effect. Merge incoming directories at the same
+  // cursor so the suffix can erase their differences with an overwrite.
+  const seen = new Map<string, EnvOptions['directory']>();
   let expected: EnvCommand | undefined;
   for (let reading = pending.pop(); reading !== undefined; reading = pending.pop()) {
-    const { args, mode, state } = reading;
+    const { args, mode } = reading;
+    let { state } = reading;
     if (args === null) return undefined;
-    const key = JSON.stringify([args.id, mode, state]);
-    if (seen.has(key)) continue;
-    seen.add(key);
+    const key = JSON.stringify([
+      args.id,
+      mode,
+      state.ignoreEnvironment,
+      state.invalidUnset,
+      state.invalidDisposition,
+    ]);
+    const previousDirectory = seen.get(key);
+    if (previousDirectory === state.directory || previousDirectory === null) continue;
+    if (previousDirectory !== undefined) state = { ...state, directory: null };
+    seen.set(key, state.directory);
 
-    if (args.absent !== undefined) pending.push({ ...reading, args: args.absent });
-    const result = readEnvWord(args, reading, argumentsByValue);
+    if (args.absent !== undefined) pending.push({ args: args.absent, mode, state });
+    const result = readEnvWord(args, { args, mode, state }, argumentsByValue);
     if (result === undefined) return undefined;
     if ('mode' in result) {
       pending.push(result);
