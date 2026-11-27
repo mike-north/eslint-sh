@@ -215,7 +215,8 @@ export function shebangOptionChanges(text: string): readonly SetOptionChange[] {
   ) {
     return [];
   }
-  const { changes, stoppedBy } = parseSetArguments(invocation.args);
-  // A malformed startup argument can prevent the shell from reading the file.
-  return stoppedBy === 'malformed' ? [] : changes;
+  // The original header tokenizer split at whitespace. A single resolved
+  // argument containing whitespace does not fit that token grammar.
+  if (invocation.args.some((arg) => arg !== null && /\s/u.test(arg))) return [];
+  return parseSetArguments(invocation.args).changes;
 }

@@ -139,8 +139,8 @@ throw a configuration error naming the shared binding when either rule loads for
     shell, unambiguous long-option abbreviations, and nested splits of static arguments.
     An unquoted carriage return in a split string separates arguments like a space.
   - `#!/bin/bash -eu`: the kernel passes everything after the interpreter as **one** argument.
-    In `#!/bin/bash -e -u`, the space is part of the flag argument, so the malformed argument
-    gives no startup credit.
+    In `#!/bin/bash -e -u`, the single argument contains a space, so the rule withholds startup
+    credit.
   - `#!/usr/bin/env bash -e` counts as nothing. Without `-S`, Linux passes `bash -e` to `env` as
     one command name.
 
@@ -154,18 +154,19 @@ option when invoked through a kernel shebang. GNU's equals form
 `#!/usr/bin/env --split-string=bash -eu` receives credit; macOS env does not support that long
 option. Use an absolute env path and `-S` for both systems. A carriage return retained in a
 direct shell flag or inside a quoted split-string flag is passed as part of the argument.
-The shared option parser reads the resolved arguments for every interpreter. A malformed stop
-withholds shebang credit. An uncertain argument preserves the changes already read, as does a
-malformed argument to an in-script `set` command. GNU env
+The shared option parser reads the resolved arguments for every interpreter. A single argument
+that contains whitespace would have split into separate tokens under the original shebang
+reader, so the rule withholds startup credit for that argv. Otherwise, an uncertain or
+unrecognized argument preserves the changes already read. GNU env
 `-C` and `--chdir` can redirect a relative script path. GNU env `-a` and `--argv0` can
 change startup identity. If any reading uses one of these options, the rule withholds
 startup-option credit.
 
 **Known limitations.** The shared parser can credit `dash -euB` even though dash rejects `-B`,
 and it can credit options when Bash `-t` or BusyBox `sh -o nolog` prevents the body from running.
-Valid startup switches outside the shared option syntax, such as Bash `-O extglob` and Korn-shell
-`+c`, can withhold credit. The shared fixer spells `notify` as `-b`, which Zsh rejects in a
-`set` statement.
+Valid startup switches outside the shared option syntax can end option reading before later
+flags. For example, Bash `-O extglob -eu` receives no credit for `-eu`. The shared fixer spells
+`notify` as `-b`, which Zsh rejects in a `set` statement.
 
 ```js
 // eslint.config.js

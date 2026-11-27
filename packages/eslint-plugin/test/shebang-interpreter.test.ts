@@ -159,6 +159,7 @@ function differentialArguments(shell: (typeof differentialShells)[number]): stri
       ? [
           '--posix -eu',
           '-e -O extglob -u',
+          '-eu -O extglob',
           '-eu -O unknown_shopt',
           '-eu --posix',
           '--rcfile "${X}" -eu',
@@ -166,7 +167,7 @@ function differentialArguments(shell: (typeof differentialShells)[number]): stri
           '-eou pipefail',
         ]
       : shell === 'dash'
-        ? ['-euI', '-eu -o noclobber', '-eu -s +s', '-eu -o posix']
+        ? ['-euI', '-euV', '-eu -o noclobber', '-eu -s +s', '-eu -o posix']
         : [
             '-euo pipefail',
             '-eou pipefail',
@@ -261,9 +262,12 @@ function expectParsedStartupCredit(header: string, envChangesStartup = false): v
   const invocation = header.startsWith('#!')
     ? readShebangInvocation(header.slice(2) + '\n')
     : undefined;
-  const parsed = parseSetArguments(invocation?.args ?? []);
+  const args = invocation?.args ?? [];
+  // origin/main tokenized the header with split(/\s+/u). Its option parser
+  // supplies the complete result when the resolved arguments fit those tokens.
+  const singleTokens = args.every((arg) => arg === null || arg.split(/\s+/u).length === 1);
   expect(shebangOptionChanges(header + '\n:\n'), header).toEqual(
-    envChangesStartup || parsed.stoppedBy === 'malformed' ? [] : parsed.changes,
+    envChangesStartup || !singleTokens ? [] : parseSetArguments(args).changes,
   );
 }
 
@@ -310,7 +314,20 @@ it('preserves the recognized prefix before a malformed in-script set flag', () =
   ).toEqual([]);
 });
 
-it('applies the shared option parser and startup guards to generated GNU env headers', () => {
+it.each([
+  ['dash -euV retains credit for errexit and nounset', '-S /bin/dash -euV', 'posix'],
+  [
+    'Bash -eu before -O extglob retains credit for errexit and nounset',
+    '-S /bin/bash -eu -O extglob',
+    'bash',
+  ],
+] as const)('%s', (_name, argument, dialect) => {
+  const native = runGnuShebang(argument, DASH_STRICT_BODY);
+  if (native !== undefined) expect(native).toMatchObject({ status: 0, stdout: 'OK\n' });
+  expectStrictShebang(argument, dialect, DASH_STRICT_BODY, true, ['errexit', 'nounset']);
+});
+
+it('matches origin/main startup credit for generated GNU env argv without embedded separators', () => {
   for (const shell of differentialShells) {
     for (const argument of differentialArguments(shell)) {
       expectParsedStartupCredit(
@@ -435,37 +452,23 @@ it('applies the shared option parser and startup guards to the review reproducer
 });
 
 it.each([
-  ['Zsh -eb', '-S ./zsh -eb', '-S zsh -eb', 'zsh', ['errexit', 'notify'], true],
-  ['ksh93 +c', '-S ./ksh -eu +c', '-S ksh -eu +c', 'bash', ['errexit', 'nounset'], false],
-  ['mksh +c', '-S ./mksh -eu +c', '-S mksh -eu +c', 'bash', ['errexit', 'nounset'], false],
-  ['ksh93 +cu', '-S ./ksh -eu +cu', '-S ksh -eu +cu', 'bash', ['errexit', 'nounset'], false],
-  ['mksh +cu', '-S ./mksh -eu +cu', '-S mksh -eu +cu', 'bash', ['errexit', 'nounset'], false],
-  ['ksh93 +-rc', '-S ./ksh -eu +-rc', '-S ksh -eu +-rc', 'bash', ['errexit', 'nounset'], false],
-  [
-    'Bash -t',
-    '--split-s=/bin/bash -eu -t',
-    '-S /bin/bash -eu -t',
-    'bash',
-    ['errexit', 'nounset'],
-    true,
-  ],
-  [
-    'sh nolog',
-    '--split-s=./sh -euo nolog',
-    '-S ./sh -euo nolog',
-    'posix',
-    ['errexit', 'nounset'],
-    true,
-  ],
-  ['dash -m', '-S ./dash -m', '-S dash -m', 'posix', ['monitor'], true],
-  ['Bash -m', '-S ./bash -m', '-S bash -m', 'bash', ['monitor'], true],
-  ['Zsh -m', '-S ./zsh -m', '-S zsh -m', 'zsh', ['monitor'], true],
+  ['Zsh -eb', '-S ./zsh -eb', '-S zsh -eb', 'zsh', ['errexit', 'notify']],
+  ['ksh93 +c', '-S ./ksh -eu +c', '-S ksh -eu +c', 'bash', ['errexit', 'nounset']],
+  ['mksh +c', '-S ./mksh -eu +c', '-S mksh -eu +c', 'bash', ['errexit', 'nounset']],
+  ['ksh93 +cu', '-S ./ksh -eu +cu', '-S ksh -eu +cu', 'bash', ['errexit', 'nounset']],
+  ['mksh +cu', '-S ./mksh -eu +cu', '-S mksh -eu +cu', 'bash', ['errexit', 'nounset']],
+  ['ksh93 +-rc', '-S ./ksh -eu +-rc', '-S ksh -eu +-rc', 'bash', ['errexit', 'nounset']],
+  ['Bash -t', '--split-s=/bin/bash -eu -t', '-S /bin/bash -eu -t', 'bash', ['errexit', 'nounset']],
+  ['sh nolog', '--split-s=./sh -euo nolog', '-S ./sh -euo nolog', 'posix', ['errexit', 'nounset']],
+  ['dash -m', '-S ./dash -m', '-S dash -m', 'posix', ['monitor']],
+  ['Bash -m', '-S ./bash -m', '-S bash -m', 'bash', ['monitor']],
+  ['Zsh -m', '-S ./zsh -m', '-S zsh -m', 'zsh', ['monitor']],
 ] as const)(
-  '%s receives the same credit as the canonical -S spelling',
-  (_name, argument, canonical, dialect, options, credited) => {
+  '%s keeps credit from the canonical -S spelling',
+  (_name, argument, canonical, dialect, options) => {
     const header = (value: string): string => '#!/usr/bin/env ' + value + '\n:\n';
     expect(shebangOptionChanges(header(argument))).toEqual(shebangOptionChanges(header(canonical)));
-    expectStrictShebang(argument, dialect, ':\n', credited, options);
+    expectStrictShebang(argument, dialect, ':\n', true, options);
   },
 );
 
