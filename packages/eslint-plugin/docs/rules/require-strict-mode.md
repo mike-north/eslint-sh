@@ -163,6 +163,9 @@ The startup tables follow Bash 5.3 and dash 0.5.12 with `pipefail` support. For 
 recognized interpreter names, the reader accepts a conservative subset of startup options and
 requires the kernel-appended script to be the input. For `ksh`, `mksh`, and `zsh`, that subset
 includes `-o pipefail`. Unsupported flags invalidate credit.
+For Bash, dash, and Bash- or dash-style `sh`, a lone `+` allows option parsing to continue.
+In ksh, mksh, and zsh, it ends option parsing, as a lone `-` does in all of these shells.
+An operand after an option terminator still selects a different script.
 For dash-style `sh -euV` or `sh -euI`, the preceding portable flags count if the remaining
 arguments are valid and keep this file as input. The Bats runner uses its own argument grammar.
 The reader gives neither `vi` nor `emacs` startup credit for scripts. A quoted expansion can

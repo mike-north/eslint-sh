@@ -325,7 +325,12 @@ function startupOptionChanges(
     const arg = args[index++];
     if (typeof arg !== 'string') return [];
     if (arg === '-' || arg === '--') break;
-    if (generic && arg === '+') return [];
+    if (arg === '+') {
+      // Korn shells and Zsh stop here. Bash and dash continue reading flags.
+      if (shell === 'ksh' || shell === 'zsh') break;
+      if (shell === 'posix') return [];
+      continue;
+    }
     const sign = arg[0];
     if (sign !== '-' && sign !== '+') return [];
     const enable = sign === '-';

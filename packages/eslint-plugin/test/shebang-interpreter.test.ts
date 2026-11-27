@@ -782,6 +782,46 @@ describe('shebangShell: env spellings', () => {
   });
 
   it.each([
+    ['+ -eu', true],
+    ['-eu +', true],
+    ['-eu -', true],
+    ['- -eu', false],
+    ['-eu -- +', false],
+  ] as const)('interprets lone startup arguments in %s', (flags, readsFlags) => {
+    const body = DASH_STRICT_BODY;
+    for (const shell of ['dash', 'bash'] as const) {
+      const argument = '-S sh ' + flags;
+      const run = runGnuShebang(argument, body, undefined, shell);
+      if (run !== undefined) {
+        expect(run.stdout).toBe(readsFlags ? 'OK\n' : '');
+        if (readsFlags) expect(run.status).toBe(0);
+        else expect(run.status).not.toBe(0);
+      }
+    }
+    expectStrictShebang('-S sh ' + flags, 'posix', body, readsFlags);
+  });
+
+  it.each(['ksh', 'mksh', 'zsh'])(
+    'keeps startup credit around a lone plus or minus for %s',
+    (shell) => {
+      for (const flags of ['-euo pipefail +', '-euo pipefail -']) {
+        expectStrictShebang('-S ' + shell + ' ' + flags, 'bash', DASH_STRICT_BODY, true, [
+          'errexit',
+          'nounset',
+          'pipefail',
+        ]);
+      }
+      for (const flags of ['+ -euo pipefail', '- -euo pipefail', '-euo pipefail -- +']) {
+        expectStrictShebang('-S ' + shell + ' ' + flags, 'bash', DASH_STRICT_BODY, false, [
+          'errexit',
+          'nounset',
+          'pipefail',
+        ]);
+      }
+    },
+  );
+
+  it.each([
     ['\v', '\\v'],
     ['\f', '\\f'],
     ['\u00a0', '\\u00a0'],
