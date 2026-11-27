@@ -14,3 +14,5 @@ Withhold shebang strict-mode credit when Bash or dash reads an explicit script o
 Validate startup flags and input selection for other shell names, withhold interactive editing mode credit, and escape retained trailing whitespace in interpreter diagnostics. Merge superseded GNU env directory choices to bound work across nested splits. Recognize static Bash strict flags after a guaranteed noninteractive rcfile argument.
 
 Preserve startup credit around lone plus and minus arguments according to the interpreter's option handling. Share startup argument suffixes across GNU env readings to avoid copying them at every nested split.
+
+Bound GNU env shebang analysis by the original argument length, withholding recognition and startup-option credit when repeated splitting exhausts the budget.

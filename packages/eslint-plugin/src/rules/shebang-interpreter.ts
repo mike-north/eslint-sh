@@ -118,17 +118,17 @@ function splitEnvString(text: string): EnvSplitWord[] | undefined {
   const words: EnvSplitWord[] = [];
   const variable = /\$\{([A-Za-z_][A-Za-z0-9_]*)\}/uy;
   let quote: '"' | "'" | undefined;
-  let word: string | undefined;
+  let word: string[] | undefined;
   let expansions: [number, string][] = [];
   let possibleComment = false;
   const finishWord = (): void => {
+    const literals = word?.join('') ?? '';
     if (expansions.length > 0) {
-      const literals = word ?? '';
       words.push({
         word: { prefix: literals.slice(0, expansions[0][0]), literals, expansions },
         omit: possibleComment ? 'split' : word === undefined ? 'word' : undefined,
       });
-    } else if (word !== undefined) words.push({ word, omit: undefined });
+    } else if (word !== undefined) words.push({ word: literals, omit: undefined });
     word = undefined;
     expansions = [];
     possibleComment = false;
@@ -139,7 +139,7 @@ function splitEnvString(text: string): EnvSplitWord[] | undefined {
     const next = text[index + 1];
     if (char === quote || (quote === undefined && (char === '"' || char === "'"))) {
       quote = quote === undefined ? char : undefined;
-      word ??= '';
+      word ??= [];
     } else if (char === '\\' && (quote !== "'" || next === '\\' || next === "'")) {
       index++;
       if (next === 'c' && quote === undefined) break;
@@ -149,14 +149,14 @@ function splitEnvString(text: string): EnvSplitWord[] | undefined {
       }
       const decoded = SPLIT_ESCAPES.get(next);
       if (decoded === undefined) return undefined;
-      word = (word ?? '') + decoded;
+      (word ??= []).push(decoded);
     } else if (quote === undefined && /[ \t\n\v\f\r]/u.test(char)) {
       finishWord();
     } else if (char === '#' && word === undefined) {
       if (expansions.length === 0) break;
       // A set variable starts a word even when its value is empty.
       possibleComment = true;
-      word = char;
+      word = [char];
     } else if (char === '$' && quote !== "'") {
       variable.lastIndex = index;
       const expansion = variable.exec(text);
@@ -164,7 +164,7 @@ function splitEnvString(text: string): EnvSplitWord[] | undefined {
       expansions.push([word?.length ?? 0, expansion[1]]);
       index = variable.lastIndex - 1;
     } else {
-      word = (word ?? '') + char;
+      (word ??= []).push(char);
     }
   }
   if (quote !== undefined) return undefined;
@@ -205,9 +205,33 @@ interface EnvArgument {
   readonly id: number;
   readonly wordId: number;
   readonly word: EnvWord;
+  readonly size: number;
   readonly next: EnvArgument | null;
   /** Cursor to use when the word or conditional split suffix is absent. */
   readonly absent: EnvArgument | null | undefined;
+}
+
+const ENV_WORK_PER_CODE_UNIT = 64;
+const ENV_BUDGET_EXHAUSTED = new Error('GNU env shebang work budget exhausted');
+
+/**
+ * A work limit shared by all readings of one env argument. Each charge covers
+ * a bounded amount of work per argument node or code unit. Charge before
+ * scanning, copying, or looking up input-sized strings.
+ *
+ * @internal
+ */
+export class EnvReadBudget {
+  private remaining: number;
+
+  constructor(length: number) {
+    this.remaining = ENV_WORK_PER_CODE_UNIT * length;
+  }
+
+  charge(units: number): void {
+    if (units > this.remaining) throw ENV_BUDGET_EXHAUSTED;
+    this.remaining -= units;
+  }
 }
 
 function shellArgument(word: EnvWord): string | typeof DYNAMIC_SHEBANG_ARGUMENT {
@@ -216,6 +240,7 @@ function shellArgument(word: EnvWord): string | typeof DYNAMIC_SHEBANG_ARGUMENT 
 
 /** Intern argument suffixes by value so a split can reuse its outer tail. */
 class EnvArguments {
+  private readonly budget: EnvReadBudget;
   private readonly wordsByValue = new Map<string, number>();
   private readonly argumentsByValue = new Map<string, EnvArgument>();
   private readonly splits = new Map<string, readonly EnvSplitWord[] | undefined>();
@@ -223,19 +248,34 @@ class EnvArguments {
   private readonly shellIdsByArgument = new Map<ShebangArgument, Map<number, number>>();
   private nextShellId = 2;
 
+  constructor(budget: EnvReadBudget) {
+    this.budget = budget;
+  }
+
   prepend(word: EnvWord, next: EnvArgument | null, absent?: EnvArgument | null): EnvArgument {
+    // Charge before serializing the word, including any expansion records.
+    let size = typeof word === 'string' ? word.length : word.prefix.length + word.literals.length;
+    this.budget.charge(size + 1);
+    if (typeof word !== 'string') {
+      for (const [, name] of word.expansions) {
+        const units = name.length + 1;
+        this.budget.charge(units);
+        size += units;
+      }
+    }
     const wordKey = JSON.stringify(word);
     const wordId = this.wordsByValue.get(wordKey) ?? this.wordsByValue.size + 1;
     this.wordsByValue.set(wordKey, wordId);
     const key = JSON.stringify([wordId, next?.id ?? 0, absent === null ? 0 : absent?.id]);
     const existing = this.argumentsByValue.get(key);
     if (existing !== undefined) return existing;
-    const argument = { id: this.argumentsByValue.size + 1, wordId, word, next, absent };
+    const argument = { id: this.argumentsByValue.size + 1, wordId, word, size, next, absent };
     this.argumentsByValue.set(key, argument);
     return argument;
   }
 
   split(text: string, tail: EnvArgument | null): EnvArgument | null | undefined {
+    this.budget.charge(text.length + 1);
     if (!this.splits.has(text)) this.splits.set(text, splitEnvString(text));
     const words = this.splits.get(text);
     if (words === undefined) return undefined;
@@ -252,6 +292,7 @@ class EnvArguments {
     const pending: EnvArgument[] = [];
     let id = 0;
     for (let arg = tail; arg !== null; arg = arg.next) {
+      this.budget.charge(1);
       if (arg.absent !== undefined) {
         id = 1; // The remaining argv can change length.
         break;
@@ -265,6 +306,7 @@ class EnvArguments {
     }
     for (let index = pending.length - 1; index >= 0; index--) {
       const arg = pending[index];
+      this.budget.charge(arg.size + 1);
       const value = shellArgument(arg.word);
       let idsByTail = this.shellIdsByArgument.get(value);
       if (idsByTail === undefined) {
@@ -378,9 +420,13 @@ function readEnvOperand(
   return { executable: word, directory: state.directory, args: next };
 }
 
-function shellArguments(tail: EnvArgument | null): ShebangInvocation['args'] {
+function shellArguments(
+  tail: EnvArgument | null,
+  budget: EnvReadBudget,
+): ShebangInvocation['args'] {
   const shellArgs: ShebangArgument[] = [];
   for (let arg = tail; arg !== null; arg = arg.next) {
+    budget.charge(arg.size + 1);
     if (arg.absent !== undefined) {
       shellArgs.push(null);
       break;
@@ -435,13 +481,23 @@ function readEnvWord(
 }
 
 function envCommand(argument: string): ShebangInvocation | undefined {
+  const budget = new EnvReadBudget(argument.length);
+  try {
+    return readEnvCommand(argument, budget);
+  } catch (error) {
+    if (error === ENV_BUDGET_EXHAUSTED) return undefined;
+    throw error;
+  }
+}
+
+function readEnvCommand(argument: string, budget: EnvReadBudget): ShebangInvocation | undefined {
   const initial: EnvOptions = {
     ignoreEnvironment: false,
     invalidUnset: false,
     invalidDisposition: false,
     directory: 0,
   };
-  const argumentsByValue = new EnvArguments();
+  const argumentsByValue = new EnvArguments(budget);
   const pending: EnvReading[] = [
     { args: argumentsByValue.prepend(argument, null), state: initial, mode: 'options' },
   ];
@@ -451,6 +507,7 @@ function envCommand(argument: string): ShebangInvocation | undefined {
   let expected: EnvCommand | undefined;
   let argsAgree = true;
   for (let reading = pending.pop(); reading !== undefined; reading = pending.pop()) {
+    budget.charge(1);
     const { args, mode } = reading;
     let { state } = reading;
     if (args === null) return undefined;
@@ -466,6 +523,9 @@ function envCommand(argument: string): ShebangInvocation | undefined {
     if (previousDirectory !== undefined) state = { ...state, directory: null };
     seen.set(key, state.directory);
 
+    // Reading a word can scan its option spelling, split a signal list, or
+    // copy an attached expansion. Charge its full size before those steps.
+    budget.charge(args.size + 1);
     if (args.absent !== undefined) pending.push({ args: args.absent, mode, state });
     const result = readEnvWord(args, { args, mode, state }, argumentsByValue);
     if (result === undefined) return undefined;
@@ -491,7 +551,7 @@ function envCommand(argument: string): ShebangInvocation | undefined {
     shell: basename(expected.executable),
     // Startup credit needs the whole argument list. Once readings disagree,
     // later readings cannot recover it.
-    args: argsAgree ? shellArguments(expected.args) : [null],
+    args: argsAgree ? shellArguments(expected.args, budget) : [null],
   };
 }
 
@@ -507,15 +567,14 @@ export interface ShebangInvocation {
 
 /** Apply the kernel's LF, NUL, and blank handling to the physical header. @internal */
 export function kernelShebangLine(text: string): string {
-  const lf = text.indexOf('\n');
-  const line = lf === -1 ? text : text.slice(0, lf);
-  const nul = line.indexOf('\x00');
-  // A NUL ends the argument without trimming preceding spaces or tabs.
-  if (nul !== -1) return line.slice(0, nul);
-  if (lf === -1) return line;
-  let end = line.length;
-  while (end > 0 && (line[end - 1] === ' ' || line[end - 1] === '\t')) end--;
-  return line.slice(0, end);
+  for (let end = 0; end < text.length; end++) {
+    // A NUL ends the argument without trimming preceding spaces or tabs.
+    if (text[end] === '\x00') return text.slice(0, end);
+    if (text[end] !== '\n') continue;
+    while (end > 0 && (text[end - 1] === ' ' || text[end - 1] === '\t')) end--;
+    return text.slice(0, end);
+  }
+  return text;
 }
 
 /**

@@ -22,7 +22,11 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { readShebangInvocation, shebangShell } from '../src/rules/shebang-interpreter.js';
+import {
+  EnvReadBudget,
+  readShebangInvocation,
+  shebangShell,
+} from '../src/rules/shebang-interpreter.js';
 import { verifyShell } from './helpers.js';
 
 function supportsGnuEnv(version: string): boolean {
@@ -660,6 +664,41 @@ describe('shebangShell: env spellings', () => {
     const repetitions = 128;
     expectBoundedEnvReading(argument(repetitions), 32 * repetitions, 'dash');
   }, 10_000);
+
+  it('withholds shebang recognition and strict-mode credit at the attached split work limit', () => {
+    const argument = (count: number): string => '-S'.repeat(count) + ' /bin/dash -eu';
+    for (const count of [8, 100]) {
+      const native = runGnuShebang(argument(count), DASH_STRICT_BODY);
+      if (native !== undefined) expect(native).toMatchObject({ status: 0, stdout: 'OK\n' });
+    }
+    expectShebangDiagnostics(argument(8), DASH_STRICT_BODY, 'posix');
+    expectStrictShebang(argument(8), 'posix', DASH_STRICT_BODY, true);
+    expectShebangDiagnostics(argument(100), DASH_STRICT_BODY);
+    expectStrictShebang(argument(100), 'posix', DASH_STRICT_BODY, false);
+  });
+
+  it.each([128, 512, 2_048])(
+    'bounds work on %i attached splits by the argument length',
+    (count) => {
+      const argument = '-S'.repeat(count) + ' /bin/dash -eu';
+      const spy = vi.spyOn(EnvReadBudget.prototype, 'charge');
+      let work = 0;
+      let shell: string | undefined;
+      try {
+        shell = shebangShell('/usr/bin/env ' + argument);
+        expect(spy.mock.results.at(-1)?.type).toBe('throw');
+        work = spy.mock.calls.slice(0, -1).reduce((total, [units]) => total + units, 0);
+      } finally {
+        spy.mockRestore();
+      }
+      expect(shell).toBeUndefined();
+      expect(work).toBeGreaterThan(argument.length);
+      expect(work).toBeLessThanOrEqual(64 * argument.length);
+      expect(shebangShell('/usr/bin/env -S ' + '--s= '.repeat(count) + '/bin/dash -eu')).toBe(
+        'dash',
+      );
+    },
+  );
 
   it('merges distinct directory choices before a final directory override', () => {
     const argument = (count: number): string =>
