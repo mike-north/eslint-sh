@@ -66,7 +66,7 @@ Prologue recognition is a shared project fact, `settings: { sh: { strictModeProl
 
 ### Shebang recognition
 
-`require-shebang`, `shebang-matches-dialect`, and the reader for shebang options use the physical interpreter header. A terminal CR on a bare interpreter name is part of the name on Linux. Absolute-path GNU env shebangs support unambiguous long options, repeated splits of static arguments, and assignments with an empty name. An expansion-only assignment name is accepted once option processing ends. The prologue reader applies statically known `set`-style flags from the resulting interpreter arguments.
+`require-shebang`, `shebang-matches-dialect`, and the reader for shebang options use the physical interpreter header. A terminal CR on a bare interpreter name is part of the name on Linux and appears as `\r` in the diagnostic. Absolute-path GNU env shebangs support unambiguous long options, repeated splits of static arguments, and assignments with an empty name. Conditional comments end their current split only. Recognition follows both readings, merging equivalent argument suffixes and option state. A literal equals sign guarantees an assignment after option processing ends, while expansions can supply invalid unset operands during option processing. The prologue reader validates the resulting startup arguments against separate Bash and dash tables.
 
 ### `quote-expansions` — suggestion
 

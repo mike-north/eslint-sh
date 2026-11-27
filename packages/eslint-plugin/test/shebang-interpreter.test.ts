@@ -126,6 +126,27 @@ describe('shebangShell: direct interpreter paths', () => {
     },
   );
 
+  it('shows the carriage return that GNU env retained in the bare shell name', () => {
+    const argument = 'dash\r';
+    const body = "# 日本語 🎉\nprintf 'OK\\n'\n";
+    const run = runGnuShebang(argument, body);
+    if (run !== undefined) {
+      expect(run.status).toBe(127);
+      expect(run.stderr).toContain('dash\\r');
+    }
+    const [finding] = verifyShell('#!/usr/bin/env ' + argument + '\n' + body, {
+      rules: { 'sh/require-shebang': 'error' },
+    });
+    expect(finding).toMatchObject({
+      messageId: 'unrecognizedInterpreter',
+      line: 1,
+      column: 1,
+      endLine: 1,
+      endColumn: 20,
+    });
+    expect(finding.message).toContain("'#!/usr/bin/env dash\\r'");
+  });
+
   it.each(['dash', 'bash'])(
     'rejects a bare direct %s path with a trailing carriage return',
     (shell) => {
@@ -378,6 +399,83 @@ describe('shebangShell: env spellings', () => {
     expectShebangDiagnostics(argument, body);
   });
 
+  it('recognizes dash when either reading of a nested comment leaves the same command and flags', () => {
+    const argument = "-S -S '-- ${X}#comment=yes' /bin/dash -eu";
+    for (const value of [undefined, '', '-u', 'PATH=/none']) {
+      const run = runGnuShebang(argument, DASH_STRICT_BODY, value);
+      if (run !== undefined) expect(run).toMatchObject({ status: 0, stdout: 'OK\n' });
+    }
+    expectShebangDiagnostics(argument, DASH_STRICT_BODY, 'posix');
+    expectStrictShebang(argument, 'posix', DASH_STRICT_BODY, true);
+  });
+
+  it.each(['-S -u "${X}"', '--split-s=-S \'-u "${X}"\''])(
+    'withholds dash recognition and strict flags when the unset operand in %s can be invalid',
+    (options) => {
+      const argument = options + ' /bin/dash -eu';
+      for (const [value, status] of [
+        [undefined, 125],
+        ['', 125],
+        ['A=B', 125],
+        ['A', 0],
+      ] as const) {
+        const run = runGnuShebang(argument, DASH_STRICT_BODY, value);
+        if (run !== undefined)
+          expect(run).toMatchObject({ status, stdout: status === 0 ? 'OK\n' : '' });
+      }
+      expectShebangDiagnostics(argument, DASH_STRICT_BODY);
+      expectStrictShebang(argument, 'posix', DASH_STRICT_BODY, false);
+    },
+  );
+
+  it.each(['--unset=A${X}', '-uA${X}'])(
+    'accounts for an equals from an expansion even when %s has a nonempty name prefix',
+    (option) => {
+      for (const [ignore, affected] of [
+        ['', true],
+        ['-i ', false],
+      ] as const) {
+        const argument = '-S ' + ignore + option + ' /bin/dash -eu';
+        for (const [value, status] of [
+          ['B', 0],
+          ['=B', affected ? 125 : 0],
+        ] as const) {
+          const run = runGnuShebang(argument, DASH_STRICT_BODY, value);
+          if (run !== undefined)
+            expect(run).toMatchObject({ status, stdout: status === 0 ? 'OK\n' : '' });
+        }
+        expectShebangDiagnostics(argument, DASH_STRICT_BODY, affected ? undefined : 'posix');
+        expectStrictShebang(argument, 'posix', DASH_STRICT_BODY, !affected);
+      }
+    },
+  );
+
+  it('merges equivalent env states after repeated nested splits', () => {
+    const repeated = '-a ${X} -i --s= ';
+    const argument = (count: number): string => '-iS ' + repeated.repeat(count) + '-ax dash';
+    const body = "printf 'OK\\n'\n";
+    for (const value of [undefined, 'set']) {
+      const run = runGnuShebang(argument(14), body, value);
+      if (run !== undefined) expect(run).toMatchObject({ status: 0, stdout: 'OK\n' });
+    }
+    expectShebangDiagnostics(argument(14), body, 'posix');
+    // A separate process bounds the time spent on a reader that expands every
+    // equivalent state. The longer lint input is independent of the kernel cap.
+    const run = spawnSync(
+      process.execPath,
+      [
+        '--experimental-strip-types',
+        '--input-type=module',
+        '-e',
+        'const { shebangShell } = await import(process.argv[1]); process.stdout.write(shebangShell(process.argv[2]));',
+        new URL('../src/rules/shebang-interpreter.ts', import.meta.url).href,
+        '/usr/bin/env ' + argument(32),
+      ],
+      { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', LC_ALL: 'C' }, timeout: 4_000 },
+    );
+    expect(run).toMatchObject({ status: 0, stdout: 'dash' });
+  }, 10_000);
+
   it.each([
     ['-S bash -euo pipefail -O extglob', 0],
     ['--split-s=bash -O extglob -euo pipefail', 0],
@@ -567,8 +665,6 @@ describe('shebangShell: env spellings', () => {
     '-ashell${ESLINT_SH_TEST_ENV_VALUE}',
     '-a${ESLINT_SH_TEST_ENV_VALUE}shell',
     '--chdir=/tmp${ESLINT_SH_TEST_ENV_VALUE}',
-    '--unset=A${ESLINT_SH_TEST_ENV_VALUE}',
-    '-uA${ESLINT_SH_TEST_ENV_VALUE}',
   ])('recognizes Bash after an expansion confined to the attached value in %s', (options) => {
     expectGnuShebang(options, 0);
   });

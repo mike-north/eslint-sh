@@ -98,28 +98,37 @@ const SPLIT_ESCAPES = new Map([
 interface EnvExpansion {
   readonly prefix: string;
   readonly literals: string;
-  readonly mayDisappear: boolean;
+  /** Variable names and their insertion points in the literal text. */
+  readonly expansions: readonly (readonly [number, string])[];
 }
 
 type EnvWord = string | EnvExpansion;
 
-function mayDisappear(word: EnvWord): boolean {
-  return typeof word !== 'string' && word.mayDisappear;
+interface EnvSplitWord {
+  readonly word: EnvWord;
+  /** An unset expansion can remove this field or turn the rest into a comment. */
+  readonly omit: 'word' | 'split' | undefined;
 }
 
 /** A word made entirely of unquoted expansions can disappear when they are unset. */
-function splitEnvString(text: string): EnvWord[] | undefined {
-  const words: EnvWord[] = [];
+function splitEnvString(text: string): EnvSplitWord[] | undefined {
+  const words: EnvSplitWord[] = [];
+  const variable = /\$\{([A-Za-z_][A-Za-z0-9_]*)\}/uy;
   let quote: '"' | "'" | undefined;
   let word: string | undefined;
-  let prefix: string | undefined;
-  let possibleCommentAt: number | undefined;
+  let expansions: [number, string][] = [];
+  let possibleComment = false;
   const finishWord = (): void => {
-    if (prefix !== undefined) {
-      words.push({ prefix, literals: word ?? '', mayDisappear: word === undefined });
-    } else if (word !== undefined) words.push(word);
+    if (expansions.length > 0) {
+      const literals = word ?? '';
+      words.push({
+        word: { prefix: literals.slice(0, expansions[0][0]), literals, expansions },
+        omit: possibleComment ? 'split' : word === undefined ? 'word' : undefined,
+      });
+    } else if (word !== undefined) words.push({ word, omit: undefined });
     word = undefined;
-    prefix = undefined;
+    expansions = [];
+    possibleComment = false;
   };
 
   for (let index = 0; index < text.length; index++) {
@@ -141,27 +150,23 @@ function splitEnvString(text: string): EnvWord[] | undefined {
     } else if (quote === undefined && /[ \t\n\v\f\r]/u.test(char)) {
       finishWord();
     } else if (char === '#' && word === undefined) {
-      if (prefix === undefined) break;
-      // A set variable starts a word even when its value is empty. Validate
-      // that literal-hash path, but require the command to precede any suffix
-      // that would become a comment with the variable unset.
-      possibleCommentAt ??= words.length;
+      if (expansions.length === 0) break;
+      // A set variable starts a word even when its value is empty.
+      possibleComment = true;
       word = char;
     } else if (char === '$' && quote !== "'") {
-      const expansion = /^\$\{[A-Za-z_][A-Za-z0-9_]*\}/u.exec(text.slice(index));
+      variable.lastIndex = index;
+      const expansion = variable.exec(text);
       if (expansion === null) return undefined;
-      index += expansion[0].length - 1;
-      prefix ??= word ?? '';
+      expansions.push([word?.length ?? 0, expansion[1]]);
+      index = variable.lastIndex - 1;
     } else {
       word = (word ?? '') + char;
     }
   }
   if (quote !== undefined) return undefined;
   finishWord();
-  if (possibleCommentAt === undefined) return words;
-  // With an unset variable the rest of this split vanishes. With a set variable
-  // it can insert arguments before any operands left over from an outer split.
-  return [...words.slice(0, possibleCommentAt), { prefix: '', literals: '', mayDisappear: false }];
+  return words;
 }
 
 /** Strip an option spelling that lies entirely before the first expansion. */
@@ -170,7 +175,7 @@ function attachedValue(word: EnvWord, start: number): EnvWord {
   return {
     prefix: word.prefix.slice(start),
     literals: word.literals.slice(start),
-    mayDisappear: false,
+    expansions: word.expansions.map(([offset, name]) => [offset - start, name]),
   };
 }
 
@@ -183,8 +188,8 @@ interface EnvOptions {
   ignoreEnvironment: boolean;
   invalidUnset: boolean;
   invalidDisposition: boolean;
-  /** The directory operand, or the source word when its value is dynamic. */
-  directory: EnvWord | undefined;
+  /** The interned directory operand, with an empty string marking possible failure. */
+  directory: number | '' | undefined;
 }
 
 interface EnvCommand {
@@ -193,147 +198,190 @@ interface EnvCommand {
   readonly args: ShebangInvocation['args'];
 }
 
+interface EnvArgument {
+  readonly id: number;
+  readonly wordId: number;
+  readonly word: EnvWord;
+  readonly next: EnvArgument | null;
+  /** Cursor to use when the word or conditional split suffix is absent. */
+  readonly absent: EnvArgument | null | undefined;
+}
+
+/** Intern argument suffixes by value so a split can reuse its outer tail. */
+class EnvArguments {
+  private readonly wordsByValue = new Map<string, number>();
+  private readonly argumentsByValue = new Map<string, EnvArgument>();
+  private readonly splits = new Map<string, readonly EnvSplitWord[] | undefined>();
+
+  prepend(word: EnvWord, next: EnvArgument | null, absent?: EnvArgument | null): EnvArgument {
+    const wordKey = JSON.stringify(word);
+    const wordId = this.wordsByValue.get(wordKey) ?? this.wordsByValue.size + 1;
+    this.wordsByValue.set(wordKey, wordId);
+    const key = JSON.stringify([wordId, next?.id ?? 0, absent === null ? 0 : absent?.id]);
+    const existing = this.argumentsByValue.get(key);
+    if (existing !== undefined) return existing;
+    const argument = { id: this.argumentsByValue.size + 1, wordId, word, next, absent };
+    this.argumentsByValue.set(key, argument);
+    return argument;
+  }
+
+  split(text: string, tail: EnvArgument | null): EnvArgument | null | undefined {
+    if (!this.splits.has(text)) this.splits.set(text, splitEnvString(text));
+    const words = this.splits.get(text);
+    if (words === undefined) return undefined;
+    let args = tail;
+    for (let index = words.length - 1; index >= 0; index--) {
+      const { word, omit } = words[index];
+      args = this.prepend(word, args, omit === 'split' ? tail : omit === 'word' ? args : undefined);
+    }
+    return args;
+  }
+}
+
 interface EnvReading {
-  readonly words: readonly EnvWord[];
-  readonly index: number;
+  readonly args: EnvArgument | null;
   readonly state: EnvOptions;
+  /** A flag spelling here means the next argument supplies that flag's value. */
+  readonly mode: string;
 }
 
-interface EnvArgumentChoice {
-  readonly words: readonly EnvWord[];
-  readonly flag: string;
-  readonly argumentIndex: number;
-  readonly state: EnvOptions;
-}
-
-function recordOptionArgument(
-  options: EnvOptions,
-  flag: string,
-  argument: EnvWord,
-  source = argument,
-): void {
-  if (flag === '-C' || flag === '--chdir') {
-    // A present expansion-only field can be empty. A later -C can replace it.
-    options.directory = mayDisappear(argument)
-      ? ''
-      : typeof argument === 'string'
-        ? argument
-        : source;
+function readEnvOption(
+  args: EnvArgument,
+  initial: EnvOptions,
+  argumentsByValue: EnvArguments,
+): EnvReading | undefined {
+  const { word, next } = args;
+  const prefix = typeof word === 'string' ? word : word.prefix;
+  const state = { ...initial };
+  const long = prefix.startsWith('--');
+  const equals = long ? prefix.indexOf('=') : -1;
+  const longValue = equals === -1 ? undefined : attachedValue(word, equals + 1);
+  let flags: string[];
+  if (long) {
+    if (equals === -1 && typeof word !== 'string') return undefined;
+    const option = longEnvOption(equals === -1 ? prefix : prefix.slice(0, equals));
+    if (option === undefined) return undefined;
+    if (ENV_SIGNAL_OPTIONS.has(option)) {
+      if (typeof longValue === 'object') return undefined;
+      if (longValue === undefined && option !== '--block-signal') {
+        // A bare disposition option replaces all preceding dispositions and ignores errors.
+        state.invalidDisposition = false;
+      }
+      for (const entry of longValue?.split(',') ?? []) {
+        if (entry === '') continue;
+        const signal = signalNumber(entry);
+        if (signal === undefined) return undefined;
+        if (option === '--block-signal') {
+          if (signal === 32 || signal === 33) return undefined;
+        } else {
+          state.invalidDisposition ||= SIGNALS_WITHOUT_DISPOSITION.has(signal);
+        }
+      }
+      return { args: next, state, mode: 'options' };
+    }
+    flags = [option];
+  } else {
+    flags = Array.from(prefix.slice(1), (flag) => '-' + flag);
   }
-  if (flag === '-u' || flag === '--unset') {
-    const value = typeof argument === 'string' ? argument : argument.literals;
-    options.invalidUnset ||= argument === '' || mayDisappear(argument) || value.includes('=');
+
+  for (let position = 0; position < flags.length; position++) {
+    const flag = flags[position];
+    if (ENV_OPTIONS_WITHOUT_ARGUMENT.has(flag)) {
+      if (longValue !== undefined) return undefined;
+      if (flag === '-i' || flag === '--ignore-environment') {
+        state.ignoreEnvironment = true;
+        state.invalidUnset = false;
+      }
+      continue;
+    }
+    if (!ENV_OPTIONS_WITH_ARGUMENT.has(flag)) return undefined;
+    const attached = long ? longValue : attachedValue(word, position + 2);
+    if (attached === undefined || (!long && attached === '')) {
+      return { args: next, state, mode: flag };
+    }
+    // An empty short-option suffix leaves the next word in the argument slot.
+    const absent =
+      !long && typeof attached === 'object' && attached.literals === '' ? next : undefined;
+    return { args: argumentsByValue.prepend(attached, next, absent), state, mode: flag };
   }
+  return typeof word === 'string' ? { args: next, state, mode: 'options' } : undefined;
 }
 
-/**
- * Read until the command or a disappearing option argument. `--` ends
- * options, and assignments after it still apply.
- */
-function readEnvCommand(reading: EnvReading): EnvCommand | EnvArgumentChoice | undefined {
-  let { words, index } = reading;
-  const state = { ...reading.state };
-  options: for (; index < words.length; index++) {
-    const word = words[index];
-    const prefix = typeof word === 'string' ? word : word.prefix;
-    if (typeof word !== 'string' && prefix === '') return undefined;
-    if (!prefix.startsWith('-') || word === '-') break;
-    if (word === '--') {
-      index++;
+function readEnvOperand(
+  args: EnvArgument,
+  state: EnvOptions,
+  first: boolean,
+): EnvCommand | EnvReading | undefined {
+  const { word, next } = args;
+  if (first && word === '-') {
+    return {
+      args: next,
+      state: { ...state, ignoreEnvironment: true, invalidUnset: false },
+      mode: 'assignments',
+    };
+  }
+  if (state.directory === '' || state.invalidDisposition || state.invalidUnset) {
+    return undefined;
+  }
+  // Any literal '=' guarantees an assignment once getopt has stopped.
+  if ((typeof word === 'string' ? word : word.literals).includes('=')) {
+    return { args: next, state, mode: 'assignments' };
+  }
+  if (typeof word !== 'string') return undefined;
+
+  const shellArgs: (string | null)[] = [];
+  for (let arg = next; arg !== null; arg = arg.next) {
+    if (typeof arg.word !== 'string' || arg.absent !== undefined) {
+      shellArgs.push(null);
       break;
     }
+    shellArgs.push(arg.word);
+  }
+  return { executable: word, directory: state.directory, args: shellArgs };
+}
 
-    const long = prefix.startsWith('--');
-    const equals = long ? prefix.indexOf('=') : -1;
-    const longValue = equals === -1 ? undefined : attachedValue(word, equals + 1);
-    let flags: string[];
-    if (long) {
-      if (equals === -1 && typeof word !== 'string') return undefined;
-      const option = longEnvOption(equals === -1 ? prefix : prefix.slice(0, equals));
-      if (option === undefined) return undefined;
-      if (ENV_SIGNAL_OPTIONS.has(option)) {
-        if (typeof longValue === 'object') return undefined;
-        if (longValue === undefined && option !== '--block-signal') {
-          // A bare disposition option replaces all preceding dispositions and ignores errors.
-          state.invalidDisposition = false;
-        }
-        for (const entry of longValue?.split(',') ?? []) {
-          if (entry === '') continue;
-          const signal = signalNumber(entry);
-          if (signal === undefined) return undefined;
-          if (option === '--block-signal') {
-            if (signal === 32 || signal === 33) return undefined;
-          } else {
-            state.invalidDisposition ||= SIGNALS_WITHOUT_DISPOSITION.has(signal);
-          }
-        }
-        continue;
-      }
-      flags = [option];
-    } else {
-      flags = Array.from(prefix.slice(1), (flag) => `-${flag}`);
-    }
-
-    for (let position = 0; position < flags.length; position++) {
-      const flag = flags[position];
-      if (ENV_OPTIONS_WITHOUT_ARGUMENT.has(flag)) {
-        if (longValue !== undefined) return undefined;
-        state.ignoreEnvironment ||= flag === '-i' || flag === '--ignore-environment';
-        continue;
-      }
-      if (!ENV_OPTIONS_WITH_ARGUMENT.has(flag)) return undefined;
-      const attached = long ? longValue : attachedValue(word, position + 2);
-      // An empty short-option suffix would leave the next word in the argument slot.
-      if (!long && typeof attached === 'object' && attached.literals === '') return undefined;
-      const argument = (!long && attached === '' ? undefined : attached) ?? words.at(++index);
-      if (argument === undefined) {
-        return undefined;
-      }
-      if (flag === '-S' || flag === '--split-string') {
-        // GNU discards the processed options, retains their effects, and starts
-        // option parsing again with the split value followed by the unused argv.
-        if (typeof argument !== 'string') return undefined;
-        const split = splitEnvString(argument);
-        if (split === undefined) return undefined;
-        words = [...split, ...words.slice(index + 1)];
-        index = -1;
-        continue options;
-      }
-      if (mayDisappear(argument)) {
-        return { words, flag, argumentIndex: index, state };
-      }
-      recordOptionArgument(state, flag, argument, attached === argument ? word : argument);
-      continue options;
-    }
+function readEnvArgument(
+  args: EnvArgument,
+  state: EnvOptions,
+  flag: string,
+  argumentsByValue: EnvArguments,
+): EnvReading | undefined {
+  const { word, next } = args;
+  if (flag === '-S' || flag === '--split-string') {
+    // GNU restarts getopt with the split value followed by its unused argv.
     if (typeof word !== 'string') return undefined;
+    const split = argumentsByValue.split(word, next);
+    return split === undefined ? undefined : { args: split, state, mode: 'options' };
   }
-  if (words.at(index) === '-') {
-    state.ignoreEnvironment = true;
-    index++;
+  const updated = { ...state };
+  if (flag === '-C' || flag === '--chdir') {
+    const literals = typeof word === 'string' ? word : word.literals;
+    updated.directory = literals === '' ? '' : args.wordId;
   }
-  if (
-    state.directory === '' ||
-    state.invalidDisposition ||
-    (state.invalidUnset && !state.ignoreEnvironment)
-  )
-    return undefined;
+  if (!state.ignoreEnvironment && (flag === '-u' || flag === '--unset')) {
+    // An expansion can supply '=' even when the name has literal text.
+    updated.invalidUnset ||= typeof word !== 'string' || word === '' || word.includes('=');
+  }
+  return { args: next, state: updated, mode: 'options' };
+}
 
-  for (; index < words.length; index++) {
-    const operand = words[index];
-    const literals = typeof operand === 'string' ? operand : operand.literals;
-    // Once getopt stops, any literal '=' guarantees an assignment, even when
-    // the name is empty or its entire value comes from an expansion.
-    if (!literals.includes('=')) {
-      return typeof operand === 'string'
-        ? {
-            executable: operand,
-            directory: state.directory,
-            args: words.slice(index + 1).map((arg) => (typeof arg === 'string' ? arg : null)),
-          }
-        : undefined;
-    }
+function readEnvWord(
+  args: EnvArgument,
+  { state, mode }: EnvReading,
+  argumentsByValue: EnvArguments,
+): EnvCommand | EnvReading | undefined {
+  if (mode === 'options') {
+    const { word } = args;
+    if (word === '--') return { args: args.next, state, mode: 'operands' };
+    const prefix = typeof word === 'string' ? word : word.prefix;
+    if (typeof word !== 'string' && prefix === '') return undefined;
+    if (prefix.startsWith('-') && word !== '-') return readEnvOption(args, state, argumentsByValue);
+    return readEnvOperand(args, state, true);
   }
-  return undefined;
+  if (mode === 'operands' || mode === 'assignments') {
+    return readEnvOperand(args, state, mode === 'operands');
+  }
+  return readEnvArgument(args, state, mode, argumentsByValue);
 }
 
 function commonArguments(
@@ -347,66 +395,43 @@ function commonArguments(
     : [...first.slice(0, index), null];
 }
 
-function envCommand(words: readonly EnvWord[]): EnvCommand | undefined {
+function envCommand(argument: string): EnvCommand | undefined {
   const initial: EnvOptions = {
     ignoreEnvironment: false,
     invalidUnset: false,
     invalidDisposition: false,
     directory: undefined,
   };
-  const pending: EnvReading[] = [{ words, index: 0, state: initial }];
-  // Distinct readings can reach the same suffix with the same options. Retain
-  // each dynamic directory's identity since its literal text omits expansions.
-  const seen = new Map<readonly EnvWord[], Set<string>>();
-  const dynamicDirectories = new Map<EnvExpansion, number>();
+  const argumentsByValue = new EnvArguments();
+  const pending: EnvReading[] = [
+    { args: argumentsByValue.prepend(argument, null), state: initial, mode: 'options' },
+  ];
+  const seen = new Set<string>();
   let expected: EnvCommand | undefined;
   for (let reading = pending.pop(); reading !== undefined; reading = pending.pop()) {
-    const { words: argv, index, state } = reading;
-    const { directory } = state;
-    let directoryId: string | number | undefined;
-    if (typeof directory === 'object') {
-      directoryId = dynamicDirectories.get(directory) ?? dynamicDirectories.size;
-      dynamicDirectories.set(directory, directoryId);
-    } else {
-      directoryId = directory;
-    }
-    const key = JSON.stringify([index, { ...state, directory: directoryId }]);
-    let seenForArgv = seen.get(argv);
-    if (seenForArgv === undefined) {
-      seenForArgv = new Set();
-      seen.set(argv, seenForArgv);
-    }
-    if (seenForArgv.has(key)) continue;
-    seenForArgv.add(key);
-    const result = readEnvCommand(reading);
+    const { args, mode, state } = reading;
+    if (args === null) return undefined;
+    const key = JSON.stringify([args.id, mode, state]);
+    if (seen.has(key)) continue;
+    seen.add(key);
+
+    if (args.absent !== undefined) pending.push({ ...reading, args: args.absent });
+    const result = readEnvWord(args, reading, argumentsByValue);
     if (result === undefined) return undefined;
-    if ('executable' in result) {
-      if (
-        expected !== undefined &&
-        (result.executable !== expected.executable || result.directory !== expected.directory)
-      ) {
-        return undefined;
-      }
-      expected =
-        expected === undefined
-          ? result
-          : { ...result, args: commonArguments(expected.args, result.args) };
+    if ('mode' in result) {
+      pending.push(result);
       continue;
     }
-    // Each successive word can fill the argument when the preceding fields disappear.
-    const { words: remainingArgv } = result;
-    let argumentIndex = result.argumentIndex;
-    for (
-      let argument = remainingArgv.at(argumentIndex);
-      ;
-      argument = remainingArgv.at(++argumentIndex)
+    if (
+      expected !== undefined &&
+      (result.executable !== expected.executable || result.directory !== expected.directory)
     ) {
-      if (argument === undefined) return undefined;
-      const state = { ...result.state };
-      recordOptionArgument(state, result.flag, argument);
-      pending.push({ words: remainingArgv, index: argumentIndex + 1, state });
-      if (!mayDisappear(argument)) break;
+      return undefined;
     }
+    expected =
+      expected === undefined
+        ? result
+        : { ...result, args: commonArguments(expected.args, result.args) };
   }
   return expected;
 }
@@ -445,7 +470,7 @@ export function readShebangInvocation(interpreterSpec: string): ShebangInvocatio
     return { shell: name, args: argument === undefined ? [] : [argument] };
   }
   // Start with the single argument the kernel supplies before the script path.
-  const command = argument === undefined ? undefined : envCommand([argument]);
+  const command = argument === undefined ? undefined : envCommand(argument);
   return command === undefined
     ? undefined
     : { shell: basename(command.executable), args: command.args };

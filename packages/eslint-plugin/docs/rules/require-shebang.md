@@ -38,16 +38,14 @@ This rule reads line 1 of the file and reports two problems:
     `=yes` and `MODE${SUFFIX}=yes`. After option processing ends, a name made only of
     expansions, as in `-- ${NAME}=yes`, is also recognized as an assignment. While options
     are still being read, an expanded name at the start of a word can introduce another
-    option, so the interpreter stays unrecognized. An expansion can fill an attached value
-    without obscuring a known option, as
-    in `--argv0=shell${SUFFIX}`. If an option argument can disappear, recognition requires all
-    readings to have usable options and the same executable operand.
-    An expansion after a statically named shell can still change split-string parsing. An
-    unquoted expansion of a set variable, even an empty one, makes an adjacent `#` literal, so
-    the suffix must be valid split-string syntax. A separating space outside quotes still lets
-    `#` start a comment.
-    An unquoted expansion before the shell name makes the interpreter unrecognized when losing
-    that field could shift which word is an option argument or the shell name.
+    option, so the interpreter stays unrecognized. An expansion can fill an attached value,
+    as in `--argv0=shell${SUFFIX}`. An expanded `--unset` value can contain an equals sign
+    even inside quotes, so it leaves the interpreter unrecognized unless env clears the
+    environment and skips unsetting.
+    An unquoted expansion of a set variable, even an empty one, makes an adjacent `#` literal.
+    An unset variable can instead make it start a comment that ends only the current split
+    string. The rule checks both readings and recognizes the interpreter when they have usable
+    options and agree on the executable operand.
 
   The space-separated long form `#!/usr/bin/env --split-string bash -eu` is reported:
   GNU env receives `--split-string bash -eu` as one option name and rejects it. GNU
@@ -183,10 +181,10 @@ The rule does not detect sourced libraries on its own.
   LF or NUL, including when the argument contains a Unicode line separator.
 - A bare CRLF shebang such as `#!/bin/dash` or `#!/usr/bin/env dash` reports
   `unrecognizedInterpreter`. Linux looks up `/bin/dash\r` directly in the first case and
-  passes `dash\r` to GNU `env` in the second. A CR in the direct interpreter path before an
-  argument also remains part of the path.
-- Recognition identifies the interpreter executable. Interpreter arguments such as `bash -c`
-  can make the interpreter run a command without reading the script.
+  passes `dash\r` to GNU `env` in the second. The diagnostic displays the carriage return as
+  `\r`. A CR in the direct interpreter path before an argument also remains part of the path.
+- Recognition identifies the executable operand. Executable lookup, working-directory
+  availability, and what the interpreter does with its arguments depend on the runtime.
 
 ## Relationship to shellcheck
 

@@ -122,13 +122,13 @@ export const requireShebang = createRule<[RequireShebangOptions], RequireShebang
         };
 
         if (text.startsWith('#!')) {
-          const shebangLine = firstLine.startsWith(BOM) ? firstLine.slice(1) : firstLine;
           const shell = shebangShell(text.slice('#!'.length));
           if (shell === undefined || !RECOGNIZED_SHELLS.has(shell)) {
+            const [shebangLine] = text.split('\n', 1);
             context.report({
               loc,
               messageId: 'unrecognizedInterpreter',
-              data: { shebang: shebangLine.trimEnd() },
+              data: { shebang: shebangLine.replaceAll('\r', '\\r').trimEnd() },
             });
           }
           return;
