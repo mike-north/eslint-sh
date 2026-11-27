@@ -104,9 +104,6 @@ interface EnvExpansion {
 
 type EnvWord = string | EnvExpansion;
 
-/** A single argument whose value depends on the environment. @internal */
-export const DYNAMIC_SHEBANG_ARGUMENT = Symbol('dynamic shebang argument');
-
 interface EnvSplitWord {
   readonly word: EnvWord;
   /** An unset expansion can remove this field or turn the rest into a comment. */
@@ -239,8 +236,8 @@ export class EnvReadBudget {
   }
 }
 
-function shellArgument(word: EnvWord): string | typeof DYNAMIC_SHEBANG_ARGUMENT {
-  return typeof word === 'string' ? word : DYNAMIC_SHEBANG_ARGUMENT;
+function shellArgument(word: EnvWord): string | null {
+  return typeof word === 'string' ? word : null;
 }
 
 /** Intern argument suffixes by value so a split can reuse its outer tail. */
@@ -250,7 +247,7 @@ class EnvArguments {
   private readonly argumentsByValue = new Map<string, EnvArgument>();
   private readonly splits = new Map<string, readonly EnvSplitWord[] | undefined>();
   private readonly shellSuffixes = new Map<EnvArgument, number>();
-  private readonly shellIdsByArgument = new Map<ShebangArgument, Map<number, number>>();
+  private readonly shellIdsByArgument = new Map<string | null, Map<number, number>>();
   private nextShellId = 2;
 
   constructor(budget: EnvReadBudget) {
@@ -434,7 +431,7 @@ function shellArguments(
   tail: EnvArgument | null,
   budget: EnvReadBudget,
 ): ShebangInvocation['args'] {
-  const shellArgs: ShebangArgument[] = [];
+  const shellArgs: (string | null)[] = [];
   for (let arg = tail; arg !== null; arg = arg.next) {
     budget.charge(arg.size + 1);
     if (arg.absent !== undefined) {
@@ -519,11 +516,15 @@ function readEnvCommand(argument: string, budget: EnvReadBudget): ShebangInvocat
   let expected: EnvCommand | undefined;
   let argsAgree = true;
   let argv0Overridden = false;
+  let chdirRequested = false;
   for (let reading = pending.pop(); reading !== undefined; reading = pending.pop()) {
     budget.charge(1);
     const { args, mode } = reading;
     let { state } = reading;
     if (args === null) return undefined;
+    // Record use of -C independently of the effective directory. A later
+    // override or a merged reading can erase the directory's earlier value.
+    chdirRequested ||= mode === '-C' || mode === '--chdir';
     const key = JSON.stringify([
       args.id,
       mode,
@@ -564,6 +565,7 @@ function readEnvCommand(argument: string, budget: EnvReadBudget): ShebangInvocat
   if (expected === undefined) return undefined;
   return {
     shell: basename(expected.executable),
+    ...(chdirRequested ? { chdirRequested: true } : {}),
     ...(argv0Overridden ? { argv0Overridden: true } : {}),
     // Startup credit needs the whole argument list. Once readings disagree,
     // later readings cannot recover it.
@@ -571,16 +573,15 @@ function readEnvCommand(argument: string, budget: EnvReadBudget): ShebangInvocat
   };
 }
 
-/** A static or dynamic argument, or null where the remaining argv is uncertain. @internal */
-export type ShebangArgument = string | typeof DYNAMIC_SHEBANG_ARGUMENT | null;
-
 /** An interpreter selected from the kernel header. @internal */
 export interface ShebangInvocation {
   readonly shell: string;
+  /** GNU env requested a directory change in at least one reading. */
+  readonly chdirRequested?: true;
   /** GNU env can change the executable's startup identity independently of its path. */
   readonly argv0Overridden?: true;
-  /** Arguments before the kernel-supplied script path. */
-  readonly args: readonly ShebangArgument[];
+  /** Arguments before the kernel-supplied script path. Null marks uncertainty. */
+  readonly args: readonly (string | null)[];
 }
 
 /** Apply the kernel's LF, NUL, and blank handling to the physical header. @internal */

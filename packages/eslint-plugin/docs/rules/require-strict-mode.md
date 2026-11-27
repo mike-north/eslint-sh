@@ -138,9 +138,9 @@ throw a configuration error naming the shared binding when either rule loads for
     the rule reads the resulting shell arguments. This also handles GNU env options before the
     shell, unambiguous long-option abbreviations, and nested splits of static arguments.
     An unquoted carriage return in a split string separates arguments like a space.
-  - `#!/bin/bash -eu`: the kernel passes everything after the interpreter as **one** argument, so
-    exactly one flag word is read. `#!/bin/bash -e -u` arrives as the single argument `-e -u`,
-    which the shell rejects, so it counts as nothing.
+  - `#!/bin/bash -eu`: the kernel passes everything after the interpreter as **one** argument.
+    The shared option reader counts the recognized prefix of that argument. In
+    `#!/bin/bash -e -u`, it reads `-e` before the space in the single argument.
   - `#!/usr/bin/env bash -e` counts as nothing. Without `-S`, Linux passes `bash -e` to `env` as
     one command name.
 
@@ -154,29 +154,17 @@ option when invoked through a kernel shebang. GNU's equals form
 `#!/usr/bin/env --split-string=bash -eu` receives credit; macOS env does not support that long
 option. Use an absolute env path and `-S` for both systems. A carriage return retained in a
 direct shell flag or inside a quoted split-string flag is passed as part of the argument.
-The rule credits startup options only when the interpreter selects the script path appended
-by the kernel. An earlier script operand, a command string selected by `-c`, or standard input
-selected by `-s` supplies different input.
+The same option parser used on `origin/main` reads the resolved arguments for every interpreter.
+An uncertain argument ends option reading and preserves the changes it already read. GNU env
+`-C` and `--chdir` can redirect a relative script path. GNU env `-a` and `--argv0` can
+change startup identity. If any reading uses one of these options, the rule withholds
+startup-option credit.
 
-The startup reader uses a closed grammar for Bash 5.3, dash 0.5.12 with `pipefail` support,
-ksh93, mksh, and Zsh 5.9. It covers supported short clusters, exact `-o` names, and listed long
-options such as Bash's leading `--posix`. Bash also supports `-O extglob` and a single filename
-after `--rcfile` or `--init-file` for a noninteractive script. Ksh93, mksh, and Zsh consume an
-attached name in `-opipefail`. Bash and dash take the name from the next argument and continue
-reading the cluster. Zsh supports `+-name` for named options. Ksh93 uses `--name` for that form.
-
-For generic `sh`, Bash and dash must agree to add startup credit. Their shared grammar includes
-`sh -euo pipefail`, `sh -epu`, and `sh -eu +i`. When the two readings disagree or the reader
-cannot interpret a startup spelling, the rule keeps the original reader's credit. This preserves
-the strict flags in `sh -euV` and `sh -eu +V` when `sh` resolves to dash.
-For Bash, dash, and `sh`, a lone `+` allows option parsing to continue. In ksh93, mksh, and Zsh,
-it ends option parsing. An operand left after an option terminator selects a different script.
-
-A known startup rejection or selection of another input blocks startup credit. Mode-changing
-switches and recognized compatibility names such as ksh93's `pipe_fail`, `pipe-fail`, and
-`--pipe` can preserve legacy credit. Dash's named `emacs` and `vi` settings can retain credit
-when applied in the script. GNU env `-a` and `--argv0` can change how the shell interprets
-its arguments and withhold startup-option credit. The Bats runner uses its own argument grammar.
+**Known limitations, as on `origin/main`.** The shared parser can preserve a strict prefix
+when dash rejects `-O extglob`, when ksh93 clears errexit with `--noerrexit`, and when Bash
+`-t` or BusyBox `sh -o nolog` prevents the body from running. It can also report on valid
+startup-only spellings such as Bash's leading `--posix`. The shared fixer spells `notify`
+as `-b`, which Zsh rejects in a `set` statement.
 
 ```js
 // eslint.config.js
