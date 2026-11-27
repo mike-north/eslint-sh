@@ -14,7 +14,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { shebangShell } from '../src/rules/shebang-interpreter.js';
+import { readShebangInvocation, shebangShell } from '../src/rules/shebang-interpreter.js';
 import { verifyShell } from './helpers.js';
 
 function supportsGnuEnv(version: string): boolean {
@@ -637,6 +637,43 @@ describe('shebangShell: env spellings', () => {
     expectStrictShebang(argument(8), 'posix', DASH_STRICT_BODY, true);
     const repetitions = 128;
     expectBoundedEnvReading(argument(repetitions), 48 * repetitions, 'dash');
+  }, 10_000);
+
+  it('shares the trailing arguments of distinct conditional split readings', () => {
+    const argument = (count: number, dynamic: boolean): string =>
+      '-S ' +
+      Array.from({ length: count }, (_, index) => {
+        const name = 'X' + String(index);
+        const value = dynamic ? '${' + name + '}' : name;
+        return "-S '-a " + value + "#x /bin/dash' ";
+      }).join('') +
+      '/bin/dash';
+    const run = runGnuShebang(argument(8, true), "printf 'OK\\n'\n");
+    if (run !== undefined) expect(run).toMatchObject({ status: 0, stdout: 'OK\n' });
+
+    // Count entries appended to work lists and argv arrays. An eager argv
+    // copy for each completed reading exhausts this budget before returning.
+    const entries = (header: string, budget: number): number => {
+      let count = 0;
+      const push = Array.prototype.push;
+      Array.prototype.push = function (this: unknown[], ...items: unknown[]): number {
+        count += items.length;
+        if (count > budget) throw new Error('GNU env reader exceeded its argument entry budget');
+        return push.apply(this, items);
+      };
+      let invocation;
+      try {
+        invocation = readShebangInvocation('/usr/bin/env ' + header);
+      } finally {
+        Array.prototype.push = push;
+      }
+      expect(invocation?.shell).toBe('dash');
+      return count;
+    };
+    const repetitions = 2_048;
+    const control = entries(argument(repetitions, false), 32 * repetitions);
+    const branching = entries(argument(repetitions, true), 4 * control);
+    expect(branching).toBeLessThanOrEqual(4 * control);
   }, 10_000);
 
   it('merges a conditional change to the current directory with the unchanged directory', () => {

@@ -198,7 +198,7 @@ interface EnvOptions {
 interface EnvCommand {
   readonly executable: string;
   readonly directory: EnvOptions['directory'];
-  readonly args: ShebangInvocation['args'];
+  readonly args: EnvArgument | null;
 }
 
 interface EnvArgument {
@@ -210,11 +210,18 @@ interface EnvArgument {
   readonly absent: EnvArgument | null | undefined;
 }
 
+function shellArgument(word: EnvWord): string | typeof DYNAMIC_SHEBANG_ARGUMENT {
+  return typeof word === 'string' ? word : DYNAMIC_SHEBANG_ARGUMENT;
+}
+
 /** Intern argument suffixes by value so a split can reuse its outer tail. */
 class EnvArguments {
   private readonly wordsByValue = new Map<string, number>();
   private readonly argumentsByValue = new Map<string, EnvArgument>();
   private readonly splits = new Map<string, readonly EnvSplitWord[] | undefined>();
+  private readonly shellSuffixes = new Map<EnvArgument, number>();
+  private readonly shellIdsByArgument = new Map<ShebangArgument, Map<number, number>>();
+  private nextShellId = 2;
 
   prepend(word: EnvWord, next: EnvArgument | null, absent?: EnvArgument | null): EnvArgument {
     const wordKey = JSON.stringify(word);
@@ -238,6 +245,38 @@ class EnvArguments {
       args = this.prepend(word, args, omit === 'split' ? tail : omit === 'word' ? args : undefined);
     }
     return args;
+  }
+
+  /** Intern the shell's view of each shared suffix once, without flattening it. */
+  shellSuffixId(tail: EnvArgument | null): number {
+    const pending: EnvArgument[] = [];
+    let id = 0;
+    for (let arg = tail; arg !== null; arg = arg.next) {
+      if (arg.absent !== undefined) {
+        id = 1; // The remaining argv can change length.
+        break;
+      }
+      const cached = this.shellSuffixes.get(arg);
+      if (cached !== undefined) {
+        id = cached;
+        break;
+      }
+      pending.push(arg);
+    }
+    for (let index = pending.length - 1; index >= 0; index--) {
+      const arg = pending[index];
+      const value = shellArgument(arg.word);
+      let idsByTail = this.shellIdsByArgument.get(value);
+      if (idsByTail === undefined) {
+        idsByTail = new Map();
+        this.shellIdsByArgument.set(value, idsByTail);
+      }
+      const suffix = id;
+      id = idsByTail.get(suffix) ?? this.nextShellId++;
+      idsByTail.set(suffix, id);
+      this.shellSuffixes.set(arg, id);
+    }
+    return id;
   }
 }
 
@@ -336,16 +375,19 @@ function readEnvOperand(
     return { args: next, state, mode: 'assignments' };
   }
   if (typeof word !== 'string') return undefined;
+  return { executable: word, directory: state.directory, args: next };
+}
 
+function shellArguments(tail: EnvArgument | null): ShebangInvocation['args'] {
   const shellArgs: ShebangArgument[] = [];
-  for (let arg = next; arg !== null; arg = arg.next) {
+  for (let arg = tail; arg !== null; arg = arg.next) {
     if (arg.absent !== undefined) {
       shellArgs.push(null);
       break;
     }
-    shellArgs.push(typeof arg.word === 'string' ? arg.word : DYNAMIC_SHEBANG_ARGUMENT);
+    shellArgs.push(shellArgument(arg.word));
   }
-  return { executable: word, directory: state.directory, args: shellArgs };
+  return shellArgs;
 }
 
 function readEnvArgument(
@@ -392,18 +434,7 @@ function readEnvWord(
   return readEnvArgument(args, state, mode, argumentsByValue);
 }
 
-function commonArguments(
-  first: ShebangInvocation['args'],
-  second: ShebangInvocation['args'],
-): ShebangInvocation['args'] {
-  let index = 0;
-  while (index < first.length && index < second.length && first[index] === second[index]) index++;
-  return index === first.length && index === second.length
-    ? first
-    : [...first.slice(0, index), null];
-}
-
-function envCommand(argument: string): EnvCommand | undefined {
+function envCommand(argument: string): ShebangInvocation | undefined {
   const initial: EnvOptions = {
     ignoreEnvironment: false,
     invalidUnset: false,
@@ -418,6 +449,7 @@ function envCommand(argument: string): EnvCommand | undefined {
   // cursor so the suffix can erase their differences with an overwrite.
   const seen = new Map<string, EnvOptions['directory']>();
   let expected: EnvCommand | undefined;
+  let argsAgree = true;
   for (let reading = pending.pop(); reading !== undefined; reading = pending.pop()) {
     const { args, mode } = reading;
     let { state } = reading;
@@ -441,18 +473,26 @@ function envCommand(argument: string): EnvCommand | undefined {
       pending.push(result);
       continue;
     }
-    if (
-      expected !== undefined &&
-      (result.executable !== expected.executable || result.directory !== expected.directory)
-    ) {
+    if (expected === undefined) {
+      expected = result;
+      continue;
+    }
+    if (result.executable !== expected.executable || result.directory !== expected.directory) {
       return undefined;
     }
-    expected =
-      expected === undefined
-        ? result
-        : { ...result, args: commonArguments(expected.args, result.args) };
+    if (argsAgree && expected.args !== result.args) {
+      argsAgree =
+        argumentsByValue.shellSuffixId(expected.args) ===
+        argumentsByValue.shellSuffixId(result.args);
+    }
   }
-  return expected;
+  if (expected === undefined) return undefined;
+  return {
+    shell: basename(expected.executable),
+    // Startup credit needs the whole argument list. Once readings disagree,
+    // later readings cannot recover it.
+    args: argsAgree ? shellArguments(expected.args) : [null],
+  };
 }
 
 /** A static or dynamic argument, or null where the remaining argv is uncertain. @internal */
@@ -498,10 +538,7 @@ export function readShebangInvocation(interpreterSpec: string): ShebangInvocatio
     return { shell: name, args: argument === undefined ? [] : [argument] };
   }
   // Start with the single argument the kernel supplies before the script path.
-  const command = argument === undefined ? undefined : envCommand(argument);
-  return command === undefined
-    ? undefined
-    : { shell: basename(command.executable), args: command.args };
+  return argument === undefined ? undefined : envCommand(argument);
 }
 
 /** The interpreter basename, independent of its arguments. @internal */
