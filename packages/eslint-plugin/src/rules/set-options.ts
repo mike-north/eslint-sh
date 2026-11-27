@@ -135,7 +135,7 @@ const BASH_SHOPT_NAMES = new Set(
   ).split(' '),
 );
 
-type StartupShell = 'bash' | 'dash' | 'sh' | 'posix' | 'zsh';
+type StartupShell = 'bash' | 'dash' | 'sh' | 'posix' | 'ksh' | 'zsh';
 
 // Shared startup spellings for shells without a dedicated option table.
 const POSIX_STARTUP_FLAGS = 'abCefmnuvx';
@@ -295,6 +295,7 @@ function startupOptionChanges(
   const generic = shell !== 'bash' && shell !== 'dash';
   const portableFlags = shell === 'zsh' ? 'enuvx' : POSIX_STARTUP_FLAGS;
   const portableNames = shell === 'zsh' ? ZSH_STARTUP_NAMES : POSIX_STARTUP_NAMES;
+  const supportsPipefail = shell === 'ksh' || shell === 'zsh';
   let index = 0;
   let readsStdin = false;
   let dynamicRcfile = false;
@@ -336,7 +337,7 @@ function startupOptionChanges(
           if (!BASH_SHOPT_NAMES.has(name)) return [];
         } else {
           const supported = generic
-            ? portableNames.has(name)
+            ? portableNames.has(name) || (supportsPipefail && name === 'pipefail')
             : shell === 'bash'
               ? Object.hasOwn(SET_OPTION_FLAGS, name)
               : DASH_STARTUP_OPTIONS.has(name);
@@ -404,7 +405,14 @@ export function shebangOptionChanges(text: string): readonly SetOptionChange[] {
   }
   const { shell, args } = invocation;
   if (shell === 'bats') return [];
-  if (shell === 'bash' || shell === 'dash' || shell === 'sh' || shell === 'zsh') {
+  if (shell === 'mksh') return startupOptionChanges(args, 'ksh');
+  if (
+    shell === 'bash' ||
+    shell === 'dash' ||
+    shell === 'sh' ||
+    shell === 'ksh' ||
+    shell === 'zsh'
+  ) {
     return startupOptionChanges(args, shell);
   }
   return startupOptionChanges(args, 'posix');

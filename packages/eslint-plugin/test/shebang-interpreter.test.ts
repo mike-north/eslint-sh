@@ -773,6 +773,14 @@ describe('shebangShell: env spellings', () => {
     expectStrictShebang('-S bats -eu', 'bash', DASH_STRICT_BODY, false, ['errexit', 'nounset']);
   });
 
+  it.each(['ksh', 'mksh', 'zsh'])('keeps startup pipefail credit for %s', (shell) => {
+    expectStrictShebang('-S ' + shell + ' -euo pipefail', 'bash', DASH_STRICT_BODY, true, [
+      'errexit',
+      'nounset',
+      'pipefail',
+    ]);
+  });
+
   it.each([
     ['\v', '\\v'],
     ['\f', '\\f'],

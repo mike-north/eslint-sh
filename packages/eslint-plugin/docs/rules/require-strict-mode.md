@@ -161,7 +161,8 @@ flags when the shell selects the script path appended by the kernel. An earlier 
 a command string selected by `-c`, or standard input selected by `-s` supplies different input.
 The startup tables follow Bash 5.3 and dash 0.5.12 with `pipefail` support. For `sh` and other
 recognized interpreter names, the reader accepts a conservative subset of startup options and
-requires the kernel-appended script to be the input. Unsupported flags invalidate credit.
+requires the kernel-appended script to be the input. For `ksh`, `mksh`, and `zsh`, that subset
+includes `-o pipefail`. Unsupported flags invalidate credit.
 For dash-style `sh -euV` or `sh -euI`, the preceding portable flags count if the remaining
 arguments are valid and keep this file as input. The Bats runner uses its own argument grammar.
 The reader gives neither `vi` nor `emacs` startup credit for scripts. A quoted expansion can
