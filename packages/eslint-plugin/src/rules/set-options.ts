@@ -458,16 +458,34 @@ export function formatSetCommand(options: readonly string[]): string {
   return words.join(' ');
 }
 
-interface StartupReading {
+interface StartupCredit {
   readonly enabled: ReadonlySet<string>;
   readonly legacyOnly: boolean;
 }
 
-/** A valid prefix alone cannot prove what the interpreter does with the file. */
-function startupReading(
-  args: readonly ShebangArgument[],
+type StartupReading = StartupCredit | 'unknown' | 'blocked';
+
+function unmodeledStartupName(
   shell: StartupShell,
-): StartupReading | undefined {
+  name: string,
+  long: boolean,
+): 'unknown' | 'blocked' {
+  if (shell === 'bash' || shell === 'dash') return 'blocked';
+  if (shell === 'ksh' && (name === 'no-noglob' || name === 'no-noclobber' || name === 'stdin'))
+    return 'blocked';
+  if (shell === 'zsh') {
+    if (!long && (name === 'keyword' || name === 'no-errexit')) return 'blocked';
+    if (name.replaceAll(/[-_]/gu, '').length < 2) return 'blocked';
+  }
+  return 'unknown';
+}
+
+function isStartupOperand(arg: ShebangArgument | undefined): boolean {
+  return typeof arg === 'string' && !arg.startsWith('-') && !arg.startsWith('+');
+}
+
+/** A valid prefix alone cannot prove what the interpreter does with the file. */
+function startupReading(args: readonly ShebangArgument[], shell: StartupShell): StartupReading {
   const enabled = new Set<string>();
   const korn = shell === 'ksh' || shell === 'mksh';
   const longOptionSigns = ATTACHED_STARTUP_NAMES[shell];
@@ -488,7 +506,7 @@ function startupReading(
       index++;
       if (flag === 'init-file' || flag === 'rcfile') {
         const filename = args.at(index++);
-        if (typeof filename !== 'string' && filename !== DYNAMIC_SHEBANG_ARGUMENT) return;
+        if (typeof filename !== 'string' && filename !== DYNAMIC_SHEBANG_ARGUMENT) return 'blocked';
         rcfile = true;
       }
       if (flag === 'restricted') {
@@ -501,7 +519,7 @@ function startupReading(
 
   while (index < args.length) {
     const arg = args[index++];
-    if (typeof arg !== 'string') return;
+    if (typeof arg !== 'string') return 'blocked';
     if (shell === 'ksh' && (arg === '-' || arg === '+')) {
       enabled.delete('xtrace');
       enabled.delete('verbose');
@@ -511,11 +529,11 @@ function startupReading(
     if ((shell === 'ksh' && arg === '++') || (shell === 'zsh' && arg === '+-')) break;
     if (arg === '+') {
       if (shell === 'mksh' || shell === 'zsh') break;
-      if (shell === 'posix') return;
+      if (shell === 'posix') return 'unknown';
       continue;
     }
     const sign = arg[0];
-    if (sign !== '-' && sign !== '+') return;
+    if (sign !== '-' && sign !== '+') return 'blocked';
     const enable = sign === '-';
     const flags = arg.slice(1);
     let endOptions = false;
@@ -526,18 +544,24 @@ function startupReading(
       if (flag === 'o' || (shell === 'bash' && flag === 'O') || long) {
         const inline = longOptionSigns === undefined ? '' : flags.slice(offset + 1);
         const name = long ? inline : inline || args.at(index++);
-        if (typeof name !== 'string') return;
+        if (typeof name !== 'string') return 'blocked';
         if (flag === 'O') {
-          if (!BASH_SHOPT_NAMES.has(name)) return;
+          if (!BASH_SHOPT_NAMES.has(name)) return 'blocked';
           legacyOnly ||= name !== 'extglob';
           continue;
         }
         change = namedStartupOption(shell, name, enable, long);
         if (longOptionSigns !== undefined) offset = flags.length;
+        if (change === undefined) {
+          // -o consumes exactly one name. A following operand selects another
+          // script regardless of whether the shell accepts that name.
+          if (!long && isStartupOperand(args.at(index))) return 'blocked';
+          return unmodeledStartupName(shell, name, long);
+        }
       } else if (flag === 'c') {
-        return;
+        return 'blocked';
       } else if (flag === 's') {
-        if (shell === 'posix') return;
+        if (shell === 'posix') return 'blocked';
         readsStdin = shell === 'bash' || enable;
         continue;
       } else if (flag === 'i' && shell !== 'posix') {
@@ -545,7 +569,7 @@ function startupReading(
         legacyOnly ||= enable;
         continue;
       } else if (flag === 'r' && shell !== 'dash' && shell !== 'posix') {
-        if (!enable && restricted) return;
+        if (!enable && restricted) return shell === 'bash' ? 'blocked' : 'unknown';
         restricted ||= enable;
         legacyOnly = true;
         continue;
@@ -554,7 +578,10 @@ function startupReading(
           endOptions = true;
           break;
         }
-        if (invariantZshLettersOnly && !'Caemnptuvx'.includes(flag)) return;
+        if (invariantZshLettersOnly && !'Caemnptuvx'.includes(flag)) {
+          if (offset === flags.length - 1 && isStartupOperand(args.at(index))) return 'blocked';
+          return 'unknown';
+        }
         if (flag === 'b') {
           endOptions = true;
           continue;
@@ -571,15 +598,15 @@ function startupReading(
             continue;
           }
         }
-        if (shell === 'posix' && !POSIX_STARTUP_FLAGS.includes(flag)) return;
-        if (shell === 'ksh' && !KSH_STARTUP_FLAGS.includes(flag)) return;
-        if (shell === 'mksh' && !MKSH_STARTUP_FLAGS.includes(flag)) return;
+        if (shell === 'posix' && !POSIX_STARTUP_FLAGS.includes(flag)) return 'unknown';
+        if (shell === 'ksh' && !KSH_STARTUP_FLAGS.includes(flag)) return 'blocked';
+        if (shell === 'mksh' && !MKSH_STARTUP_FLAGS.includes(flag)) return 'blocked';
         const option =
           shell === 'dash' ? DASH_STARTUP_NAMES.get(flag) : OPTION_NAME_BY_FLAG.get(flag);
         if (option === undefined && korn) continue;
         if (option !== undefined) change = { option, enable };
       }
-      if (change === undefined) return;
+      if (change === undefined) return flag === 'l' ? 'unknown' : 'blocked';
       legacyOnly ||= change.legacyOnly === true;
       const { option, enable: on } = change;
       if (option === 'stdin') {
@@ -587,7 +614,7 @@ function startupReading(
         continue;
       }
       if (option === 'restricted') {
-        if (!on && restricted) return;
+        if (!on && restricted) return 'unknown';
         restricted ||= on;
         legacyOnly = true;
         continue;
@@ -627,12 +654,12 @@ function startupReading(
     if (endOptions) break;
   }
   // An explicit remaining operand takes the place of the path from the kernel.
-  if (readsStdin || (interactive && rcfile) || index < args.length) return;
+  if (readsStdin || (interactive && rcfile) || index < args.length) return 'blocked';
   if (braceExpansionMasked) enabled.delete('braceexpand');
   return { enabled, legacyOnly };
 }
 
-/** The original shebang reader supplies candidates for legacy-only readings. */
+/** The original shebang reader supplies credit when startup syntax is unknown. */
 function legacyStartupCredit(text: string): ReadonlySet<string> {
   const end = text.search(/\r?\n|\r/u);
   const [interpreter = '', ...rest] = text
@@ -674,8 +701,8 @@ function startupReadings(shell: string, args: readonly ShebangArgument[]) {
 }
 
 /**
- * Credit startup options only after validating which script the shell reads.
- * Mode-changing and compatibility spellings can preserve proven legacy credit.
+ * Add credit only for a validated startup of this file. Unknown syntax keeps
+ * the original reader's credit. A known rejection or alternate input blocks it.
  *
  * @internal
  */
@@ -684,13 +711,25 @@ export function shebangOptionChanges(text: string): readonly SetOptionChange[] {
   const invocation = readShebangInvocation(text.slice(2));
   if (invocation === undefined || invocation.argv0Overridden === true) return [];
   const readings = startupReadings(invocation.shell, invocation.args);
-  const first = readings[0];
-  if (first === undefined) return [];
-  const legacy = readings.some((reading) => reading?.legacyOnly === true)
+  if (readings.every((reading) => reading === 'blocked')) return [];
+  const validated = readings.filter((reading) => typeof reading !== 'string');
+  const first = validated[0];
+  // For sh, disagreement between the possible implementations calls for the
+  // same legacy fallback as a spelling outside the closed grammar.
+  if (
+    validated.length !== readings.length ||
+    validated.some(
+      ({ enabled }) =>
+        enabled.size !== first.enabled.size ||
+        [...enabled].some((option) => !first.enabled.has(option)),
+    )
+  ) {
+    return [...legacyStartupCredit(text)].map((option) => ({ option, enable: true }));
+  }
+  const legacy = validated.some((reading) => reading.legacyOnly)
     ? legacyStartupCredit(text)
     : undefined;
   return [...first.enabled]
-    .filter((option) => readings.every((reading) => reading?.enabled.has(option) === true))
     .filter((option) => legacy === undefined || legacy.has(option))
     .map((option) => ({ option, enable: true }));
 }

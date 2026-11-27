@@ -165,18 +165,18 @@ after `--rcfile` or `--init-file` for a noninteractive script. Ksh93, mksh, and 
 attached name in `-opipefail`. Bash and dash take the name from the next argument and continue
 reading the cluster. Zsh supports `+-name` for named options. Ksh93 uses `--name` for that form.
 
-For `sh`, the reader uses options both Bash and dash accept and apply to the script.
-This includes the strict options in `sh -euo pipefail` and the portable flags in `sh -epu`
-or `sh -eu +i`. Dash-specific `I` and `V` flags require a shebang that names dash.
+For generic `sh`, Bash and dash must agree to add startup credit. Their shared grammar includes
+`sh -euo pipefail`, `sh -epu`, and `sh -eu +i`. When the two readings disagree or the reader
+cannot interpret a startup spelling, the rule keeps the original reader's credit. This preserves
+the strict flags in `sh -euV` and `sh -eu +V` when `sh` resolves to dash.
 For Bash, dash, and `sh`, a lone `+` allows option parsing to continue. In ksh93, mksh, and Zsh,
 it ends option parsing. An operand left after an option terminator selects a different script.
 
-Mode-changing and compatibility spellings preserve only previously recognized flags whose
-effects the reader can verify. Examples include ksh93's `pipe_fail`, `pipe-fail`, and `--pipe`,
-editing-mode switches, and changes to privileged or restricted mode. The reader credits dash's
-named `emacs` and `vi` settings when they apply to the script. GNU env `-a` and `--argv0`
-can change how the shell interprets its arguments and withhold startup-option credit. The Bats
-runner uses its own argument grammar.
+A known startup rejection or selection of another input blocks startup credit. Mode-changing
+switches and recognized compatibility names such as ksh93's `pipe_fail`, `pipe-fail`, and
+`--pipe` can preserve legacy credit. Dash's named `emacs` and `vi` settings can retain credit
+when applied in the script. GNU env `-a` and `--argv0` can change how the shell interprets
+its arguments and withhold startup-option credit. The Bats runner uses its own argument grammar.
 
 ```js
 // eslint.config.js

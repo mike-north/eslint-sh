@@ -174,7 +174,7 @@ function differentialArguments(shell: 'bash' | 'dash' | 'sh'): DifferentialHeade
     '-eu ""',
     '-eu -c "printf command"',
     '-eu -s',
-    '-euB',
+    shell === 'sh' ? '-euB -c ":"' : '-euB',
   ];
   const startup =
     shell === 'bash'
@@ -488,6 +488,13 @@ const startupRegressions = [
     false,
   ],
   [
+    'ksh93 rejection of a double-negated name blocks a legacy strict prefix',
+    'ksh',
+    '-S ./ksh -eu -o no-noglob',
+    'errexit nounset',
+    false,
+  ],
+  [
     'Bash cannot reverse a restricted short option',
     'bash',
     '-S ./bash -r +r -eu',
@@ -498,6 +505,13 @@ const startupRegressions = [
     'Bash cannot reverse a restricted long option',
     'bash',
     '-S ./bash --restricted -eu +r',
+    'errexit nounset',
+    false,
+  ],
+  [
+    'Bash restriction reversal blocks a legacy strict prefix',
+    'bash',
+    '-S ./bash -eu -r +r',
     'errexit nounset',
     false,
   ],
@@ -590,6 +604,35 @@ it.each(startupRegressions)('%s', (_name, shell, argument, required, expected) =
 });
 
 it.each([
+  ['Zsh restricted reversal keeps the strict prefix', 'zsh', '-eu -r +r', ['errexit', 'nounset']],
+  [
+    'Zsh no_badpattern keeps brace expansion',
+    'zsh',
+    '-o braceexpand -o no_badpattern',
+    ['braceexpand'],
+  ],
+  ['Zsh extended_glob keeps noglob', 'zsh', '-o noglob -o extended_glob', ['noglob']],
+  ['dash reached as sh keeps strict flags in -euV', 'sh', '-euV', ['errexit', 'nounset']],
+  ['dash reached as sh keeps strict flags before +V', 'sh', '-eu +V', ['errexit', 'nounset']],
+] as const)('%s', (_name, shell, flags, options) => {
+  const argument = `-S ./${shell} ${flags}`;
+  const executable = startupExecutable(shell === 'sh' ? 'dash' : shell);
+  if (gnuEnv !== undefined && executable !== undefined) {
+    const directory = mkdtempSync(join(tmpdir(), 'startup-legacy-regression-'));
+    try {
+      const observed = observedStartupOptions(gnuEnv, argument, executable, shell, directory);
+      for (const option of options) expect(observed, argument).toContain(option);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  }
+  expectStrictShebang(argument, shell === 'sh' ? 'posix' : 'bash', ':\n', true, options);
+  expect(
+    applySetOptionChanges(new Set(), shebangOptionChanges('#!/usr/bin/env ' + argument)),
+  ).toEqual(mainStartupCredit(argument));
+});
+
+it.each([
   ['-S ./ksh -eu -o pipe_fail', 'bash', ['pipefail']],
   ['-S ./ksh --pipe -eu', 'bash', ['errexit', 'nounset']],
   ['--split-s=./dash -eu -o vi', 'posix', ['errexit', 'nounset', 'vi']],
@@ -617,7 +660,21 @@ it('keeps portable ash credit within the legacy grammar', () => {
   expectStrictShebang('--split-s=ash -eu', 'posix', ':\n', false, ['errexit', 'nounset']);
 });
 
-function generatedStartupArguments(shell: string): string[] {
+function nativeStartupNames(executable: string): string[] {
+  const run = spawnSync(executable, ['-c', 'set -o'], {
+    encoding: 'utf8',
+    env: nativeEnvironment,
+    stdio: ['ignore', 'pipe', 'pipe'],
+    timeout: 2_000,
+  });
+  expect(run.error).toBeUndefined();
+  expect(run.status).toBe(0);
+  const names = [...run.stdout.matchAll(/([\w-]+)\s+(?:on|off)(?=\s|$)/gu)].map(([, name]) => name);
+  expect(names.length).toBeGreaterThan(0);
+  return names;
+}
+
+function generatedStartupArguments(shell: string, nativeNames: readonly string[]): string[] {
   let seed = 0x9c30b17;
   function choose<T>(choices: readonly T[]): T {
     seed = (Math.imul(seed, 1_664_525) + 1_013_904_223) >>> 0;
@@ -654,6 +711,7 @@ function generatedStartupArguments(shell: string): string[] {
     '-eu -o no-errexit',
     '-eu --no-errexit',
     '-r +r -eu',
+    '-eu -r +r',
     '--restricted -eu +r',
     '-eu +r',
     '-eu -r',
@@ -661,6 +719,7 @@ function generatedStartupArguments(shell: string): string[] {
     '-eu +i',
     '-eu -i',
     '-euV',
+    '-eu +V',
     '-euI',
     '+B +o posix',
     '-B -o posix',
@@ -706,11 +765,28 @@ function generatedStartupArguments(shell: string): string[] {
   } else if (shell === 'dash') {
     classes.push('-Ca -I -b', '-eu -s +s');
   } else if (shell === 'ksh') {
-    classes.push('-h -H -o functrace', '+B +o posix -B', '-eu -G');
+    classes.push(
+      '-h -H -o functrace',
+      '+B +o posix -B',
+      '-eu -G',
+      '-eu -o mark-dirs',
+      '-eu -o pipe',
+      '-eu -o no_pipefail',
+      '-eu -o no-noglob',
+    );
   } else if (shell === 'mksh') {
-    classes.push('-h -o physical', '-eu -X');
+    classes.push('-h -o physical', '-eu -X', '-eu -o inherit_xtrace', '-eu -o vi_esccomplete');
   } else if (shell === 'zsh') {
-    classes.push('-CFa -57', '-k -w -t', '+IK', '-o hash_cmds', '-o noclobber', '-o allexport');
+    classes.push(
+      '-CFa -57',
+      '-k -w -t',
+      '+IK',
+      '-o hash_cmds',
+      '-o noclobber',
+      '-o allexport',
+      '-o braceexpand -o no_badpattern',
+      '-o noglob -o extended_glob',
+    );
   }
   const result = classes.flatMap((flags) => [
     '-S ./' + shell + ' ' + flags,
@@ -718,6 +794,15 @@ function generatedStartupArguments(shell: string): string[] {
   ]);
   for (const argv0 of ['-a sh', '-ash', '--argv0=sh', '--argv0 sh', '--argv0=']) {
     result.push(choose(forms)(argv0 + ' ./' + shell + ' -euo pipefail'));
+  }
+  for (const name of nativeNames) {
+    const variants =
+      shell === 'zsh'
+        ? [name, name.toUpperCase(), name.slice(0, 2) + '_' + name.slice(2)]
+        : [name, name.replaceAll('-', '_'), name.replaceAll('_', '-')];
+    for (const spelling of new Set(variants)) {
+      result.push('-S ./' + shell + ' -eu -o ' + spelling);
+    }
   }
   return [...new Set(result)];
 }
@@ -736,19 +821,26 @@ function mainStartupCredit(argument: string): ReadonlySet<string> {
 }
 
 it.skipIf(gnuEnv === undefined)(
-  'retains native-backed main startup credit and gives no unsupported credit across seeded shell spellings',
+  'retains native-backed main credit across seeded shell spellings and adds only native-backed credit',
   () => {
     if (gnuEnv === undefined) return;
     for (const shell of [...startupShells, 'sh'] as const) {
       const implementations = shell === 'sh' ? (['bash', 'dash'] as const) : [shell];
-      for (const argument of generatedStartupArguments(shell)) {
+      const executable =
+        shell === 'ksh' || shell === 'mksh' || shell === 'zsh'
+          ? startupExecutable(shell)
+          : undefined;
+      const names = executable === undefined ? [] : nativeStartupNames(executable);
+      for (const argument of generatedStartupArguments(shell, names)) {
         let native: ReadonlySet<string> | undefined;
+        const appliedByAny = new Set<string>();
         for (const implementation of implementations) {
           const executable = startupExecutable(implementation);
           if (executable === undefined) continue;
           const directory = mkdtempSync(join(tmpdir(), 'startup-property-'));
           try {
             const observed = observedStartupOptions(gnuEnv, argument, executable, shell, directory);
+            for (const option of observed) appliedByAny.add(option);
             native =
               native === undefined
                 ? observed
@@ -763,16 +855,20 @@ it.skipIf(gnuEnv === undefined)(
           shebangOptionChanges('#!/usr/bin/env ' + argument),
         );
         const main = mainStartupCredit(argument);
-        for (const option of head)
-          expect.soft(native, `P1: ${argument} (${option})`).toContain(option);
+        // The fallback may retain legacy credit across runtimes that disagree.
+        // Every new credit must be backed by all selected implementations.
+        for (const option of head) {
+          if (!main.has(option))
+            expect.soft(native, `new credit: ${argument} (${option})`).toContain(option);
+        }
         for (const option of main) {
-          if (native.has(option))
+          if (appliedByAny.has(option))
             expect.soft(head, `P2: ${argument} (${option})`).toContain(option);
         }
       }
     }
   },
-  30_000,
+  45_000,
 );
 
 /** Check both lint rules against an executable fixture with GNU env 9.7 or later. */
@@ -1346,13 +1442,13 @@ describe('shebangShell: env spellings', () => {
   );
 
   it.each(['-S sh -euV', '-S sh -euI'])(
-    'withholds dash-only startup flags in %s when sh can also be Bash',
+    'keeps the legacy prefix in %s when dash accepts flags Bash rejects',
     (argument) => {
       const dash = runGnuShebang(argument, DASH_STRICT_BODY, undefined, 'dash');
       const bash = runGnuShebang(argument, DASH_STRICT_BODY, undefined, 'bash');
       if (dash !== undefined) expect(dash).toMatchObject({ status: 0, stdout: 'OK\n' });
       if (bash !== undefined) expect(bash.stdout).toBe('');
-      expectStrictShebang(argument, 'posix', DASH_STRICT_BODY, false);
+      expectStrictShebang(argument, 'posix', DASH_STRICT_BODY, true);
     },
   );
 
@@ -1376,13 +1472,13 @@ describe('shebangShell: env spellings', () => {
     },
   );
 
-  it('withholds Bash-only startup flag credit when sh might be dash', () => {
+  it('keeps legacy startup credit for sh when only Bash accepts -O', () => {
     const argument = '-S sh -eu -O extglob';
     const dash = runGnuShebang(argument, DASH_STRICT_BODY, undefined, 'dash');
     const bash = runGnuShebang(argument, DASH_STRICT_BODY, undefined, 'bash');
     if (dash !== undefined) expect(dash).toMatchObject({ status: 2, stdout: '' });
     if (bash !== undefined) expect(bash).toMatchObject({ status: 0, stdout: 'OK\n' });
-    expectStrictShebang(argument, 'posix', DASH_STRICT_BODY, false);
+    expectStrictShebang(argument, 'posix', DASH_STRICT_BODY, true);
   });
 
   it('does not treat Bats runner arguments as shell startup flags', () => {

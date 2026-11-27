@@ -7,7 +7,7 @@ Recognize GNU env long-option abbreviations, nested static split strings, and em
 
 Validate Bash and dash startup options separately, including Bash's `-O` and leading `--posix`. Preserve both readings of a conditional comment in a split string, merge equivalent nested split states, and withhold recognition when an expanded unset name can make GNU env fail. Display the offending carriage return as `\r` in the shebang diagnostic.
 
-Credit strict-mode startup flags for generic `sh` only when both Bash and dash apply them, including `-euo pipefail`, `-epu`, and `-eu +i`.
+Add startup credit for generic `sh` when Bash and dash agree. Keep the legacy flags when the startup readings disagree, including `sh -euV` when `sh` resolves to dash.
 
 Withhold shebang strict-mode credit when Bash or dash reads an explicit script operand before the linted file's path.
 
@@ -21,4 +21,4 @@ Credit native startup options for ksh93, mksh, and Zsh, including Zsh's `-C`, `-
 
 Read attached startup option names such as mksh's `-opipefail` and distinguish ksh93's `+-` short clusters from Zsh's signed long options.
 
-Grant startup credit from a closed grammar per shell. Preserve legacy credit through compatibility options only when their effects are known. Withhold credit when GNU env overrides argv0, when the shell rejects restricted-mode reversal or invalid option names, and when Korn shells clear privileged mode. Preserve named dash editing-mode credit.
+Grant startup credit from a closed grammar per shell. Preserve the original reader’s credit for unknown startup spellings, including Zsh option-name variants and restricted-mode reversal. Withhold credit when GNU env overrides argv0, when the shell rejects restricted-mode reversal or invalid option names, and when Korn shells clear privileged mode. Preserve named dash editing-mode credit.
