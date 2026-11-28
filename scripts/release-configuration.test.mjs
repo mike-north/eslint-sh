@@ -667,6 +667,67 @@ test('.nvmrc pins the exact contributor Node floor', () => {
   assert.equal(read('.nvmrc').trim(), minVersion(rootManifest().engines.node)?.version);
 });
 
+/**
+ * CI admits only the keys that control its read-only checks and execution bounds. Exact shapes
+ * make new workflow authority or job behavior an explicit review decision instead of silent drift.
+ */
+function assertCIExecutionBounds(source) {
+  const document = parse(source);
+  assert.deepEqual(Object.keys(document).sort(), [
+    'concurrency',
+    'jobs',
+    'name',
+    'on',
+    'permissions',
+  ]);
+  assert.deepEqual(document.on, { push: { branches: ['main'] }, pull_request: {} });
+  assert.deepEqual(document.concurrency, {
+    group: '${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}',
+    'cancel-in-progress': "${{ github.event_name == 'pull_request' }}",
+  });
+  assert.deepEqual(Object.keys(document.jobs['build-check-test']).sort(), [
+    'permissions',
+    'runs-on',
+    'steps',
+    'timeout-minutes',
+  ]);
+  assert.equal(document.jobs['build-check-test']['timeout-minutes'], 35);
+  assert.deepEqual(Object.keys(document.jobs['package-node-floor']).sort(), [
+    'name',
+    'permissions',
+    'runs-on',
+    'steps',
+    'timeout-minutes',
+  ]);
+  assert.equal(document.jobs['package-node-floor']['timeout-minutes'], 3);
+}
+
+test('CI cancels only replaced pull-request runs and bounds every job', () => {
+  assertCIExecutionBounds(read('.github/workflows/ci.yml'));
+});
+
+test('CI execution bounds reject unplanned workflow or job keys', () => {
+  const original = read('.github/workflows/ci.yml');
+  assert.doesNotThrow(() => assertCIExecutionBounds(original));
+  for (const [name, changed] of [
+    ['workflow key', original.replace('\njobs:\n', '\nenv:\n  EXTRA: value\njobs:\n')],
+    [
+      'build job key',
+      original.replace('  build-check-test:\n', '  build-check-test:\n    environment: test\n'),
+    ],
+    [
+      'package job key',
+      original.replace('  package-node-floor:\n', '  package-node-floor:\n    environment: test\n'),
+    ],
+    ['push cancellation', original.replace("github.event_name == 'pull_request'", 'true')],
+    ['build timeout', original.replace('    timeout-minutes: 35\n', '    timeout-minutes: 36\n')],
+    ['package timeout', original.replace('    timeout-minutes: 3\n', '    timeout-minutes: 4\n')],
+  ]) {
+    assert.notEqual(changed, original, `${name} must change the fixture`);
+    assert.throws(() => assertCIExecutionBounds(changed), undefined, name);
+  }
+});
+
 test('consumer floor workflow rejects Node version bypasses', () => {
   const original = read('.github/workflows/ci.yml');
   const job = '  package-node-floor:\n';
@@ -766,13 +827,11 @@ test('consumer floor scripts reject invalid invocation before installing', () =>
 
 /** The consumer job has a closed command surface so a new Node installation path needs review. */
 function assertConsumerNodeFloor(source) {
+  assertCIExecutionBounds(source);
   const workflow = parse(source);
-  // Workflow-level env and defaults are inherited by every job, so they are closed as well.
-  assert.deepEqual(Object.keys(workflow).sort(), ['jobs', 'name', 'on', 'permissions']);
   const job = workflow.jobs['package-node-floor'];
   assert.equal(job.name, 'package-node-floor');
   assert.equal(job['runs-on'], 'ubuntu-latest');
-  assert.deepEqual(Object.keys(job).sort(), ['name', 'permissions', 'runs-on', 'steps']);
   for (const key of ['strategy', 'matrix', 'container', 'services', 'env', 'defaults']) {
     assert.equal(job[key], undefined, `job must not set ${key}`);
   }
