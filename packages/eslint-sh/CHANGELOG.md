@@ -1,5 +1,40 @@
 # eslint-sh
 
+## 0.12.0
+
+### Minor Changes
+
+- [#369](https://github.com/mike-north/eslint-sh/pull/369) [`c1935be`](https://github.com/mike-north/eslint-sh/commit/c1935be31d038fc7c4c2f7a21c7f0abed8700642) Thanks [@mike-north-bot](https://github.com/mike-north-bot)! - Protect printed subtree replacements when a heredoc extends beyond the source range, and preserve literal vertical tabs and form feeds in printed fixes. Keep background assignments out of `prefer-local` and retain external command declarations when a function of the same name might not be defined at the call. Insert shebangs at byte zero with LF, and require `env` split-string syntax for multiple operands.
+
+  Keep CRLF strict-mode prologues executable, recognize static quoted and clustered `env` split-string shebangs, isolate coprocess and disowned assignments, and reject printed replacements across interleaved heredoc headers.
+
+- [#369](https://github.com/mike-north/eslint-sh/pull/369) [`ee03944`](https://github.com/mike-north/eslint-sh/commit/ee03944ce0aefd0b3908ca28bee8a6256e7c6389) Thanks [@mike-north-bot](https://github.com/mike-north-bot)! - Refuse printed fixes when carriage returns may change a heredoc boundary. Account for Zsh `disable -f` and variable-only `unset` when pruning dependency declarations. Recognize `env -S` shebangs with signal options or expansions in interpreter arguments.
+
+- [#371](https://github.com/mike-north/eslint-sh/pull/371) [`6d2cbac`](https://github.com/mike-north/eslint-sh/commit/6d2cbacad76315427d6fe375ce2547d9a9a1e5f9) Thanks [@mike-north](https://github.com/mike-north)! - Recognize GNU env long-option abbreviations, nested static split strings, and environment assignments with empty or expanded names. Reject bare CRLF interpreter paths or names and escape the whitespace that the kernel retains in diagnostics.
+
+  Apply the existing strict-mode option reader to the kernel and GNU env arguments, including flags after an unquoted carriage return. Preserve the recognized prefix before an uncertain or unrecognized argument. Withhold startup-option credit when an argument contains whitespace or when GNU env changes the working directory or overrides argv0.
+
+  Merge equivalent nested split readings and superseded directory choices, share argument suffixes, and bound work by the original argument length with a floor that covers a 256-byte Linux shebang.
+
+  Known limitations. The shared parser can credit options when dash rejects `-euB` or Bash `-t` or BusyBox `sh -o nolog` skips the body. Valid startup switches outside the shared syntax can end option reading before later flags, as in Bash `-O extglob -eu`. The shared fixer can emit `set -b` for `notify`, which Zsh rejects.
+
+- [#369](https://github.com/mike-north/eslint-sh/pull/369) [`06aa0fe`](https://github.com/mike-north/eslint-sh/commit/06aa0fe21b53414fe93429d5bebb30802a5a0109) Thanks [@mike-north-bot](https://github.com/mike-north-bot)! - Keep `sh/prefer-local` diagnostics and leave scope changes to the script author. Recognize GNU `env -S` interpreters after `--argv0`, short option clusters, and expansions that leave option or assignment boundaries fixed. Reject ambiguous or unusable option operands, including unset names containing a literal `=`, and invalid signal requests. Keep unused-declaration diagnostics enabled after Bash variable-only `unset` and Zsh `disable -f` without operands.
+
+  Recognize a bare GNU `env` interpreter path containing spaces as one operand. Use the edited line's terminator for strict-mode fixes and for TTY guard and declaration split suggestions, and keep inserted carriage returns out of shell tokens.
+
+  Read the physical env shebang up to its first LF or NUL. Preserve blanks before NUL and pass embedded carriage returns to the split-string reader. Validate a split-string suffix after an expansion that can make an adjacent hash literal.
+
+  Preserve a carriage return in a direct interpreter path before an optional argument on a CRLF shebang line.
+
+  Refuse printed replacements that change carriage-return positions in the replaced text. Recognize a GNU `env -S` interpreter when a disappearing option argument leaves every option reading with the same usable executable.
+
+- [#369](https://github.com/mike-north/eslint-sh/pull/369) [`e259026`](https://github.com/mike-north/eslint-sh/commit/e259026059498acc81e83d5ca7d0af1ad5f63ca8) Thanks [@mike-north-bot](https://github.com/mike-north-bot)! - Preserve external command declarations when `unset` or Zsh’s `unfunction` may remove a function with the same name.
+
+### Patch Changes
+
+- Updated dependencies [[`c1935be`](https://github.com/mike-north/eslint-sh/commit/c1935be31d038fc7c4c2f7a21c7f0abed8700642), [`ee03944`](https://github.com/mike-north/eslint-sh/commit/ee03944ce0aefd0b3908ca28bee8a6256e7c6389), [`6d2cbac`](https://github.com/mike-north/eslint-sh/commit/6d2cbacad76315427d6fe375ce2547d9a9a1e5f9), [`06aa0fe`](https://github.com/mike-north/eslint-sh/commit/06aa0fe21b53414fe93429d5bebb30802a5a0109), [`e259026`](https://github.com/mike-north/eslint-sh/commit/e259026059498acc81e83d5ca7d0af1ad5f63ca8)]:
+  - @eslint-sh/eslint-plugin@0.12.0
+
 ## 0.11.0
 
 ### Minor Changes
