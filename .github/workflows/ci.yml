@@ -6,9 +6,16 @@ on:
 # Read-only by default. The job only checks out, installs, builds and tests.
 permissions:
   contents: read
+# A pull request's newest run replaces older work for that PR. Pushes use their ref as the
+# stable group but are allowed to finish, so every main commit still receives a complete run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   build-check-test:
     runs-on: ubuntu-latest
+    # Bound the full repository gate while leaving headroom for slower hosted runners.
+    timeout-minutes: 35
     permissions:
       contents: read
     steps:
@@ -40,6 +47,8 @@ jobs:
   package-node-floor:
     name: package-node-floor
     runs-on: ubuntu-latest
+    # Bound consumer-package validation while allowing for normal runner startup variance.
+    timeout-minutes: 3
     permissions:
       contents: read
     steps:
