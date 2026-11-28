@@ -26,22 +26,26 @@ This rule reads line 1 of the file and reports two problems:
     `/opt/shell tools/bash` names Bash, while `bash -e` is a literal command name. In a Linux
     shebang, the argument delivered to `env` ends at LF or NUL. Blanks immediately before NUL
     remain part of the argument.
-    Split-string forms support static quoting, escapes and comments, including `-vS`.
+    Split-string forms support static quoting, escapes and comments, including `-vS` and
+    nested splitting with `-S` or `--split-string`. GNU env restarts option processing after
+    each split, keeping the effects of earlier options.
     GNU `env` options such as `--argv0=shell` and `--default-signal=PIPE` can precede the shell
-    name. Signal lists use Linux signal names, numbers, or GNU shell-status operands. An
+    name. Unambiguous long-option abbreviations such as `--split-s=bash -e` are accepted.
+    An ambiguous abbreviation such as `--ignore` leaves the interpreter unrecognized.
+    Signal lists use Linux signal names, numbers, or GNU shell-status operands. An
     explicit disposition for `SIGKILL` or `SIGSTOP` is rejected unless a later bare disposition
-    option replaces it. After options end, the rule recognizes an expanded assignment with
-    literal name text before a literal `=`, as in `MODE${SUFFIX}=yes`. A static empty name
-    (`=yes`) or a name made only of expansions (`-- ${NAME}=yes`) leaves the interpreter
-    unrecognized. An expansion can fill an attached value without obscuring a known option, as
-    in `--argv0=shell${SUFFIX}`. If an option argument can disappear, recognition requires all
-    readings to have usable options and the same executable operand.
-    An expansion after a statically named shell can still change split-string parsing. An
-    unquoted expansion of a set variable, even an empty one, makes an adjacent `#` literal, so
-    the suffix must be valid split-string syntax. A separating space outside quotes still lets
-    `#` start a comment.
-    An unquoted expansion before the shell name makes the interpreter unrecognized when losing
-    that field could shift which word is an option argument or the shell name.
+    option replaces it. GNU env applies assignments containing a literal `=`, including
+    `=yes` and `MODE${SUFFIX}=yes`. After option processing ends, a name made only of
+    expansions, as in `-- ${NAME}=yes`, is also recognized as an assignment. While options
+    are still being read, an expanded name at the start of a word can introduce another
+    option, so the interpreter stays unrecognized. An expansion can fill an attached value,
+    as in `--argv0=shell${SUFFIX}`. An expanded `--unset` value can contain an equals sign
+    even inside quotes, so it leaves the interpreter unrecognized unless env clears the
+    environment and skips unsetting.
+    An unquoted expansion of a set variable, even an empty one, makes an adjacent `#` literal.
+    An unset variable can instead make it start a comment that ends only the current split
+    string. The rule checks both readings and recognizes the interpreter when they have usable
+    options and agree on the executable operand.
 
   The space-separated long form `#!/usr/bin/env --split-string bash -eu` is reported:
   GNU env receives `--split-string bash -eu` as one option name and rejects it. GNU
@@ -172,16 +176,21 @@ The rule does not detect sourced libraries on its own.
 ## Limitations
 
 - The rules model GNU coreutils 9.7 `env` on Linux. Other implementations such as uutils differ on
-  numeric signals and option abbreviations. The rules require full long-option names and handle
-  only the initial `-S` split.
+  numeric signals and option abbreviations. Re-splitting requires statically known input.
+- The GNU env reader shares a work budget across all readings. It allows 64 work units per UTF-16
+  code unit in env's original shebang argument, with a minimum of 1,048,576 units to cover
+  nested splits within Linux's 256-byte shebang buffer. A much longer header with deeply nested
+  splits can exhaust the budget. Exhaustion leaves the interpreter unrecognized and withholds
+  shebang startup-option credit.
 - The Linux kernel's shebang byte limit falls outside the model. Recognition uses physical
   LF or NUL, including when the argument contains a Unicode line separator.
-- Lint accepts a terminal CR on a bare shebang such as `#!/bin/dash` or `#!/usr/bin/env dash`.
-  Linux looks up `/bin/dash\r` directly in the first case and passes `dash\r` to GNU `env` in
-  the second. A CR in the direct interpreter path before an argument remains part of the path
-  for lint recognition.
-- Recognition identifies the interpreter executable. Interpreter arguments such as `bash -c`
-  can make the interpreter run a command without reading the script.
+- A bare CRLF shebang such as `#!/bin/dash` or `#!/usr/bin/env dash` reports
+  `unrecognizedInterpreter`. Linux looks up `/bin/dash\r` directly in the first case and
+  passes `dash\r` to GNU `env` in the second. The diagnostic escapes whitespace that Linux
+  retains at the end of the header, such as `\r`, `\v`, `\f`, or `\u00a0`. A CR in the direct
+  interpreter path before an argument also remains part of the path.
+- Recognition identifies the executable operand. Executable lookup, working-directory
+  availability, and what the interpreter does with its arguments depend on the runtime.
 
 ## Relationship to shellcheck
 

@@ -270,7 +270,7 @@ describe('sh/require-strict-mode', () => {
         output: '#!/usr/bin/env -S bash -euo pipefail\nset -euo pipefail\necho hi\n',
       },
       {
-        name: 'AC3: allowShebangOnly ignores several words after a direct interpreter',
+        name: 'AC3: allowShebangOnly withholds credit for a malformed kernel argument',
         code: '#!/bin/bash -e -u\necho hi\n',
         options: [{ requiredOptions: ['errexit', 'nounset'] }],
         settings: { sh: { strictModePrologue: { allowShebangOnly: true } } },

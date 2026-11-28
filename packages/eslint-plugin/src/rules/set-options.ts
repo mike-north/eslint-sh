@@ -20,6 +20,8 @@
  * @see https://pubs.opengroup.org/onlinepubs/9799919799/utilities/V3_chap02.html#set
  */
 
+import { readShebangInvocation } from './shebang-interpreter.js';
+
 /**
  * Every long option name `set -o` accepts in bash or POSIX sh, mapped to the
  * single-letter flag that toggles the same option, or `undefined` when the
@@ -198,50 +200,23 @@ export function formatSetCommand(options: readonly string[]): string {
 }
 
 /**
- * The option changes the shebang line passes to the shell (read by
- * the shared prologue definition and by
- * `compat/no-nounset-empty-array`). Only spellings the kernel hands to the shell as written
- * are read:
- *
- * - `#!/path/to/shell <word>`: the kernel passes everything after the
- *   interpreter as one argument, so exactly one flag word is read
- *   (`#!/bin/bash -eu`); more than one word (`#!/bin/bash -e -u`) arrives as a
- *   single argument the shell rejects, and counts as nothing.
- * - `#!/usr/bin/env -S <shell> <words…>`: `env -S` splits the rest into words,
- *   so every word after the shell name is read. GNU env's
- *   `--split-string=<shell> <words…>` is read the same way; macOS env supports only `-S`.
- *
- * Plain `#!/usr/bin/env <shell> <flags>` counts as nothing: without `-S`,
- * Linux passes `<shell> <flags>` to `env` as one command name.
+ * Read the options from the kernel/GNU env argv using the shared set parser.
+ * An env directory or argv0 override can change the script that is read.
  *
  * @internal
  */
 export function shebangOptionChanges(text: string): readonly SetOptionChange[] {
   if (!text.startsWith('#!')) return [];
-  const lineEnd = text.search(/\r?\n|\r/u);
-  const words = text
-    .slice(2, lineEnd === -1 ? undefined : lineEnd)
-    .trim()
-    .split(/\s+/u);
-  const [interpreter = '', ...rest] = words;
-  // Relative interpreters are resolved against the caller's directory, never through PATH.
-  if (!interpreter.startsWith('/')) return [];
-  const isEnv = interpreter.endsWith('/env');
-  let flagWords: readonly string[];
-  if (isEnv) {
-    const [split = '', , ...shellArgs] = rest;
-    // The kernel's single argument makes `--split-string bash -eu` an unknown long option.
-    if (split === '-S') {
-      flagWords = shellArgs;
-    } else if (split.startsWith('--split-string=')) {
-      // The first word carries the command when attached; an empty value puts it next.
-      flagWords = rest.slice(split === '--split-string=' ? 2 : 1);
-    } else {
-      return [];
-    }
-  } else {
-    if (rest.length !== 1) return [];
-    flagWords = rest;
+  const invocation = readShebangInvocation(text.slice(2));
+  if (
+    invocation === undefined ||
+    invocation.chdirRequested === true ||
+    invocation.argv0Overridden === true
+  ) {
+    return [];
   }
-  return parseSetArguments(flagWords).changes;
+  // The original header tokenizer split at whitespace. A single resolved
+  // argument containing whitespace does not fit that token grammar.
+  if (invocation.args.some((arg) => arg !== null && /\s/u.test(arg))) return [];
+  return parseSetArguments(invocation.args).changes;
 }

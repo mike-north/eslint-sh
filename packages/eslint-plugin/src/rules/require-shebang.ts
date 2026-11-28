@@ -27,7 +27,7 @@
 import type { ShellDialect } from '../language/shell-language-options.js';
 import { sourceHasBOM } from '../language/shell-language.js';
 import { createRule } from './create-rule.js';
-import { shebangShell } from './shebang-interpreter.js';
+import { kernelShebangLine, RECOGNIZED_SHELLS, shebangShell } from './shebang-interpreter.js';
 
 /**
  * How the fix spells the interpreter it inserts: `env` resolves the shell
@@ -56,21 +56,6 @@ export interface RequireShebangOptions {
 export type RequireShebangMessageIds = 'missingShebang' | 'unrecognizedInterpreter';
 
 /**
- * Interpreter basenames this rule accepts in a shebang. Any of them makes the
- * file's interpreter explicit; which one is right for the configured dialect
- * is a separate rule's question.
- */
-const RECOGNIZED_SHELLS: ReadonlySet<string> = new Set([
-  'bash',
-  'sh',
-  'dash',
-  'ksh',
-  'mksh',
-  'zsh',
-  'bats',
-]);
-
-/**
  * The interpreter the autofix names for each configured dialect. `posix` has
  * no shell of its own name, so it maps to `sh`.
  */
@@ -84,6 +69,27 @@ const SHELL_FOR_DIALECT: Readonly<Record<ShellDialect, string>> = {
 
 /** The UTF-8 byte order mark as it appears in a decoded string. */
 const BOM = '\uFEFF';
+
+const WHITESPACE_ESCAPES = new Map([
+  [' ', '\\x20'],
+  ['\t', '\\t'],
+  ['\v', '\\v'],
+  ['\f', '\\f'],
+  ['\r', '\\r'],
+]);
+
+function displayShebang(text: string): string {
+  const line = kernelShebangLine(text);
+  let end = line.length;
+  while (end > 0 && /[\p{White_Space}\uFEFF]/u.test(line[end - 1])) end--;
+  const suffix = Array.from(
+    line.slice(end),
+    (character) =>
+      WHITESPACE_ESCAPES.get(character) ??
+      '\\u' + character.charCodeAt(0).toString(16).padStart(4, '0'),
+  ).join('');
+  return line.slice(0, end).replaceAll('\r', '\\r') + suffix;
+}
 
 /** The shebang line the fix inserts for `dialect`, in the configured `style`. */
 function shebangFor(dialect: ShellDialect, style: ShebangStyle): string {
@@ -137,13 +143,12 @@ export const requireShebang = createRule<[RequireShebangOptions], RequireShebang
         };
 
         if (text.startsWith('#!')) {
-          const shebangLine = firstLine.startsWith(BOM) ? firstLine.slice(1) : firstLine;
           const shell = shebangShell(text.slice('#!'.length));
           if (shell === undefined || !RECOGNIZED_SHELLS.has(shell)) {
             context.report({
               loc,
               messageId: 'unrecognizedInterpreter',
-              data: { shebang: shebangLine.trimEnd() },
+              data: { shebang: displayShebang(text) },
             });
           }
           return;

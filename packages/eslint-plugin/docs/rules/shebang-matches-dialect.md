@@ -25,6 +25,9 @@ interpreter path (`#!/bin/sh`, `#!/usr/local/bin/bash`), or an absolute-path `en
 it runs (`#!/usr/bin/env sh`, `#!/usr/bin/env -S bash -e`). A relative interpreter such as
 `#!sh` is not read; `sh/require-shebang` reports it.
 
+On Linux, a terminal carriage return on a bare interpreter name stays part of the name.
+`sh/require-shebang` reports that unrecognized interpreter.
+
 Nothing else is reported. A file with no shebang is clean here (that is `sh/require-shebang`'s
 concern), as is a shebang that names another interpreter, and any file whose dialect is `mksh`,
 `zsh` or `bats`. A shebang and dialect that already agree are clean: `#!/usr/bin/env bash` under
