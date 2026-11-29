@@ -26,7 +26,8 @@
  *   `source` of another file, and every shell run with no script operand
  *   and no `-c`, which reads its code from standard input
  *   (`curl x | bash`, `bash < script`). `no-dynamic-invocation` surfaces the
- *   first group.
+ *   first group. An unresolved command argument also prevents reporting:
+ *   it can name any dependency, including by basename.
  * - **Used commands** are the internal command harvest
  *   (`../command-harvest/harvest-commands.ts`), with the wrapper table built
  *   by the same `harvestWrapperTable` from the same inputs as
@@ -340,8 +341,15 @@ export const noUnusedDeclarations = createRule<
           return;
         }
         const sites = inventory.commands;
+        const used = new Set<string>();
         let mayRemoveFunctions = false;
         for (const site of sites) {
+          // Any argument can name a program that the command runs. An unresolved
+          // word can still have a matching basename even when only its directory varies.
+          for (const word of site.argv.slice(1)) {
+            if (!word.static) return;
+            for (const name of namesFor(word.text)) used.add(name);
+          }
           if (passesShellCommandString(site.argv)) return;
           const resolution = resolveEffective(site, completenessWrappers);
           if (runsUnknownCode(site, resolution)) return;
@@ -349,7 +357,6 @@ export const noUnusedDeclarations = createRule<
           mayRemoveFunctions ||= canRemoveFunctions(site, resolution, sourceCode.dialect);
         }
 
-        const used = new Set<string>();
         const functionEnds = mayRemoveFunctions ? undefined : topLevelFunctionEnds(sourceCode);
         const harvest = harvestCommands(sourceCode, {
           transparentWrappers,
@@ -364,12 +371,6 @@ export const noUnusedDeclarations = createRule<
         for (const name of harvest.commands.keys()) {
           for (const each of namesFor(name)) used.add(each);
         }
-        for (const site of sites) {
-          for (const word of site.argv.slice(1)) {
-            if (word.static) for (const each of namesFor(word.text)) used.add(each);
-          }
-        }
-
         const declarations = getDeclaredCommands(context);
         if (declarations === null) {
           return;

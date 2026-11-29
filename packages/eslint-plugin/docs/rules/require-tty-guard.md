@@ -54,6 +54,10 @@ The rule is honest about what it cannot see:
   or with a dynamic name is not matched.
 - A CR on a delimiter-like heredoc line can make the guard suggestion end inside the body.
 
+An unresolved descriptor duplication such as `read answer 0<&"$fd"` or an unresolved word in
+option position such as `read "$arg" answer` can still report. The rule withholds the suggestion
+because the command could read from a descriptor independent of the terminal.
+
 ## Options
 
 - `commands` (`string[]`, default `['read', 'select']`): the interactive commands to check. A

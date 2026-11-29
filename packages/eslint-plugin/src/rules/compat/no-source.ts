@@ -30,12 +30,13 @@
  *   command.
  * - It has exactly one operand. `.` takes one in POSIX, and dash ignores any
  *   others where `source` would set the positional parameters.
- * - The operand has a literal `/`. A name without one makes `.` search `PATH`.
+ * - The operand resolves to one static path containing `/`. A name without
+ *   one makes `.` search `PATH`.
  */
 import { definedFunctionNames } from '../../command-harvest/harvest-commands.js';
 import type { ShellSourceCode } from '../../language/shell-source-code.js';
-import type { ShellNode, ShellNodeOf } from '../../language/syntax-view.js';
-import { childNodes } from '../../language/syntax-view.js';
+import type { ShellNodeOf } from '../../language/syntax-view.js';
+import { resolveWordTextAtPosition } from '../../language/word-resolution.js';
 import { createCompatRule } from './create-compat-rule.js';
 import { reachableCommandWord } from './posix-absent-command.js';
 
@@ -50,24 +51,11 @@ export type NoSourceMessageId = 'source' | 'useDot';
 /** The builtin this rule gates. */
 const SOURCE = 'source';
 
-/**
- * Whether `word` holds a `/` that no expansion can remove: in unquoted or
- * quoted literal text, whatever its other parts expand to. A `/` inside an
- * expansion (`${x%/*}`, `$(pwd)`) does not count, so the walk stops at anything
- * that is not literal text or a double-quoted group.
- */
-function hasLiteralSlash(word: ShellNode): boolean {
-  return childNodes(word).some((part) => {
-    if (part.type === 'Lit' || part.type === 'SglQuoted') return part.value.includes('/');
-    return part.type === 'DblQuoted' && hasLiteralSlash(part);
-  });
-}
-
 /** Whether `.` is an exact replacement for this `source` command (see the module comment). */
 function dotIsEquivalent(sourceCode: ShellSourceCode, node: ShellNodeOf<'CallExpr'>): boolean {
   if (sourceCode.getCommandName(node) !== SOURCE) return false;
   if (node.assigns.length > 0 || node.args.length !== 2) return false;
-  return hasLiteralSlash(node.args[1]);
+  return resolveWordTextAtPosition(sourceCode, node.args[1])?.includes('/') === true;
 }
 
 /**

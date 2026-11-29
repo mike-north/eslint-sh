@@ -78,8 +78,9 @@ describe('shell edits use the terminator of the edited line', () => {
     {
       description: 'keeps inserted CRLF out of shell syntax',
       rule: 'require-tty-guard',
-      body: 'read $( #\r\n  printf value #\r\n) #\r\nprintf OK\n',
-      edited: 'if [ -t 0 ]; then #\r\nread $( #\r\n  printf value #\r\n) #\r\nfi #\r\nprintf OK\n',
+      body: 'read value 3<$( #\r\n  printf /dev/null #\r\n) #\r\nprintf OK\n',
+      edited:
+        'if [ -t 0 ]; then #\r\nread value 3<$( #\r\n  printf /dev/null #\r\n) #\r\nfi #\r\nprintf OK\n',
       stdout: 'OK',
     },
     {

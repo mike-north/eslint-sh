@@ -198,7 +198,7 @@ describe('the pack lints fixtures through the packed plugin and the shared confi
         line: 5,
         column: 3,
         endLine: 5,
-        endColumn: 17,
+        endColumn: 32,
         message: '`curl` must be run through `with-retry`.',
       },
       {
@@ -262,7 +262,7 @@ describe('the pack lints fixtures through the packed plugin and the shared confi
         '#!/usr/bin/env bash',
         '# @dep curl',
         'fetch() {',
-        '  curl -fsS "$1"',
+        '  curl -fsS https://example.com',
         '}',
         'chmod 777 /srv/data',
         'sudo chmod o+w /srv/log',

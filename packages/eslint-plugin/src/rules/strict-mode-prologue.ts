@@ -11,7 +11,7 @@ import type { SettingsConfig } from '@eslint/core';
 import type { ShellFile, ShellNodeOf } from '../language/syntax-view.js';
 import type { ShellSourceCode } from '../language/shell-source-code.js';
 import { applySetOptionChanges, parseSetArguments, shebangOptionChanges } from './set-options.js';
-import type { SetOptionChange } from './set-options.js';
+import type { ParsedSetArguments, SetOptionChange } from './set-options.js';
 
 /** The normalized project definition, independent of any required option list. @internal */
 export interface StrictModePrologue {
@@ -97,19 +97,27 @@ export function resolveStrictModePrologue(settings: SettingsConfig): StrictModeP
  *
  * @internal
  */
+export function setStatementArguments(
+  stmt: ShellNodeOf<'Stmt'>,
+  sourceCode: ShellSourceCode,
+): ParsedSetArguments | undefined {
+  if (stmt.background) {
+    return undefined;
+  }
+  const { cmd } = stmt;
+  if (cmd?.type !== 'CallExpr' || sourceCode.getCommandName(cmd) !== 'set') {
+    return undefined;
+  }
+  const args = cmd.args.slice(1);
+  return parseSetArguments(args.map((word) => resolveWordTextAtPosition(sourceCode, word)));
+}
+
+/** The known option changes for a plain `set` statement. @internal */
 export function setStatementChanges(
   stmt: ShellNodeOf<'Stmt'>,
   sourceCode: ShellSourceCode,
 ): readonly SetOptionChange[] {
-  if (stmt.background) {
-    return [];
-  }
-  const { cmd } = stmt;
-  if (cmd?.type !== 'CallExpr' || sourceCode.getCommandName(cmd) !== 'set') {
-    return [];
-  }
-  const args = cmd.args.slice(1);
-  return parseSetArguments(args.map((word) => resolveWordTextAtPosition(sourceCode, word))).changes;
+  return setStatementArguments(stmt, sourceCode)?.changes ?? [];
 }
 
 /**
@@ -137,15 +145,19 @@ export function enabledAfter(
  *
  * @internal
  */
-export function prologueEnabledOptions(
+export function prologueOptionState(
   file: ShellFile,
   sourceCode: ShellSourceCode,
   config: StrictModePrologue,
-): ReadonlySet<string> {
+): { enabled: ReadonlySet<string>; hasUnknownOptions: boolean } {
   const shebangChanges = config.allowShebangOnly ? shebangOptionChanges(sourceCode.text) : [];
   const statements = file.stmts.slice(0, config.withinStatements);
-  return enabledAfter(
-    shebangChanges,
-    statements.map((stmt) => setStatementChanges(stmt, sourceCode)),
-  );
+  const argumentsByStatement = statements.map((stmt) => setStatementArguments(stmt, sourceCode));
+  return {
+    enabled: enabledAfter(
+      shebangChanges,
+      argumentsByStatement.map((args) => args?.changes ?? []),
+    ),
+    hasUnknownOptions: argumentsByStatement.some((args) => args?.stoppedBy === 'unknown'),
+  };
 }

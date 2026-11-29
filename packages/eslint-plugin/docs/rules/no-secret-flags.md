@@ -25,8 +25,7 @@ recognizes two forms:
 
 A value is literal only when its whole word is static. Any parameter expansion, command
 substitution, or other dynamic part makes the value fine: `--token="$TOKEN"` and
-`--password=$(cat f)` are the correct pattern. Static-ness is decided by the plugin's shared word
-resolution (`ShellSourceCode#resolveWordText`), so quoting that resolves to fixed text
+`--password=$(cat f)` are the correct pattern. The plugin resolves each word in its AST position, so quoting that resolves to fixed text
 (`"--password"='hunter2'`) is still literal.
 
 Only command arguments are matched. Assignment values (`X="--token=abc"`, `export`, `local`),
@@ -55,6 +54,24 @@ with the `additionalPatterns` option.
 
 Expect some false positives: a name such as `--token-type` still matches. Suppress a single false
 positive with a disable comment that says why, or narrow the `patterns` option for your project.
+
+## Diagnostic changes with sh-analysis 0.3
+
+With `dialect: 'zsh'`, this command can now miss `secretFlag` even though Zsh passes the literal value `secret(.)`.
+
+```zsh
+unsetopt GLOB; printf '%s\n' --token secret(.)
+```
+
+The plugin has no per-command shell option state for this rule. The analyzer treats the parentheses as possible glob syntax even after Zsh disables filename generation.
+
+With `dialect: 'posix'`, this command can now miss `secretFlag`.
+
+```sh
+printf '%s\n' --token TOKEN=a:~/bin
+```
+
+POSIX shells such as dash pass the tilde literally in this argument. The analyzer applies Bash's assignment-argument tilde policy and treats the value as unresolved.
 
 ## Options
 

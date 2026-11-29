@@ -13,6 +13,8 @@ Recognize escaped literal descriptors in `require-tty-guard`, escaped nonempty a
 
 Built-in rules resolve words using their AST positions. Escaped declaration flags and conditional operands retain their literal meaning, and `require-tty-guard` recognizes a resolved `p` coprocess target in Zsh and mksh. For custom rules, `resolveWord()` keeps its conservative default outside command arguments. To resolve an escaped assignment value like `a\ b` in `label=a\ b`, pass `{ context: 'assignment-value' }` explicitly.
 
+Preserve dependency declarations when any command argument could resolve to a matching name or basename. Withhold edits when unresolved operands could affect the strict-mode prologue, the behavior of a failed directory change, the input to an interactive command, the path used by POSIX `.`, or the variables observed when splitting a declaration.
+
 ### Diagnostic changes with sh-analysis 0.3
 
 All three examples now report `emptyArray` from `compat/no-nounset-empty-array` with `minBashVersion: '3.2'`.
@@ -48,3 +50,25 @@ For the same reason, `compat/no-printf-time-format` can miss `printfTime` when t
 ```sh
 printf TIME=a:~/'%(%F)T' -1
 ```
+
+With `dialect: 'zsh'`, `no-eval` can now report `dynamicSource` even though Zsh uses the literal filename `file(.)`.
+
+```zsh
+unsetopt GLOB; . ./file(.)
+```
+
+With `dialect: 'zsh'`, `no-secret-flags` can now miss `secretFlag` even though Zsh passes the literal value `secret(.)`.
+
+```zsh
+unsetopt GLOB; printf '%s\n' --token secret(.)
+```
+
+The plugin has no per-command shell option state for these rules. The analyzer treats the parentheses as possible glob syntax even after Zsh disables filename generation.
+
+The same POSIX tilde limitation can make `no-secret-flags` miss `secretFlag`.
+
+```sh
+printf '%s\n' --token TOKEN=a:~/bin
+```
+
+POSIX shells such as dash pass the tilde literally in this argument. The analyzer applies Bash's assignment-argument tilde policy and treats the value as unresolved.

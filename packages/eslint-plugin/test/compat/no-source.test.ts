@@ -90,13 +90,19 @@ describe('sh/compat/no-source', () => {
         name: '(a) a slash in double quotes after an expansion',
         code: 'source "$DIR/lib.sh"\n',
         languageOptions: POSIX,
-        errors: [reported(1, 1, '. "$DIR/lib.sh"\n')],
+        errors: [reported(1, 1)],
       },
       {
         name: '(a) a slash after a command substitution',
         code: 'source "$(dirname "$0")"/lib.sh\n',
         languageOptions: POSIX,
-        errors: [reported(1, 1, '. "$(dirname "$0")"/lib.sh\n')],
+        errors: [reported(1, 1)],
+      },
+      {
+        name: 'field splitting can leave the first operand without a slash',
+        code: 'source $DIR/lib.sh\n',
+        languageOptions: POSIX,
+        errors: [reported(1, 1)],
       },
       {
         name: '(a) a name with no slash gets no suggestion: dot would search PATH',

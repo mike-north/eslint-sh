@@ -162,6 +162,12 @@ describe('sh/require-strict-mode', () => {
       },
     ],
     invalid: [
+      {
+        name: 'an unresolved set operand may already establish strict mode',
+        code: 'set "$opts"\necho hi\n',
+        errors: missing(ALL_DEFAULT_MISSING),
+        output: null,
+      },
       // AC1: default reporting.
       {
         name: 'AC1: no prologue at all',
@@ -209,7 +215,7 @@ describe('sh/require-strict-mode', () => {
         name: 'AC1: a non-static argument ends the reading of that set',
         code: 'set -e "$X" -u -o pipefail\n',
         errors: missing('nounset, pipefail'),
-        output: 'set -euo pipefail\nset -e "$X" -u -o pipefail\n',
+        output: null,
       },
       {
         name: 'AC1: flags after -- are positional parameters',

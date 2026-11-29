@@ -152,6 +152,36 @@ describe('equivalent spellings retain the same rule verdict', () => {
 });
 
 describe('word facts available from the analyzer', () => {
+  it('cannot prove a locale-sensitive quoted array member survives with filename generation disabled', () => {
+    const rule = 'compat/no-nounset-empty-array';
+    const code = `set -uf; a=($'\\u00e9'); printf '<%s>\\n' "\${a[@]}"`;
+    expect(diagnostics(rule, code)).toEqual([expect.objectContaining({ messageId: 'emptyArray' })]);
+  });
+
+  it('keeps filename generation possible when Zsh option state is unavailable', () => {
+    const language = { dialect: 'zsh' };
+    expect(diagnostics('no-eval', 'unsetopt GLOB; . ./file(.)', language)).toEqual([
+      expect.objectContaining({ messageId: 'dynamicSource' }),
+    ]);
+    expect(diagnostics('no-eval', 'unsetopt GLOB; . "./file(.)"', language)).toEqual([]);
+    expect(
+      diagnostics('no-secret-flags', "unsetopt GLOB; printf '%s\\n' --token secret(.)", language),
+    ).toEqual([]);
+    expect(
+      diagnostics('no-secret-flags', `unsetopt GLOB; printf '%s\\n' --token "secret(.)"`, language),
+    ).toEqual([expect.objectContaining({ messageId: 'secretFlag' })]);
+  });
+
+  it('cannot recognize an assignment-shaped literal secret argument under POSIX tilde policy', () => {
+    const language = { dialect: 'posix' };
+    expect(
+      diagnostics('no-secret-flags', "printf '%s\\n' --token TOKEN=a:~/bin", language),
+    ).toEqual([]);
+    expect(
+      diagnostics('no-secret-flags', `printf '%s\\n' --token 'TOKEN=a:~/bin'`, language),
+    ).toEqual([expect.objectContaining({ messageId: 'secretFlag' })]);
+  });
+
   it('cannot prove an assignment-shaped array member survives with filename generation disabled', () => {
     const rule = 'compat/no-nounset-empty-array';
     const code = 'set -uf; a=(PATH=~/bin); echo "${a[@]}"';

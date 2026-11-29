@@ -40,7 +40,7 @@ import { SET_OPTION_NAMES, formatSetCommand, shebangOptionChanges } from './set-
 import {
   enabledAfter,
   resolveStrictModePrologue,
-  setStatementChanges,
+  setStatementArguments,
 } from './strict-mode-prologue.js';
 import { shellLineBreakOf } from '../language/line-breaks.js';
 
@@ -105,7 +105,10 @@ export const requireStrictMode = createRule<[RequireStrictModeOptions], 'missing
         const text = sourceCode.text;
         const shebangChanges = allowShebangOnly ? shebangOptionChanges(text) : [];
         const statements = node.stmts.slice(0, withinStatements);
-        const statementChanges = statements.map((stmt) => setStatementChanges(stmt, sourceCode));
+        const argumentsByStatement = statements.map((stmt) =>
+          setStatementArguments(stmt, sourceCode),
+        );
+        const statementChanges = argumentsByStatement.map((args) => args?.changes ?? []);
 
         const enabled = enabledAfter(shebangChanges, statementChanges);
         const missing = required.filter((option) => !enabled.has(option));
@@ -118,7 +121,9 @@ export const requireStrictMode = createRule<[RequireStrictModeOptions], 'missing
           [...shebangChanges, ...prologueChanges],
           statementChanges.slice(0, withinStatements - 1),
         );
-        const fixSatisfies = required.every((option) => fixedEnabled.has(option));
+        const fixSatisfies =
+          argumentsByStatement.every((args) => args?.stoppedBy !== 'unknown') &&
+          required.every((option) => fixedEnabled.has(option));
 
         context.report({
           loc: { line: 1, column: 1 },

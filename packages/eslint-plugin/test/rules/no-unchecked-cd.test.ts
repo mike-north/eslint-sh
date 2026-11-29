@@ -148,6 +148,33 @@ describe('sh/no-unchecked-cd', () => {
       },
     ],
     invalid: [
+      {
+        name: 'an unresolved set operand may already enable errexit',
+        code: 'set "$opts"\ncd /tmp\n',
+        errors: [
+          {
+            messageId: 'uncheckedCd',
+            data: { command: 'cd' },
+            line: 2,
+            column: 1,
+            suggestions: [],
+          },
+        ],
+      },
+      {
+        name: 'an unresolved set operand may re-enable errexit in a Bats test',
+        code: '@test "t" {\n  set +e\n  set "$opts"\n  cd /tmp\n}\n',
+        languageOptions: { dialect: 'bats' },
+        errors: [
+          {
+            messageId: 'uncheckedCd',
+            data: { command: 'cd' },
+            line: 4,
+            column: 3,
+            suggestions: [],
+          },
+        ],
+      },
       withSuggestion(
         'criterion 1: a bare cd reports',
         'cd /tmp\nls\n',

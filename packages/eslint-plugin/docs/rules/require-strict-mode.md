@@ -49,7 +49,7 @@ How the rule reads the file:
 
 The report is placed at line 1, column 1 and lists the required options that are not on.
 
-**Autofix.** The fix inserts the prologue on its own line right after the shebang, or at line 1 when
+**Autofix.** An unresolved `set` operand in the prologue, such as `set "$opts"`, may already set the required options. The rule withholds the edit in that case. Otherwise the fix inserts the prologue on its own line right after the shebang, or at line 1 when
 the file has no shebang:
 
 <!-- transform: {"kind": "fix"} -->

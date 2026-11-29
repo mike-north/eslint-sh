@@ -45,7 +45,7 @@ The rule deliberately ignores:
 - a command word that is itself dynamic (`"$cmd" args`), and command strings passed to another
   shell (`bash -c "$x"`, `sh -c …`).
 
-It does not depend on `languageOptions`.
+The rule uses the selected shell dialect when analyzing command words.
 
 ## Options
 
@@ -69,6 +69,14 @@ With `dialect: "posix"`, the path word in this example can now report `dynamicSo
 ```
 
 POSIX shells such as dash retain the tilde in this command argument as part of the literal path. The analyzer cannot yet select a POSIX tilde policy, so it applies Bash's assignment-argument expansion rules and treats the path as unresolved.
+
+With `dialect: 'zsh'`, this command can now report `dynamicSource` even though Zsh uses the literal filename `file(.)`.
+
+```zsh
+unsetopt GLOB; . ./file(.)
+```
+
+The plugin has no per-command shell option state for this rule. The analyzer treats the parentheses as possible glob syntax even after Zsh disables filename generation.
 
 ## Examples
 

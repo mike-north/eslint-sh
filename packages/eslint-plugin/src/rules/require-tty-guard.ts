@@ -120,53 +120,61 @@ function listRange(stmts: readonly ShellNode[]): readonly [number, number] | nul
   return [stmts[0].range[0], stmts[stmts.length - 1].range[1]];
 }
 
+/** What the rule can establish about the command's input source. @internal */
+export type InputSource = 'stdin' | 'explicit' | 'unknown';
+
 /**
- * Whether a redirect on a statement feeds fd 0 from an explicit source:
+ * Whether a redirect feeds fd 0 from an explicit source:
  * `< file`, `0< file`, `<<`, `<<<`, `<> file`, a known nonzero descriptor,
  * a Zsh or mksh coprocess (`<&p`), or a closed descriptor (`<&-`).
  */
-function redirectsStdin(stmt: ShellNodeOf<'Stmt'>, sourceCode: ShellSourceCode): boolean {
+function redirectedInput(stmt: ShellNodeOf<'Stmt'>, sourceCode: ShellSourceCode): InputSource {
   const { dialect } = sourceCode;
-  return stmt.redirs.some((redir) => {
-    if (!REDIRECT_INPUT_OPS.has(redir.op)) return false;
+  let input: InputSource = 'stdin';
+  for (const redir of stmt.redirs) {
+    if (!REDIRECT_INPUT_OPS.has(redir.op)) continue;
     const fd = redir.n === undefined ? '0' : redir.n.value;
-    if (fd !== '0') return false;
-    if (redir.op !== DUP_INPUT) return true;
-    if (redir.word === undefined) return false;
+    if (fd !== '0') continue;
+    if (redir.op !== DUP_INPUT) return 'explicit';
+    if (redir.word === undefined) continue;
     const target = resolveWordTextAtPosition(sourceCode, redir.word);
-    return (
-      target !== null &&
-      (target === '-' ||
-        (target === 'p' && (dialect === 'zsh' || dialect === 'mksh')) ||
-        /^0*[1-9][0-9]*-?$/u.test(target))
-    );
-  });
+    if (target === null) {
+      input = 'unknown';
+    } else if (
+      target === '-' ||
+      (target === 'p' && (dialect === 'zsh' || dialect === 'mksh')) ||
+      /^0*[1-9][0-9]*-?$/u.test(target)
+    ) {
+      return 'explicit';
+    }
+  }
+  return input;
 }
 
 /**
  * Whether a `read` takes input from a descriptor other than 0 (`-u 3`,
  * `-u3`, `-ru 3`). A non-static descriptor counts as non-zero, because the
- * rule cannot show it is stdin. Option parsing stops at `--` or the first
- * non-option word.
+ * rule cannot show it is stdin. An unresolved word in option position can
+ * itself supply `-u`. Option parsing stops at `--` or the first non-option.
  */
-function readsFromOtherFd(call: ShellNodeOf<'CallExpr'>, sourceCode: ShellSourceCode): boolean {
+function readInput(call: ShellNodeOf<'CallExpr'>, sourceCode: ShellSourceCode): InputSource {
   const words = call.args.slice(1);
   for (let i = 0; i < words.length; i += 1) {
     const text = textOf(sourceCode, words[i]);
-    if (text === null || !text.startsWith('-') || text === '-' || text === '--') return false;
+    if (text === null) return 'unknown';
+    if (!text.startsWith('-') || text === '-' || text === '--') return 'stdin';
     for (let j = 1; j < text.length; j += 1) {
       const flag = text.charAt(j);
       if (!READ_ARG_FLAGS.has(flag)) continue;
       const rest = text.slice(j + 1);
-      if (flag === 'u') {
-        const fd = rest === '' ? textOf(sourceCode, words[i + 1]) : rest;
-        return fd !== '0';
-      }
+      const operand = rest === '' ? textOf(sourceCode, words[i + 1]) : rest;
+      if (flag === 'u' && operand !== '0') return 'explicit';
+      if (operand === null) return 'unknown';
       if (rest === '') i += 1;
       break;
     }
   }
-  return false;
+  return 'stdin';
 }
 
 /**
@@ -276,7 +284,7 @@ export const requireTtyGuard = createRule<[RequireTtyGuardOptions?], RequireTtyG
       ...(options?.additionalCommands ?? []),
     ]);
     // Interactive commands found in the file, checked once every guard is known.
-    const candidates: { node: ShellNode; name: string }[] = [];
+    const candidates: { node: ShellNode; name: string; uncertainReadInput: boolean }[] = [];
     const guards: ShellNode[] = [];
 
     /** Whether any TTY test lies inside `range`. */
@@ -300,23 +308,28 @@ export const requireTtyGuard = createRule<[RequireTtyGuardOptions?], RequireTtyG
     };
 
     /** Whether stdin is supplied to `node` by a redirect or a pipe. */
-    const hasExplicitInput = (node: ShellNode): boolean => {
+    const inheritedInput = (node: ShellNode): InputSource => {
       let child: ShellNode = node;
+      let input: InputSource = 'stdin';
       for (let parent = sourceCode.getParent(child); parent; parent = sourceCode.getParent(child)) {
-        if (parent.type === 'Stmt' && redirectsStdin(parent, sourceCode)) return true;
+        if (parent.type === 'Stmt') {
+          const redirected = redirectedInput(parent, sourceCode);
+          if (redirected === 'explicit') return 'explicit';
+          if (redirected === 'unknown') input = 'unknown';
+        }
         // A coprocess body reads the coprocess's own input pipe, never the
         // terminal, so a terminal guard is meaningless there.
-        if (parent.type === 'CoprocClause') return true;
+        if (parent.type === 'CoprocClause') return 'explicit';
         if (
           parent.type === 'BinaryCmd' &&
           (parent.op === PIPE || parent.op === PIPE_ALL) &&
           parent.y === child
         ) {
-          return true;
+          return 'explicit';
         }
         child = parent;
       }
-      return false;
+      return input;
     };
 
     return {
@@ -324,26 +337,30 @@ export const requireTtyGuard = createRule<[RequireTtyGuardOptions?], RequireTtyG
         if (isCommandTtyTest(node, sourceCode)) guards.push(node);
         const name = sourceCode.getCommandName(node);
         if (name === null || !commands.has(name)) return;
-        if (name === 'read' && readsFromOtherFd(node, sourceCode)) return;
-        candidates.push({ node, name });
+        const input = name === 'read' ? readInput(node, sourceCode) : 'stdin';
+        if (input === 'explicit') return;
+        candidates.push({ node, name, uncertainReadInput: input === 'unknown' });
       },
       UnaryTest(node) {
         if (isClauseTtyTest(node, sourceCode)) guards.push(node);
       },
       ForClause(node) {
         if (node.select && commands.has('select')) {
-          candidates.push({ node, name: 'select' });
+          candidates.push({ node, name: 'select', uncertainReadInput: false });
         }
       },
       'File:exit'() {
-        for (const { node, name } of candidates) {
-          if (hasExplicitInput(node) || isGuarded(node)) continue;
+        for (const { node, name, uncertainReadInput } of candidates) {
+          const inherited = inheritedInput(node);
+          if (inherited === 'explicit' || isGuarded(node)) continue;
           const stmt = sourceCode.getParent(node);
           // A statement that runs in the background cannot be wrapped without
           // changing what is backgrounded, so it gets no suggestion.
           // A statement sharing its here-document's opener line with another
           // command gets none either (see `sharesHeredocOpenerLine`).
           const wrappable =
+            !uncertainReadInput &&
+            inherited === 'stdin' &&
             stmt?.type === 'Stmt' &&
             !stmt.background &&
             !isControlFlowOperand(stmt, sourceCode) &&

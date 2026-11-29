@@ -3,6 +3,7 @@
  * These regressions pin effective commands and policy findings, including the
  * boundary between transparent aliases and names approved for network policy.
  */
+import type { Plugin } from '@eslint/core';
 import { Linter } from 'eslint';
 import { describe, expect, it } from 'vitest';
 import umbrella, {
@@ -13,7 +14,7 @@ import type { WrapperSpec } from '../src/index.js';
 import { sourceCodeFor } from './declaration-convention-harness.js';
 
 /** Lints one policy with the exact shared facts supplied by a consumer. */
-function lint(sh: typeof plugin, code: string, facts: object, rule = 'no-eval', options?: object) {
+function lint(sh: Plugin, code: string, facts: object, rule = 'no-eval', options?: object) {
   return new Linter().verify(code, {
     plugins: { sh },
     language: 'sh/sh',
@@ -46,11 +47,14 @@ for (const [name, sh, resolve] of [
         declarationConvention: commentPragma,
         transparentWrappers: [{ names: ['env'], shellBuiltin: true }],
       };
+      const code = "# uses: curl\n./env -S 'curl -V'\n";
+      expect(lint(sh, code, facts, 'no-unused-declarations').map((m) => m.messageId)).toEqual([
+        'unusedDeclaration',
+      ]);
       expect(
-        lint(sh, '# uses: curl\n./env "$cmd"\n', facts, 'no-unused-declarations').map(
-          (m) => m.messageId,
-        ),
-      ).toEqual(['unusedDeclaration']);
+        lint(sh, code, { declarationConvention: commentPragma }, 'no-unused-declarations'),
+      ).toEqual([]);
+      expect(lint(sh, '# uses: curl\n./env "$cmd"\n', facts, 'no-unused-declarations')).toEqual([]);
     });
 
     it.each(['transparentWrappers', 'networkWrapper'])(

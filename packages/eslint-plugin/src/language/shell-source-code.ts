@@ -638,7 +638,7 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    * Explicit options are forwarded unchanged, even when empty.
    * Since sh-analysis 0.3, a top-level escaped literal can return `unsupported`
    * when the analyzer receives no context. For the assignment value in
-   * `label=a\\ b`, pass `{ context: 'assignment-value' }` to resolve `a b`.
+   * `label=a\ b`, pass `{ context: 'assignment-value' }` to resolve `a b`.
    *
    * @param word - A parsed Word from the lint view.
    * @param options - Explicit analysis policy overriding grammar defaults.

@@ -87,6 +87,7 @@
 import { resolveWordTextAtPosition } from '../language/word-resolution.js';
 import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-analysis';
 import type { WrapperSpec } from 'sh-analysis';
+import { TsRefVar, TsVarSet } from 'sh-ast';
 
 import { resolveTransparentWrappers } from './resolve-transparent-wrappers.js';
 import type { ShellFile, ShellNode, ShellNodeOf } from '../language/syntax-view.js';
@@ -94,7 +95,7 @@ import { someShellNode, walkShell } from '../language/syntax-view.js';
 import type { ShellSourceCode } from '../language/shell-source-code.js';
 import { shellLineBreakOf } from '../language/line-breaks.js';
 import { createRule } from './create-rule.js';
-import { batsErrexitIsOn, isStatusChecked } from './no-unchecked-cd.js';
+import { batsErrexitState, isStatusChecked } from './no-unchecked-cd.js';
 import { setStatementChanges } from './strict-mode-prologue.js';
 import { applySetOptionChanges, shebangOptionChanges } from './set-options.js';
 import { BUILTIN_WRAPPER } from './transparent-wrappers.js';
@@ -252,8 +253,8 @@ function collectFunctionNames(root: ShellNode, into: Set<string>): Set<string> {
 
 /**
  * Whether evaluating `node` may run code that reads shell variables without
- * showing it: `eval`, `source` / `.`, a command whose name is not static, or
- * a call to a function defined in this file. The split moves a declaration
+ * showing it: `eval`, `source` / `.`, an unresolved command or operand, or a
+ * call to a function defined in this file. The split moves a declaration
  * earlier, so such code can see a different variable afterwards. A function
  * defined in another file cannot be seen and is not detected.
  */
@@ -285,6 +286,21 @@ function runsUnseenCodeHere(
     if (invoked?.effective.static !== true) return true;
     const name = invoked.effective.text;
     if (CODE_RUNNING_BUILTINS.has(name) || functionNames.has(name)) return true;
+    // A computed operand may name a variable that the split declares earlier.
+    if (node.args.slice(1).some((word) => resolveWordTextAtPosition(sourceCode, word) === null)) {
+      return true;
+    }
+  }
+  if (node.type === 'DeclClause') {
+    return node.args.some(
+      (arg) =>
+        arg.name === undefined &&
+        arg.value !== undefined &&
+        resolveWordTextAtPosition(sourceCode, arg.value) === null,
+    );
+  }
+  if (node.type === 'UnaryTest' && (node.op === TsVarSet || node.op === TsRefVar)) {
+    return node.x?.type === 'Word' && resolveWordTextAtPosition(sourceCode, node.x) === null;
   }
   return false;
 }
@@ -690,7 +706,9 @@ const noMaskedExitStatus = createRule<[NoMaskedExitStatusOptions], NoMaskedExitS
      * it on. A function body is read at its definition.
      */
     const errexitIsOn = (stmt: ShellNodeOf<'Stmt'>): boolean => {
-      if (sourceCode.dialect === 'bats' && batsErrexitIsOn(stmt, parentOf, sourceCode)) return true;
+      if (sourceCode.dialect === 'bats' && batsErrexitState(stmt, parentOf, sourceCode).enabled) {
+        return true;
+      }
       let topLevel: ShellNode = stmt;
       for (let up = parentOf(topLevel); up !== undefined && up.type !== 'File'; up = parentOf(up)) {
         topLevel = up;

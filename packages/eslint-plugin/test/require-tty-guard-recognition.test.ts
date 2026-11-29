@@ -128,7 +128,7 @@ describe('sh/require-tty-guard guard and input recognition', () => {
       {
         name: 'an unresolved duplication may still read the original stdin',
         code: 'read answer 0<&"$fd"\n',
-        errors: [unguarded('read', 1, 1, 'if [ -t 0 ]; then read answer 0<&"$fd"; fi\n')],
+        errors: [unguardedOperand(1)],
       },
       {
         name: '-u0 with the descriptor attached is stdin',
@@ -141,9 +141,19 @@ describe('sh/require-tty-guard guard and input recognition', () => {
         errors: [unguarded('read', 1, 1, 'if [ -t 0 ]; then read x -u 3; fi\n')],
       },
       {
-        name: 'option parsing stops at a non-static word',
+        name: 'an unresolved word in option position may choose another descriptor',
         code: 'read "$name"\n',
-        errors: [unguarded('read', 1, 1, 'if [ -t 0 ]; then read "$name"; fi\n')],
+        errors: [unguardedOperand(1)],
+      },
+      {
+        name: 'a later unresolved option can override a literal -u0',
+        code: 'read -u0 "$arg" answer\n',
+        errors: [unguardedOperand(1)],
+      },
+      {
+        name: 'an unresolved option operand may add another argument with -u',
+        code: 'read -p "$@" answer\n',
+        errors: [unguardedOperand(1)],
       },
       {
         name: 'a read with options and no variable name reads stdin into REPLY',

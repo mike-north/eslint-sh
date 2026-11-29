@@ -2,7 +2,7 @@
 # @dep curl
 # @dep jq
 function fetch {
-  curl -fsS "$1"
+  curl -fsS https://example.com
 }
 chmod 777 /srv/data
 sudo chmod o+w /srv/log
