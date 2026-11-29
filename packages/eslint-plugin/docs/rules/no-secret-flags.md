@@ -65,13 +65,19 @@ unsetopt GLOB; printf '%s\n' --token secret(.)
 
 The plugin has no per-command shell option state for this rule. The analyzer treats the parentheses as possible glob syntax even after Zsh disables filename generation.
 
-With `dialect: 'posix'`, this command can now miss `secretFlag`.
+With `dialect: 'posix'`, `'zsh'`, or `'mksh'`, this command can now miss `secretFlag`.
 
 ```sh
 printf '%s\n' --token TOKEN=a:~/bin
 ```
 
-POSIX shells such as dash pass the tilde literally in this argument. The analyzer applies Bash's assignment-argument tilde policy and treats the value as unresolved.
+The value is literal in dash, default Zsh, and mksh. In Zsh, `setopt MAGIC_EQUAL_SUBST` enables tilde expansion in this argument. The analyzer applies Bash's assignment-argument tilde rules without a dialect or option policy and treats the value as unresolved. [Zsh option reference](https://zsh.sourceforge.io/Doc/Release/Options.html#index-MAGIC_005fEQUAL_005fSUBST)
+
+In Bash, the following script can now miss `secretFlag`. When Bash starts in `C.UTF-8`, it passes the literal UTF-8 value `é`. Bash parses the line before executing the assignment, so the escape can produce different bytes when the shell starts in `C`. The analyzer treats the value as locale-dependent.
+
+```bash
+LC_ALL=C.UTF-8; printf '%s\n' --token $'\u00e9'
+```
 
 ## Options
 

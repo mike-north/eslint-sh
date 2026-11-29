@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import type { ShellLanguageOptions } from '../src/index.js';
 import { resolveWordTextAtPosition } from '../src/language/word-resolution.js';
 import { walkShell } from '../src/language/syntax-view.js';
 import { sourceCodeFor } from './declaration-convention-harness.js';
 import { verifyShell } from './helpers.js';
 
-const BASH_3_2 = { dialect: 'bash', minBashVersion: '3.2' };
+const BASH_3_2 = { dialect: 'bash', minBashVersion: '3.2' } satisfies ShellLanguageOptions;
 
 it.each([
   ['label=a\\ b', 'a\\ b', 'bash', 'a b'],
