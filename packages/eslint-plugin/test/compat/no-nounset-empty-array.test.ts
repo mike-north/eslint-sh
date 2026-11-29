@@ -188,6 +188,7 @@ describe('local safety proofs', () => {
       'set -u; set +u; a=(); echo "${a[@]}"',
       'set -u; set +o nounset; a=(); echo "${a[*]}"',
       'set -u; a=(x); echo "${a[@]}"',
+      'set -u; a=(\\*); echo "${a[@]}"',
       'set -u; a=(""); echo "${a[*]}"',
       'f() { set -u; a=(); [ "${#a[@]}" -eq 0 ] && return; echo "${a[@]}"; }; f',
       'f() { set -u; [ "${#a[@]}" -eq 0 ] && return 1; echo "${a[@]}"; }; f',

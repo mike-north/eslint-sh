@@ -176,17 +176,21 @@ describe('ShellSourceCode.resolveWord grammar policy (#256)', () => {
   });
 
   it('explicit options override the grammar default without merging missing fields', () => {
-    const observed = inspect('echo PATH=a:~/bin\n', ({ sourceCode }) => {
+    const observed = inspect('echo a:~/bin\n', ({ sourceCode }) => {
       const call = sourceCode.ast.stmts[0]?.cmd;
       if (call?.type !== 'CallExpr') throw new Error('expected CallExpr');
       const word = call.args[1];
       return [
+        sourceCode.resolveWord(word),
+        sourceCode.resolveWordText(word),
         sourceCode.resolveWord(word, { context: 'assignment-value' }),
         sourceCode.resolveWordText(word, { context: 'assignment-value' }),
         sourceCode.resolveWord(word, {}),
       ];
     });
     expect(observed).toEqual([
+      { static: true, text: 'a:~/bin' },
+      'a:~/bin',
       { static: false, reason: 'tilde' },
       null,
       { static: false, reason: 'tilde' },

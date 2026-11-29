@@ -7,7 +7,11 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { candidateDependencyOverrides } from './candidate/dependencies.js';
+import {
+  assertInstalledRegistryDependencies,
+  candidateDependencyOverrides,
+  REGISTRY_DEPENDENCY_RANGES,
+} from './candidate/dependencies.js';
 
 const packageDir = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -21,7 +25,7 @@ const packageDir = join(dirname(fileURLToPath(import.meta.url)), '..');
 const CONSUMER_SOURCE = `import sh, { defineShellRule, getDeclaredCommands } from '@eslint-sh/eslint-plugin';
 import type { ShellLanguage, ShellSourceCode, ShellLanguageOptions, ShellNode, ShellNodeOf, WordResolution } from '@eslint-sh/eslint-plugin';
 import * as root from '@eslint-sh/eslint-plugin';
-import { printSync, type PrintOptions } from 'sh-ast';
+import { nodePos, printSync, type PrintOptions } from 'sh-ast';
 import { enumerateCommands, type CommandSite } from 'sh-analysis';
 
 // The public roots expose instance annotations, never constructor values.
@@ -43,7 +47,15 @@ export const print: typeof printSync = printSync;
 export function siteCount(sites: readonly CommandSite[]): number {
   return sites.length;
 }
-export const enumerate: typeof enumerateCommands = enumerateCommands;
+export function inspectSyntax(source: ShellSourceCode) {
+  const syntax = source.getSyntax(source.ast);
+  if (syntax?.Type !== 'File') throw new Error('expected raw File');
+  return enumerateCommands(syntax).commands.map(({ node }) => ({
+    view: source.getViewNode(node),
+    index: source.getIndexFromSyntaxPos(nodePos(node)),
+    printed: printSync(node),
+  }));
+}
 
 // Issue #203: lint-view nodes are typed without casts, and node.range goes straight into a fixer.
 export function commandType(stmt: ShellNodeOf<'Stmt'>): string | undefined {
@@ -157,10 +169,7 @@ describe('the packed tarball type-checks for a TypeScript consumer (issue #163)'
         version: '1.0.0',
         private: true,
         type: 'module',
-        dependencies: {
-          'sh-ast': dependencyOverrides['sh-ast'] ?? '^0.12.0',
-          'sh-analysis': dependencyOverrides['sh-analysis'] ?? '^0.2.0',
-        },
+        dependencies: { ...REGISTRY_DEPENDENCY_RANGES, ...dependencyOverrides },
         overrides: dependencyOverrides,
       }),
     );
@@ -187,6 +196,18 @@ describe('the packed tarball type-checks for a TypeScript consumer (issue #163)'
     expect(result.output).toBe('');
     expect(result.status).toBe(0);
   }, 120_000);
+
+  it.skipIf(
+    process.env.SH_AST_CANDIDATE_RECEIPT !== undefined ||
+      process.env.SH_ANALYSIS_CANDIDATE_RECEIPT !== undefined,
+  )(
+    'resolves the published parser and analyzer from both the consumer and the packed plugin',
+    () => {
+      const consumer = join(projectDir, 'consumer.ts');
+      const plugin = createRequire(consumer).resolve('@eslint-sh/eslint-plugin');
+      assertInstalledRegistryDependencies(consumer, plugin);
+    },
+  );
 
   it.each(ENTRY_POINT_ROLLUPS)(
     'resolves $entry to the published rollup $rollup, not a sibling tsc-emitted declaration',

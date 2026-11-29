@@ -68,6 +68,12 @@ describe('sh/require-tty-guard guard and input recognition', () => {
       },
       { name: 'a file named 0 is still a file', code: 'read x < 0\n' },
       {
+        name: 'an escaped zero operand in a conditional tests stdin',
+        code: 'if [[ -t \\0 ]]; then read answer; fi\n',
+        languageOptions: BASH,
+      },
+      { name: 'an escaped nonzero duplication supplies stdin', code: 'read answer 0<&\\3\n' },
+      {
         name: 'an attached option argument does not consume the -u that follows',
         code: 'read -t5 -u 3 x\n',
       },
@@ -113,6 +119,16 @@ describe('sh/require-tty-guard guard and input recognition', () => {
         name: '<&0 duplicates stdin from itself and supplies nothing',
         code: 'read x <&0\n',
         errors: [unguarded('read', 1, 1, 'if [ -t 0 ]; then read x <&0; fi\n')],
+      },
+      {
+        name: 'an escaped zero duplication still reads the original stdin',
+        code: 'read answer 0<&\\0\n',
+        errors: [unguarded('read', 1, 1, 'if [ -t 0 ]; then read answer 0<&\\0; fi\n')],
+      },
+      {
+        name: 'an unresolved duplication may still read the original stdin',
+        code: 'read answer 0<&"$fd"\n',
+        errors: [unguarded('read', 1, 1, 'if [ -t 0 ]; then read answer 0<&"$fd"; fi\n')],
       },
       {
         name: '-u0 with the descriptor attached is stdin',

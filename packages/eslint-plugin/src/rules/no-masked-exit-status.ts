@@ -361,7 +361,10 @@ function operandsOfDeclClause(
   let flagsKnown = true;
   for (const arg of node.args) {
     if (arg.name === undefined) {
-      const flag = arg.value === undefined ? null : sourceCode.resolveWordText(arg.value);
+      const flag =
+        arg.value === undefined
+          ? null
+          : sourceCode.resolveWordText(arg.value, { context: 'command-argument' });
       if (flag === null) flagsKnown = false;
       else flags.push(flag);
       continue;

@@ -101,7 +101,14 @@ function isCommandTtyTest(call: ShellNodeOf<'CallExpr'>, sourceCode: ShellSource
 
 /** Whether `test` is a `[[ -t 0 ]]` unary test. */
 function isClauseTtyTest(test: ShellNodeOf<'UnaryTest'>, sourceCode: ShellSourceCode): boolean {
-  return test.op === TS_FD_TERM && textOf(sourceCode, test.x) === '0';
+  return (
+    test.op === TS_FD_TERM &&
+    test.x?.type === 'Word' &&
+    sourceCode.resolveWordText(test.x, {
+      context: 'command-argument',
+      filenameGeneration: false,
+    }) === '0'
+  );
 }
 
 /** Whether `inner` lies within `outer`, by source range. */
@@ -117,14 +124,18 @@ function listRange(stmts: readonly ShellNode[]): readonly [number, number] | nul
 
 /**
  * Whether a redirect on a statement feeds fd 0 from an explicit source:
- * `< file`, `0< file`, `<<`, `<<<`, `<> file`, or `<&N` for `N` other than 0.
+ * `< file`, `0< file`, `<<`, `<<<`, `<> file`, a known nonzero descriptor,
+ * or a closed descriptor (`<&-`).
  */
 function redirectsStdin(stmt: ShellNodeOf<'Stmt'>, sourceCode: ShellSourceCode): boolean {
   return stmt.redirs.some((redir) => {
     if (!REDIRECT_INPUT_OPS.has(redir.op)) return false;
     const fd = redir.n === undefined ? '0' : redir.n.value;
     if (fd !== '0') return false;
-    return redir.op !== DUP_INPUT || textOf(sourceCode, redir.word) !== '0';
+    if (redir.op !== DUP_INPUT) return true;
+    if (redir.word === undefined) return false;
+    const target = sourceCode.resolveWordText(redir.word, { context: 'command-argument' });
+    return target !== null && (target === '-' || /^0*[1-9][0-9]*-?$/u.test(target));
   });
 }
 

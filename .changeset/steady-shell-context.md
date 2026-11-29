@@ -8,3 +8,5 @@ Upgrade to `sh-ast` 0.13, based on mvdan/sh 3.14.1, and `sh-analysis` 0.3. Funct
 `no-dynamic-invocation` now honors `allowInFunctions` when any declared Zsh function name matches. Command inventory uses the updated analysis of tilde expansion, glob patterns, and locale-sensitive escapes.
 
 Match propagated parser errors by `code`. Analysis can throw parser errors from its own installed copy of `sh-ast`, which has separate error constructors.
+
+Recognize escaped literal descriptors in `require-tty-guard`, escaped nonempty array members in `compat/no-nounset-empty-array`, and escaped declaration flags in `no-masked-exit-status` suggestions. `require-tty-guard` requires a known duplication target before treating fd 0 as explicitly redirected.

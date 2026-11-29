@@ -26,7 +26,11 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { candidateDependencyOverrides } from '../../eslint-plugin/test/candidate/dependencies.js';
+import {
+  assertInstalledRegistryDependencies,
+  candidateDependencyOverrides,
+  REGISTRY_DEPENDENCY_RANGES,
+} from '../../eslint-plugin/test/candidate/dependencies.js';
 import {
   readCandidateReceipt,
   resolveCandidatePackage,
@@ -43,13 +47,44 @@ interface PnpmPackResult {
 
 /**
  * The consumer module. It imports exactly what criterion 5 names, through `eslint-sh` only, and
- * reports what it sees. It also tries to import `sh-ast` and `@eslint-sh/eslint-plugin`
- * directly, which must fail: that proves the layout really is strict, so the successful imports
- * are not riding on hoisting.
+ * exercises the explicitly declared syntax and analysis owners. The undeclared plugin must
+ * remain unreachable from the consumer's entry point.
  */
 const CONSUMER = `import sh, * as root from 'eslint-sh';
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
 import { parseSync, printSync } from 'sh-ast';
-import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-analysis';
+import { DEFAULT_TRANSPARENT_WRAPPERS, enumerateCommands, resolveArgv0 } from 'sh-analysis';
+
+const fromUmbrella = createRequire(import.meta.resolve('eslint-sh'));
+const fromPlugin = createRequire(fromUmbrella.resolve('@eslint-sh/eslint-plugin'));
+const { Linter } = await import(pathToFileURL(fromPlugin.resolve('eslint')).href);
+let composition;
+const inventory = root.defineShellRule({
+  meta: { type: 'problem', schema: [], messages: {} },
+  create({ sourceCode }) {
+    return {
+      File(file) {
+        const syntax = sourceCode.getSyntax(file);
+        const [site] = enumerateCommands(syntax).commands;
+        const [projected] = sourceCode.getCommandInventory().commands;
+        composition = {
+          originalNode: sourceCode.getViewNode(site.node) === projected.node,
+          printedCommand: printSync(site.node),
+          assignment: site.argv[1],
+          analyzed: resolveArgv0(site).effective,
+          projected: projected.resolveInvokedCommand().effective,
+        };
+      },
+    };
+  },
+});
+const diagnostics = new Linter().verify('env PATH=a:~/bin printf hi\\n', {
+  files: ['**/*.sh'],
+  language: 'sh/sh',
+  plugins: { sh, probe: { rules: { inventory } } },
+  rules: { 'probe/inventory': 'error' },
+}, { filename: 'consumer.sh' });
 
 async function importFailure(specifier) {
   try {
@@ -67,6 +102,8 @@ console.log(
     publicConstructors: ['ShellLanguage', 'ShellSourceCode'].filter(name => name in root),
     printed: printSync(parseSync('echo   hi')),
     wrapperNames: DEFAULT_TRANSPARENT_WRAPPERS.flatMap((wrapper) => wrapper.names),
+    composition,
+    diagnostics,
     removedSyntax: await importFailure('eslint-sh/syntax'),
     removedAnalysis: await importFailure('eslint-sh/syntax/analyze'),
     directPlugin: await importFailure('@eslint-sh/eslint-plugin'),
@@ -197,8 +234,7 @@ describe('packaged install: only eslint-sh, under pnpm strict layout (issue #111
         type: 'module',
         dependencies: {
           'eslint-sh': `file:${umbrellaTarball}`,
-          'sh-ast': '^0.12.0',
-          'sh-analysis': '^0.2.0',
+          ...REGISTRY_DEPENDENCY_RANGES,
         },
       }),
     );
@@ -299,8 +335,28 @@ describe('packaged install: only eslint-sh, under pnpm strict layout (issue #111
       // statement with a newline.
       printed: 'echo hi\n',
     });
-    // sh-ast documents `env` and `sudo` among its default transparent wrappers.
+    // sh-analysis documents `env` and `sudo` among its default transparent wrappers.
     expect(observed.wrapperNames).toEqual(expect.arrayContaining(['env', 'sudo']));
+  });
+
+  it.skipIf(
+    process.env.SH_AST_CANDIDATE_RECEIPT !== undefined ||
+      process.env.SH_ANALYSIS_CANDIDATE_RECEIPT !== undefined,
+  )('uses the published dependency pair to analyze the original packed-plugin node', () => {
+    const consumer = join(projectDir, 'consumer.mjs');
+    const umbrella = createRequire(consumer).resolve('eslint-sh');
+    const plugin = createRequire(umbrella).resolve('@eslint-sh/eslint-plugin');
+    assertInstalledRegistryDependencies(consumer, plugin);
+    expect(observed).toMatchObject({
+      composition: {
+        originalNode: true,
+        printedCommand: 'env PATH=a:~/bin printf hi',
+        assignment: { static: false, reason: 'tilde' },
+        analyzed: { static: true, text: 'printf' },
+        projected: { static: true, text: 'printf' },
+      },
+      diagnostics: [],
+    });
   });
 
   it('rejects removed forwarding exports and keeps the undeclared plugin unreachable', () => {

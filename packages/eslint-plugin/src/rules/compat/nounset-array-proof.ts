@@ -502,7 +502,7 @@ export function createArraySafetyProof(
         (elem) =>
           elem.index === undefined &&
           elem.value !== undefined &&
-          source.resolveWordText(elem.value) !== null,
+          source.resolveWordText(elem.value, { context: 'command-argument' }) !== null,
       )
     );
   }

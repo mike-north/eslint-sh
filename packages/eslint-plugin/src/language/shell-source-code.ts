@@ -630,9 +630,11 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    * `sh-analysis` owns static-word interpretation and dynamic reasons; this
    * method supplies the lint tree's position-based policy, without executing shell.
    *
-   * Without explicit options, `CallExpr.args` use command-argument context, so
-   * `PATH=a:~/bin` is literal there. Other positions retain the analyzer's
-   * conservative default, including tilde expansion after an unquoted colon.
+   * Without explicit options, `CallExpr.args` use command-argument context.
+   * An ordinary argument such as `a:~/bin` is literal in that context, while
+   * `PATH=a:~/bin` is dynamic because Bash can expand the tilde in an
+   * assignment-shaped argument. Other positions use the analyzer's
+   * conservative default, which also considers assignment-value expansion.
    * Explicit options are forwarded unchanged, even when empty.
    *
    * @param word - A parsed Word from the lint view.
@@ -705,10 +707,11 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    * assignment-only statement such as `FOO=1`).
    *
    * Delegates to `resolveArgv0` with the `CommandSite` that `enumerateCommands`
-   * reports for this `CallExpr` in this file, so it inherits that function's
-   * guarantee that an unknowable word is never guessed through. Read the
-   * effective command's name as
-   * `res.effective.static ? res.effective.text : null`.
+   * reports for this `CallExpr` in this file. A wrapper that accepts assignments
+   * can skip a fixed scalar assignment prefix when the operand is known to
+   * occupy one field, even if the value is dynamic. For example,
+   * `env PATH=a:~/bin printf hi` resolves to `printf`. Read the effective
+   * command's name as `res.effective.static ? res.effective.text : null`.
    * `sudo -u x "$prog"` and `exec "$@"` have a non-static `effective` with
    * reason `expansion`; `env -S '…'` and `bash -c '…'` have reason
    * `embedded-command`; `chain`

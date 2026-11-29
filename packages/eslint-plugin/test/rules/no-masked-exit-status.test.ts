@@ -192,6 +192,13 @@ describe('sh/no-masked-exit-status', () => {
         ],
       },
       {
+        name: 'an escaped declaration flag keeps the split suggestion',
+        code: 'f() { local \\-i x=$(printf 1); }\n',
+        errors: [
+          withSplit(masked('local', 'x', 1, 17, 30), 'x', 'f() { local -i x; x=$(printf 1); }\n'),
+        ],
+      },
+      {
         name: 'backticks',
         code: 'f() {\n  local x=`cmd`\n}\n',
         errors: [
