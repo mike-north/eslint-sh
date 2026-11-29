@@ -24,8 +24,8 @@
  * a compound command, a pipeline, an `&&`/`||` list, or a background job
  * does not.
  *
- * Words are read through `ShellSourceCode` (`getCommandName`,
- * `resolveWordText`); an argument that is not static ends the reading of that
+ * The language resolves command names and words in their AST positions. A
+ * dynamic argument ends the reading of that
  * `set` statement, keeping the options it enabled before that argument.
  *
  * The autofix inserts the prologue on its own line after the shebang (or at

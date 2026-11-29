@@ -15,6 +15,7 @@
  * static cannot be read, and is not reported. The report is on the format
  * word.
  */
+import { resolveWordTextAtPosition } from '../../language/word-resolution.js';
 import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-analysis';
 import type { WrapperSpec } from 'sh-analysis';
 
@@ -93,11 +94,12 @@ export const noPrintfTimeFormat = createCompatRule<NoPrintfTimeFormatMessageId>(
         const words = node.args.slice((invoked.chainIndices.at(-1) ?? 0) + 1);
         let index = 0;
         const first = words.at(0);
-        if (first !== undefined && sourceCode.resolveWordText(first) === '-v') index = 2;
-        if (index < words.length && sourceCode.resolveWordText(words[index]) === '--') index++;
+        if (first !== undefined && resolveWordTextAtPosition(sourceCode, first) === '-v') index = 2;
+        if (index < words.length && resolveWordTextAtPosition(sourceCode, words[index]) === '--')
+          index++;
         const formatWord = words.at(index);
         if (formatWord === undefined) return;
-        const text = sourceCode.resolveWordText(formatWord);
+        const text = resolveWordTextAtPosition(sourceCode, formatWord);
         const format = text === null ? undefined : timeFormatIn(text);
         if (format === undefined) return;
         context.report({ node: formatWord, messageId: 'printfTime', data: { ...gate, format } });

@@ -75,6 +75,43 @@ export default defineConfig(
     },
   },
   {
+    files: ['packages/eslint-plugin/src/rules/**/*.{js,mjs,cjs,ts,tsx,mts,cts}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: 'sh-analysis',
+              importNames: ['resolveWord'],
+              message: 'Resolve rule words through resolveWordTextAtPosition.',
+            },
+          ],
+          patterns: [
+            {
+              group: ['**/word-resolution.js'],
+              importNames: ['resolvePublicWord'],
+              message: 'Resolve rule words through resolveWordTextAtPosition.',
+            },
+          ],
+        },
+      ],
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            'MemberExpression:matches([property.name=/^resolve(Word(Text)?|PublicWord)$/], [property.value=/^resolve(Word(Text)?|PublicWord)$/])',
+          message: 'Resolve rule words through resolveWordTextAtPosition.',
+        },
+        {
+          selector:
+            'ObjectPattern > Property:matches([key.name=/^resolve(Word(Text)?|PublicWord)$/], [key.value=/^resolve(Word(Text)?|PublicWord)$/])',
+          message: 'Resolve rule words through resolveWordTextAtPosition.',
+        },
+      ],
+    },
+  },
+  {
     rules: {
       'no-plusplus': 'off',
     },

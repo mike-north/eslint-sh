@@ -15,6 +15,7 @@
  * (Bash 5.1's `wait -p var`) is its operand, not an option. The report is on
  * the option word.
  */
+import { resolveWordTextAtPosition } from '../../language/word-resolution.js';
 import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-analysis';
 import type { WrapperSpec } from 'sh-analysis';
 
@@ -71,7 +72,7 @@ export const noWaitN = createCompatRule<NoWaitNMessageId>({
         // `chainIndices` index `node.args` directly, so slice before filtering.
         const words = node.args.slice((invoked.chainIndices.at(-1) ?? 0) + 1);
         for (let index = 0; index < words.length; index++) {
-          const text = sourceCode.resolveWordText(words[index]);
+          const text = resolveWordTextAtPosition(sourceCode, words[index]);
           if (text === null || !OPTION_CLUSTER.test(text)) return;
           if (text.includes('n')) {
             context.report({ node: words[index], messageId: 'waitNext', data: { ...gate } });

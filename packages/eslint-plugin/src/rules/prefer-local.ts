@@ -36,9 +36,9 @@
  *
  * `local` is not POSIX, so the rule is inert under `dialect: "posix"`.
  *
- * Words are read through `ShellSourceCode` (`getCommandName`,
- * `resolveWordText`); this rule never decides static-ness itself.
+ * The language resolves command names and words in their AST positions.
  */
+import { resolveWordTextAtPosition } from '../language/word-resolution.js';
 import type { ShellNode, ShellNodeOf } from '../language/syntax-view.js';
 import { childNodes, walkShell } from '../language/syntax-view.js';
 import type { ShellSourceCode } from '../language/shell-source-code.js';
@@ -108,7 +108,7 @@ function readTargets(args: readonly ShellNodeOf<'Word'>[], sourceCode: ShellSour
   let optionsEnded = false;
   let nextIsOptionArgument = false;
   for (const word of args.slice(1)) {
-    const text = sourceCode.resolveWordText(word);
+    const text = resolveWordTextAtPosition(sourceCode, word);
     if (nextIsOptionArgument) {
       nextIsOptionArgument = false;
       continue;
@@ -158,7 +158,9 @@ function bindingsOf(node: ShellNode, sourceCode: ShellSourceCode): Binding[] {
     const variant = node.variant?.value;
     const flags = node.args
       .filter((arg) => arg.naked && arg.name === undefined && arg.value !== undefined)
-      .map((arg) => (arg.value === undefined ? null : sourceCode.resolveWordText(arg.value)));
+      .map((arg) =>
+        arg.value === undefined ? null : resolveWordTextAtPosition(sourceCode, arg.value),
+      );
     const isGlobal =
       variant === undefined ||
       !SCOPED_DECLARATIONS.has(variant) ||
@@ -199,7 +201,7 @@ function enablesLastpipe(root: ShellNode, sourceCode: ShellSourceCode): boolean 
   let enabled = false;
   walkShell(root, (node) => {
     if (node.type !== 'CallExpr' || sourceCode.getCommandName(node) !== 'shopt') return;
-    const words = node.args.slice(1).map((word) => sourceCode.resolveWordText(word));
+    const words = node.args.slice(1).map((word) => resolveWordTextAtPosition(sourceCode, word));
     if (words.includes('-s') && words.includes('lastpipe')) enabled = true;
   });
   return enabled;

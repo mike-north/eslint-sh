@@ -13,6 +13,7 @@
  * gating an option `local` shares (`-n`, `-l`, `-u`) adds `local` with
  * {@link DECLARATION_AND_LOCAL_COMMANDS}.
  */
+import { resolveWordTextAtPosition } from '../../language/word-resolution.js';
 import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-analysis';
 import type { WrapperSpec } from 'sh-analysis';
 
@@ -61,6 +62,8 @@ interface OptionCandidate {
 interface FlagOptionMatch {
   /** The node to report: the first option word carrying the flag. */
   readonly report: ShellNode;
+  /** The resolved text of that option. */
+  readonly text: string;
   /** The text of every option word before the first operand, in order (`['-g', '-A']`). */
   readonly options: readonly string[];
 }
@@ -77,16 +80,16 @@ function findFlagOption(
   flagPattern: RegExp,
   args: readonly OptionCandidate[],
 ): FlagOptionMatch | undefined {
-  let report: ShellNode | undefined;
+  let match: Pick<FlagOptionMatch, 'report' | 'text'> | undefined;
   const options: string[] = [];
   for (const { report: node, word } of args) {
     if (word === undefined) break;
-    const text = sourceCode.resolveWordText(word);
+    const text = resolveWordTextAtPosition(sourceCode, word);
     if (text === null || text === '--' || !/^[-+]./u.test(text)) break;
     options.push(text);
-    if (report === undefined && flagPattern.test(text)) report = node;
+    if (match === undefined && flagPattern.test(text)) match = { report: node, text };
   }
-  return report === undefined ? undefined : { report, options };
+  return match === undefined ? undefined : { ...match, options };
 }
 
 /**
@@ -102,7 +105,7 @@ function declClauseArgs(node: ShellNodeOf<'DeclClause'>): OptionCandidate[] {
 }
 
 /**
- * Builds the listeners that call `report(optionWord, command, optionWords)` for each
+ * Builds the listeners that call `report(node, command, options, text)` for each
  * `declare` / `typeset` (or each of `commands`) whose option cluster contains
  * `flag`: one letter, or a character class such as `[lu]` for either of two.
  *
@@ -111,7 +114,7 @@ function declClauseArgs(node: ShellNodeOf<'DeclClause'>): OptionCandidate[] {
 export function declarationFlagVisitor(
   context: TransparentWrappersBindingContext,
   flag: string,
-  report: (option: ShellNode, command: string, options: readonly string[]) => void,
+  report: (node: ShellNode, command: string, options: readonly string[], text: string) => void,
   commands: ReadonlySet<string> = DECLARATION_COMMANDS,
 ): ShellRuleVisitor {
   const { sourceCode } = context;
@@ -122,7 +125,7 @@ export function declarationFlagVisitor(
       const command = node.variant?.value;
       if (command === undefined || !commands.has(command)) return;
       const option = findFlagOption(sourceCode, flagPattern, declClauseArgs(node));
-      if (option !== undefined) report(option.report, command, option.options);
+      if (option !== undefined) report(option.report, command, option.options, option.text);
     },
     CallExpr(node) {
       const invoked = sourceCode.resolveInvokedCommand(node, {
@@ -136,7 +139,7 @@ export function declarationFlagVisitor(
         .slice((invoked.chainIndices.at(-1) ?? 0) + 1)
         .map((word) => ({ report: word, word }));
       const option = findFlagOption(sourceCode, flagPattern, operands);
-      if (option !== undefined) report(option.report, command, option.options);
+      if (option !== undefined) report(option.report, command, option.options, option.text);
     },
   };
 }

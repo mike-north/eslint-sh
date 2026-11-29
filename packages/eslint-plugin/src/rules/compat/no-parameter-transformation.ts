@@ -19,6 +19,7 @@
  * What is read: a `ParamExp` whose expansion operator is `@` followed by one
  * of the letters above. The report is on the whole expansion.
  */
+import { resolveWordTextAtPosition } from '../../language/word-resolution.js';
 import { OtherParamOps } from 'sh-ast';
 import { createMultiFeatureCompatRule } from './create-compat-rule.js';
 import { TO_LOWER, TO_UPPER, trExample } from './no-case-modification.js';
@@ -120,7 +121,7 @@ export const noParameterTransformation =
         ParamExp(node) {
           const { exp } = node;
           if (exp?.op !== OtherParamOps || exp.word === undefined) return;
-          const operator = sourceCode.resolveWordText(exp.word);
+          const operator = resolveWordTextAtPosition(sourceCode, exp.word);
           if (operator === null) return;
           const feature = OPERATOR_FEATURES.get(operator);
           const gate = feature === undefined ? undefined : gates.get(feature);

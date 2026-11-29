@@ -6,7 +6,7 @@
 
 Resolves a lint-view word using its original syntax and grammar position. `sh-analysis` owns static-word interpretation and dynamic reasons; this method supplies the lint tree's position-based policy, without executing shell.
 
-Without explicit options, `CallExpr.args` use command-argument context. An ordinary argument such as `a:~/bin` is literal in that context, while `PATH=a:~/bin` is dynamic because Bash can expand the tilde in an assignment-shaped argument. Other positions use the analyzer's conservative default, which also considers assignment-value expansion. Explicit options are forwarded unchanged, even when empty.
+Without explicit options, `CallExpr.args` use command-argument context. An ordinary argument such as `a:~/bin` is literal in that context, while `PATH=a:~/bin` is dynamic because Bash can expand the tilde in an assignment-shaped argument. Other positions use the analyzer's conservative default, which also considers assignment-value expansion. Explicit options are forwarded unchanged, even when empty. Since sh-analysis 0.3, a top-level escaped literal can return `unsupported` when the analyzer receives no context. For the assignment value in `label=a\\ b`<!-- -->, pass `{ context: 'assignment-value' }` to resolve `a b`<!-- -->.
 
 **Signature:**
 

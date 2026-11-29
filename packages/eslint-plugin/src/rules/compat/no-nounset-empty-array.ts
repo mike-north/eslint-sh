@@ -42,6 +42,7 @@
  * `nounset-array-proof.ts` owns those boundaries. Reports remain conditional:
  * unknown state is a reason to report, not proof that the array is empty.
  */
+import { resolveWordTextAtPosition } from '../../language/word-resolution.js';
 import { AlternateUnset, AlternateUnsetOrNull } from 'sh-ast';
 import { createCompatRule } from './create-compat-rule.js';
 import { createArraySafetyProof } from './nounset-array-proof.js';
@@ -104,7 +105,7 @@ export const noNounsetEmptyArray = createCompatRule<NoNounsetEmptyArrayMessageId
     /** The `@` or `*` of a whole-array subscript, or `undefined`. */
     function wholeArraySubscript(index: ShellNode | undefined): string | undefined {
       if (index?.type !== 'Word') return undefined;
-      const text = sourceCode.resolveWordText(index) ?? sourceCode.getText(index);
+      const text = resolveWordTextAtPosition(sourceCode, index) ?? sourceCode.getText(index);
       return text === '@' || text === '*' ? text : undefined;
     }
 
@@ -140,7 +141,7 @@ export const noNounsetEmptyArray = createCompatRule<NoNounsetEmptyArrayMessageId
     return {
       CallExpr(node) {
         if (sourceCode.getCommandName(node) !== 'set') return;
-        const args = node.args.slice(1).map((word) => sourceCode.resolveWordText(word));
+        const args = node.args.slice(1).map((word) => resolveWordTextAtPosition(sourceCode, word));
         if (enablesNounset(parseSetArguments(args).changes)) nounset = true;
       },
       ParamExp(node) {

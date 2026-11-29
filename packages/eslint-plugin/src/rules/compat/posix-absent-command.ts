@@ -22,6 +22,7 @@
  * directly. Anything else, including a version captured in another variable,
  * reports.
  */
+import { resolveWordTextAtPosition } from '../../language/word-resolution.js';
 import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-analysis';
 import type { WrapperSpec } from 'sh-analysis';
 
@@ -67,9 +68,9 @@ function shellVersionTest(
   const { args } = stmt.cmd;
   const name = sourceCode.getCommandName(stmt.cmd);
   if (args.length !== (name === '[' ? 4 : name === 'test' ? 3 : 0)) return undefined;
-  if (name === '[' && sourceCode.resolveWordText(args[3]) !== ']') return undefined;
+  if (name === '[' && resolveWordTextAtPosition(sourceCode, args[3]) !== ']') return undefined;
   if (!SHELL_VERSION_WORD.test(sourceCode.getText(args[2]))) return undefined;
-  const operator = sourceCode.resolveWordText(args[1]);
+  const operator = resolveWordTextAtPosition(sourceCode, args[1]);
   if (operator === '-n') return 'set';
   return operator === '-z' ? 'unset' : undefined;
 }

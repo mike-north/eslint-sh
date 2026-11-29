@@ -27,6 +27,7 @@
  * `unset` command's operand text, since the parser keeps that operand as an
  * ordinary word; option words (`-v`) never match an element name.
  */
+import { resolveWordTextAtPosition } from '../../language/word-resolution.js';
 import { Minus } from 'sh-ast';
 import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-analysis';
 import type { WrapperSpec } from 'sh-analysis';
@@ -116,7 +117,7 @@ export const noNegativeArrayIndex = createCompatRule<NoNegativeArrayIndexMessage
       // The operand may be any arithmetic node (`-(1)` holds a ParenArithm);
       // only a Word can be resolved, and `-0` is zero, not a negative index.
       if (operand?.type !== 'Word') return false;
-      const digits = sourceCode.resolveWordText(operand) ?? '';
+      const digits = resolveWordTextAtPosition(sourceCode, operand) ?? '';
       return isNonzeroInteger(digits);
     }
 
@@ -130,7 +131,7 @@ export const noNegativeArrayIndex = createCompatRule<NoNegativeArrayIndexMessage
         for (const word of node.args.slice((invoked.chainIndices.at(-1) ?? 0) + 1)) {
           // An unquoted `a[-1]` holds a glob bracket, so it is not "static"; its
           // written text is what names the element.
-          const text = sourceCode.resolveWordText(word) ?? sourceCode.getText(word);
+          const text = resolveWordTextAtPosition(sourceCode, word) ?? sourceCode.getText(word);
           if (text === '--') continue;
           const match = UNSET_NEGATIVE.exec(text);
           if (match !== null && isNonzeroInteger(match[1])) {

@@ -5,6 +5,7 @@
  * ESLINT_SH_STRICT_MODE_SETTING identifies a malformed project prologue fact;
  * rule-option schema failures remain ESLint responsibilities.
  */
+import { resolveWordTextAtPosition } from '../language/word-resolution.js';
 import { configurationMessage } from '../configuration-message.js';
 import type { SettingsConfig } from '@eslint/core';
 import type { ShellFile, ShellNodeOf } from '../language/syntax-view.js';
@@ -108,7 +109,7 @@ export function setStatementChanges(
     return [];
   }
   const args = cmd.args.slice(1);
-  return parseSetArguments(args.map((word) => sourceCode.resolveWordText(word))).changes;
+  return parseSetArguments(args.map((word) => resolveWordTextAtPosition(sourceCode, word))).changes;
 }
 
 /**

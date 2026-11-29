@@ -212,6 +212,24 @@ describe('ShellSourceCode.resolveWord grammar policy (#256)', () => {
     ).toEqual([{ static: true, text: 'a:~/bin' }, 'a:~/bin']);
   });
 
+  it('requires explicit assignment context for an escaped value in the public helper', () => {
+    expect(
+      inspect('label=a\\ b\n', ({ sourceCode }) => {
+        const call = sourceCode.ast.stmts[0]?.cmd;
+        if (call?.type !== 'CallExpr') throw new Error('expected assignment CallExpr');
+        const word = call.assigns[0]?.value;
+        if (!word) throw new Error('expected assignment value');
+        return [
+          sourceCode.resolveWord(word),
+          sourceCode.resolveWord(word, { context: 'assignment-value' }),
+        ];
+      }),
+    ).toEqual([
+      { static: false, reason: 'unsupported' },
+      { static: true, text: 'a b' },
+    ]);
+  });
+
   it('keeps the syntax analyzer on raw syntax records with its conservative default', () => {
     const file = parseSync('echo PATH=a:~/bin\n');
     const cmd = file.Stmts?.[0]?.Cmd;

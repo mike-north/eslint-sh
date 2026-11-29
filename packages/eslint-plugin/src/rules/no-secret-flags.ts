@@ -15,7 +15,7 @@
  *   here-strings, redirect targets, and `[[ … ]]` operands are never argv
  *   words, so they are never matched.
  * - Whether a word is static is answered only by
- *   `ShellSourceCode#resolveWordText`. A value is reported only when its
+ *   the language's position-aware resolver. A value is reported only when its
  *   whole word resolves statically; any expansion, substitution, glob, or
  *   other dynamic part makes it fine.
  * - Matching is a name pattern, not secret detection. The default pattern
@@ -25,6 +25,7 @@
  *   (`--password-stdin`, `--token-file`). Other names that only look secret
  *   can still match; the `patterns` option replaces the list.
  */
+import { resolveWordTextAtPosition } from '../language/word-resolution.js';
 import { createRule } from './create-rule.js';
 import { compileUserPattern } from './user-pattern.js';
 import type { ShellNode, ShellNodeOf } from '../language/syntax-view.js';
@@ -181,7 +182,7 @@ export const noSecretFlags = createRule<[NoSecretFlagsOptions?], 'secretFlag'>({
       for (let i = 1; i < args.length; i++) {
         const word = args.at(i);
         if (word === undefined) continue;
-        const text = sourceCode.resolveWordText(word);
+        const text = resolveWordTextAtPosition(sourceCode, word);
         if (text === null) continue;
         const { name, value } = splitFlagWord(text);
         if (!isSecretFlag(name)) continue;
@@ -195,7 +196,7 @@ export const noSecretFlags = createRule<[NoSecretFlagsOptions?], 'secretFlag'>({
         // `--flag value` across two words: the next word is the value when it
         // is static and not itself a flag.
         const next = args.at(i + 1);
-        const nextText = next === undefined ? null : sourceCode.resolveWordText(next);
+        const nextText = next === undefined ? null : resolveWordTextAtPosition(sourceCode, next);
         if (next !== undefined && nextText !== null && isLiteralValueWord(nextText)) {
           findings.push({ flag: name, start: word, end: next });
           i++; // the value word is consumed; it is not a flag in its own right

@@ -84,6 +84,7 @@
  * `-r` (and `readonly` itself) forbids a later assignment, so those forms are
  * split into the declaration, the assignment, then `readonly <names>`.
  */
+import { resolveWordTextAtPosition } from '../language/word-resolution.js';
 import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-analysis';
 import type { WrapperSpec } from 'sh-analysis';
 
@@ -362,9 +363,7 @@ function operandsOfDeclClause(
   for (const arg of node.args) {
     if (arg.name === undefined) {
       const flag =
-        arg.value === undefined
-          ? null
-          : sourceCode.resolveWordText(arg.value, { context: 'command-argument' });
+        arg.value === undefined ? null : resolveWordTextAtPosition(sourceCode, arg.value);
       if (flag === null) flagsKnown = false;
       else flags.push(flag);
       continue;
@@ -469,7 +468,7 @@ function declarationOfWords(
       });
       continue;
     }
-    const resolved = sourceCode.resolveWordText(word);
+    const resolved = resolveWordTextAtPosition(sourceCode, word);
     if (resolved !== null && VARIABLE_NAME.test(resolved)) {
       operands.push({
         node: word,

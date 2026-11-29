@@ -55,7 +55,7 @@ import {
   viewCommandInventory,
 } from './command-resolution.js';
 import type { CommandSiteIndex, ShellCommandInventory } from './command-resolution.js';
-import { resolveWord } from './word-resolution.js';
+import { resolvePublicWord } from './word-resolution.js';
 
 /**
  * Subtree edits must cover the original heredoc extents. The printer emits a
@@ -636,6 +636,9 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    * assignment-shaped argument. Other positions use the analyzer's
    * conservative default, which also considers assignment-value expansion.
    * Explicit options are forwarded unchanged, even when empty.
+   * Since sh-analysis 0.3, a top-level escaped literal can return `unsupported`
+   * when the analyzer receives no context. For the assignment value in
+   * `label=a\\ b`, pass `{ context: 'assignment-value' }` to resolve `a b`.
    *
    * @param word - A parsed Word from the lint view.
    * @param options - Explicit analysis policy overriding grammar defaults.
@@ -644,7 +647,7 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    * @public
    */
   resolveWord(word: ShellNodeOf<'Word'>, options?: ResolveWordOptions): WordResolution {
-    return resolveWord(word, options ?? this.#defaultWordOptions(word));
+    return resolvePublicWord(this, word, options);
   }
 
   /**
@@ -661,18 +664,6 @@ export class ShellSourceCode extends TextSourceCodeBase<{
   resolveWordText(word: ShellNodeOf<'Word'>, options?: ResolveWordOptions): string | null {
     const resolution = this.resolveWord(word, options);
     return resolution.static ? resolution.text : null;
-  }
-
-  /**
-   * The `resolveWord` options implied by `word`'s grammar position when the
-   * caller supplies none: command-argument context for a `CallExpr` argument,
-   * otherwise `resolveWord`'s own conservative default.
-   */
-  #defaultWordOptions(word: ShellNodeOf<'Word'>): ResolveWordOptions | undefined {
-    const parent = this.getParent(word);
-    const isCommandArgument =
-      parent?.type === 'CallExpr' && Array.isArray(parent.args) && parent.args.includes(word);
-    return isCommandArgument ? { context: 'command-argument' } : undefined;
   }
 
   /**

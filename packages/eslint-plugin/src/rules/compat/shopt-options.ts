@@ -9,6 +9,7 @@
  * `-s`), `shopt -o` names `set -o` options, and an operand that is not a
  * static word cannot be read, so none of those count.
  */
+import { resolveWordTextAtPosition } from '../../language/word-resolution.js';
 import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-analysis';
 import type { WrapperSpec } from 'sh-analysis';
 
@@ -53,7 +54,7 @@ export function shoptEnableVisitor<MessageIds extends string>(
       let namesShellOptions = false;
       let index = 0;
       for (; index < words.length; index++) {
-        const text = sourceCode.resolveWordText(words[index]);
+        const text = resolveWordTextAtPosition(sourceCode, words[index]);
         if (text === null || !/^-./u.test(text)) break;
         if (text === '--') {
           index++;
@@ -66,7 +67,7 @@ export function shoptEnableVisitor<MessageIds extends string>(
       if (!enables || disables || namesShellOptions) return;
 
       for (const word of words.slice(index)) {
-        if (sourceCode.resolveWordText(word) === option) report(word);
+        if (resolveWordTextAtPosition(sourceCode, word) === option) report(word);
       }
     },
   };

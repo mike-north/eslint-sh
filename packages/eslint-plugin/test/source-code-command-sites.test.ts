@@ -9,7 +9,7 @@
  * `CommandContext`'s documented frames (outermost first) and the shell
  * quoting rules, never captured from output:
  *
- * - A function body adds `{ kind: 'function', name }`; `$(…)` adds
+ * - A function body adds `{ kind: 'function', names }`, in declaration order; `$(…)` adds
  *   `{ kind: 'cmdSubst' }`; `<(…)` adds `{ kind: 'procSubst' }`; each `|`
  *   stage adds `{ kind: 'pipeline', stage }` counted from 0; a `case` arm
  *   adds `{ kind: 'case' }`; a `for` body adds `{ kind: 'loop', role: 'body' }`.

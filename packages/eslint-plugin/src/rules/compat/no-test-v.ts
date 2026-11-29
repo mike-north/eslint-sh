@@ -25,6 +25,7 @@
  *
  * The report is on the `[[` test, or on the `-v` word.
  */
+import { resolveWordTextAtPosition } from '../../language/word-resolution.js';
 import { TsVarSet } from 'sh-ast';
 import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-analysis';
 import type { WrapperSpec } from 'sh-analysis';
@@ -237,7 +238,7 @@ export const noTestV = createCompatRule<NoTestVMessageId>({
 
     /** The variable name shown in the message for `operand`. */
     function nameOf(operand: ShellNode | undefined): string {
-      const text = operand?.type === 'Word' ? sourceCode.resolveWordText(operand) : null;
+      const text = operand?.type === 'Word' ? resolveWordTextAtPosition(sourceCode, operand) : null;
       return text !== null && VARIABLE_NAME.test(text) ? text : 'name';
     }
 
@@ -248,7 +249,7 @@ export const noTestV = createCompatRule<NoTestVMessageId>({
      * may split into several arguments or none.
      */
     function argumentText(word: ShellNodeOf<'Word'>): string | null {
-      const text = sourceCode.resolveWordText(word);
+      const text = resolveWordTextAtPosition(sourceCode, word);
       if (text !== null) return text;
       if (word.parts.length === 1 && word.parts[0].type === 'DblQuoted') {
         return QUOTED_OPERAND;
@@ -276,7 +277,7 @@ export const noTestV = createCompatRule<NoTestVMessageId>({
         let words = node.args.slice((invoked.chainIndices.at(-1) ?? 0) + 1);
         if (command === '[') {
           const last = words.at(-1);
-          if (last === undefined || sourceCode.resolveWordText(last) !== ']') return;
+          if (last === undefined || resolveWordTextAtPosition(sourceCode, last) !== ']') return;
           words = words.slice(0, -1);
         }
         const texts = words.map((word) => argumentText(word));

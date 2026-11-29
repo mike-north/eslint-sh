@@ -11,6 +11,7 @@
  * apparent assignment may fail, write through another name, or evaluate arithmetic. Unknown means
  * report, never assume safety from source order across execution boundaries.
  */
+import { resolveWordTextAtPosition } from '../../language/word-resolution.js';
 import {
   AndStmt,
   AssignUnset,
@@ -198,7 +199,7 @@ export function createArraySafetyProof(
       dynamicEnvironment = true;
     }
     if (node.type === 'CallExpr' && node.args.length > 0) {
-      const args = node.args.map((word) => source.resolveWordText(word));
+      const args = node.args.map((word) => resolveWordTextAtPosition(source, word));
       let index = 0;
       // Wrappers do not make dynamic code or attribute writes transparent.
       while (args[index] === 'builtin' || args[index] === 'command') {
@@ -263,7 +264,8 @@ export function createArraySafetyProof(
           if (arg.name !== undefined) {
             return !IDENTIFIER.test(arg.name.value);
           }
-          const text = arg.value === undefined ? null : source.resolveWordText(arg.value);
+          const text =
+            arg.value === undefined ? null : resolveWordTextAtPosition(source, arg.value);
           // A naked declaration word can introduce options or an assignment at runtime.
           return (
             text === null ||
@@ -337,7 +339,7 @@ export function createArraySafetyProof(
   function simpleArithmetic(node: ShellNode | undefined): boolean {
     return (
       lengthName(node) !== undefined ||
-      (node?.type === 'Word' && /^\d+$/u.test(source.resolveWordText(node) ?? ''))
+      (node?.type === 'Word' && /^\d+$/u.test(resolveWordTextAtPosition(source, node) ?? ''))
     );
   }
 
@@ -372,7 +374,7 @@ export function createArraySafetyProof(
 
   /** A quoted scalar is one test operand; array/positional @ expansions can inject operators. */
   function singleTestArgument(word: ShellNodeOf<'Word'>): boolean {
-    if (source.resolveWordText(word) !== null) {
+    if (resolveWordTextAtPosition(source, word) !== null) {
       return true;
     }
     if (word.parts.length !== 1 || word.parts[0].type !== 'DblQuoted' || word.parts[0].dollar) {
@@ -399,7 +401,7 @@ export function createArraySafetyProof(
     const args = [...words];
     if (name === '[') {
       const close = args.at(-1);
-      if (close === undefined || source.resolveWordText(close) !== ']') {
+      if (close === undefined || resolveWordTextAtPosition(source, close) !== ']') {
         return false;
       }
       args.pop();
@@ -411,9 +413,11 @@ export function createArraySafetyProof(
       return true;
     }
     if (args.length === 2) {
-      return INERT_TEST_UNARY.has(source.resolveWordText(args[0]) ?? '');
+      return INERT_TEST_UNARY.has(resolveWordTextAtPosition(source, args[0]) ?? '');
     }
-    return args.length === 3 && INERT_TEST_BINARY.has(source.resolveWordText(args[1]) ?? '');
+    return (
+      args.length === 3 && INERT_TEST_BINARY.has(resolveWordTextAtPosition(source, args[1]) ?? '')
+    );
   }
 
   /** Exact zero/nonzero length predicates, with no other commands or arithmetic. */
@@ -428,16 +432,16 @@ export function createArraySafetyProof(
       if (
         name === '[' &&
         args.length > 0 &&
-        source.resolveWordText(args[args.length - 1]) === ']'
+        resolveWordTextAtPosition(source, args[args.length - 1]) === ']'
       ) {
         args.pop();
       } else if (name !== 'test') {
         return undefined;
       }
-      if (args.length !== 3 || source.resolveWordText(args[2]) !== '0') {
+      if (args.length !== 3 || resolveWordTextAtPosition(source, args[2]) !== '0') {
         return undefined;
       }
-      const op = source.resolveWordText(args[1]);
+      const op = resolveWordTextAtPosition(source, args[1]);
       if (empty ? op !== '-eq' : op !== '-gt' && op !== '-ne') {
         return undefined;
       }
@@ -445,7 +449,7 @@ export function createArraySafetyProof(
     }
     if (cmd?.type === 'TestClause' && cmd.x?.type === 'BinaryTest') {
       const { op, x, y } = cmd.x;
-      if (y?.type !== 'Word' || source.resolveWordText(y) !== '0') {
+      if (y?.type !== 'Word' || resolveWordTextAtPosition(source, y) !== '0') {
         return undefined;
       }
       if (empty ? op !== TsEql : op !== TsGtr && op !== TsNeq) {
@@ -472,7 +476,10 @@ export function createArraySafetyProof(
     if (cmd.args.length > 2) {
       return false;
     }
-    if (cmd.args.length === 2 && !/^\d{1,3}$/u.test(source.resolveWordText(cmd.args[1]) ?? '')) {
+    if (
+      cmd.args.length === 2 &&
+      !/^\d{1,3}$/u.test(resolveWordTextAtPosition(source, cmd.args[1]) ?? '')
+    ) {
       return false;
     }
     if (name === 'exit') {
@@ -502,7 +509,7 @@ export function createArraySafetyProof(
         (elem) =>
           elem.index === undefined &&
           elem.value !== undefined &&
-          source.resolveWordText(elem.value, { context: 'command-argument' }) !== null,
+          resolveWordTextAtPosition(source, elem.value) !== null,
       )
     );
   }
@@ -556,7 +563,9 @@ export function createArraySafetyProof(
       return { nounsetOff: facts.nounsetOff, nonEmpty };
     }
     if (source.getCommandName(cmd) === 'set' && cmd.assigns.length === 0) {
-      const parsed = parseSetArguments(cmd.args.slice(1).map((arg) => source.resolveWordText(arg)));
+      const parsed = parseSetArguments(
+        cmd.args.slice(1).map((arg) => resolveWordTextAtPosition(source, arg)),
+      );
       if (parsed.stoppedBy === 'unknown' || parsed.stoppedBy === 'malformed') {
         return UNKNOWN;
       }

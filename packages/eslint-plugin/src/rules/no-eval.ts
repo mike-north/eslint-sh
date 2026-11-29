@@ -15,9 +15,8 @@
  *   known at run time (`source "$DIR/lib.sh"`, `. $(pick)`) runs code the
  *   reviewer cannot locate. Like `eval`, it is recognized as the effective
  *   command, so `command source "$p"` and `builtin . "$p"` report too; the
- *   path is the word after the effective command in the call's arguments. A path word is static exactly when
- *   `ShellSourceCode.resolveWordText` resolves it; this rule never decides
- *   static-ness itself.
+ *   path is the word after the effective command in the call's arguments.
+ *   The language's position-aware resolver determines whether it is static.
  *
  * Out of scope, by design: a command word that is itself dynamic
  * (`$cmd args`) and embedded command strings (`bash -c "$x"`) belong to
@@ -28,6 +27,7 @@
  * syntax is outside that named-command scope; no-dynamic-invocation reports those
  * inventory limits when a project requires execution completeness.
  */
+import { resolveWordTextAtPosition } from '../language/word-resolution.js';
 import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-analysis';
 import type { WrapperSpec } from 'sh-analysis';
 
@@ -103,7 +103,7 @@ export const noEval = createRule<[], NoEvalMessageId>({
         // wrapper chain placed that command in the call's arguments.
         const effectiveIndex = invoked.chainIndices.at(-1);
         const path = effectiveIndex === undefined ? undefined : node.args[effectiveIndex + 1];
-        if (path !== undefined && sourceCode.resolveWordText(path) === null) {
+        if (path !== undefined && resolveWordTextAtPosition(sourceCode, path) === null) {
           context.report({ node: path, messageId: 'dynamicSource', data: { command } });
         }
       },

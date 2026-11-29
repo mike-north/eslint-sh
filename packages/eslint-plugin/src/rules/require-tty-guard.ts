@@ -30,6 +30,7 @@
  * that here-document's terminator and would carry the other command into the
  * guard.
  */
+import { resolveWordTextAtPosition } from '../language/word-resolution.js';
 import { DashHdoc, Hdoc } from 'sh-ast';
 import type { ShellNode, ShellNodeOf } from '../language/syntax-view.js';
 import type { ShellSourceCode } from '../language/shell-source-code.js';
@@ -85,7 +86,7 @@ const READ_ARG_FLAGS: ReadonlySet<string> = new Set(['a', 'd', 'i', 'n', 'N', 'p
 
 /** The static text of `node` if it is a `Word` with a known value. */
 function textOf(sourceCode: ShellSourceCode, node: ShellNode | undefined): string | null {
-  return node?.type === 'Word' ? sourceCode.resolveWordText(node) : null;
+  return node?.type === 'Word' ? resolveWordTextAtPosition(sourceCode, node) : null;
 }
 
 /**
@@ -104,10 +105,7 @@ function isClauseTtyTest(test: ShellNodeOf<'UnaryTest'>, sourceCode: ShellSource
   return (
     test.op === TS_FD_TERM &&
     test.x?.type === 'Word' &&
-    sourceCode.resolveWordText(test.x, {
-      context: 'command-argument',
-      filenameGeneration: false,
-    }) === '0'
+    resolveWordTextAtPosition(sourceCode, test.x) === '0'
   );
 }
 
@@ -125,7 +123,7 @@ function listRange(stmts: readonly ShellNode[]): readonly [number, number] | nul
 /**
  * Whether a redirect on a statement feeds fd 0 from an explicit source:
  * `< file`, `0< file`, `<<`, `<<<`, `<> file`, a known nonzero descriptor,
- * or a closed descriptor (`<&-`).
+ * a Zsh coprocess (`<&p`), or a closed descriptor (`<&-`).
  */
 function redirectsStdin(stmt: ShellNodeOf<'Stmt'>, sourceCode: ShellSourceCode): boolean {
   return stmt.redirs.some((redir) => {
@@ -134,8 +132,13 @@ function redirectsStdin(stmt: ShellNodeOf<'Stmt'>, sourceCode: ShellSourceCode):
     if (fd !== '0') return false;
     if (redir.op !== DUP_INPUT) return true;
     if (redir.word === undefined) return false;
-    const target = sourceCode.resolveWordText(redir.word, { context: 'command-argument' });
-    return target !== null && (target === '-' || /^0*[1-9][0-9]*-?$/u.test(target));
+    const target = resolveWordTextAtPosition(sourceCode, redir.word);
+    return (
+      target !== null &&
+      (target === '-' ||
+        (target === 'p' && sourceCode.dialect === 'zsh') ||
+        /^0*[1-9][0-9]*-?$/u.test(target))
+    );
   });
 }
 

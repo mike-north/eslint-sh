@@ -27,6 +27,7 @@
  * `-t`, which keeps each newline) and POSIX files, which have no arrays at
  * all, get the report without a suggestion.
  */
+import { resolveWordTextAtPosition } from '../../language/word-resolution.js';
 import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-analysis';
 import type { WrapperSpec } from 'sh-analysis';
 
@@ -83,7 +84,7 @@ function rewritableArray(
   const command = sourceCode.getCommandName(node);
   if (command === null || !MAPFILE_COMMANDS.has(command)) return undefined;
   if (node.assigns.length > 0) return undefined;
-  const words = node.args.slice(1).map((word) => sourceCode.resolveWordText(word));
+  const words = node.args.slice(1).map((word) => resolveWordTextAtPosition(sourceCode, word));
   if (words.length === 0 || words.length > 2 || words[0] !== '-t') return undefined;
   const name = words.length === 2 ? words[1] : DEFAULT_ARRAY;
   return name !== null && IDENTIFIER.test(name) ? name : undefined;
