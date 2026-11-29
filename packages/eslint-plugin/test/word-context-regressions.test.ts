@@ -106,6 +106,19 @@ describe('equivalent spellings retain the same rule verdict', () => {
     ).toEqual([expect.objectContaining({ messageId: 'unguardedInteractive' })]);
   });
 
+  it.each(['p', '"p"', '\\p'])('recognizes the mksh coprocess redirect spelling %s', (target) => {
+    const code = `print -r -- ready |& read answer <&${target}`;
+    expect(diagnostics('require-tty-guard', code, { dialect: 'mksh' })).toEqual([]);
+  });
+
+  it('keeps an unresolved mksh descriptor target unguarded', () => {
+    expect(
+      diagnostics('require-tty-guard', 'print -r -- ready |& read answer <&"$fd"', {
+        dialect: 'mksh',
+      }),
+    ).toEqual([expect.objectContaining({ messageId: 'unguardedInteractive' })]);
+  });
+
   it.each(['00', '0-'])('keeps a Bash duplication from %s unguarded', (target) => {
     const rule = 'require-tty-guard';
     const expected = diagnostics(rule, 'read answer 0<&0');
@@ -139,6 +152,25 @@ describe('equivalent spellings retain the same rule verdict', () => {
 });
 
 describe('word facts available from the analyzer', () => {
+  it('cannot prove an assignment-shaped array member survives with filename generation disabled', () => {
+    const rule = 'compat/no-nounset-empty-array';
+    const code = 'set -uf; a=(PATH=~/bin); echo "${a[@]}"';
+    const source = sourceCodeFor(code, BASH_3_2);
+    const call = source.ast.stmts[1]?.cmd;
+    if (call?.type !== 'CallExpr') throw new Error('expected an array assignment');
+    const member = call.assigns[0]?.array?.elems[0]?.value;
+    if (member === undefined) throw new Error('expected an array member');
+
+    expect(
+      source.resolveWord(member, { context: 'command-argument', filenameGeneration: false }),
+    ).toEqual({ static: false, reason: 'tilde' });
+    expect(diagnostics(rule, code)).toEqual([expect.objectContaining({ messageId: 'emptyArray' })]);
+    expect(diagnostics(rule, 'set -uf; a=("PATH=~/bin"); echo "${a[@]}"')).toEqual([]);
+    expect(diagnostics(rule, 'set -u; shopt -s nullglob; a=(PATH=~/bin); echo "${a[@]}"')).toEqual([
+      expect.objectContaining({ messageId: 'emptyArray' }),
+    ]);
+  });
+
   it.each([
     [
       'set -u; a=(x); set PATH=a:~/bin; echo "${a[@]}"',

@@ -60,6 +60,16 @@ This rule has no options.
 }
 ```
 
+## Diagnostic changes with sh-analysis 0.3
+
+With `dialect: "posix"`, the path word in this example can now report `dynamicSource`.
+
+```sh
+. PATH=a:~/bin
+```
+
+POSIX shells such as dash retain the tilde in this command argument as part of the literal path. The analyzer cannot yet select a POSIX tilde policy, so it applies Bash's assignment-argument expansion rules and treats the path as unresolved.
+
 ## Examples
 
 ### Incorrect

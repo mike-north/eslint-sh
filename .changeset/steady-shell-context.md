@@ -11,4 +11,40 @@ Match propagated parser errors by `code`. Analysis can throw parser errors from 
 
 Recognize escaped literal descriptors in `require-tty-guard`, escaped nonempty array members in `compat/no-nounset-empty-array`, and escaped declaration flags in `no-masked-exit-status` suggestions. `require-tty-guard` requires a known duplication target before treating fd 0 as explicitly redirected.
 
-Built-in rules resolve words using their AST positions. Escaped declaration flags and conditional operands retain their literal meaning, and `require-tty-guard` recognizes a literal Zsh coprocess target in `<&p`. For custom rules, `resolveWord()` keeps its conservative default outside command arguments. To resolve an escaped assignment value like `a\ b` in `label=a\ b`, pass `{ context: 'assignment-value' }` explicitly.
+Built-in rules resolve words using their AST positions. Escaped declaration flags and conditional operands retain their literal meaning, and `require-tty-guard` recognizes a resolved `p` coprocess target in Zsh and mksh. For custom rules, `resolveWord()` keeps its conservative default outside command arguments. To resolve an escaped assignment value like `a\ b` in `label=a\ b`, pass `{ context: 'assignment-value' }` explicitly.
+
+### Diagnostic changes with sh-analysis 0.3
+
+All three examples now report `emptyArray` from `compat/no-nounset-empty-array` with `minBashVersion: '3.2'`.
+
+```bash
+set -uf; a=(PATH=~/bin); echo "${a[@]}"
+```
+
+```bash
+set -u; a=(x); set PATH=a:~/bin; echo "${a[@]}"
+```
+
+```bash
+set -u; set +u PATH=a:~/bin; a=(); echo "${a[@]}"
+```
+
+`sh-analysis` cannot yet prove that the assignment-shaped array member survives when `-f` disables filename generation, or that `PATH=a:~/bin` passed to `set` is one non-option operand. The first script loses its nonempty-array proof. The other two lose the preceding assignment or `+u` proof when analysis reaches the unresolved `set` operand.
+
+With the same Bash target, `compat/no-test-v` can miss `testV` in the following command because the analyzer cannot yet prove that the first word is a single non-operator operand.
+
+```bash
+test PATH=a:~/bin -a -v x
+```
+
+With `dialect: 'posix'`, the analyzer still applies Bash's assignment-argument tilde policy. `no-eval` can report `dynamicSource` for the literal POSIX path in this example.
+
+```sh
+. PATH=a:~/bin
+```
+
+For the same reason, `compat/no-printf-time-format` can miss `printfTime` when the analyzer classifies this literal POSIX format as unresolved.
+
+```sh
+printf TIME=a:~/'%(%F)T' -1
+```

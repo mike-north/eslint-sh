@@ -37,6 +37,16 @@ This rule has no options. Set the required support through `languageOptions`:
 }
 ```
 
+## Diagnostic changes with sh-analysis 0.3
+
+The rule can now miss `printfTime` for this format with `dialect: "posix"`.
+
+```sh
+printf TIME=a:~/'%(%F)T' -1
+```
+
+POSIX shells such as dash leave the tilde in this argument literal. The analyzer cannot yet select a POSIX tilde policy, so it applies Bash's assignment-argument expansion rules and treats the format as unresolved. The rule skips that format.
+
 ## Examples
 
 ### Incorrect

@@ -123,9 +123,10 @@ function listRange(stmts: readonly ShellNode[]): readonly [number, number] | nul
 /**
  * Whether a redirect on a statement feeds fd 0 from an explicit source:
  * `< file`, `0< file`, `<<`, `<<<`, `<> file`, a known nonzero descriptor,
- * a Zsh coprocess (`<&p`), or a closed descriptor (`<&-`).
+ * a Zsh or mksh coprocess (`<&p`), or a closed descriptor (`<&-`).
  */
 function redirectsStdin(stmt: ShellNodeOf<'Stmt'>, sourceCode: ShellSourceCode): boolean {
+  const { dialect } = sourceCode;
   return stmt.redirs.some((redir) => {
     if (!REDIRECT_INPUT_OPS.has(redir.op)) return false;
     const fd = redir.n === undefined ? '0' : redir.n.value;
@@ -136,7 +137,7 @@ function redirectsStdin(stmt: ShellNodeOf<'Stmt'>, sourceCode: ShellSourceCode):
     return (
       target !== null &&
       (target === '-' ||
-        (target === 'p' && sourceCode.dialect === 'zsh') ||
+        (target === 'p' && (dialect === 'zsh' || dialect === 'mksh')) ||
         /^0*[1-9][0-9]*-?$/u.test(target))
     );
   });

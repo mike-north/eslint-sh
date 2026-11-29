@@ -87,6 +87,28 @@ export default defineConfig({
 For another target, set `languageOptions.minBashVersion` explicitly. The rule reports only below
 Bash 4.4; enabling it does not change that boundary.
 
+## Diagnostic changes with sh-analysis 0.3
+
+The following script now reports `emptyArray` with `minBashVersion: "3.2"` even though `-f` disables filename generation.
+
+```bash
+set -uf; a=(PATH=~/bin); echo "${a[@]}"
+```
+
+Bash 3.2 expands the tilde and retains one member with filename generation disabled. Bash 5.3 retains the literal member. The analyzer cannot yet express that at least one field survives when the member's text is unresolved.
+
+Both `set` examples below now report `emptyArray` with the same target.
+
+```bash
+set -u; a=(x); set PATH=a:~/bin; echo "${a[@]}"
+```
+
+```bash
+set -u; set +u PATH=a:~/bin; a=(); echo "${a[@]}"
+```
+
+The analyzer cannot yet identify `PATH=a:~/bin` as a single-field non-option operand to `set`. The first script loses the proof from `a=(x)`. The second loses the proof that `+u` disabled nounset.
+
 ## Examples
 
 ### Incorrect

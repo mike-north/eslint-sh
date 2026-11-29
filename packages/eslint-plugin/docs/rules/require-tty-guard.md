@@ -30,9 +30,9 @@ A command has its input supplied explicitly, and is not reported, when:
 
 - it, or any statement that encloses it, redirects fd 0 from a file, here-document or
   here-string (`read x < file`, `read x <<< "$v"`, `while read l; do …; done < file`), or from
-  a known nonzero descriptor (`read x <&3`), or closes fd 0 (`read x <&-`). In the Zsh dialect,
-  a literal `p` duplication target takes input from the coprocess (`read x <&p`). A computed
-  duplication target can still refer to stdin;
+  a known nonzero descriptor (`read x <&3`), or closes fd 0 (`read x <&-`). In the `zsh` and
+  `mksh` dialects, a target that resolves to `p` takes input from the coprocess (`read x <&p`).
+  A computed duplication target can still refer to stdin;
 - it is on the right of a pipe (`echo a | read x`, `cat f | while read l; do …; done`);
 - it is inside a `coproc`, which reads its own input pipe;
 - it is `read -u N` for a descriptor other than `0` (`read -u 3 x`, `read -ru3 x`). A descriptor

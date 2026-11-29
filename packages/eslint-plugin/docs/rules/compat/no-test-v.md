@@ -43,6 +43,16 @@ This rule has no options. Set the required support through `languageOptions`:
 }
 ```
 
+## Diagnostic changes with sh-analysis 0.3
+
+The rule can now miss `testV` for `-v x` in this example with `minBashVersion: "3.2"`.
+
+```bash
+test PATH=a:~/bin -a -v x
+```
+
+Bash passes `PATH=a:~/bin` as one operand even when the tilde expands. The analyzer cannot yet identify it as a single field with a fixed `PATH=` prefix, which would establish that it cannot be a `test` operator. The rule therefore stops before recognizing the later `-v`.
+
 ## Examples
 
 ### Incorrect
