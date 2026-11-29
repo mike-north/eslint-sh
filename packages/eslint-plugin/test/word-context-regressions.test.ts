@@ -152,11 +152,17 @@ describe('equivalent spellings retain the same rule verdict', () => {
   );
 });
 
+function arrayDiagnostics(code: string) {
+  return verifyShell(code, {
+    languageOptions: BASH_3_2,
+    rules: { 'sh/compat/no-nounset-empty-array': 'error' },
+  }).map(({ messageId, suggestions }) => [messageId, suggestions?.map((s) => s.messageId) ?? []]);
+}
+
 describe('word facts available from the analyzer', () => {
   it('cannot prove a locale-sensitive quoted array member survives with filename generation disabled', () => {
-    const rule = 'compat/no-nounset-empty-array';
     const code = `set -uf; a=($'\\u00e9'); printf '<%s>\\n' "\${a[@]}"`;
-    expect(diagnostics(rule, code)).toEqual([expect.objectContaining({ messageId: 'emptyArray' })]);
+    expect(arrayDiagnostics(code)).toEqual([['emptyArray', []]]);
   });
 
   it('keeps filename generation possible when Zsh option state is unavailable', () => {
@@ -195,7 +201,7 @@ describe('word facts available from the analyzer', () => {
     expect(
       source.resolveWord(member, { context: 'command-argument', filenameGeneration: false }),
     ).toEqual({ static: false, reason: 'tilde' });
-    expect(diagnostics(rule, code)).toEqual([expect.objectContaining({ messageId: 'emptyArray' })]);
+    expect(arrayDiagnostics(code)).toEqual([['emptyArray', []]]);
     expect(diagnostics(rule, 'set -uf; a=("PATH=~/bin"); echo "${a[@]}"')).toEqual([]);
     expect(diagnostics(rule, 'set -u; shopt -s nullglob; a=(PATH=~/bin); echo "${a[@]}"')).toEqual([
       expect.objectContaining({ messageId: 'emptyArray' }),
@@ -214,9 +220,16 @@ describe('word facts available from the analyzer', () => {
   ])('treats an unresolved set operand conservatively in %s', (dynamic, literal) => {
     const rule = 'compat/no-nounset-empty-array';
     expect(diagnostics(rule, literal)).toEqual([]);
-    expect(diagnostics(rule, dynamic)).toEqual([
-      expect.objectContaining({ messageId: 'emptyArray' }),
-    ]);
+    expect(arrayDiagnostics(dynamic)).toEqual([['emptyArray', []]]);
+  });
+
+  it.each([
+    'set -u; a=(); echo "${a[@]}"',
+    'set -u; a=(PATH=~/bin); a=(); echo "${a[@]}"',
+    'set -u; a=(PATH=~/bin); echo "${b[@]}"',
+    'set -u; a=(PATH=~/bin); opaque; echo "${a[@]}"',
+  ])('still suggests an edit without a relevant unresolved proof in %s', (code) => {
+    expect(arrayDiagnostics(code)).toEqual([['emptyArray', ['guardExpansion']]]);
   });
 
   it('requires a known argument shape before recognizing a later test operator', () => {

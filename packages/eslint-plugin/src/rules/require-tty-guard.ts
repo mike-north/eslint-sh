@@ -136,45 +136,55 @@ function redirectedInput(stmt: ShellNodeOf<'Stmt'>, sourceCode: ShellSourceCode)
     const fd = redir.n === undefined ? '0' : redir.n.value;
     if (fd !== '0') continue;
     if (redir.op !== DUP_INPUT) return 'explicit';
-    if (redir.word === undefined) continue;
-    const target = resolveWordTextAtPosition(sourceCode, redir.word);
-    if (target === null) {
-      input = 'unknown';
-    } else if (
+    const target = textOf(sourceCode, redir.word);
+    if (
       target === '-' ||
       (target === 'p' && (dialect === 'zsh' || dialect === 'mksh')) ||
-      /^0*[1-9][0-9]*-?$/u.test(target)
+      (target !== null && /^0*[1-9][0-9]*-?$/u.test(target))
     ) {
       return 'explicit';
     }
+    // Only a plain duplication of fd 0 preserves stdin. Skipping an
+    // unsupported redirect can hide an error or a descriptor side effect.
+    if (target === null || !/^0+$/u.test(target)) input = 'unknown';
   }
   return input;
 }
 
 /**
- * Whether a `read` takes input from a descriptor other than 0 (`-u 3`,
- * `-u3`, `-ru 3`). A non-static descriptor counts as non-zero, because the
- * rule cannot show it is stdin. An unresolved word in option position can
- * itself supply `-u`. Option parsing stops at `--` or the first non-option.
+ * The final input descriptor selected by `read`. An unresolved option or
+ * operand can change subsequent option parsing. Even when the final descriptor
+ * is zero, an earlier nonzero descriptor can fail Bash's checks before the read.
  */
 function readInput(call: ShellNodeOf<'CallExpr'>, sourceCode: ShellSourceCode): InputSource {
   const words = call.args.slice(1);
+  let input: InputSource = 'stdin';
+  let checkedAlternateDescriptor = false;
   for (let i = 0; i < words.length; i += 1) {
     const text = textOf(sourceCode, words[i]);
     if (text === null) return 'unknown';
-    if (!text.startsWith('-') || text === '-' || text === '--') return 'stdin';
+    if (!text.startsWith('-') || text === '-' || text === '--') break;
     for (let j = 1; j < text.length; j += 1) {
       const flag = text.charAt(j);
       if (!READ_ARG_FLAGS.has(flag)) continue;
       const rest = text.slice(j + 1);
       const operand = rest === '' ? textOf(sourceCode, words[i + 1]) : rest;
-      if (flag === 'u' && operand !== '0') return 'explicit';
       if (operand === null) return 'unknown';
+      if (flag === 'u') {
+        if (/^[+-]?0+$/u.test(operand)) {
+          input = 'stdin';
+        } else if (/^\+?[0-9]+$/u.test(operand)) {
+          input = 'explicit';
+          checkedAlternateDescriptor = true;
+        } else {
+          return 'unknown';
+        }
+      }
       if (rest === '') i += 1;
       break;
     }
   }
-  return 'stdin';
+  return input === 'stdin' && checkedAlternateDescriptor ? 'unknown' : input;
 }
 
 /**

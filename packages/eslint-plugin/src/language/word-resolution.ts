@@ -63,11 +63,19 @@ function optionsAtPosition(
 }
 
 /** Resolves a built-in rule's word using its original AST position. @internal */
+export function resolveWordAtPosition(
+  source: ShellSourceCode,
+  word: ShellNodeOf<'Word'>,
+): WordResolution {
+  return resolveWord(word, optionsAtPosition(source, word));
+}
+
+/** The known text of a built-in rule's word at its original AST position. @internal */
 export function resolveWordTextAtPosition(
   source: ShellSourceCode,
   word: ShellNodeOf<'Word'>,
 ): string | null {
-  const result = resolveWord(word, optionsAtPosition(source, word));
+  const result = resolveWordAtPosition(source, word);
   return result.static ? result.text : null;
 }
 

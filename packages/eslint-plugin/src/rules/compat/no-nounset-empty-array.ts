@@ -157,9 +157,10 @@ export const noNounsetEmptyArray = createCompatRule<NoNounsetEmptyArrayMessageId
       },
       'File:exit'() {
         if (!nounset || candidates.length === 0) return;
-        const provenSafe = createArraySafetyProof(sourceCode);
+        const arraySafety = createArraySafetyProof(sourceCode);
         for (const { node, name, subscript } of candidates) {
-          if (provenSafe(node, name)) continue;
+          const safety = arraySafety(node, name);
+          if (safety === 'safe') continue;
           const replacement = guardedExpansion(name, subscript);
           const quoted = wholeQuotedWord(node);
           context.report({
@@ -167,7 +168,7 @@ export const noNounsetEmptyArray = createCompatRule<NoNounsetEmptyArrayMessageId
             messageId: 'emptyArray',
             data: { ...gate, name, subscript, example: replacement },
             suggest:
-              quoted === undefined
+              quoted === undefined || safety === 'unresolved-word'
                 ? []
                 : [
                     {

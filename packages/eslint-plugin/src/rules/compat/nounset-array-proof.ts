@@ -11,7 +11,11 @@
  * apparent assignment may fail, write through another name, or evaluate arithmetic. Unknown means
  * report, never assume safety from source order across execution boundaries.
  */
-import { resolveWordTextAtPosition } from '../../language/word-resolution.js';
+import {
+  resolveWordAtPosition,
+  resolveWordTextAtPosition,
+} from '../../language/word-resolution.js';
+import type { WordResolution } from 'sh-analysis';
 import {
   AndStmt,
   AssignUnset,
@@ -30,16 +34,25 @@ import type { ShellNode, ShellNodeOf } from '../../language/syntax-view.js';
 import { parseSetArguments } from '../set-options.js';
 import { hasSpecialBashIntegerSetter } from '../bash-variable-semantics.js';
 
-/** Facts guaranteed immediately before a statement, never possibly-true facts. */
+/** How the local proof treats an array expansion. @internal */
+export type ArraySafety = 'safe' | 'unresolved-word' | 'unproven';
+
+/** Local evidence immediately before a statement. Unresolved words can only withhold edits. */
 interface IArrayFacts {
-  /** An explicit option change disabled nounset after the last effect barrier. */
-  readonly nounsetOff: boolean;
-  /** Each name has at least one array member, even if that member is an empty string. */
-  readonly nonEmpty: ReadonlySet<string>;
+  /** Whether the local option changes establish that nounset is off. */
+  readonly nounsetOff: ArraySafety;
+  /** Evidence of at least one array member, including a member with empty text. */
+  readonly nonEmpty: ReadonlyMap<string, Exclude<ArraySafety, 'unproven'>>;
 }
 
 /** No local evidence is available on an unexamined execution path. */
-const UNKNOWN: IArrayFacts = { nounsetOff: false, nonEmpty: new Set() };
+const UNKNOWN: IArrayFacts = { nounsetOff: 'unproven', nonEmpty: new Map() };
+
+/** Locale and tilde uncertainty can obscure text even when the word survives as a field. */
+function hasLocaleOrTildeUncertainty(resolution: WordResolution): boolean {
+  return !resolution.static && (resolution.reason === 'locale' || resolution.reason === 'tilde');
+}
+
 /** These commands can install effects that outlive a later simple assignment. */
 const DYNAMIC_ENVIRONMENT = new Set([
   'eval',
@@ -184,7 +197,7 @@ function inert(node: ShellNode): boolean {
  */
 export function createArraySafetyProof(
   source: ShellSourceCode,
-): (node: ShellNodeOf<'ParamExp'>, name: string) => boolean {
+): (node: ShellNodeOf<'ParamExp'>, name: string) => ArraySafety {
   let dynamicEnvironment = false;
   let variableAttributes = false;
   /** One snapshot per statement; the first lookup fills the entire sibling list. */
@@ -497,21 +510,26 @@ export function createArraySafetyProof(
    * Literal members cannot disappear through splitting or nullglob. Quoted empty
    * strings count as members; an unquoted pattern or a computed word does not.
    */
-  function literalArray(assign: ShellNodeOf<'Assign'>): boolean {
-    return (
-      !variableAttributes &&
-      assign.name?.value !== 'FUNCNAME' &&
-      !assign.append &&
-      assign.index === undefined &&
-      assign.array !== undefined &&
-      assign.array.elems.length > 0 &&
-      assign.array.elems.every(
-        (elem) =>
-          elem.index === undefined &&
-          elem.value !== undefined &&
-          resolveWordTextAtPosition(source, elem.value) !== null,
-      )
-    );
+  function arrayMemberEvidence(assign: ShellNodeOf<'Assign'>): ArraySafety {
+    if (
+      variableAttributes ||
+      assign.name?.value === 'FUNCNAME' ||
+      assign.append ||
+      assign.index !== undefined ||
+      assign.array === undefined ||
+      assign.array.elems.length === 0
+    ) {
+      return 'unproven';
+    }
+    let safety: ArraySafety = 'safe';
+    for (const elem of assign.array.elems) {
+      if (elem.index !== undefined || elem.value === undefined) return 'unproven';
+      const resolution = resolveWordAtPosition(source, elem.value);
+      if (resolution.static) continue;
+      if (!hasLocaleOrTildeUncertainty(resolution)) return 'unproven';
+      safety = 'unresolved-word';
+    }
+    return safety;
   }
 
   /** Ordinary assignments preserve other names only when no expansion can write indirectly. */
@@ -542,38 +560,47 @@ export function createArraySafetyProof(
     ) {
       const name = testedArray(cmd.x, true);
       if (name !== undefined && !variableAttributes) {
-        return { nounsetOff: facts.nounsetOff, nonEmpty: new Set([...facts.nonEmpty, name]) };
+        return {
+          nounsetOff: facts.nounsetOff,
+          nonEmpty: new Map(facts.nonEmpty).set(name, 'safe'),
+        };
       }
     }
     if (cmd?.type !== 'CallExpr') {
       return UNKNOWN;
     }
     if (cmd.args.length === 0 && cmd.assigns.every(inertAssignment)) {
-      const nonEmpty = new Set(facts.nonEmpty);
+      const nonEmpty = new Map(facts.nonEmpty);
       for (const assign of cmd.assigns) {
         const name = assign.name?.value;
         if (name === undefined) {
           return UNKNOWN;
         }
-        nonEmpty.delete(name);
-        if (literalArray(assign)) {
-          nonEmpty.add(name);
-        }
+        const evidence = arrayMemberEvidence(assign);
+        if (evidence === 'unproven') nonEmpty.delete(name);
+        else nonEmpty.set(name, evidence);
       }
       return { nounsetOff: facts.nounsetOff, nonEmpty };
     }
     if (source.getCommandName(cmd) === 'set' && cmd.assigns.length === 0) {
-      const parsed = parseSetArguments(
-        cmd.args.slice(1).map((arg) => resolveWordTextAtPosition(source, arg)),
-      );
-      if (parsed.stoppedBy === 'unknown' || parsed.stoppedBy === 'malformed') {
-        return UNKNOWN;
-      }
+      const args = cmd.args.slice(1).map((arg) => resolveWordAtPosition(source, arg));
+      const parsed = parseSetArguments(args.map((arg) => (arg.static ? arg.text : null)));
+      if (parsed.stoppedBy === 'malformed') return UNKNOWN;
       let nounsetOff = facts.nounsetOff;
       for (const change of parsed.changes) {
         if (change.option === 'nounset') {
-          nounsetOff = !change.enable;
+          nounsetOff = change.enable ? 'unproven' : 'safe';
         }
+      }
+      if (parsed.stoppedBy === 'unknown') {
+        const unresolved = args.find((arg) => !arg.static);
+        if (unresolved === undefined || !hasLocaleOrTildeUncertainty(unresolved)) return UNKNOWN;
+        // The unresolved word can be the first positional operand. Keep the
+        // evidence from the recognized prefix for edit eligibility only.
+        return {
+          nounsetOff: nounsetOff === 'unproven' ? 'unproven' : 'unresolved-word',
+          nonEmpty: new Map([...facts.nonEmpty.keys()].map((name) => [name, 'unresolved-word'])),
+        };
       }
       return { nounsetOff, nonEmpty: facts.nonEmpty };
     }
@@ -626,7 +653,7 @@ export function createArraySafetyProof(
     ) {
       const name = testedArray(parent.cond[0], false);
       if (name !== undefined) {
-        facts = { nounsetOff: false, nonEmpty: new Set([name]) };
+        facts = { nounsetOff: 'unproven', nonEmpty: new Map([[name, 'safe']]) };
       }
     }
     for (const sibling of siblings(stmt)) {
@@ -638,19 +665,19 @@ export function createArraySafetyProof(
 
   return (node, name) => {
     if (dynamicEnvironment || variableAttributes) {
-      return false;
+      return 'unproven';
     }
     let stmt: ShellNode | undefined = source.getParent(node);
     while (stmt !== undefined && stmt.type !== 'Stmt') {
       stmt = source.getParent(stmt);
     }
     if (stmt?.type !== 'Stmt' || !sequential(stmt)) {
-      return false;
+      return 'unproven';
     }
     const cmd = stmt.cmd;
     if (cmd?.type === 'CallExpr') {
       if (cmd.assigns.length > 0 || !cmd.args.every(inert)) {
-        return false;
+        return 'unproven';
       }
     } else if (cmd?.type === 'ForClause' && cmd.loop?.type === 'WordIter') {
       if (
@@ -659,12 +686,14 @@ export function createArraySafetyProof(
           (word) => word.range[0] <= node.range[0] && word.range[1] >= node.range[1],
         )
       ) {
-        return false;
+        return 'unproven';
       }
     } else {
-      return false;
+      return 'unproven';
     }
     const facts = entry(stmt);
-    return facts.nounsetOff || facts.nonEmpty.has(name);
+    const member = facts.nonEmpty.get(name);
+    if (facts.nounsetOff === 'safe' || member === 'safe') return 'safe';
+    return member ?? facts.nounsetOff;
   };
 }

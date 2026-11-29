@@ -15,6 +15,8 @@ Built-in rules resolve words using their AST positions. Escaped declaration flag
 
 Preserve dependency declarations when any command argument could resolve to a matching name or basename. Withhold edits when unresolved operands could affect the strict-mode prologue, the behavior of a failed directory change, the input to an interactive command, the path used by POSIX `.`, or the variables observed when splitting a declaration.
 
+Use the final known `read -u` descriptor when checking TTY guards, including zero-padded spellings of fd 0. Withhold the wrapper for unresolved descriptors and unsupported duplication targets.
+
 ### Diagnostic changes with sh-analysis 0.3
 
 All three examples now report `emptyArray` from `compat/no-nounset-empty-array` with `minBashVersion: '3.2'`.
@@ -32,6 +34,22 @@ set -u; set +u PATH=a:~/bin; a=(); echo "${a[@]}"
 ```
 
 `sh-analysis` cannot yet prove that the assignment-shaped array member survives when `-f` disables filename generation, or that `PATH=a:~/bin` passed to `set` is one non-option operand. The first script loses its nonempty-array proof. The other two lose the preceding assignment or `+u` proof when analysis reaches the unresolved `set` operand.
+
+The following script also reports `emptyArray` with the Bash 3.2 target. The ANSI-C quoted word supplies one array member in both Bash 3.2 and Bash 5.3, while the escape's text can vary with the shell version and locale. `sh-analysis` cannot yet establish the field count independently of the text.
+
+```bash
+set -uf; a=($'\u00e9'); printf '<%s>\n' "${a[@]}"
+```
+
+The four examples keep the diagnostic and withhold `guardExpansion` because the proof is blocked by locale or tilde uncertainty.
+
+In Bash mode the following `require-tty-guard` example can now report `unguardedInteractive` without a wrapper suggestion.
+
+```bash
+read -p PATH=~ -u 3 answer
+```
+
+Bash consumes `PATH=~` as one prompt operand even when the home directory contains spaces, then reads from fd 3. The analyzer cannot establish a single field for the unresolved tilde word, so the rule cannot use the later `-u 3`.
 
 With the same Bash target, `compat/no-test-v` can miss `testV` in the following command because the analyzer cannot yet prove that the first word is a single non-operator operand.
 

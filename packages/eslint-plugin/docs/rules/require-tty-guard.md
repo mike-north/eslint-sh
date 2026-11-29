@@ -35,8 +35,9 @@ A command has its input supplied explicitly, and is not reported, when:
   A computed duplication target can still refer to stdin;
 - it is on the right of a pipe (`echo a | read x`, `cat f | while read l; do …; done`);
 - it is inside a `coproc`, which reads its own input pipe;
-- it is `read -u N` for a descriptor other than `0` (`read -u 3 x`, `read -ru3 x`). A descriptor
-  that is not a static value is also treated as not stdin.
+- it is `read -u N` with a known nonzero final descriptor (`read -u 3 x`, `read -ru3 x`).
+  The last `-u` wins, and numeric spellings such as `00` also select fd 0. An unresolved final
+  descriptor can still refer to stdin.
 
 A `read` with `-p` is still reported: the prompt does not make it safe without a terminal.
 
@@ -54,9 +55,21 @@ The rule is honest about what it cannot see:
   or with a dynamic name is not matched.
 - A CR on a delimiter-like heredoc line can make the guard suggestion end inside the body.
 
-An unresolved descriptor duplication such as `read answer 0<&"$fd"` or an unresolved word in
-option position such as `read "$arg" answer` can still report. The rule withholds the suggestion
-because the command could read from a descriptor independent of the terminal.
+An unresolved descriptor duplication such as `read answer 0<&"$fd"`, an unsupported
+input target such as `read answer 0<&foo`, or an unresolved option word such as
+`read "$arg" answer` can still report. The rule withholds the wrapper because the command
+could read from an alternate descriptor or fail while setting up input. It also withholds
+the wrapper when a final `-u 0` follows a nonzero descriptor that Bash checks first.
+
+## Diagnostic changes with sh-analysis 0.3
+
+In Bash mode the following command can now report `unguardedInteractive` without a wrapper suggestion.
+
+```bash
+read -p PATH=~ -u 3 answer
+```
+
+Bash consumes `PATH=~` as one prompt operand even when the home directory contains spaces, then reads from fd 3. The analyzer cannot establish a single field for the unresolved tilde word, so the rule cannot use the later `-u 3`.
 
 ## Options
 

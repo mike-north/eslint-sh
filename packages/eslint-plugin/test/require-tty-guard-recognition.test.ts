@@ -77,6 +77,14 @@ describe('sh/require-tty-guard guard and input recognition', () => {
         name: 'an attached option argument does not consume the -u that follows',
         code: 'read -t5 -u 3 x\n',
       },
+      {
+        name: 'a final nonzero read descriptor supplies input',
+        code: 'read -u 0 -u 3 answer\n',
+      },
+      {
+        name: 'a known one-word prompt leaves the later descriptor visible',
+        code: 'read -p "PATH=~" -u 3 answer\n',
+      },
     ],
     invalid: [
       {
@@ -119,6 +127,32 @@ describe('sh/require-tty-guard guard and input recognition', () => {
         name: '<&0 duplicates stdin from itself and supplies nothing',
         code: 'read x <&0\n',
         errors: [unguarded('read', 1, 1, 'if [ -t 0 ]; then read x <&0; fi\n')],
+      },
+      ...['foo', 'p', '0-'].map((target) => ({
+        name: `the duplication of ${target} cannot be safely skipped by a TTY guard`,
+        code: `read answer 0<&${target}\n`,
+        languageOptions: BASH,
+        errors: [unguardedOperand(1)],
+      })),
+      {
+        name: 'a final zero descriptor restores stdin after a nonzero descriptor',
+        code: 'read -u 0 -u 3 -u 0 answer\n',
+        errors: [unguardedOperand(1)],
+      },
+      ...['00', '+0', '-0'].map((fd) => ({
+        name: `the final numeric zero descriptor ${fd} reads stdin`,
+        code: `read -u 0 -u ${fd} answer\n`,
+        errors: [unguarded('read', 1, 1, `if [ -t 0 ]; then read -u 0 -u ${fd} answer; fi\n`)],
+      })),
+      {
+        name: 'an unresolved final read descriptor may still be stdin',
+        code: 'read -u 0 -u "$1" answer\n',
+        errors: [unguardedOperand(1)],
+      },
+      {
+        name: 'an unresolved assignment-shaped prompt hides later option processing',
+        code: 'read -p PATH=~ -u 3 answer\n',
+        errors: [unguardedOperand(1)],
       },
       {
         name: 'an escaped zero duplication still reads the original stdin',

@@ -39,7 +39,7 @@ The rule offers a guarded spelling as a suggestion when the word is exactly the 
 - `"${a[@]}"` becomes `${a[@]+"${a[@]}"}`, which gives no words for an empty array and the same words otherwise;
 - `"${a[*]}"` becomes `"${a[*]-}"`, which gives the one empty word that `"${a[*]}"` gives for an empty array on Bash 4.4, and the same joined word otherwise.
 
-An unquoted expansion, or one inside a longer word, reports with no suggestion. POSIX sh has no arrays; under `dialect: "posix"` the parser rejects array syntax, so this rule never sees one there.
+An unquoted expansion, one inside a longer word, or an expansion whose local proof is blocked solely by locale or tilde uncertainty reports with no suggestion. POSIX sh has no arrays; under `dialect: "posix"` the parser rejects array syntax, so this rule never sees one there.
 
 This is a version-compat rule. Whether it reports depends only on `languageOptions`, as
 described in [version compatibility](../../compat.md):
@@ -108,6 +108,14 @@ set -u; set +u PATH=a:~/bin; a=(); echo "${a[@]}"
 ```
 
 The analyzer cannot yet identify `PATH=a:~/bin` as a single-field non-option operand to `set`. The first script loses the proof from `a=(x)`. The second loses the proof that `+u` disabled nounset.
+
+The following script also reports `emptyArray` with the Bash 3.2 target. The ANSI-C quoted word supplies one array member in both Bash 3.2 and Bash 5.3, while the escape's text can vary with the shell version and locale. `sh-analysis` cannot yet establish the field count independently of the text.
+
+```bash
+set -uf; a=($'\u00e9'); printf '<%s>\n' "${a[@]}"
+```
+
+The four examples keep the diagnostic and withhold `guardExpansion` because the proof is blocked by locale or tilde uncertainty.
 
 ## Examples
 
