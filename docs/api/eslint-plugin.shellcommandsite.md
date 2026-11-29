@@ -100,7 +100,7 @@ readonly CommandContext\[\]
 
 </td><td>
 
-The path from the file root to this command, outermost frame first, exactly as `sh-analysis` reports it. For example, `date` in `f() { echo "$(date)"; }` has `[{ kind: 'function', name: 'f' }, { kind: 'cmdSubst' }]`<!-- -->.
+The path from the file root to this command, outermost frame first, exactly as `sh-analysis` reports it. For example, `date` in `f() { echo "$(date)"; }` has `[{ kind: 'function', names: ['f'] }, { kind: 'cmdSubst' }]`<!-- -->. Function frames list names in declaration order. Anonymous functions have an empty list.
 
 
 </td></tr>

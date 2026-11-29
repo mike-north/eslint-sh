@@ -194,7 +194,10 @@ describe('shared sites are immutable, so one rule cannot change what another rea
             attempts['argv: truncate'] = Reflect.set(sudo.argv, 'length', 0);
             attempts['argv[1].text: rewrite'] = Reflect.set(sudo.argv[1] ?? {}, 'text', 'evil');
             attempts['context: truncate'] = Reflect.set(date.context, 'length', 0);
-            attempts['function frame: rename'] = Reflect.set(date.context[0] ?? {}, 'name', 'g');
+            const frame = date.context[0];
+            if (frame.kind !== 'function') throw new Error('expected a function frame');
+            attempts['function frame: replace names'] = Reflect.set(frame, 'names', ['g']);
+            attempts['function names: rename'] = Reflect.set(frame.names, 0, 'g');
             attempts['frame: delete kind'] = Reflect.deleteProperty(date.context[0] ?? {}, 'kind');
             const chain = sudo.resolveInvokedCommand().chain;
             attempts['chain word: rewrite'] = Reflect.set(chain[0] ?? {}, 'text', 'evil');
@@ -240,7 +243,8 @@ describe('shared sites are immutable, so one rule cannot change what another rea
       'argv: truncate': false,
       'argv[1].text: rewrite': false,
       'context: truncate': false,
-      'function frame: rename': false,
+      'function frame: replace names': false,
+      'function names: rename': false,
       'frame: delete kind': false,
       'chain word: rewrite': false,
     });
@@ -251,8 +255,8 @@ describe('shared sites are immutable, so one rule cannot change what another rea
     expect(sites).toHaveLength(2);
     expect(sites[0]?.argv0).toEqual({ static: true, text: 'sudo' });
     expect(texts(sites[0]?.argv ?? [])).toEqual(['sudo', 'rm', null]);
-    expect(sites[1]?.context).toEqual([{ kind: 'function', name: 'f' }, { kind: 'cmdSubst' }]);
-    expect(sites[0]?.context).toEqual([{ kind: 'function', name: 'f' }]);
+    expect(sites[1]?.context).toEqual([{ kind: 'function', names: ['f'] }, { kind: 'cmdSubst' }]);
+    expect(sites[0]?.context).toEqual([{ kind: 'function', names: ['f'] }]);
     // Visitor order: the `sudo` CallExpr, then the nested `date`.
     expect(names).toEqual(['sudo', 'date']);
     expect(invoked).toEqual(['rm', 'date']);
@@ -303,8 +307,8 @@ describe('criterion 3: nodes map back to visitor nodes, with hand-derived contex
   ].join('\n');
 
   const expected: { readonly text: string; readonly context: CommandContext[] }[] = [
-    { text: 'echo', context: [{ kind: 'function', name: 'f' }] },
-    { text: 'date', context: [{ kind: 'function', name: 'f' }, { kind: 'cmdSubst' }] },
+    { text: 'echo', context: [{ kind: 'function', names: ['f'] }] },
+    { text: 'date', context: [{ kind: 'function', names: ['f'] }, { kind: 'cmdSubst' }] },
     { text: 'ls', context: [{ kind: 'pipeline', stage: 0 }] },
     { text: 'grep', context: [{ kind: 'pipeline', stage: 1 }] },
     { text: 'diff', context: [] },

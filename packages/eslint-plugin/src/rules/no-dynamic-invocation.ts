@@ -88,7 +88,9 @@ const NAME_LIST_SCHEMA = {
  */
 function isInsideFunction(context: readonly CommandContext[], names: ReadonlySet<string>): boolean {
   return context.some(
-    (frame) => frame.kind === 'function' && typeof frame.name === 'string' && names.has(frame.name),
+    (frame) =>
+      frame.kind === 'function' &&
+      frame.names.some((name) => typeof name === 'string' && names.has(name)),
   );
 }
 

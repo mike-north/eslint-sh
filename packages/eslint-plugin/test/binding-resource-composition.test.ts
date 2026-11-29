@@ -1,5 +1,4 @@
 /** Real rule helpers preserve a binding transport refusal without corrupting reusable syntax or parser state. */
-import { ShInternalError } from 'sh-ast';
 import { expect, it } from 'vitest';
 import { defineShellRule } from '../src/index.js';
 import type { ShellSourceCode } from '../src/index.js';
@@ -33,12 +32,13 @@ it('propagates a binding inventory refusal without partial results or a fabricat
     } catch (error) {
       failure = error;
     }
-    expect(failure).toBeInstanceOf(ShInternalError);
-    expect(failure).toHaveProperty('code', 'SH_AST_INTERNAL');
+    expect(failure).toMatchObject({ name: 'ShInternalError', code: 'SH_AST_INTERNAL' });
     const refused = observed.at(-1);
     if (refused === undefined) throw new Error('the real rule helper did not run');
     expect(JSON.stringify(refused.source.getSyntax(refused.source.ast))).toBe(refused.syntax);
-    expect(() => refused.source.getCommandInventory()).toThrow(ShInternalError);
+    expect(() => refused.source.getCommandInventory()).toThrow(
+      expect.objectContaining({ name: 'ShInternalError', code: 'SH_AST_INTERNAL' }),
+    );
     expect(verifyShell('echo alive\n', options)).toEqual([]);
   }
 }, 15_000);

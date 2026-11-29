@@ -230,7 +230,8 @@ entry has:
 - `node`: the `CallExpr` node, the same object a `CallExpr` listener receives, so you can report
   on it.
 - `context`: the frames that lead to the command, outermost first. `date` in
-  `f() { echo "$(date)"; }` has `[{ kind: 'function', name: 'f' }, { kind: 'cmdSubst' }]`.
+  `f() { echo "$(date)"; }` has `[{ kind: 'function', names: ['f'] }, { kind: 'cmdSubst' }]`.
+  Function frames list names in declaration order. Anonymous functions have an empty list.
 - `argv0` and `argv`: the command's words, resolved like `resolveWord` resolves them.
 - `resolveInvokedCommand()`: the command that actually runs after transparent wrappers such as
   `sudo` or `env`. Its `chainIndices` say where each word of that chain sits in the site's `argv`,
@@ -268,6 +269,7 @@ const noCurlInFunctions = defineShellRule({
     schema: [],
     messages: {
       curlInFunction: 'Function `{{name}}` runs `curl`; fetch data before calling it.',
+      curlInUnnamedFunction: 'This function runs `curl`; fetch data before calling it.',
     },
   },
   create(context) {
@@ -283,11 +285,12 @@ const noCurlInFunctions = defineShellRule({
           // function that directly contains this command.
           const fn = site.context.findLast((frame) => frame.kind === 'function');
           if (fn) {
-            context.report({
-              node: site.node,
-              messageId: 'curlInFunction',
-              data: { name: fn.name },
-            });
+            const [name] = fn.names;
+            if (typeof name === 'string') {
+              context.report({ node: site.node, messageId: 'curlInFunction', data: { name } });
+            } else {
+              context.report({ node: site.node, messageId: 'curlInUnnamedFunction' });
+            }
           }
         }
       },
@@ -413,7 +416,7 @@ import { walk, printSync, type Node, type PrintOptions } from 'sh-ast';
 import { enumerateCommands, resolveArgv0, type CommandInventory } from 'sh-analysis';
 ```
 
-The supported dependency ranges are `sh-ast@^0.11.0` and `sh-analysis@^0.1.0`.
+The supported dependency ranges are `sh-ast@^0.13.0` and `sh-analysis@^0.3.0`.
 There are no plugin or umbrella syntax forwarding subpaths. Keep using source helpers when you
 need ESLint nodes, UTF-16 locations or fixes: they map the original syntax by identity.
 

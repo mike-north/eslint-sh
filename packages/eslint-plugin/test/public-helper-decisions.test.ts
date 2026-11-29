@@ -147,7 +147,7 @@ describe('getDeclaredCommands shared settings contract (#243)', () => {
 /** Expectations follow shell grammar, independently of either convenience method. */
 describe('ShellSourceCode.resolveWord grammar policy (#256)', () => {
   it.each([
-    ['echo PATH=a:~/bin\n', { static: true, text: 'PATH=a:~/bin' }, 'PATH=a:~/bin'],
+    ['echo PATH=a:~/bin\n', { static: false, reason: 'tilde' }, null],
     ['PATH=a:~/bin\n', { static: false, reason: 'tilde' }, null],
     ['echo ~/bin\n', { static: false, reason: 'tilde' }, null],
     ['echo 日本😀\r\n', { static: true, text: '日本😀' }, '日本😀'],

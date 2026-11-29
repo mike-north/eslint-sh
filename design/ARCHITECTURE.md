@@ -172,8 +172,10 @@ eslint-sh contains zero consumer-specific concepts. Where a consumer needs proje
 
 `ShellSourceCode.getCommandInventory()` maps the analysis inventory to original
 ESLint nodes and UTF-16 spans, retaining both represented `commands` and
-`uncertainties`. Opaque Zsh subscript patterns are observations about missing
-interpretation, not invented parser errors or synthetic hidden commands.
+`uncertainties`. Function context frames carry a frozen `names` array in
+declaration order. An anonymous function has an empty `names` array. Opaque
+Zsh subscript patterns are observations about missing interpretation, not
+invented parser errors or synthetic hidden commands.
 `no-dynamic-invocation` reports opaque executable text even inside an allowed
 dispatcher function. `no-unused-declarations` reports and deletes nothing when
 uncertainties exist. Known-command rules and dependency harvesting retain known

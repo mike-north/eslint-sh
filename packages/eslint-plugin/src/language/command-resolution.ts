@@ -69,7 +69,8 @@ export interface ShellCommandSite {
    * The path from the file root to this command, outermost frame first,
    * exactly as `sh-analysis` reports it. For example, `date` in
    * `f() { echo "$(date)"; }` has
-   * `[{ kind: 'function', name: 'f' }, { kind: 'cmdSubst' }]`.
+   * `[{ kind: 'function', names: ['f'] }, { kind: 'cmdSubst' }]`.
+   * Function frames list names in declaration order. Anonymous functions have an empty list.
    */
   readonly context: readonly CommandContext[];
   /** The command word (`argv[0]`) resolved with `{ context: 'command-argument' }`. */
@@ -161,10 +162,7 @@ export function buildCommandSiteIndex(file: ShellFile): CommandSiteIndex {
   );
   const uncertainties = Object.freeze(
     inventory.uncertainties.map((uncertainty) => {
-      for (const frame of uncertainty.context) {
-        Object.freeze(frame);
-      }
-      Object.freeze(uncertainty.context);
+      freezeCommandContext(uncertainty.context);
       return Object.freeze(uncertainty);
     }),
   );
@@ -196,16 +194,23 @@ function withLfArgv(site: CommandSite): CommandSite {
  * Freezing in place, instead of copying, keeps every value identical to what
  * analysis returned. That is safe because `enumerateCommands` builds these
  * objects fresh on each call, and nothing in `sh-analysis` writes to them
- * after it returns: `resolveArgv0` only reads a site. A frame's fields are
- * primitives or source text, so freezing each frame shallowly is complete.
+ * after it returns: `resolveArgv0` only reads a site.
  */
 function freezeCommandSite(site: CommandSite): CommandSite {
-  for (const frame of site.context) Object.freeze(frame);
-  Object.freeze(site.context);
+  freezeCommandContext(site.context);
   for (const word of site.argv) Object.freeze(word);
   Object.freeze(site.argv);
   Object.freeze(site.argv0);
   return Object.freeze(site);
+}
+
+/** Freezes the shared context frames and their function name lists. */
+function freezeCommandContext(context: readonly CommandContext[]): void {
+  for (const frame of context) {
+    if (frame.kind === 'function') Object.freeze(frame.names);
+    Object.freeze(frame);
+  }
+  Object.freeze(context);
 }
 
 /**

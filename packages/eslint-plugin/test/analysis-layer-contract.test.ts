@@ -46,7 +46,10 @@ it('maps opaque Zsh inventory to the original ESLint node with context and UTF-1
   expect(inventory.uncertainties).toHaveLength(1);
   const uncertainty = inventory.uncertainties[0];
   expect(uncertainty.reason).toBe('opaque-zsh-subscript');
-  expect(uncertainty.context).toEqual([{ kind: 'function', name: 'f' }]);
+  expect(uncertainty.context).toEqual([{ kind: 'function', names: ['f'] }]);
+  const frame = uncertainty.context[0];
+  if (frame.kind !== 'function') throw new Error('expected a function frame');
+  expect(Object.isFrozen(frame.names)).toBe(true);
   expect(uncertainty.node).toBe(opaque);
   expect(source.getSyntax(uncertainty.node)).toBe(source.getSyntax(opaque));
   // Line 2 prefix is 19 UTF-16 units; the CRLF first line occupies 7 units.
@@ -175,7 +178,7 @@ it('view helpers retain the analysis UTF-8 text-domain uncertainty', async () =>
     { static: false, reason: 'unsupported' },
     { static: false, reason: 'unsupported' },
     { static: false, reason: 'unsupported' },
-    { static: true, text: 'é' },
+    { static: false, reason: 'locale' },
   ]);
   expect(call.node.args.slice(1).map((word) => source.resolveWord(word))).toEqual(
     call.argv.slice(1),

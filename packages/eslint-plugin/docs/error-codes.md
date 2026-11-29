@@ -67,6 +67,10 @@ plugin's source helpers also preserve analysis resource/invalid-wrapper failures
 and printed replacements preserve upstream printer errors. Returning a partial
 command inventory on a depth refusal would silently omit real commands.
 
+Match dependency failures by `code`. An analysis helper can throw an error from
+the `sh-ast` version installed under `sh-analysis`, so constructor identity can
+differ from the version imported by a rule or by the plugin.
+
 | Dependency code | Meaning |
 | --- | --- |
 | `SH_AST_SYNTAX_PARSE` | Invalid shell source. The language presents fatal diagnostics; raw syntax calls retain the error. |

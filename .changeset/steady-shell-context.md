@@ -1,0 +1,10 @@
+---
+'@eslint-sh/eslint-plugin': minor
+'eslint-sh': minor
+---
+
+Upgrade to `sh-ast` 0.13, based on mvdan/sh 3.14.1, and `sh-analysis` 0.3. Function context frames in `getCommandInventory()` now expose a `names` array in declaration order, which is empty for anonymous functions. Update custom rules to read `frame.names` in place of `frame.name`.
+
+`no-dynamic-invocation` now honors `allowInFunctions` when any declared Zsh function name matches. Command inventory uses the updated analysis of tilde expansion, glob patterns, and locale-sensitive escapes.
+
+Match propagated parser errors by `code`. Analysis can throw parser errors from its own installed copy of `sh-ast`, which has separate error constructors.

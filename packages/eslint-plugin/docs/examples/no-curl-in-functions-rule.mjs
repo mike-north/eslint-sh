@@ -23,6 +23,7 @@ const noCurlInFunctions = defineShellRule({
     schema: [],
     messages: {
       curlInFunction: 'Function `{{name}}` runs `curl`; fetch data before calling it.',
+      curlInUnnamedFunction: 'This function runs `curl`; fetch data before calling it.',
     },
   },
   create(context) {
@@ -38,11 +39,12 @@ const noCurlInFunctions = defineShellRule({
           // function that directly contains this command.
           const fn = site.context.findLast((frame) => frame.kind === 'function');
           if (fn) {
-            context.report({
-              node: site.node,
-              messageId: 'curlInFunction',
-              data: { name: fn.name },
-            });
+            const [name] = fn.names;
+            if (typeof name === 'string') {
+              context.report({ node: site.node, messageId: 'curlInFunction', data: { name } });
+            } else {
+              context.report({ node: site.node, messageId: 'curlInUnnamedFunction' });
+            }
           }
         }
       },
