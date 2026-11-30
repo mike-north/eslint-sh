@@ -63,7 +63,7 @@ describe('buildCommandSiteIndex', () => {
       stmts: [],
     };
     expectThrown(
-      () => buildCommandSiteIndex(file),
+      () => buildCommandSiteIndex(file, 'bash'),
       TypeError,
       'expected a parsed shell File from this language adapter',
       'ESLINT_SH_FILE_NODE',
@@ -73,7 +73,7 @@ describe('buildCommandSiteIndex', () => {
 
 describe('viewCommandSites', () => {
   it('rejects an index built for a different file', () => {
-    const index = buildCommandSiteIndex(viewOf('echo hi\n'));
+    const index = buildCommandSiteIndex(viewOf('echo hi\n'), 'bash');
     expectThrown(
       () => viewCommandSites(viewOf('echo hi\n'), index),
       Error,
@@ -99,7 +99,7 @@ it('refuses a foreign opaque construct instead of dropping its uncertainty', () 
   const code = 'echo "${a[(r)raw]}"\n';
   const parsed = parseWithPositionsSync(code, { Variant: LangZsh });
   const file = adaptSyntaxFile(parsed.File, code, parsed.Positions);
-  const index = buildCommandSiteIndex(file);
+  const index = buildCommandSiteIndex(file, 'bash');
   // Isolate the uncertainty association failure from the independently tested site association.
   expectThrown(
     () => viewCommandInventory(viewOf('echo hi\n'), { ...index, sites: [] }),
@@ -114,7 +114,7 @@ it('maps an uncertainty whose node is not a FlagsArithm to its lint view (a futu
   const stmt = file.stmts[0] as unknown as { cmd: ShellNode };
   const syntax = syntaxForNode(stmt.cmd);
   if (syntax?.Type !== 'CallExpr') throw new Error('fixture: expected a CallExpr');
-  const base = buildCommandSiteIndex(file);
+  const base = buildCommandSiteIndex(file, 'bash');
   const index = {
     ...base,
     uncertainties: [

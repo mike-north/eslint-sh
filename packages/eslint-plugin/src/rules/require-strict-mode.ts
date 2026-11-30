@@ -24,15 +24,14 @@
  * a compound command, a pipeline, an `&&`/`||` list, or a background job
  * does not.
  *
- * Words are read through `ShellSourceCode` (`getCommandName`,
- * `resolveWordText`); an argument that is not static ends the reading of that
+ * The language resolves command names and words in their AST positions. A
+ * dynamic argument ends the reading of that
  * `set` statement, keeping the options it enabled before that argument.
  *
- * The autofix inserts the prologue on its own line after the shebang (or at
- * the top of a file without one), using the file's own line ending. It is
- * offered only when that insertion would actually satisfy the check, so a
- * file whose window later disables an option (`set +e`) gets a report but no
- * fix, rather than a fix that repeats forever.
+ * The suggestion inserts the prologue on its own line after the shebang (or
+ * at the top of a file without one), using the file's own line ending. It is
+ * offered when the insertion satisfies the check. Enabling strict options
+ * can make an existing script exit early.
  */
 import type { ShellDialect } from '../language/shell-language-options.js';
 import { createRule } from './create-rule.js';
@@ -40,7 +39,7 @@ import { SET_OPTION_NAMES, formatSetCommand, shebangOptionChanges } from './set-
 import {
   enabledAfter,
   resolveStrictModePrologue,
-  setStatementChanges,
+  setStatementArguments,
 } from './strict-mode-prologue.js';
 import { shellLineBreakOf } from '../language/line-breaks.js';
 
@@ -49,7 +48,7 @@ export interface RequireStrictModeOptions {
   /**
    * Nonempty, unique long option names from the existing `set -o` domain.
    * When absent, POSIX requires errexit/nounset and other dialects also require
-   * pipefail. The formatter, rather than consumer text, owns autofix spelling.
+   * pipefail. The formatter, rather than consumer text, owns the inserted spelling.
    */
   readonly requiredOptions?: readonly string[];
 }
@@ -63,7 +62,10 @@ function defaultRequiredOptions(dialect: ShellDialect): readonly string[] {
 }
 
 /** Built-in rule `sh/require-strict-mode`. @internal */
-export const requireStrictMode = createRule<[RequireStrictModeOptions], 'missingStrictMode'>({
+export const requireStrictMode = createRule<
+  [RequireStrictModeOptions],
+  'missingStrictMode' | 'enableStrictMode'
+>({
   name: 'require-strict-mode',
   meta: {
     type: 'problem',
@@ -71,7 +73,7 @@ export const requireStrictMode = createRule<[RequireStrictModeOptions], 'missing
       description:
         'require the configured strict-mode options (`set -euo pipefail` by default, `set -eu` for POSIX) near the top of the file',
     },
-    fixable: 'code',
+    hasSuggestions: true,
     schema: [
       {
         type: 'object',
@@ -89,6 +91,7 @@ export const requireStrictMode = createRule<[RequireStrictModeOptions], 'missing
     // Absence must survive defaulting so each file's dialect selects its policy.
     defaultOptions: [{}],
     messages: {
+      enableStrictMode: 'Insert `{{prologue}}` to change the shell options for this script.',
       missingStrictMode:
         'Enable strict mode with `{{prologue}}` within {{window}}; not enabled: {{missing}}.',
     },
@@ -105,7 +108,10 @@ export const requireStrictMode = createRule<[RequireStrictModeOptions], 'missing
         const text = sourceCode.text;
         const shebangChanges = allowShebangOnly ? shebangOptionChanges(text) : [];
         const statements = node.stmts.slice(0, withinStatements);
-        const statementChanges = statements.map((stmt) => setStatementChanges(stmt, sourceCode));
+        const argumentsByStatement = statements.map((stmt) =>
+          setStatementArguments(stmt, sourceCode),
+        );
+        const statementChanges = argumentsByStatement.map((args) => args?.changes ?? []);
 
         const enabled = enabledAfter(shebangChanges, statementChanges);
         const missing = required.filter((option) => !enabled.has(option));
@@ -118,7 +124,9 @@ export const requireStrictMode = createRule<[RequireStrictModeOptions], 'missing
           [...shebangChanges, ...prologueChanges],
           statementChanges.slice(0, withinStatements - 1),
         );
-        const fixSatisfies = required.every((option) => fixedEnabled.has(option));
+        const insertionSatisfies =
+          argumentsByStatement.every((args) => args?.stoppedBy !== 'unknown') &&
+          required.every((option) => fixedEnabled.has(option));
 
         context.report({
           loc: { line: 1, column: 1 },
@@ -131,20 +139,29 @@ export const requireStrictMode = createRule<[RequireStrictModeOptions], 'missing
                 : `the first ${String(withinStatements)} statements`,
             missing: missing.join(', '),
           },
-          fix: fixSatisfies
-            ? (fixer) => {
-                let bodyStart = 0;
-                if (text.startsWith('#!')) {
-                  const headerEnd = text.indexOf('\n');
-                  if (headerEnd === -1) {
-                    return fixer.insertTextAfterRange([0, text.length], '\n' + prologue);
-                  }
-                  bodyStart = headerEnd + 1;
-                }
-                const lineBreak = shellLineBreakOf(text, bodyStart);
-                return fixer.insertTextBeforeRange([bodyStart, bodyStart], prologue + lineBreak);
-              }
-            : null,
+          suggest: insertionSatisfies
+            ? [
+                {
+                  messageId: 'enableStrictMode',
+                  data: { prologue },
+                  fix: (fixer) => {
+                    let bodyStart = 0;
+                    if (text.startsWith('#!')) {
+                      const headerEnd = text.indexOf('\n');
+                      if (headerEnd === -1) {
+                        return fixer.insertTextAfterRange([0, text.length], '\n' + prologue);
+                      }
+                      bodyStart = headerEnd + 1;
+                    }
+                    const lineBreak = shellLineBreakOf(text, bodyStart);
+                    return fixer.insertTextBeforeRange(
+                      [bodyStart, bodyStart],
+                      prologue + lineBreak,
+                    );
+                  },
+                },
+              ]
+            : [],
         });
       },
     };

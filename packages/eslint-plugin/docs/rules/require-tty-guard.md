@@ -30,13 +30,19 @@ A command has its input supplied explicitly, and is not reported, when:
 
 - it, or any statement that encloses it, redirects fd 0 from a file, here-document or
   here-string (`read x < file`, `read x <<< "$v"`, `while read l; do …; done < file`), or from
-  another descriptor (`read x <&3`);
+  a known nonzero descriptor (`read x <&3`), or closes fd 0 (`read x <&-`). In the `zsh` and
+  `mksh` dialects, a target that resolves to `p` takes input from the coprocess (`read x <&p`).
+  A computed duplication target can still refer to stdin;
 - it is on the right of a pipe (`echo a | read x`, `cat f | while read l; do …; done`);
 - it is inside a `coproc`, which reads its own input pipe;
-- it is `read -u N` for a descriptor other than `0` (`read -u 3 x`, `read -ru3 x`). A descriptor
-  that is not a static value is also treated as not stdin.
+- it is Bash or Zsh `read -u N` with a known nonzero final descriptor, or mksh
+  `read -uN` with a known nonzero attached descriptor. Bash accepts zero padding
+  and leading whitespace in a `read -u` descriptor. The rule can step past a
+  Bash prompt option whose argument is guaranteed to produce one field, as in
+  `read -p "$prompt" -u 3 answer`.
+- it is mksh or Zsh `read -p`, which reads from the coprocess. In mksh, `read -up`
+  also selects the coprocess. In Bash and dash, `-p` supplies a prompt.
 
-A `read` with `-p` is still reported: the prompt does not make it safe without a terminal.
 
 ### Limits
 
@@ -51,6 +57,22 @@ The rule is honest about what it cannot see:
 - **Command names are read as written.** A command reached through a wrapper (`command read x`)
   or with a dynamic name is not matched.
 - A CR on a delimiter-like heredoc line can make the guard suggestion end inside the body.
+
+Zsh `read -k` can open the terminal even when stdin is redirected. An explicit descriptor or coprocess option supplies input instead.
+
+The guard test replaces the current exit status and pipeline status. The rule withholds the
+wrapper when it sees a reference to `$?`, Bash's `PIPESTATUS`, or Zsh's `status` or
+`pipestatus` in the statement or its redirections, including expanding here-documents.
+It also withholds the wrapper for Bash indirect parameter expansions that can read status.
+
+An unresolved descriptor duplication such as `read answer 0<&"$fd"`, an unsupported
+input target such as `read answer 0<&foo`, or an unresolved option word such as
+`read "$arg" answer` can still report. The rule withholds the wrapper because the command
+could read from an alternate descriptor or fail while setting up input. It also withholds
+the wrapper when a known or unresolved option can fail before input is read,
+when a final `-u 0` follows a nonzero descriptor that Bash checks first, or
+when a duplication target is invalid for the dialect. For example, dash and
+mksh reject `0<&00`, and Bash rejects `read -t nope -u 00 answer`.
 
 ## Options
 

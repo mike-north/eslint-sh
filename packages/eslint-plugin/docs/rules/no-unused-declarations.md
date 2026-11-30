@@ -34,6 +34,10 @@ replace them with literal commands:
   (`for t in jq curl; do "$t" --version; done`), `"${tools[@]}"`, or `$(pick-tool) x`. This
   also applies behind a wrapper (`sudo "$prog"`) or behind a wrapper flag the rule doesn't
   recognize;
+- an argument whose text the analyzer cannot resolve. Any command can use its arguments as
+  program names or paths unless a basename is guaranteed. For example, with
+  `find . -exec "$dir"/sample-tool \;` the rule preserves declarations for
+  `sample-tool` and paths ending in `sample-tool`, and can remove unrelated declarations;
 - a command string run by a shell: `bash -c '…'`, `sh -c '…'`, or `env -S '…'`, also when the
   shell or `env` is run by path (`/bin/bash -c '…'`, `/usr/bin/env -S '…'`);
 - a shell given a command string as the argument of another command: a word after the command
@@ -66,7 +70,7 @@ replace them with literal commands:
   `echo jqfilter` doesn't use `jq`.
 - **A path to it is used.** A command or argument word written as a path also uses its basename:
   `/usr/bin/jq` and `./bin/jq` use `jq`. A declared path, such as `./bin/jq`, is used only by
-  that exact path.
+  that exact path when the word is static. When only the basename is known, the rule keeps declared paths with that basename.
 
 Not counted:
 
@@ -74,7 +78,7 @@ Not counted:
   top-level calls after an unconditional definition of the same name when it sees no command
   that can remove functions. It preserves possibly external dependencies when it sees `unset`
   that may remove functions, or Zsh’s `unfunction` or `disable -f` with operands, even inside
-  another function. Bash `unset -v` only targets variables, including with an expanded operand.
+  another function. Bash `unset -v` only targets variables.
   Calls before definitions, after conditional
   definitions, or inside compound commands or functions can also refer to an external program.
   `# uses: cd` is stale even in a
@@ -185,8 +189,8 @@ With `commentPragma` bound and `settings: { sh: { transparentWrappers: ['with-re
 # uses: jq curl docker   # docker is never run
 # uses: cd               # cd is a builtin, never a declared dependency
 # uses: lint             # lint is a function defined below
-lint() { shellcheck "$@"; }
-curl -s "$URL" | jq .
+lint() { shellcheck ./setup.sh; }
+curl -s https://example.com/data.json | jq .
 ```
 
 ### Correct
@@ -195,9 +199,9 @@ curl -s "$URL" | jq .
 ```sh
 #!/usr/bin/env bash
 # uses: jq curl git sudo date with-retry
-with-retry curl -s "$URL" | jq .   # curl runs through the configured wrapper
+with-retry curl -s https://example.com/data.json | jq .   # curl runs through the configured wrapper
 sudo git pull                      # git runs through sudo
-echo "built $(date +%s)"           # date is used inside $(…)
+date +%s                          # date runs directly
 ```
 
 ## When not to use it

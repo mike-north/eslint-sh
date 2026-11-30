@@ -27,11 +27,12 @@ export type {
  *   `ShellSourceCode#resolveInvokedCommand`.
  * - `ResolveArgv0Options`: the options parameter of those same two methods.
  * - `CommandContext`: the `context` frames of `ShellCommandSite` and `ShellCommandUncertainty`.
+ * - `WordFacts`: `ShellCommandSite#argvFacts`.
  * - `WordResolution`: `ShellCommandSite#argv`/`argv0` and the result of `ShellSourceCode#resolveWord`.
  * They are contract, not a forwarding surface: sh-analysis keeps ownership of their meaning.
  */
 export type { Argv0Resolution } from 'sh-analysis';
-export type { CommandContext, ResolveArgv0Options, WordResolution } from 'sh-analysis';
+export type { CommandContext, ResolveArgv0Options, WordFacts, WordResolution } from 'sh-analysis';
 export type {
   ShellCommandSite,
   ShellCommandInventory,

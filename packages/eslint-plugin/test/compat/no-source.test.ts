@@ -1,10 +1,9 @@
 /**
  * `sh/compat/no-source` fixtures in the compat discipline of design/RULES.md:
  * (a) `source` under POSIX sh reports, (b) under a target that has it (every
- * Bash, mksh and zsh) is clean, (c) `.`, the suggested alternative, is clean.
+ * Bash, mksh and zsh) is clean, (c) `.`, the portable alternative, is clean.
  * Expected values are written by hand. What dash actually does with these
- * fixtures, including the suggestion's output, is
- * `posix-gates-real-shell.test.ts`.
+ * fixtures is covered in `posix-gates-real-shell.test.ts`.
  *
  * @see https://pubs.opengroup.org/onlinepubs/9799919799/utilities/V3_chap02.html — section 2.9.1.4
  * @see https://pubs.opengroup.org/onlinepubs/9799919799/utilities/V3_chap02.html#dot
@@ -17,10 +16,9 @@ import { runShellRuleTests } from '../rule-tester.js';
 const POSIX = { dialect: 'posix' } as const;
 
 /**
- * One report on the `source` word, six columns wide, at `line:column`, whose
- * suggestion writes `output`, or no suggestion when `output` is omitted.
+ * One report on the `source` word, six columns wide, at `line:column`.
  */
-function reported(line: number, column: number, output?: string) {
+function reported(line: number, column: number) {
   return {
     messageId: 'source',
     data: { target: 'POSIX sh' },
@@ -28,7 +26,7 @@ function reported(line: number, column: number, output?: string) {
     column,
     endLine: line,
     endColumn: column + 6,
-    suggestions: output === undefined ? [] : [{ messageId: 'useDot', output }],
+    suggestions: [],
   };
 }
 
@@ -78,25 +76,31 @@ describe('sh/compat/no-source', () => {
         name: '(a) a relative path, as in the issue',
         code: 'source ./lib.sh\n',
         languageOptions: POSIX,
-        errors: [reported(1, 1, '. ./lib.sh\n')],
+        errors: [reported(1, 1)],
       },
       {
         name: '(a) a single-quoted absolute path',
         code: "source '/etc/profile'\n",
         languageOptions: POSIX,
-        errors: [reported(1, 1, ". '/etc/profile'\n")],
+        errors: [reported(1, 1)],
       },
       {
         name: '(a) a slash in double quotes after an expansion',
         code: 'source "$DIR/lib.sh"\n',
         languageOptions: POSIX,
-        errors: [reported(1, 1, '. "$DIR/lib.sh"\n')],
+        errors: [reported(1, 1)],
       },
       {
         name: '(a) a slash after a command substitution',
         code: 'source "$(dirname "$0")"/lib.sh\n',
         languageOptions: POSIX,
-        errors: [reported(1, 1, '. "$(dirname "$0")"/lib.sh\n')],
+        errors: [reported(1, 1)],
+      },
+      {
+        name: 'field splitting can leave the first operand without a slash',
+        code: 'source $DIR/lib.sh\n',
+        languageOptions: POSIX,
+        errors: [reported(1, 1)],
       },
       {
         name: '(a) a name with no slash gets no suggestion: dot would search PATH',
@@ -156,13 +160,13 @@ describe('sh/compat/no-source', () => {
         name: '(a) inside a function body',
         code: 'f() {\n  source ./lib.sh\n}\n',
         languageOptions: POSIX,
-        errors: [reported(2, 3, 'f() {\n  . ./lib.sh\n}\n')],
+        errors: [reported(2, 3)],
       },
       {
-        name: '(a) multibyte text before the word keeps the column and the edit right',
+        name: '(a) multibyte text before the word keeps the reported column right',
         code: 'echo "🎉 日本 é"; source ./lib.sh\n',
         languageOptions: POSIX,
-        errors: [reported(1, 17, 'echo "🎉 日本 é"; . ./lib.sh\n')],
+        errors: [reported(1, 17)],
       },
     ],
   });

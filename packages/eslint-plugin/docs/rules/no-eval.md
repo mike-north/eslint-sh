@@ -45,7 +45,7 @@ The rule deliberately ignores:
 - a command word that is itself dynamic (`"$cmd" args`), and command strings passed to another
   shell (`bash -c "$x"`, `sh -c …`).
 
-It does not depend on `languageOptions`.
+The rule uses the selected shell dialect when analyzing command words.
 
 ## Options
 
@@ -58,6 +58,27 @@ This rule has no options.
     'sh/no-eval': 'error',
   },
 }
+```
+
+## Analysis limits
+
+In mksh mode, the analyzer conservatively treats command arguments with unquoted
+`=` as potentially subject to tilde expansion. Dash and default Zsh pass
+`PATH=a:~/bin` literally in this position. The Zsh result assumes
+`MAGIC_EQUAL_SUBST` is off.
+
+With `dialect: 'zsh'`, this command can report `dynamicSource` even though Zsh uses the literal filename `file(.)`.
+
+```zsh
+unsetopt GLOB; . ./file(.)
+```
+
+The plugin has no per-command shell option state for this rule. The analyzer treats the parentheses as possible glob syntax even after Zsh disables filename generation.
+
+In Bash, the following script can report `dynamicSource`. When Bash starts in `C.UTF-8`, it reads `./é/lib.sh`. Bash parses the line before executing the assignment, so the escape can produce different bytes when the shell starts in `C`. The analyzer treats the path as locale-dependent.
+
+```bash
+LC_ALL=C.UTF-8; . ./$'\u00e9'/lib.sh
 ```
 
 ## Examples

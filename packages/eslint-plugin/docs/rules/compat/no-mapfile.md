@@ -27,33 +27,24 @@ command.
 
 ### Suggestion
 
-For `mapfile -t NAME` or `readarray -t NAME`, written directly (no wrapper and no leading
-`VAR=value`) in a Bash or Bats file, the rule suggests a `while IFS= read -r` loop that fills
-the same array the same way:
+For a direct `mapfile -t [NAME]` or `readarray -t [NAME]` in Bash or Bats, the rule
+can suggest a read loop when a single trailing here-string feeds stdin.
 
 <!-- transform: {"kind": "suggestion", "dialect": "bash", "minBashVersion": "3.2"} -->
 
 ```sh
-mapfile -t lines < in.txt
+mapfile -t lines <<< "$text"
 # becomes
-{ lines=(); while IFS= read -r || [ -n "$REPLY" ]; do lines+=("$REPLY"); done; } < in.txt
+{ lines=(); while IFS= read -r || [ -n "$REPLY" ]; do lines+=("$REPLY"); done; } <<< "$text"
 ```
 
-- `|| [ -n "$REPLY" ]` keeps a last line that has no trailing newline, as `mapfile -t` does.
-- Reading with no variable name keeps each line unchanged, including leading and trailing
-  spaces and backslashes. The tradeoff is that `read` stores each line in `REPLY`, which
-  `mapfile` does not touch. After the loop, `REPLY` is the empty string, whatever it held
-  before. `REPLY` is `read`'s own default variable, so this overwrites less than a named loop
-  variable such as `line` would. If your script uses `REPLY` across this command, save it
-  first or edit the loop.
-- The brace group keeps the replacement a single command, so a redirection (`< in.txt`,
-  `<<< "$text"`, `< <(cmd)`) or a pipeline (`cmd | mapfile -t lines`) still feeds the loop.
-- With no `NAME`, `mapfile` fills `MAPFILE`, and so does the loop.
+The loop intentionally leaves `REPLY` set to the empty string. Use the suggestion
+when that change is acceptable. With no array name, both forms fill `MAPFILE`.
+The destination must be a static array name other than `REPLY`.
 
-Other forms are reported without a suggestion, because no loop reproduces them exactly or the
-target has no arrays at all: `mapfile` without `-t` (each element keeps its newline), any other
-option (`-d`, `-n`, `-O`, `-s`, `-u`, `-C`), an array name that is not static, a leading
-assignment, a wrapper, and every file under `dialect: "posix"`.
+A here-string supplies shell text. Files, pipes, process substitutions, and
+inherited stdin can contain NUL bytes, which `read` and `mapfile` handle differently.
+Those inputs and leading redirections get a diagnostic without a suggestion.
 
 ## Options
 

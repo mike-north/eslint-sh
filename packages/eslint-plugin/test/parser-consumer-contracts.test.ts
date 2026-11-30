@@ -23,7 +23,7 @@ describe('reverse-subscript patterns retain the selected Go representation', () 
       return true;
     });
     expect(substitutions).toEqual([]);
-    const inventory = enumerateCommands(file);
+    const inventory = enumerateCommands(file, { dialect: 'zsh' });
     expect(inventory.commands.map((site) => site.argv0)).toEqual([{ static: true, text: 'echo' }]);
     expect(inventory.uncertainties).toMatchObject([{ reason: 'opaque-zsh-subscript' }]);
     expect(
@@ -47,7 +47,7 @@ describe('reverse-subscript patterns retain the selected Go representation', () 
     (pattern) => {
       const source = `echo "\${a[(r)${pattern}]}"\n`;
       const file = parseSync(source, { Variant: LangZsh });
-      expect(enumerateCommands(file).uncertainties).toHaveLength(1);
+      expect(enumerateCommands(file, { dialect: 'zsh' }).uncertainties).toHaveLength(1);
       expect(printSync(file)).toBe(source);
     },
   );
@@ -92,8 +92,8 @@ it('preserves repeated flagged-pattern text without treating it as recursive ari
   for (const RecoverErrors of [0, 100_000]) {
     const file = parseSync(source, { Variant: LangZsh, RecoverErrors });
     const snapshot = parseWithPositionsSync(source, { Variant: LangZsh, RecoverErrors });
-    expect(enumerateCommands(file).uncertainties).toHaveLength(1);
-    expect(enumerateCommands(snapshot.File).uncertainties).toHaveLength(1);
+    expect(enumerateCommands(file, { dialect: 'zsh' }).uncertainties).toHaveLength(1);
+    expect(enumerateCommands(snapshot.File, { dialect: 'zsh' }).uncertainties).toHaveLength(1);
     expect(printSync(file)).toBe(source);
   }
   expect(parseSync('echo ok\n').Type).toBe('File');

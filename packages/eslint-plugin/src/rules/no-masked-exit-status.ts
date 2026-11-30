@@ -84,16 +84,19 @@
  * `-r` (and `readonly` itself) forbids a later assignment, so those forms are
  * split into the declaration, the assignment, then `readonly <names>`.
  */
+import { describeWordAtPosition, resolveWordTextAtPosition } from '../language/word-resolution.js';
 import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-analysis';
 import type { WrapperSpec } from 'sh-analysis';
+import { TsRefVar, TsVarSet } from 'sh-ast';
 
 import { resolveTransparentWrappers } from './resolve-transparent-wrappers.js';
 import type { ShellFile, ShellNode, ShellNodeOf } from '../language/syntax-view.js';
-import { someShellNode, walkShell } from '../language/syntax-view.js';
+import { definedFunctionNames } from '../command-harvest/harvest-commands.js';
+import { someShellNode } from '../language/syntax-view.js';
 import type { ShellSourceCode } from '../language/shell-source-code.js';
 import { shellLineBreakOf } from '../language/line-breaks.js';
 import { createRule } from './create-rule.js';
-import { batsErrexitIsOn, isStatusChecked } from './no-unchecked-cd.js';
+import { batsErrexitState, isStatusChecked } from './no-unchecked-cd.js';
 import { setStatementChanges } from './strict-mode-prologue.js';
 import { applySetOptionChanges, shebangOptionChanges } from './set-options.js';
 import { BUILTIN_WRAPPER } from './transparent-wrappers.js';
@@ -241,18 +244,10 @@ function insideFunction(node: ShellNode, sourceCode: ShellSourceCode): boolean {
  */
 const CODE_RUNNING_BUILTINS: ReadonlySet<string> = new Set(['eval', 'source', '.']);
 
-/** The names of the functions defined anywhere in the file, at any depth. */
-function collectFunctionNames(root: ShellNode, into: Set<string>): Set<string> {
-  walkShell(root, (node) => {
-    if (node.type === 'FuncDecl' && node.name !== undefined) into.add(node.name.value);
-  });
-  return into;
-}
-
 /**
  * Whether evaluating `node` may run code that reads shell variables without
- * showing it: `eval`, `source` / `.`, a command whose name is not static, or
- * a call to a function defined in this file. The split moves a declaration
+ * showing it: `eval`, `source` / `.`, an unresolved command or operand, or a
+ * call to a function defined in this file. The split moves a declaration
  * earlier, so such code can see a different variable afterwards. A function
  * defined in another file cannot be seen and is not detected.
  */
@@ -284,6 +279,25 @@ function runsUnseenCodeHere(
     if (invoked?.effective.static !== true) return true;
     const name = invoked.effective.text;
     if (CODE_RUNNING_BUILTINS.has(name) || functionNames.has(name)) return true;
+    // A computed operand may name a variable that the split declares earlier.
+    if (
+      node.args.slice(1).some((word) => {
+        const { resolution, fields } = describeWordAtPosition(sourceCode, word);
+        return fields.max !== 0 && !resolution.static;
+      })
+    )
+      return true;
+  }
+  if (node.type === 'DeclClause') {
+    return node.args.some(
+      (arg) =>
+        arg.name === undefined &&
+        arg.value !== undefined &&
+        resolveWordTextAtPosition(sourceCode, arg.value) === null,
+    );
+  }
+  if (node.type === 'UnaryTest' && (node.op === TsVarSet || node.op === TsRefVar)) {
+    return node.x?.type === 'Word' && resolveWordTextAtPosition(sourceCode, node.x) === null;
   }
   return false;
 }
@@ -361,7 +375,8 @@ function operandsOfDeclClause(
   let flagsKnown = true;
   for (const arg of node.args) {
     if (arg.name === undefined) {
-      const flag = arg.value === undefined ? null : sourceCode.resolveWordText(arg.value);
+      const flag =
+        arg.value === undefined ? null : resolveWordTextAtPosition(sourceCode, arg.value);
       if (flag === null) flagsKnown = false;
       else flags.push(flag);
       continue;
@@ -466,7 +481,7 @@ function declarationOfWords(
       });
       continue;
     }
-    const resolved = sourceCode.resolveWordText(word);
+    const resolved = resolveWordTextAtPosition(sourceCode, word);
     if (resolved !== null && VARIABLE_NAME.test(resolved)) {
       operands.push({
         node: word,
@@ -506,7 +521,11 @@ const VALID_FLAG_LETTERS: Readonly<Record<string, string>> = {
 /** Whether every flag word is a short-option cluster of letters valid for `variant`. */
 function flagsAreValid(variant: string, flags: readonly string[]): boolean {
   const letters = VALID_FLAG_LETTERS[variant] ?? '';
-  return flags.every((flag) => new RegExp(`^-[${letters}]+$`, 'u').test(flag));
+  const supported = new RegExp(`^-[${letters}]+$`, 'u');
+  const cluster = flags.join('');
+  return (
+    flags.every((flag) => supported.test(flag)) && !(cluster.includes('a') && cluster.includes('A'))
+  );
 }
 
 /** Whether a flag word is a short-option cluster that includes `-i` (integer). */
@@ -688,7 +707,9 @@ const noMaskedExitStatus = createRule<[NoMaskedExitStatusOptions], NoMaskedExitS
      * it on. A function body is read at its definition.
      */
     const errexitIsOn = (stmt: ShellNodeOf<'Stmt'>): boolean => {
-      if (sourceCode.dialect === 'bats' && batsErrexitIsOn(stmt, parentOf, sourceCode)) return true;
+      if (sourceCode.dialect === 'bats' && batsErrexitState(stmt, parentOf, sourceCode).enabled) {
+        return true;
+      }
       let topLevel: ShellNode = stmt;
       for (let up = parentOf(topLevel); up !== undefined && up.type !== 'File'; up = parentOf(up)) {
         topLevel = up;
@@ -759,7 +780,7 @@ const noMaskedExitStatus = createRule<[NoMaskedExitStatusOptions], NoMaskedExitS
 
     return {
       File(node) {
-        functionNames = collectFunctionNames(node, new Set());
+        functionNames = definedFunctionNames(sourceCode);
         if (options.onlyWithErrexit === true) {
           errexitBefore = errexitBeforeEachTopLevelStatement(
             node,

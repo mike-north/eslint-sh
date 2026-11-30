@@ -15,9 +15,8 @@
  *   known at run time (`source "$DIR/lib.sh"`, `. $(pick)`) runs code the
  *   reviewer cannot locate. Like `eval`, it is recognized as the effective
  *   command, so `command source "$p"` and `builtin . "$p"` report too; the
- *   path is the word after the effective command in the call's arguments. A path word is static exactly when
- *   `ShellSourceCode.resolveWordText` resolves it; this rule never decides
- *   static-ness itself.
+ *   path is the word after the effective command in the call's arguments.
+ *   The language's position-aware resolver determines whether it is static.
  *
  * Out of scope, by design: a command word that is itself dynamic
  * (`$cmd args`) and embedded command strings (`bash -c "$x"`) belong to
@@ -28,6 +27,7 @@
  * syntax is outside that named-command scope; no-dynamic-invocation reports those
  * inventory limits when a project requires execution completeness.
  */
+import { describeWordAtPosition, isSingleField } from '../language/word-resolution.js';
 import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-analysis';
 import type { WrapperSpec } from 'sh-analysis';
 
@@ -99,12 +99,21 @@ export const noEval = createRule<[], NoEvalMessageId>({
           return;
         }
 
-        // The path is the word right after the effective command, wherever the
-        // wrapper chain placed that command in the call's arguments.
+        // The operand follows the command and an optional end-of-options word.
         const effectiveIndex = invoked.chainIndices.at(-1);
-        const path = effectiveIndex === undefined ? undefined : node.args[effectiveIndex + 1];
-        if (path !== undefined && sourceCode.resolveWordText(path) === null) {
-          context.report({ node: path, messageId: 'dynamicSource', data: { command } });
+        if (effectiveIndex === undefined) return;
+        let firstOperand = true;
+        for (const path of node.args.slice(effectiveIndex + 1)) {
+          const facts = describeWordAtPosition(sourceCode, path);
+          if (facts.fields.max === 0) continue;
+          if (firstOperand && facts.resolution.static && facts.resolution.text === '--') {
+            firstOperand = false;
+            continue;
+          }
+          if (!facts.resolution.static || !isSingleField(facts)) {
+            context.report({ node: path, messageId: 'dynamicSource', data: { command } });
+          }
+          break;
         }
       },
     };

@@ -15,11 +15,14 @@
  * (Bash 5.1's `wait -p var`) is its operand, not an option. The report is on
  * the option word.
  */
+import { describeWordAtPosition, isSingleField } from '../../language/word-resolution.js';
 import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-analysis';
 import type { WrapperSpec } from 'sh-analysis';
 
 import { resolveTransparentWrappers } from '../resolve-transparent-wrappers.js';
+import type { ShellNodeOf } from '../../language/syntax-view.js';
 import { BUILTIN_WRAPPER } from '../transparent-wrappers.js';
+import { isBashBuiltinDestination } from './bash-builtin-destination.js';
 import { createCompatRule } from './create-compat-rule.js';
 
 /**
@@ -37,9 +40,6 @@ const TRANSPARENT_WRAPPERS: readonly WrapperSpec[] = [
   ...DEFAULT_TRANSPARENT_WRAPPERS,
   BUILTIN_WRAPPER,
 ];
-
-/** An option cluster of `wait`: letters after a single `-`. */
-const OPTION_CLUSTER = /^-[A-Za-z]+$/u;
 
 /**
  * The `sh/compat/no-wait-n` rule module.
@@ -69,15 +69,44 @@ export const noWaitN = createCompatRule<NoWaitNMessageId>({
         });
         if (invoked?.effective.static !== true || invoked.effective.text !== 'wait') return;
         // `chainIndices` index `node.args` directly, so slice before filtering.
-        const words = node.args.slice((invoked.chainIndices.at(-1) ?? 0) + 1);
-        for (let index = 0; index < words.length; index++) {
-          const text = sourceCode.resolveWordText(words[index]);
-          if (text === null || !OPTION_CLUSTER.test(text)) return;
-          if (text.includes('n')) {
-            context.report({ node: words[index], messageId: 'waitNext', data: { ...gate } });
-            return;
+        const words = node.args
+          .slice((invoked.chainIndices.at(-1) ?? 0) + 1)
+          .map((word) => ({ word, facts: describeWordAtPosition(sourceCode, word) }))
+          .filter(({ facts }) => facts.fields.max !== 0);
+        let nextOption: ShellNodeOf<'Word'> | undefined;
+        options: for (let index = 0; index < words.length; index++) {
+          const { word, facts } = words[index];
+          if (!facts.resolution.static || !isSingleField(facts)) break;
+          const { text } = facts.resolution;
+          if (!text.startsWith('-') || text === '-' || text === '--') break;
+          for (let flag = 1; flag < text.length; flag++) {
+            if (text[flag] === 'n') {
+              nextOption ??= word;
+              continue;
+            }
+            if (text[flag] === 'p') {
+              const attached = text.slice(flag + 1);
+              if (attached === '') {
+                const destination = words.at(++index)?.facts;
+                if (destination === undefined) return;
+                // The next source word could supply the destination and more
+                // fields (such as --). Keep any -n already encountered.
+                if (!isSingleField(destination)) break options;
+                if (
+                  destination.resolution.static &&
+                  !isBashBuiltinDestination(destination.resolution.text)
+                )
+                  return;
+              } else if (!isBashBuiltinDestination(attached)) {
+                return;
+              }
+              break;
+            }
+            if (text[flag] !== 'f') return;
           }
-          if (text.includes('p')) index++;
+        }
+        if (nextOption !== undefined) {
+          context.report({ node: nextOption, messageId: 'waitNext', data: { ...gate } });
         }
       },
     };

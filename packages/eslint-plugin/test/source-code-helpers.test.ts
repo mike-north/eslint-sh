@@ -219,9 +219,9 @@ describe('criterion 2: getCommandName returns argv0 without following wrappers',
     const viaHelper = observe(code, 'CallExpr', (sourceCode, call) =>
       sourceCode.getCommandName(call),
     );
-    const viaAnalysis = enumerateCommands(parseSync(code, { Variant: LangBash })).commands.map(
-      (site) => (site.argv0.static ? site.argv0.text : null),
-    );
+    const viaAnalysis = enumerateCommands(parseSync(code, { Variant: LangBash }), {
+      dialect: 'bash',
+    }).commands.map((site) => (site.argv0.static ? site.argv0.text : null));
     // `FOO=1` has no site, so it is the one CallExpr missing from the analysis list.
     expect(viaHelper).toEqual(['jq', null, null, 'echo', 'sudo', 'jq']);
     expect(viaHelper.filter((_, index) => index !== 1)).toEqual(viaAnalysis);
@@ -399,9 +399,12 @@ describe('criterion 5: every helper delegates to sh-analysis', () => {
       sourceCode.getCommandName(call),
       sourceCode.resolveInvokedCommand(call),
     ]);
-    const viaAnalysis = enumerateCommands(parseSync(code, { Variant: LangBash })).commands.map(
-      (site) => [site.argv0.static ? site.argv0.text : null, resolveArgv0(site)],
-    );
+    const viaAnalysis = enumerateCommands(parseSync(code, { Variant: LangBash }), {
+      dialect: 'bash',
+    }).commands.map((site) => [
+      site.argv0.static ? site.argv0.text : null,
+      resolveArgv0(site, { dialect: 'bash' }),
+    ]);
     expect(viaHelpers).toEqual(viaAnalysis);
     // Spot-check the shared names so a regression in both cannot pass silently.
     const names = viaHelpers.map(([name, res]) => [

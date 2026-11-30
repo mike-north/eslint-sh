@@ -85,6 +85,27 @@ The command word (`argv[0]`<!-- -->) resolved with `{ context: 'command-argument
 </td></tr>
 <tr><td>
 
+[argvFacts](./eslint-plugin.shellcommandsite.argvfacts.md)
+
+
+</td><td>
+
+`readonly`
+
+
+</td><td>
+
+readonly WordFacts\[\]
+
+
+</td><td>
+
+Word facts for the same original argv positions, using the parsed dialect.
+
+
+</td></tr>
+<tr><td>
+
 [context](./eslint-plugin.shellcommandsite.context.md)
 
 
@@ -100,7 +121,7 @@ readonly CommandContext\[\]
 
 </td><td>
 
-The path from the file root to this command, outermost frame first, exactly as `sh-analysis` reports it. For example, `date` in `f() { echo "$(date)"; }` has `[{ kind: 'function', name: 'f' }, { kind: 'cmdSubst' }]`<!-- -->.
+The path from the file root to this command, outermost frame first, exactly as `sh-analysis` reports it. For example, `date` in `f() { echo "$(date)"; }` has `[{ kind: 'function', names: ['f'] }, { kind: 'cmdSubst' }]`<!-- -->. Function frames list names in declaration order. Anonymous functions have an empty list.
 
 
 </td></tr>

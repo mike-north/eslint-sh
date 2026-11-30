@@ -12,13 +12,7 @@ import { runShellRuleTests } from '../rule-tester.js';
 const BASH_3_2 = { dialect: 'bash', minBashVersion: '3.2' } as const;
 
 /** One report on `line`, columns `column`..`endColumn`, with optional suggestions. */
-function reported(
-  target: string,
-  line: number,
-  column: number,
-  endColumn: number,
-  suggestions: readonly { name: string; n: string; output: string }[] = [],
-) {
+function reported(target: string, line: number, column: number, endColumn: number) {
   return {
     messageId: 'negativeIndex',
     data: { required: 'bash 4.3 or newer', target },
@@ -26,11 +20,7 @@ function reported(
     column,
     endLine: line,
     endColumn,
-    suggestions: suggestions.map(({ name, n, output }) => ({
-      messageId: 'useArrayLength',
-      data: { name, n },
-      output,
-    })),
+    suggestions: [],
   };
 }
 
@@ -64,24 +54,16 @@ describe('sh/compat/no-negative-array-index', () => {
     ],
     invalid: [
       {
-        name: '(a) read at bash 3.2, with the length-based suggestion',
+        name: '(a) read at bash 3.2, without a rewrite',
         code: 'echo "${arr[-1]}"\n',
         languageOptions: BASH_3_2,
-        errors: [
-          reported('bash 3.2', 1, 7, 17, [
-            { name: 'arr', n: '1', output: 'echo "${arr[$((${#arr[@]}-1))]}"\n' },
-          ]),
-        ],
+        errors: [reported('bash 3.2', 1, 7, 17)],
       },
       {
         name: '(a) -2 at bash 4.2',
         code: 'x=${list[-2]}\n',
         languageOptions: { minBashVersion: '4.2' },
-        errors: [
-          reported('bash 4.2', 1, 3, 14, [
-            { name: 'list', n: '2', output: 'x=${list[$((${#list[@]}-2))]}\n' },
-          ]),
-        ],
+        errors: [reported('bash 4.2', 1, 3, 14)],
       },
       {
         name: '(a) length expansion has no suggestion',
@@ -123,25 +105,13 @@ describe('sh/compat/no-negative-array-index', () => {
         name: '(a) -01 is negative one',
         code: 'echo "${a[-01]}"\n',
         languageOptions: BASH_3_2,
-        errors: [
-          reported('bash 3.2', 1, 7, 16, [
-            { name: 'a', n: '01', output: 'echo "${a[$((${#a[@]}-01))]}"\n' },
-          ]),
-        ],
+        errors: [reported('bash 3.2', 1, 7, 16)],
       },
       {
-        name: '(a) multibyte text around the read is preserved by the suggestion',
+        name: '(a) locates a negative index between multibyte text',
         code: 'echo "🎉 日本 é ${arr[-1]} 🎉"\n',
         languageOptions: BASH_3_2,
-        errors: [
-          reported('bash 3.2', 1, 16, 26, [
-            {
-              name: 'arr',
-              n: '1',
-              output: 'echo "🎉 日本 é ${arr[$((${#arr[@]}-1))]} 🎉"\n',
-            },
-          ]),
-        ],
+        errors: [reported('bash 3.2', 1, 16, 26)],
       },
     ],
   });

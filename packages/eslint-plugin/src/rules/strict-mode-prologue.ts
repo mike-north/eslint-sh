@@ -5,12 +5,18 @@
  * ESLINT_SH_STRICT_MODE_SETTING identifies a malformed project prologue fact;
  * rule-option schema failures remain ESLint responsibilities.
  */
+import { describeWordAtPosition, isSingleField } from '../language/word-resolution.js';
 import { configurationMessage } from '../configuration-message.js';
 import type { SettingsConfig } from '@eslint/core';
 import type { ShellFile, ShellNodeOf } from '../language/syntax-view.js';
 import type { ShellSourceCode } from '../language/shell-source-code.js';
-import { applySetOptionChanges, parseSetArguments, shebangOptionChanges } from './set-options.js';
-import type { SetOptionChange } from './set-options.js';
+import {
+  applySetOptionChanges,
+  parseSetArguments,
+  SET_POSITIONAL_OPERAND,
+  shebangOptionChanges,
+} from './set-options.js';
+import type { ParsedSetArguments, SetOptionChange } from './set-options.js';
 
 /** The normalized project definition, independent of any required option list. @internal */
 export interface StrictModePrologue {
@@ -96,19 +102,58 @@ export function resolveStrictModePrologue(settings: SettingsConfig): StrictModeP
  *
  * @internal
  */
+export function setStatementArguments(
+  stmt: ShellNodeOf<'Stmt'>,
+  sourceCode: ShellSourceCode,
+): ParsedSetArguments | undefined {
+  if (stmt.background) {
+    return undefined;
+  }
+  const { cmd } = stmt;
+  if (cmd?.type !== 'CallExpr' || sourceCode.getCommandName(cmd) !== 'set') {
+    return undefined;
+  }
+  const parsed = parseSetWords(sourceCode, cmd.args.slice(1));
+  if (stmt.redirs.length === 0) return parsed;
+  // The redirection may fail before set runs. A successful disable can
+  // invalidate an earlier proof. Even a close may need a spare descriptor
+  // to restore the original one after set returns.
+  const final = new Map(parsed.changes.map((change) => [change.option, change]));
+  return {
+    changes: [...final.values()].filter((change) => !change.enable),
+    stoppedBy: 'unknown',
+  };
+}
+
+/** Reads shell set options from the proven argument shape. @internal */
+export function parseSetWords(
+  source: ShellSourceCode,
+  words: readonly ShellNodeOf<'Word'>[],
+): ParsedSetArguments {
+  const args: (string | null | typeof SET_POSITIONAL_OPERAND)[] = [];
+  for (const word of words) {
+    const facts = describeWordAtPosition(source, word);
+    if (facts.fields.max === 0) continue;
+    if (facts.resolution.static && isSingleField(facts)) {
+      args.push(facts.resolution.text);
+    } else {
+      const first = facts.knownPrefix.charAt(0);
+      args.push(
+        isSingleField(facts) && first !== '' && first !== '-' && first !== '+'
+          ? SET_POSITIONAL_OPERAND
+          : null,
+      );
+    }
+  }
+  return parseSetArguments(args);
+}
+
+/** The known option changes for a plain `set` statement. @internal */
 export function setStatementChanges(
   stmt: ShellNodeOf<'Stmt'>,
   sourceCode: ShellSourceCode,
 ): readonly SetOptionChange[] {
-  if (stmt.background) {
-    return [];
-  }
-  const { cmd } = stmt;
-  if (cmd?.type !== 'CallExpr' || sourceCode.getCommandName(cmd) !== 'set') {
-    return [];
-  }
-  const args = cmd.args.slice(1);
-  return parseSetArguments(args.map((word) => sourceCode.resolveWordText(word))).changes;
+  return setStatementArguments(stmt, sourceCode)?.changes ?? [];
 }
 
 /**
@@ -136,15 +181,19 @@ export function enabledAfter(
  *
  * @internal
  */
-export function prologueEnabledOptions(
+export function prologueOptionState(
   file: ShellFile,
   sourceCode: ShellSourceCode,
   config: StrictModePrologue,
-): ReadonlySet<string> {
+): { enabled: ReadonlySet<string>; hasUnknownOptions: boolean } {
   const shebangChanges = config.allowShebangOnly ? shebangOptionChanges(sourceCode.text) : [];
   const statements = file.stmts.slice(0, config.withinStatements);
-  return enabledAfter(
-    shebangChanges,
-    statements.map((stmt) => setStatementChanges(stmt, sourceCode)),
-  );
+  const argumentsByStatement = statements.map((stmt) => setStatementArguments(stmt, sourceCode));
+  return {
+    enabled: enabledAfter(
+      shebangChanges,
+      argumentsByStatement.map((args) => args?.changes ?? []),
+    ),
+    hasUnknownOptions: argumentsByStatement.some((args) => args?.stoppedBy === 'unknown'),
+  };
 }

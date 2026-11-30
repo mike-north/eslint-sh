@@ -147,7 +147,7 @@ describe('getDeclaredCommands shared settings contract (#243)', () => {
 /** Expectations follow shell grammar, independently of either convenience method. */
 describe('ShellSourceCode.resolveWord grammar policy (#256)', () => {
   it.each([
-    ['echo PATH=a:~/bin\n', { static: true, text: 'PATH=a:~/bin' }, 'PATH=a:~/bin'],
+    ['echo PATH=a:~/bin\n', { static: false, reason: 'tilde' }, null],
     ['PATH=a:~/bin\n', { static: false, reason: 'tilde' }, null],
     ['echo ~/bin\n', { static: false, reason: 'tilde' }, null],
     ['echo 日本😀\r\n', { static: true, text: '日本😀' }, '日本😀'],
@@ -176,17 +176,21 @@ describe('ShellSourceCode.resolveWord grammar policy (#256)', () => {
   });
 
   it('explicit options override the grammar default without merging missing fields', () => {
-    const observed = inspect('echo PATH=a:~/bin\n', ({ sourceCode }) => {
+    const observed = inspect('echo a:~/bin\n', ({ sourceCode }) => {
       const call = sourceCode.ast.stmts[0]?.cmd;
       if (call?.type !== 'CallExpr') throw new Error('expected CallExpr');
       const word = call.args[1];
       return [
+        sourceCode.resolveWord(word),
+        sourceCode.resolveWordText(word),
         sourceCode.resolveWord(word, { context: 'assignment-value' }),
         sourceCode.resolveWordText(word, { context: 'assignment-value' }),
         sourceCode.resolveWord(word, {}),
       ];
     });
     expect(observed).toEqual([
+      { static: true, text: 'a:~/bin' },
+      'a:~/bin',
       { static: false, reason: 'tilde' },
       null,
       { static: false, reason: 'tilde' },
@@ -206,6 +210,24 @@ describe('ShellSourceCode.resolveWord grammar policy (#256)', () => {
         ];
       }),
     ).toEqual([{ static: true, text: 'a:~/bin' }, 'a:~/bin']);
+  });
+
+  it('requires explicit assignment context for an escaped value in the public helper', () => {
+    expect(
+      inspect('label=a\\ b\n', ({ sourceCode }) => {
+        const call = sourceCode.ast.stmts[0]?.cmd;
+        if (call?.type !== 'CallExpr') throw new Error('expected assignment CallExpr');
+        const word = call.assigns[0]?.value;
+        if (!word) throw new Error('expected assignment value');
+        return [
+          sourceCode.resolveWord(word),
+          sourceCode.resolveWord(word, { context: 'assignment-value' }),
+        ];
+      }),
+    ).toEqual([
+      { static: false, reason: 'unsupported' },
+      { static: true, text: 'a b' },
+    ]);
   });
 
   it('keeps the syntax analyzer on raw syntax records with its conservative default', () => {

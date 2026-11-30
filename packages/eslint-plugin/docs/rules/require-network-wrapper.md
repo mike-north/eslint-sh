@@ -24,7 +24,7 @@ when the wrapper encloses it, directly (`retry curl x`) or through transparent w
 wrapped, and neither is the `curl` in `retry echo "$(curl x)"`: the command substitution is its
 own command. See [Wrapper rules](../wrapper-rules.md) for the full matching rules.
 
-A command run by path is matched by its basename, so `/usr/bin/curl x` and `./bin/curl x` report
+A command run by path is matched by its known basename, including when the directory varies, so `/usr/bin/curl x` and `./bin/curl x` report
 as `curl`. A wrapper run by path is the wrapper it names: `/usr/local/bin/retry curl x` is wrapped.
 
 `git` counts only for its network subcommands, `fetch`, `clone`, `pull`, and `push`. git's global

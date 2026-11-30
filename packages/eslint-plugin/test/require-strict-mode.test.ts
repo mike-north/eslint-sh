@@ -162,6 +162,12 @@ describe('sh/require-strict-mode', () => {
       },
     ],
     invalid: [
+      {
+        name: 'an unresolved set operand may already establish strict mode',
+        code: 'set "$opts"\necho hi\n',
+        errors: missing(ALL_DEFAULT_MISSING),
+        output: null,
+      },
       // AC1: default reporting.
       {
         name: 'AC1: no prologue at all',
@@ -209,7 +215,7 @@ describe('sh/require-strict-mode', () => {
         name: 'AC1: a non-static argument ends the reading of that set',
         code: 'set -e "$X" -u -o pipefail\n',
         errors: missing('nounset, pipefail'),
-        output: 'set -euo pipefail\nset -e "$X" -u -o pipefail\n',
+        output: null,
       },
       {
         name: 'AC1: flags after -- are positional parameters',
@@ -458,7 +464,14 @@ describe('sh/require-strict-mode', () => {
         errors: missing('pipefail'),
         output: null,
       },
-    ],
+    ].map(({ errors, output, ...fixture }) => ({
+      ...fixture,
+      output: null,
+      errors: errors.map((error) => ({
+        ...error,
+        suggestions: output === null ? [] : [{ messageId: 'enableStrictMode', output }],
+      })),
+    })),
   });
 });
 
@@ -478,16 +491,18 @@ describe('sh/require-strict-mode through ESLint’s multi-pass fixer (AC4, AC6, 
     );
   }
 
-  it('converges in one insertion and leaves the file clean', () => {
+  it('keeps the prologue outside the automatic fix path', () => {
     const result = fix('#!/bin/bash\necho hi\n');
-    expect(result.output).toBe('#!/bin/bash\nset -euo pipefail\necho hi\n');
-    expect(result.messages).toEqual([]);
+    expect(result.output).toBe('#!/bin/bash\necho hi\n');
+    expect(result.fixed).toBe(false);
+    expect(result.messages[0]?.suggestions?.[0]?.messageId).toBe('enableStrictMode');
   });
 
-  it('#133: fixes a POSIX file to set -eu and leaves it clean, without pipefail', () => {
+  it('#133: does not insert the POSIX prologue through --fix', () => {
     const result = fix('#!/bin/sh\necho hi\n', { dialect: 'posix' });
-    expect(result.output).toBe('#!/bin/sh\nset -eu\necho hi\n');
-    expect(result.messages).toEqual([]);
+    expect(result.output).toBe('#!/bin/sh\necho hi\n');
+    expect(result.fixed).toBe(false);
+    expect(result.messages[0]?.suggestions?.[0]?.fix.text).toBe('set -eu\n');
   });
 
   it('does not insert a prologue that a later set +e would undo', () => {

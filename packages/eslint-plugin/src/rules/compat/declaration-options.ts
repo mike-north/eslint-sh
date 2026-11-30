@@ -13,6 +13,7 @@
  * gating an option `local` shares (`-n`, `-l`, `-u`) adds `local` with
  * {@link DECLARATION_AND_LOCAL_COMMANDS}.
  */
+import { resolveWordTextAtPosition } from '../../language/word-resolution.js';
 import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-analysis';
 import type { WrapperSpec } from 'sh-analysis';
 
@@ -49,7 +50,7 @@ const TRANSPARENT_WRAPPERS: readonly WrapperSpec[] = [
   BUILTIN_WRAPPER,
 ];
 
-/** A command argument paired with the word to resolve; see {@link findFlagOption}. */
+/** A command argument paired with the word to resolve. */
 interface OptionCandidate {
   /** The node to report if this argument is the matching option. */
   readonly report: ShellNode;
@@ -57,36 +58,37 @@ interface OptionCandidate {
   readonly word: ShellNodeOf<'Word'> | undefined;
 }
 
-/** What {@link findFlagOption} found: the matching option word and every option word of the command. */
+/** What {@link findFlagOptions} found: the matching option word and every option word of the command. */
 interface FlagOptionMatch {
-  /** The node to report: the first option word carrying the flag. */
+  /** The node to report for this matching option word. */
   readonly report: ShellNode;
+  /** The resolved text of that option. */
+  readonly text: string;
   /** The text of every option word before the first operand, in order (`['-g', '-A']`). */
   readonly options: readonly string[];
 }
 
 /**
- * Finds the option word carrying `flag` among a declaration command's
- * arguments (the words after the command name), together with all of the
- * command's option words, or `undefined` when no option word carries it.
+ * Finds every word carrying the flag among a declaration command's
+ * arguments. Each match shares the list of the command's option words.
  * Option processing stops at the first operand, at `--`, and at a word that
  * is not static, because what follows it may not be an option.
  */
-function findFlagOption(
+function findFlagOptions(
   sourceCode: ShellSourceCode,
   flagPattern: RegExp,
   args: readonly OptionCandidate[],
-): FlagOptionMatch | undefined {
-  let report: ShellNode | undefined;
+): FlagOptionMatch[] {
+  const matches: Pick<FlagOptionMatch, 'report' | 'text'>[] = [];
   const options: string[] = [];
   for (const { report: node, word } of args) {
     if (word === undefined) break;
-    const text = sourceCode.resolveWordText(word);
+    const text = resolveWordTextAtPosition(sourceCode, word);
     if (text === null || text === '--' || !/^[-+]./u.test(text)) break;
     options.push(text);
-    if (report === undefined && flagPattern.test(text)) report = node;
+    if (flagPattern.test(text)) matches.push({ report: node, text });
   }
-  return report === undefined ? undefined : { report, options };
+  return matches.map((match) => ({ ...match, options }));
 }
 
 /**
@@ -101,8 +103,23 @@ function declClauseArgs(node: ShellNodeOf<'DeclClause'>): OptionCandidate[] {
   });
 }
 
+/** Reports the selected matching option words of one command. */
+function optionReporter(
+  sourceCode: ShellSourceCode,
+  flagPattern: RegExp,
+  report: (node: ShellNode, command: string, options: readonly string[], text: string) => void,
+  reportEveryOption: boolean,
+): (command: string, args: readonly OptionCandidate[]) => void {
+  return (command, args) => {
+    const matches = findFlagOptions(sourceCode, flagPattern, args);
+    for (const option of reportEveryOption ? matches : matches.slice(0, 1)) {
+      report(option.report, command, option.options, option.text);
+    }
+  };
+}
+
 /**
- * Builds the listeners that call `report(optionWord, command, optionWords)` for each
+ * Builds the listeners that call `report(node, command, options, text)` for each
  * `declare` / `typeset` (or each of `commands`) whose option cluster contains
  * `flag`: one letter, or a character class such as `[lu]` for either of two.
  *
@@ -111,18 +128,20 @@ function declClauseArgs(node: ShellNodeOf<'DeclClause'>): OptionCandidate[] {
 export function declarationFlagVisitor(
   context: TransparentWrappersBindingContext,
   flag: string,
-  report: (option: ShellNode, command: string, options: readonly string[]) => void,
+  report: (node: ShellNode, command: string, options: readonly string[], text: string) => void,
   commands: ReadonlySet<string> = DECLARATION_COMMANDS,
+  reportEveryOption = false,
 ): ShellRuleVisitor {
   const { sourceCode } = context;
   const transparentWrappers = resolveTransparentWrappers(context, TRANSPARENT_WRAPPERS);
   const flagPattern = new RegExp(`^-[a-zA-Z]*${flag}[a-zA-Z]*$`, 'u');
+  const reportOptions = optionReporter(sourceCode, flagPattern, report, reportEveryOption);
+
   return {
     DeclClause(node) {
       const command = node.variant?.value;
       if (command === undefined || !commands.has(command)) return;
-      const option = findFlagOption(sourceCode, flagPattern, declClauseArgs(node));
-      if (option !== undefined) report(option.report, command, option.options);
+      reportOptions(command, declClauseArgs(node));
     },
     CallExpr(node) {
       const invoked = sourceCode.resolveInvokedCommand(node, {
@@ -135,8 +154,7 @@ export function declarationFlagVisitor(
       const operands = node.args
         .slice((invoked.chainIndices.at(-1) ?? 0) + 1)
         .map((word) => ({ report: word, word }));
-      const option = findFlagOption(sourceCode, flagPattern, operands);
-      if (option !== undefined) report(option.report, command, option.options);
+      reportOptions(command, operands);
     },
   };
 }

@@ -382,7 +382,7 @@ describe('criterion 5: byte order mark and empty files', () => {
 
 describe.skipIf(process.platform !== 'linux')('direct execution after shebang autofix', () => {
   it.each(['', '#!/usr/bin/env bash\n'])(
-    'combined shebang and strict-mode autofix keeps a CRLF body executable with header %j',
+    'shebang autofix and strict-mode suggestion keep a CRLF body executable with header %j',
     (header) => {
       const body = 'printf "%s" "foo 🎉" # end\r\n';
       const result = new Linter().verifyAndFix(
@@ -395,18 +395,22 @@ describe.skipIf(process.platform !== 'linux')('direct execution after shebang au
         },
         { filename: 'script.sh' },
       );
+      expect(result.output).toBe('#!/usr/bin/env bash\n' + body);
+      const edit = result.messages[0]?.suggestions?.[0]?.fix;
+      if (edit === undefined) throw new Error('Expected the strict-mode suggestion');
+      const edited =
+        result.output.slice(0, edit.range[0]) + edit.text + result.output.slice(edit.range[1]);
       const dir = mkdtempSync(join(tmpdir(), 'strict-shebang-'));
       try {
         const path = join(dir, 'script.sh');
-        writeFileSync(path, result.output, { mode: 0o700 });
+        writeFileSync(path, edited, { mode: 0o700 });
         const execution = spawnSync(
           process.execPath,
           ['-e', 'process.execve(process.argv[1], [process.argv[1]], process.env)', path],
           { encoding: 'utf8' },
         );
-        expect(result.messages).toEqual([]);
-        expect(result.output.startsWith('#!/usr/bin/env bash\n')).toBe(true);
-        expect(result.output.endsWith(body)).toBe(true);
+        expect(edited.startsWith('#!/usr/bin/env bash\nset -euo pipefail #\r\n')).toBe(true);
+        expect(edited.endsWith(body)).toBe(true);
         expect(execution.status, execution.stderr).toBe(0);
         expect(execution.stderr).toBe('');
         expect(execution.stdout).toBe('foo 🎉');

@@ -30,7 +30,14 @@
  * that here-document's terminator and would carry the other command into the
  * guard.
  */
+import {
+  analysisDialect,
+  describeWordAtPosition,
+  isSingleField,
+  resolveWordTextAtPosition,
+} from '../language/word-resolution.js';
 import { DashHdoc, Hdoc } from 'sh-ast';
+import { someShellNode } from '../language/syntax-view.js';
 import type { ShellNode, ShellNodeOf } from '../language/syntax-view.js';
 import type { ShellSourceCode } from '../language/shell-source-code.js';
 import { createRule } from './create-rule.js';
@@ -77,15 +84,46 @@ const DUP_INPUT = 67;
 /** The `-t` unary test operator (`sh-ast`'s `TsFdTerm`). */
 const TS_FD_TERM = 123;
 
-/**
- * Read options that consume an argument, so the next word is not a variable
- * name or another option cluster.
- */
-const READ_ARG_FLAGS: ReadonlySet<string> = new Set(['a', 'd', 'i', 'n', 'N', 'p', 't', 'u']);
+/** Decimal timeout accepted by Bash read, including signs and zero spellings. */
+const BASH_READ_TIMEOUT = /^(?:\+?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]*)|-(?:0+(?:\.0*)?|\.0*))$/u;
+const MKSH_READ_TIMEOUT = /^[0-9]+(?:\.[0-9]+)?$/u;
+
+/** Flags whose argument is required, and switches that leave stdin selected. */
+const READ_FLAGS = {
+  bash: { operands: 'adinNptu', switches: 'Eers' },
+  posix: { operands: 'p', switches: 'r' },
+  mksh: { operands: 'adnNt', switches: 'Ars' },
+  zsh: { operands: 'du', switches: 'Aers' },
+} as const;
+
+/** Decimal spellings of fd 0 and supported alternate descriptors. */
+function descriptorInput(
+  target: string | null,
+  dialect: keyof typeof READ_FLAGS,
+  redirect: boolean,
+): InputSource {
+  if (target === null) return 'unknown';
+  if (redirect && target === '-') return 'explicit';
+  if (target === 'p' && (dialect === 'mksh' || dialect === 'zsh')) return 'explicit';
+
+  const numeric =
+    dialect === 'posix' || dialect === 'mksh'
+      ? /^[0-9]$/u
+      : redirect
+        ? dialect === 'bash'
+          ? /^[0-9]+-?$/u
+          : /^[0-9]+$/u
+        : /^[ \t\n\r\f\v]*[+-]?[0-9]+$/u;
+  if (!numeric.test(target)) return 'unknown';
+  const fd = Number(redirect ? target.replace(/-$/u, '') : target);
+  if (!Number.isSafeInteger(fd) || fd < 0 || fd > 2_147_483_647) return 'unknown';
+  if (fd > 0) return 'explicit';
+  return redirect && target.endsWith('-') ? 'unknown' : 'stdin';
+}
 
 /** The static text of `node` if it is a `Word` with a known value. */
 function textOf(sourceCode: ShellSourceCode, node: ShellNode | undefined): string | null {
-  return node?.type === 'Word' ? sourceCode.resolveWordText(node) : null;
+  return node?.type === 'Word' ? resolveWordTextAtPosition(sourceCode, node) : null;
 }
 
 /**
@@ -101,7 +139,11 @@ function isCommandTtyTest(call: ShellNodeOf<'CallExpr'>, sourceCode: ShellSource
 
 /** Whether `test` is a `[[ -t 0 ]]` unary test. */
 function isClauseTtyTest(test: ShellNodeOf<'UnaryTest'>, sourceCode: ShellSourceCode): boolean {
-  return test.op === TS_FD_TERM && textOf(sourceCode, test.x) === '0';
+  return (
+    test.op === TS_FD_TERM &&
+    test.x?.type === 'Word' &&
+    resolveWordTextAtPosition(sourceCode, test.x) === '0'
+  );
 }
 
 /** Whether `inner` lies within `outer`, by source range. */
@@ -115,43 +157,121 @@ function listRange(stmts: readonly ShellNode[]): readonly [number, number] | nul
   return [stmts[0].range[0], stmts[stmts.length - 1].range[1]];
 }
 
+/** What the rule can establish about the command's input source. @internal */
+export type InputSource = 'stdin' | 'explicit' | 'unknown' | 'terminal';
+
 /**
- * Whether a redirect on a statement feeds fd 0 from an explicit source:
- * `< file`, `0< file`, `<<`, `<<<`, `<> file`, or `<&N` for `N` other than 0.
+ * Whether a redirect feeds fd 0 from an explicit source:
+ * `< file`, `0< file`, `<<`, `<<<`, `<> file`, a known nonzero descriptor,
+ * a Zsh or mksh coprocess (`<&p`), or a closed descriptor (`<&-`).
  */
-function redirectsStdin(stmt: ShellNodeOf<'Stmt'>, sourceCode: ShellSourceCode): boolean {
-  return stmt.redirs.some((redir) => {
-    if (!REDIRECT_INPUT_OPS.has(redir.op)) return false;
+function redirectedInput(stmt: ShellNodeOf<'Stmt'>, sourceCode: ShellSourceCode): InputSource {
+  const dialect = analysisDialect(sourceCode.dialect);
+  let input: InputSource = 'stdin';
+  for (const redir of stmt.redirs) {
+    if (!REDIRECT_INPUT_OPS.has(redir.op)) continue;
     const fd = redir.n === undefined ? '0' : redir.n.value;
-    if (fd !== '0') return false;
-    return redir.op !== DUP_INPUT || textOf(sourceCode, redir.word) !== '0';
-  });
+    if (fd !== '0' && !((dialect === 'bash' || dialect === 'zsh') && /^0+$/u.test(fd))) continue;
+    if (redir.op !== DUP_INPUT) return 'explicit';
+    const duplicated = descriptorInput(textOf(sourceCode, redir.word), dialect, true);
+    if (duplicated === 'explicit') return 'explicit';
+    if (duplicated === 'unknown') input = 'unknown';
+  }
+  return input;
 }
 
 /**
- * Whether a `read` takes input from a descriptor other than 0 (`-u 3`,
- * `-u3`, `-ru 3`). A non-static descriptor counts as non-zero, because the
- * rule cannot show it is stdin. Option parsing stops at `--` or the first
- * non-option word.
+ * The final input descriptor selected by `read`. An unresolved option or
+ * operand can change subsequent option parsing. Even when the final descriptor
+ * is zero, an earlier nonzero descriptor can fail Bash's checks before the read.
  */
-function readsFromOtherFd(call: ShellNodeOf<'CallExpr'>, sourceCode: ShellSourceCode): boolean {
-  const words = call.args.slice(1);
+function readInput(call: ShellNodeOf<'CallExpr'>, sourceCode: ShellSourceCode): InputSource {
+  const dialect = analysisDialect(sourceCode.dialect);
+  const { operands, switches } = READ_FLAGS[dialect];
+  const words = call.args
+    .slice(1)
+    .map((word) => describeWordAtPosition(sourceCode, word))
+    .filter((facts) => facts.fields.max !== 0);
+  let input: InputSource = 'stdin';
+  let checkedAlternateDescriptor = false;
+  let usesCoprocess = false;
+  let readsKeys = false;
+  let selectedDescriptor = false;
+  let uncertainArguments = false;
   for (let i = 0; i < words.length; i += 1) {
-    const text = textOf(sourceCode, words[i]);
-    if (text === null || !text.startsWith('-') || text === '-' || text === '--') return false;
+    const word = words[i];
+    if (!isSingleField(word)) return 'unknown';
+    if (!word.resolution.static) {
+      if (word.knownPrefix === '' || word.knownPrefix.startsWith('-')) return 'unknown';
+      // Option processing stops here. The variable operand can still be invalid.
+      uncertainArguments = true;
+      break;
+    }
+    const text = word.resolution.text;
+    if (!text.startsWith('-') || text === '-' || text === '--') break;
     for (let j = 1; j < text.length; j += 1) {
       const flag = text.charAt(j);
-      if (!READ_ARG_FLAGS.has(flag)) continue;
       const rest = text.slice(j + 1);
-      if (flag === 'u') {
-        const fd = rest === '' ? textOf(sourceCode, words[i + 1]) : rest;
-        return fd !== '0';
+      if (switches.includes(flag)) continue;
+      if (dialect === 'zsh' && flag === 'k') {
+        readsKeys = true;
+        if (rest !== '') {
+          if (!/^[0-9]+$/u.test(rest)) return 'unknown';
+        } else {
+          const next = words.at(i + 1)?.resolution;
+          if (next?.static && /^[0-9]+$/u.test(next.text)) i++;
+        }
+        break;
       }
-      if (rest === '') i += 1;
+      if (flag === 'p' && (dialect === 'mksh' || dialect === 'zsh')) {
+        if (dialect === 'zsh') usesCoprocess = true;
+        input = 'explicit';
+        checkedAlternateDescriptor = true;
+        continue;
+      }
+      // mksh's -u takes an optional attached descriptor. -u with no digits
+      // selects stdin and leaves the next word to be read as a variable name.
+      if (flag === 'u' && dialect === 'mksh') {
+        input = descriptorInput(rest === '' ? '0' : rest, dialect, false);
+        if (input === 'unknown') return input;
+        checkedAlternateDescriptor ||= input === 'explicit';
+        break;
+      }
+      if (!operands.includes(flag)) return 'unknown';
+      let operand: string | null = rest;
+      if (rest === '') {
+        const next = words.at(++i);
+        if (next === undefined || !isSingleField(next)) return 'unknown';
+        operand = next.resolution.static ? next.resolution.text : null;
+        // These arguments can be any one string. Keep uncertain expansions
+        // out of the proposed edit when read still uses stdin.
+        uncertainArguments ||= operand === null;
+      }
+      if (flag === 'u') {
+        selectedDescriptor = true;
+        if (dialect === 'zsh' && operand === 'p') usesCoprocess = true;
+        input = descriptorInput(operand, dialect, false);
+        if (input === 'unknown') return input;
+        checkedAlternateDescriptor ||= input === 'explicit';
+      } else if (flag === 't') {
+        const timeout = dialect === 'bash' ? BASH_READ_TIMEOUT : MKSH_READ_TIMEOUT;
+        if (operand === null || !timeout.test(operand)) return 'unknown';
+      } else if (
+        (flag === 'n' || flag === 'N') &&
+        (operand === null || !/^[0-9]+$/u.test(operand) || Number(operand) > 2_147_483_647)
+      ) {
+        return 'unknown';
+      } else if (flag === 'a' && (operand === null || !/^[A-Za-z_][A-Za-z_0-9]*$/u.test(operand))) {
+        return 'unknown';
+      }
       break;
     }
   }
-  return false;
+  if (usesCoprocess) return 'explicit';
+  if (readsKeys && !selectedDescriptor) return 'terminal';
+  return input === 'stdin' && (checkedAlternateDescriptor || uncertainArguments)
+    ? 'unknown'
+    : input;
 }
 
 /**
@@ -253,6 +373,23 @@ export const requireTtyGuard = createRule<[RequireTtyGuardOptions?], RequireTtyG
   },
   create(context) {
     const { sourceCode } = context;
+    const dialect = analysisDialect(sourceCode.dialect);
+    const statusNames = new Set(['?']);
+    if (dialect === 'bash') statusNames.add('PIPESTATUS');
+    if (dialect === 'zsh') {
+      statusNames.add('pipestatus');
+      statusNames.add('status');
+    }
+    const readsStatus = (stmt: ShellNode): boolean =>
+      someShellNode(stmt, (part) => {
+        if (part.type === 'ParamExp') {
+          return statusNames.has(part.param?.value ?? '') || (dialect === 'bash' && part.excl);
+        }
+        return (
+          (part.type === 'ArithmExp' || part.type === 'ArithmCmd') &&
+          someShellNode(part, (term) => term.type === 'Lit' && statusNames.has(term.value))
+        );
+      });
     const options = context.options[0];
     // Empty replacements intentionally remove defaults; a set makes overlapping
     // base/additional names one policy without mutating either configured list.
@@ -261,7 +398,7 @@ export const requireTtyGuard = createRule<[RequireTtyGuardOptions?], RequireTtyG
       ...(options?.additionalCommands ?? []),
     ]);
     // Interactive commands found in the file, checked once every guard is known.
-    const candidates: { node: ShellNode; name: string }[] = [];
+    const candidates: { node: ShellNode; name: string; input: InputSource }[] = [];
     const guards: ShellNode[] = [];
 
     /** Whether any TTY test lies inside `range`. */
@@ -285,23 +422,28 @@ export const requireTtyGuard = createRule<[RequireTtyGuardOptions?], RequireTtyG
     };
 
     /** Whether stdin is supplied to `node` by a redirect or a pipe. */
-    const hasExplicitInput = (node: ShellNode): boolean => {
+    const inheritedInput = (node: ShellNode): InputSource => {
       let child: ShellNode = node;
+      let input: InputSource = 'stdin';
       for (let parent = sourceCode.getParent(child); parent; parent = sourceCode.getParent(child)) {
-        if (parent.type === 'Stmt' && redirectsStdin(parent, sourceCode)) return true;
+        if (parent.type === 'Stmt') {
+          const redirected = redirectedInput(parent, sourceCode);
+          if (redirected === 'explicit') return 'explicit';
+          if (redirected === 'unknown') input = 'unknown';
+        }
         // A coprocess body reads the coprocess's own input pipe, never the
         // terminal, so a terminal guard is meaningless there.
-        if (parent.type === 'CoprocClause') return true;
+        if (parent.type === 'CoprocClause') return 'explicit';
         if (
           parent.type === 'BinaryCmd' &&
           (parent.op === PIPE || parent.op === PIPE_ALL) &&
           parent.y === child
         ) {
-          return true;
+          return 'explicit';
         }
         child = parent;
       }
-      return false;
+      return input;
     };
 
     return {
@@ -309,29 +451,35 @@ export const requireTtyGuard = createRule<[RequireTtyGuardOptions?], RequireTtyG
         if (isCommandTtyTest(node, sourceCode)) guards.push(node);
         const name = sourceCode.getCommandName(node);
         if (name === null || !commands.has(name)) return;
-        if (name === 'read' && readsFromOtherFd(node, sourceCode)) return;
-        candidates.push({ node, name });
+        const input = name === 'read' ? readInput(node, sourceCode) : 'stdin';
+        if (input === 'explicit') return;
+        candidates.push({ node, name, input });
       },
       UnaryTest(node) {
         if (isClauseTtyTest(node, sourceCode)) guards.push(node);
       },
       ForClause(node) {
         if (node.select && commands.has('select')) {
-          candidates.push({ node, name: 'select' });
+          candidates.push({ node, name: 'select', input: 'stdin' });
         }
       },
       'File:exit'() {
-        for (const { node, name } of candidates) {
-          if (hasExplicitInput(node) || isGuarded(node)) continue;
+        for (const { node, name, input } of candidates) {
+          const inherited = inheritedInput(node);
+          if ((inherited === 'explicit' && input !== 'terminal') || isGuarded(node)) continue;
           const stmt = sourceCode.getParent(node);
           // A statement that runs in the background cannot be wrapped without
           // changing what is backgrounded, so it gets no suggestion.
           // A statement sharing its here-document's opener line with another
-          // command gets none either (see `sharesHeredocOpenerLine`).
+          // command gets none either (see `sharesHeredocOpenerLine`). The TTY
+          // test also changes the status visible to expansions in the statement.
           const wrappable =
+            input === 'stdin' &&
+            inherited === 'stdin' &&
             stmt?.type === 'Stmt' &&
             !stmt.background &&
             !isControlFlowOperand(stmt, sourceCode) &&
+            !readsStatus(stmt) &&
             !sharesHeredocOpenerLine(stmt, sourceCode.text);
           context.report({
             node,

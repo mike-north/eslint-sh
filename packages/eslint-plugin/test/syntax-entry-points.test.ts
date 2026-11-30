@@ -16,7 +16,7 @@ it.each(['@eslint-sh/eslint-plugin/syntax', '@eslint-sh/eslint-plugin/syntax/ana
 it('consumes syntax operations/constants and independent analysis through their authoritative packages', () => {
   const file = parseSync('echo hi\n', { Variant: LangBash });
   expect(printSync(file)).toBe('echo hi\n');
-  const inventory = enumerateCommands(file);
+  const inventory = enumerateCommands(file, { dialect: 'bash' });
   expect(inventory.commands[0]?.node).toBe(file.Stmts?.[0]?.Cmd);
   expect(inventory.commands[0]?.argv0).toEqual({ static: true, text: 'echo' });
   expect(inventory.uncertainties).toEqual([]);

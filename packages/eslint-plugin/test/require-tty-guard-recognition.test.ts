@@ -68,8 +68,22 @@ describe('sh/require-tty-guard guard and input recognition', () => {
       },
       { name: 'a file named 0 is still a file', code: 'read x < 0\n' },
       {
+        name: 'an escaped zero operand in a conditional tests stdin',
+        code: 'if [[ -t \\0 ]]; then read answer; fi\n',
+        languageOptions: BASH,
+      },
+      { name: 'an escaped nonzero duplication supplies stdin', code: 'read answer 0<&\\3\n' },
+      {
         name: 'an attached option argument does not consume the -u that follows',
         code: 'read -t5 -u 3 x\n',
+      },
+      {
+        name: 'a final nonzero read descriptor supplies input',
+        code: 'read -u 0 -u 3 answer\n',
+      },
+      {
+        name: 'a known one-word prompt leaves the later descriptor visible',
+        code: 'read -p "PATH=~" -u 3 answer\n',
       },
     ],
     invalid: [
@@ -114,6 +128,37 @@ describe('sh/require-tty-guard guard and input recognition', () => {
         code: 'read x <&0\n',
         errors: [unguarded('read', 1, 1, 'if [ -t 0 ]; then read x <&0; fi\n')],
       },
+      ...['foo', 'p', '0-'].map((target) => ({
+        name: `the duplication of ${target} cannot be safely skipped by a TTY guard`,
+        code: `read answer 0<&${target}\n`,
+        languageOptions: BASH,
+        errors: [unguardedOperand(1)],
+      })),
+      {
+        name: 'a final zero descriptor restores stdin after a nonzero descriptor',
+        code: 'read -u 0 -u 3 -u 0 answer\n',
+        errors: [unguardedOperand(1)],
+      },
+      ...['00', '+0', '-0'].map((fd) => ({
+        name: `the final numeric zero descriptor ${fd} reads stdin`,
+        code: `read -u 0 -u ${fd} answer\n`,
+        errors: [unguarded('read', 1, 1, `if [ -t 0 ]; then read -u 0 -u ${fd} answer; fi\n`)],
+      })),
+      {
+        name: 'an unresolved final read descriptor may still be stdin',
+        code: 'read -u 0 -u "$1" answer\n',
+        errors: [unguardedOperand(1)],
+      },
+      {
+        name: 'an escaped zero duplication still reads the original stdin',
+        code: 'read answer 0<&\\0\n',
+        errors: [unguarded('read', 1, 1, 'if [ -t 0 ]; then read answer 0<&\\0; fi\n')],
+      },
+      {
+        name: 'an unresolved duplication may still read the original stdin',
+        code: 'read answer 0<&"$fd"\n',
+        errors: [unguardedOperand(1)],
+      },
       {
         name: '-u0 with the descriptor attached is stdin',
         code: 'read -u0 x\n',
@@ -125,9 +170,19 @@ describe('sh/require-tty-guard guard and input recognition', () => {
         errors: [unguarded('read', 1, 1, 'if [ -t 0 ]; then read x -u 3; fi\n')],
       },
       {
-        name: 'option parsing stops at a non-static word',
+        name: 'an unresolved word in option position may choose another descriptor',
         code: 'read "$name"\n',
-        errors: [unguarded('read', 1, 1, 'if [ -t 0 ]; then read "$name"; fi\n')],
+        errors: [unguardedOperand(1)],
+      },
+      {
+        name: 'a later unresolved option can override a literal -u0',
+        code: 'read -u0 "$arg" answer\n',
+        errors: [unguardedOperand(1)],
+      },
+      {
+        name: 'an unresolved option operand may add another argument with -u',
+        code: 'read -p "$@" answer\n',
+        errors: [unguardedOperand(1)],
       },
       {
         name: 'a read with options and no variable name reads stdin into REPLY',

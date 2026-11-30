@@ -36,9 +36,9 @@
  *
  * `local` is not POSIX, so the rule is inert under `dialect: "posix"`.
  *
- * Words are read through `ShellSourceCode` (`getCommandName`,
- * `resolveWordText`); this rule never decides static-ness itself.
+ * The language resolves command names and words in their AST positions.
  */
+import { resolveWordTextAtPosition } from '../language/word-resolution.js';
 import type { ShellNode, ShellNodeOf } from '../language/syntax-view.js';
 import { childNodes, walkShell } from '../language/syntax-view.js';
 import type { ShellSourceCode } from '../language/shell-source-code.js';
@@ -103,17 +103,26 @@ interface Binding {
  * the rest of the cluster, or else the next word. `-a`'s array name is an
  * ordinary target word. Words that are not static are not guessed at.
  */
-function readTargets(args: readonly ShellNodeOf<'Word'>[], sourceCode: ShellSourceCode): Binding[] {
+function readTargets(
+  args: readonly ShellNodeOf<'Word'>[],
+  sourceCode: ShellSourceCode,
+  canReadCoprocess: boolean,
+): Binding[] {
   const targets: Binding[] = [];
   let optionsEnded = false;
-  let nextIsOptionArgument = false;
+  let argumentTo: string | undefined;
+  const unprovenMkshCoprocess = sourceCode.dialect === 'mksh' && !canReadCoprocess;
   for (const word of args.slice(1)) {
-    const text = sourceCode.resolveWordText(word);
-    if (nextIsOptionArgument) {
-      nextIsOptionArgument = false;
+    const text = resolveWordTextAtPosition(sourceCode, word);
+    if (argumentTo !== undefined) {
+      if (unprovenMkshCoprocess && argumentTo === 'u' && (text === null || text === 'p')) return [];
+      argumentTo = undefined;
       continue;
     }
-    if (text === null) continue;
+    if (text === null) {
+      if (unprovenMkshCoprocess && !optionsEnded) return [];
+      continue;
+    }
     if (!optionsEnded && text === '--') {
       optionsEnded = true;
       continue;
@@ -121,8 +130,13 @@ function readTargets(args: readonly ShellNodeOf<'Word'>[], sourceCode: ShellSour
     if (!optionsEnded && text.startsWith('-') && text.length > 1) {
       for (let index = 1; index < text.length; index += 1) {
         const letter = text.charAt(index);
-        if (READ_OPTIONS_WITH_ARGUMENT.has(letter)) {
-          nextIsOptionArgument = index === text.length - 1;
+        const coprocess =
+          letter === 'p' && (sourceCode.dialect === 'zsh' || sourceCode.dialect === 'mksh');
+        if (coprocess && !canReadCoprocess) return [];
+        if (!coprocess && READ_OPTIONS_WITH_ARGUMENT.has(letter)) {
+          const attached = text.slice(index + 1);
+          if (unprovenMkshCoprocess && letter === 'u' && attached === 'p') return [];
+          if (attached === '') argumentTo = letter;
           break;
         }
       }
@@ -138,7 +152,11 @@ function readTargets(args: readonly ShellNodeOf<'Word'>[], sourceCode: ShellSour
  * `declare`/`typeset` with a `-g` flag, and every non-scoped declaration
  * (`export`, `readonly`), bind their names as intentional globals.
  */
-function bindingsOf(node: ShellNode, sourceCode: ShellSourceCode): Binding[] {
+function bindingsOf(
+  node: ShellNode,
+  sourceCode: ShellSourceCode,
+  coprocessReads: ReadonlySet<ShellNodeOf<'CallExpr'>>,
+): Binding[] {
   if (node.type === 'ForClause') {
     const { loop } = node;
     if (loop?.type !== 'WordIter' || loop.name === undefined) return [];
@@ -152,13 +170,21 @@ function bindingsOf(node: ShellNode, sourceCode: ShellSourceCode): Binding[] {
           : [{ name: assign.name.value, kind: 'assign' as const, node: assign }],
       );
     }
-    return sourceCode.getCommandName(node) === 'read' ? readTargets(node.args, sourceCode) : [];
+    return sourceCode.getCommandName(node) === 'read'
+      ? readTargets(
+          node.args,
+          sourceCode,
+          sourceCode.dialect !== 'mksh' || coprocessReads.has(node),
+        )
+      : [];
   }
   if (node.type === 'DeclClause') {
     const variant = node.variant?.value;
     const flags = node.args
       .filter((arg) => arg.naked && arg.name === undefined && arg.value !== undefined)
-      .map((arg) => (arg.value === undefined ? null : sourceCode.resolveWordText(arg.value)));
+      .map((arg) =>
+        arg.value === undefined ? null : resolveWordTextAtPosition(sourceCode, arg.value),
+      );
     const isGlobal =
       variant === undefined ||
       !SCOPED_DECLARATIONS.has(variant) ||
@@ -199,10 +225,73 @@ function enablesLastpipe(root: ShellNode, sourceCode: ShellSourceCode): boolean 
   let enabled = false;
   walkShell(root, (node) => {
     if (node.type !== 'CallExpr' || sourceCode.getCommandName(node) !== 'shopt') return;
-    const words = node.args.slice(1).map((word) => sourceCode.resolveWordText(word));
+    const words = node.args.slice(1).map((word) => resolveWordTextAtPosition(sourceCode, word));
     if (words.includes('-s') && words.includes('lastpipe')) enabled = true;
   });
   return enabled;
+}
+
+/** An unconditional statement in the current shell, with no redirection to set up. */
+function plainStatement(stmt: ShellNodeOf<'Stmt'>): boolean {
+  return !stmt.background && !stmt.disown && !stmt.negated && stmt.redirs.length === 0;
+}
+
+/**
+ * mksh starts with no coprocess. A direct launch can supply a following read
+ * before an intervening command can replace or consume its pipe. Follow only
+ * the first command of a directly invoked function, and stop at opaque code.
+ */
+function provenMkshCoprocessReads(source: ShellSourceCode): Set<ShellNodeOf<'CallExpr'>> {
+  const reads = new Set<ShellNodeOf<'CallExpr'>>();
+  const functions = new Map<string, ShellNodeOf<'Stmt'>>();
+  if (source.dialect !== 'mksh') return reads;
+
+  function literalCall(stmt: ShellNodeOf<'Stmt'> | undefined): ShellNodeOf<'CallExpr'> | undefined {
+    if (stmt === undefined || !plainStatement(stmt) || stmt.cmd?.type !== 'CallExpr')
+      return undefined;
+    const call = stmt.cmd;
+    return call.assigns.length === 0 &&
+      call.args.every((word) => resolveWordTextAtPosition(source, word) !== null)
+      ? call
+      : undefined;
+  }
+
+  let live = false;
+  for (const stmt of source.ast.stmts) {
+    if (!plainStatement(stmt)) break;
+    if (!stmt.coprocess && stmt.cmd?.type === 'FuncDecl') {
+      const { name, body } = stmt.cmd;
+      if (name === undefined || body === undefined) break;
+      functions.set(name.value, body);
+      continue;
+    }
+    const call = literalCall(stmt);
+    if (call === undefined) break;
+    if (stmt.coprocess) {
+      live = true;
+      continue;
+    }
+    const name = source.getCommandName(call);
+    if (name === null) break;
+    const body = functions.get(name);
+    if (body === undefined || !plainStatement(body) || body.coprocess) break;
+    const statements = body.cmd?.type === 'Block' ? body.cmd.stmts : [body];
+    const first = statements.at(0);
+    const startsCoprocess = (first?.coprocess ?? false) && literalCall(first) !== undefined;
+    const readStatement = statements[startsCoprocess ? 1 : 0];
+    const read = literalCall(readStatement);
+    if (
+      (live || startsCoprocess) &&
+      read !== undefined &&
+      !readStatement.coprocess &&
+      source.getCommandName(read) === 'read' &&
+      !functions.has('read')
+    ) {
+      reads.add(read);
+    }
+    break;
+  }
+  return reads;
 }
 
 /**
@@ -212,7 +301,12 @@ function enablesLastpipe(root: ShellNode, sourceCode: ShellSourceCode): boolean 
  * Pipeline elements run in subshells, so only the last element of a pipeline
  * is entered, and only when `lastpipe` is enabled.
  */
-function scopeBindings(root: ShellNode, sourceCode: ShellSourceCode, lastpipe: boolean): Binding[] {
+function scopeBindings(
+  root: ShellNode,
+  sourceCode: ShellSourceCode,
+  lastpipe: boolean,
+  coprocessReads: ReadonlySet<ShellNodeOf<'CallExpr'>>,
+): Binding[] {
   const found: Binding[] = [];
   // Pre-order with an explicit stack: children are pushed in reverse so they pop in source order.
   const pending: ShellNode[] = [root];
@@ -223,7 +317,7 @@ function scopeBindings(root: ShellNode, sourceCode: ShellSourceCode, lastpipe: b
       if (lastpipe && node.y !== undefined) pending.push(node.y);
       continue;
     }
-    found.push(...bindingsOf(node, sourceCode));
+    found.push(...bindingsOf(node, sourceCode, coprocessReads));
     const children = childNodes(node);
     for (let index = children.length - 1; index >= 0; index--) pending.push(children[index]);
   }
@@ -271,6 +365,7 @@ const preferLocal = createRule<[PreferLocalOptions], 'preferLocal'>({
     if (sourceCode.dialect === 'posix') return {};
 
     const lastpipe = enablesLastpipe(sourceCode.ast, sourceCode);
+    const coprocessReads = provenMkshCoprocessReads(sourceCode);
 
     // Names assigned or declared outside every function, with where each
     // binding ends: assigned before a function is defined, they are globals
@@ -279,7 +374,9 @@ const preferLocal = createRule<[PreferLocalOptions], 'preferLocal'>({
     let topLevelCollected = false;
     const topLevelBefore = (position: number): ReadonlySet<string> => {
       if (!topLevelCollected) {
-        topLevelBindings.push(...scopeBindings(sourceCode.ast, sourceCode, lastpipe));
+        topLevelBindings.push(
+          ...scopeBindings(sourceCode.ast, sourceCode, lastpipe, coprocessReads),
+        );
         topLevelCollected = true;
       }
       return new Set(
@@ -295,7 +392,7 @@ const preferLocal = createRule<[PreferLocalOptions], 'preferLocal'>({
         const global = topLevelBefore(func.range[0]);
         const declared = new Set<string>();
         const functionName = func.name?.value ?? '';
-        for (const binding of scopeBindings(body, sourceCode, lastpipe)) {
+        for (const binding of scopeBindings(body, sourceCode, lastpipe, coprocessReads)) {
           const { name } = binding;
           if (binding.kind !== 'assign') {
             declared.add(name);

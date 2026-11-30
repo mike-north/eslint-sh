@@ -18,8 +18,8 @@
  * `retry curl x` and `retry sudo curl x` are wrapped, while `sudo curl x` and
  * the `curl` in `retry echo "$(curl x)"` are not.
  *
- * Names are matched by basename when a static command word contains a slash,
- * so a path cannot bypass the policy: `/usr/bin/curl x` is `curl`, and
+ * A listed command can match by its known basename when the directory varies.
+ * For example, `/usr/bin/curl x` is `curl`, and
  * `/usr/local/bin/retry curl x` is `curl` run through `retry`. This holds for
  * listed commands, the bound wrapper, and every transparent wrapper followed
  * (`/usr/bin/sudo curl x` is `curl` run through `sudo`).
@@ -40,12 +40,16 @@
  * syntax is outside that named-command scope; no-dynamic-invocation reports those
  * inventory limits when a project requires execution completeness.
  */
+import { commandBasename } from '../language/command-resolution.js';
 import { configurationMessage } from '../configuration-message.js';
 import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-analysis';
 import type { Argv0ChainWord, Argv0Resolution, WrapperSpec } from 'sh-analysis';
 
 import { resolveTransparentWrappers } from './resolve-transparent-wrappers.js';
-import { definedFunctionNames } from '../command-harvest/harvest-commands.js';
+import {
+  definedFunctionNames,
+  mightNamePathFunction,
+} from '../command-harvest/harvest-commands.js';
 import type { ShellCommandSite } from '../language/command-resolution.js';
 import { createRule, packageDocsUrl } from './create-rule.js';
 import type { ShellRule, ShellRuleContext, ShellRuleVisitor } from './define-shell-rule.js';
@@ -474,7 +478,7 @@ function wrapperRuleListeners<RuleOptions extends unknown[]>(
       let functions: ReadonlySet<string> | undefined;
       for (const site of sourceCode.getCommandInventory().commands) {
         const resolution = resolveChain(compiled, site);
-        const finding = findListedCommand(compiled, resolution.chain);
+        const finding = findListedCommand(compiled, site, resolution);
         if (finding === null || finding.wrapped) continue;
         // A function the file defines runs instead of the external command of
         // the same name, wherever it is defined. Only the command word itself
@@ -482,7 +486,11 @@ function wrapperRuleListeners<RuleOptions extends unknown[]>(
         // external command runs.
         if (finding.index === 0) {
           functions ??= definedFunctionNames(sourceCode);
-          if (functions.has(finding.word)) continue;
+          const matchesFunction =
+            finding.word === null
+              ? mightNamePathFunction(functions, site, resolution.chainIndices[0])
+              : functions.has(finding.word);
+          if (matchesFunction) continue;
         }
         if (isLocalInvocation(compiled, finding, resolution, site)) continue;
         context.report({
@@ -507,7 +515,7 @@ interface ListedCommandFinding {
   /** The chain position of the listed command's word. */
   readonly index: number;
   /** The listed command's word as written (`/usr/bin/curl`). */
-  readonly word: string;
+  readonly word: string | null;
   /** The chain position of the last word the finding consists of: the subcommand when there is one, else the command. */
   readonly lastIndex: number;
 }
@@ -599,12 +607,18 @@ function isLocalInvocation(
  */
 function findListedCommand(
   compiled: CompiledWrapperRule,
-  chain: readonly Argv0ChainWord[],
+  site: ShellCommandSite,
+  { chain, chainIndices }: Argv0Resolution,
 ): ListedCommandFinding | null {
   for (const [index, word] of chain.entries()) {
     const text = staticText(word);
-    if (text === null) return null;
-    const name = matchName(text, compiled.commands);
+    const base = commandBasename(site, word, chainIndices[index]);
+    const name =
+      text !== null && compiled.commands.has(text)
+        ? text
+        : base !== null && compiled.commands.has(base)
+          ? base
+          : null;
     if (name === null) continue;
 
     let command = name;

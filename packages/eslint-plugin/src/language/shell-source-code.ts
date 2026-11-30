@@ -42,20 +42,24 @@ import { DashHdoc, Hdoc, SYNTAX_INTERFACES, printSync } from 'sh-ast';
 import type { Node as SyntaxNode, PrintOptions, Redirect, Stmt, SyntaxPos } from 'sh-ast';
 import type {
   Argv0Resolution,
-  CommandSite,
   ResolveArgv0Options,
   ResolveWordOptions,
+  WordFacts,
   WordResolution,
 } from 'sh-analysis';
-import { resolveArgv0 } from 'sh-analysis';
 import type { ShellDialect, ShellLanguageOptions } from './shell-language-options.js';
 import {
   buildCommandSiteIndex,
   rawCallExprFor,
+  resolveSiteArgv0,
   viewCommandInventory,
 } from './command-resolution.js';
-import type { CommandSiteIndex, ShellCommandInventory } from './command-resolution.js';
-import { resolveWord } from './word-resolution.js';
+import type {
+  CommandSiteIndex,
+  DialectCommandSite,
+  ShellCommandInventory,
+} from './command-resolution.js';
+import { resolvePublicWord } from './word-resolution.js';
 
 /**
  * Subtree edits must cover the original heredoc extents. The printer emits a
@@ -630,10 +634,15 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    * `sh-analysis` owns static-word interpretation and dynamic reasons; this
    * method supplies the lint tree's position-based policy, without executing shell.
    *
-   * Without explicit options, `CallExpr.args` use command-argument context, so
-   * `PATH=a:~/bin` is literal there. Other positions retain the analyzer's
-   * conservative default, including tilde expansion after an unquoted colon.
-   * Explicit options are forwarded unchanged, even when empty.
+   * Without explicit options, `CallExpr.args` use command-argument context.
+   * An ordinary argument such as `a:~/bin` is literal in that context, while
+   * `PATH=a:~/bin` is dynamic because Bash can expand the tilde in an
+   * assignment-shaped argument. Other positions use the analyzer's
+   * conservative default, which also considers assignment-value expansion.
+   * Explicit options override the context defaults. Resolution uses the parsed dialect.
+   * Since sh-analysis 0.3, a top-level escaped literal can return `unsupported`
+   * when the analyzer receives no context. For the assignment value in
+   * `label=a\ b`, pass `{ context: 'assignment-value' }` to resolve `a b`.
    *
    * @param word - A parsed Word from the lint view.
    * @param options - Explicit analysis policy overriding grammar defaults.
@@ -642,7 +651,7 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    * @public
    */
   resolveWord(word: ShellNodeOf<'Word'>, options?: ResolveWordOptions): WordResolution {
-    return resolveWord(word, options ?? this.#defaultWordOptions(word));
+    return resolvePublicWord(this, word, options);
   }
 
   /**
@@ -659,18 +668,6 @@ export class ShellSourceCode extends TextSourceCodeBase<{
   resolveWordText(word: ShellNodeOf<'Word'>, options?: ResolveWordOptions): string | null {
     const resolution = this.resolveWord(word, options);
     return resolution.static ? resolution.text : null;
-  }
-
-  /**
-   * The `resolveWord` options implied by `word`'s grammar position when the
-   * caller supplies none: command-argument context for a `CallExpr` argument,
-   * otherwise `resolveWord`'s own conservative default.
-   */
-  #defaultWordOptions(word: ShellNodeOf<'Word'>): ResolveWordOptions | undefined {
-    const parent = this.getParent(word);
-    const isCommandArgument =
-      parent?.type === 'CallExpr' && Array.isArray(parent.args) && parent.args.includes(word);
-    return isCommandArgument ? { context: 'command-argument' } : undefined;
   }
 
   /**
@@ -705,10 +702,11 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    * assignment-only statement such as `FOO=1`).
    *
    * Delegates to `resolveArgv0` with the `CommandSite` that `enumerateCommands`
-   * reports for this `CallExpr` in this file, so it inherits that function's
-   * guarantee that an unknowable word is never guessed through. Read the
-   * effective command's name as
-   * `res.effective.static ? res.effective.text : null`.
+   * reports for this `CallExpr` in this file. A wrapper that accepts assignments
+   * can skip a fixed scalar assignment prefix when the operand is known to
+   * occupy one field, even if the value is dynamic. For example,
+   * `env PATH=a:~/bin printf hi` resolves to `printf`. Read the effective
+   * command's name as `res.effective.static ? res.effective.text : null`.
    * `sudo -u x "$prog"` and `exec "$@"` have a non-static `effective` with
    * reason `expansion`; `env -S '…'` and `bash -c '…'` have reason
    * `embedded-command`; `chain`
@@ -731,7 +729,7 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    * index would silently omit real commands.
    *
    * @param callExpr - A parsed `CallExpr` node from this file's lint tree.
-   * @param options - Forwarded to `resolveArgv0` unchanged.
+   * @param options - Wrapper and interpreter settings. Resolution uses the parsed dialect.
    * `transparentWrappers` replaces `sh-analysis`'s
    * `DEFAULT_TRANSPARENT_WRAPPERS`; spread the defaults into the array to
    * extend them instead.
@@ -747,7 +745,7 @@ export class ShellSourceCode extends TextSourceCodeBase<{
     options?: ResolveArgv0Options,
   ): Argv0Resolution | null {
     const site = this.#commandSiteFor(callExpr);
-    return site ? resolveArgv0(site, options) : null;
+    return site ? resolveSiteArgv0(site, options) : null;
   }
 
   /**
@@ -1074,7 +1072,7 @@ export class ShellSourceCode extends TextSourceCodeBase<{
 
   /** This file's command-site index, built by one `enumerateCommands` call on first use. */
   #getCommandSiteIndex(): CommandSiteIndex {
-    this.#commandSites ??= buildCommandSiteIndex(this.ast);
+    this.#commandSites ??= buildCommandSiteIndex(this.ast, this.dialect);
     return this.#commandSites;
   }
 
@@ -1083,9 +1081,14 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    * The `CallExpr` is validated before the index is built, so a misuse
    * reports `TypeError` rather than an unrelated analysis error.
    */
-  #commandSiteFor(callExpr: ShNode): CommandSite | undefined {
+  #commandSiteFor(callExpr: ShNode): DialectCommandSite | undefined {
     const raw = rawCallExprFor(callExpr);
     return this.#getCommandSiteIndex().byNode.get(raw);
+  }
+
+  /** Returns inventory facts for parsed command arguments. @internal */
+  getCommandArgumentFacts(callExpr: ShellNodeOf<'CallExpr'>): readonly WordFacts[] | undefined {
+    return this.#commandSiteFor(callExpr)?.argvFacts;
   }
 
   /**

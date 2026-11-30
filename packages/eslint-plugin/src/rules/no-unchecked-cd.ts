@@ -23,7 +23,7 @@
  * arms, pipelines and background jobs never check on their own.
  *
  * A file whose prologue enables `errexit` (the same reading `require-strict-mode`
- * uses, via `prologueEnabledOptions`) aborts on a failed `cd` by itself, so the
+ * uses, via `prologueOptionState`) aborts on a failed `cd` by itself, so the
  * rule stays quiet there unless `ignoreWhenErrexit` is `false`.
  *
  * Under `dialect: "bats"` the bodies of `@test` blocks and of the file's
@@ -36,7 +36,7 @@
  * any statement nested in an `if`, loop or `case`, a `$( … )` substitution, and
  * any dialect other than `bats` is read as before. `run cd x` is unaffected:
  * `run` is not a wrapper this rule follows, so the command it sees is `run`,
- * not `cd`. See `batsErrexitIsOn` for what the rule cannot see.
+ * not `cd`. See `batsErrexitState` for what the rule cannot see.
  *
  * The command is recognized as the effective command after transparent
  * wrappers, so `builtin cd x` and `command cd x` are read as `cd`.
@@ -55,9 +55,9 @@ import type { ShellNode, ShellNodeOf } from '../language/syntax-view.js';
 import type { ShellSourceCode } from '../language/shell-source-code.js';
 import { createRule } from './create-rule.js';
 import {
-  prologueEnabledOptions,
+  prologueOptionState,
   resolveStrictModePrologue,
-  setStatementChanges,
+  setStatementArguments,
 } from './strict-mode-prologue.js';
 import { BUILTIN_WRAPPER } from './transparent-wrappers.js';
 
@@ -135,10 +135,18 @@ export function isStatusChecked(
   }
 }
 
+/** The state from recognized option changes and whether an unresolved option could alter it. @internal */
+export interface ErrexitState {
+  readonly enabled: boolean;
+  readonly uncertain: boolean;
+}
+
+const NO_ERREXIT: ErrexitState = { enabled: false, uncertain: false };
+
 /**
- * Whether bats' `errexit` is still in force when `stmt` runs, for a statement
+ * The known and unresolved changes to bats' `errexit`, for a statement
  * written directly in a bats `@test` body or top-level hook, or directly in a
- * `( … )` subshell that is itself such a statement. `false` for every other
+ * `( … )` subshell that is itself such a statement. Disabled for every other
  * position, and for a statement `errexit` ignores (negated or in the
  * background).
  *
@@ -155,43 +163,50 @@ export function isStatusChecked(
  *
  * @internal
  */
-export function batsErrexitIsOn(
+export function batsErrexitState(
   stmt: ShellNodeOf<'Stmt'>,
   parentOf: (node: ShellNode) => ShellNode | undefined,
   sourceCode: ShellSourceCode,
-): boolean {
-  if (stmt.background || stmt.negated) return false;
+): ErrexitState {
+  if (stmt.background || stmt.negated) return NO_ERREXIT;
   const container = parentOf(stmt);
   let siblings: readonly ShellNodeOf<'Stmt'>[];
-  let enabled: boolean;
+  let enabled = true;
+  let uncertain = false;
   if (container?.type === 'Block') {
     const bodyStmt = parentOf(container);
     const decl = bodyStmt === undefined ? undefined : parentOf(bodyStmt);
-    if (decl === undefined || !('body' in decl) || decl.body !== bodyStmt) return false;
+    if (decl === undefined || !('body' in decl) || decl.body !== bodyStmt) return NO_ERREXIT;
     if (decl.type === 'FuncDecl') {
       const declStmt = parentOf(decl);
       const name = decl.name?.value;
-      if (name === undefined || !BATS_ERREXIT_HOOKS.has(name)) return false;
-      if (declStmt === undefined || parentOf(declStmt)?.type !== 'File') return false;
+      if (name === undefined || !BATS_ERREXIT_HOOKS.has(name)) return NO_ERREXIT;
+      if (declStmt === undefined || parentOf(declStmt)?.type !== 'File') return NO_ERREXIT;
     }
     siblings = container.stmts;
-    enabled = true;
   } else if (container?.type === 'Subshell') {
     const subshellStmt = parentOf(container);
-    if (subshellStmt?.type !== 'Stmt' || subshellStmt.cmd !== container) return false;
-    if (!batsErrexitIsOn(subshellStmt, parentOf, sourceCode)) return false;
+    if (subshellStmt?.type !== 'Stmt' || subshellStmt.cmd !== container) return NO_ERREXIT;
+    const inherited = batsErrexitState(subshellStmt, parentOf, sourceCode);
+    if (!inherited.enabled) return inherited;
+    uncertain = inherited.uncertain;
     siblings = container.stmts;
-    enabled = true;
   } else {
-    return false;
+    return NO_ERREXIT;
   }
   for (const earlier of siblings) {
     if (earlier === stmt) break;
-    for (const { option, enable } of setStatementChanges(earlier, sourceCode)) {
-      if (option === 'errexit') enabled = enable;
+    const parsed = setStatementArguments(earlier, sourceCode);
+    if (parsed === undefined) continue;
+    for (const { option, enable } of parsed.changes) {
+      if (option === 'errexit') {
+        enabled = enable;
+        uncertain = false;
+      }
     }
+    if (parsed.stoppedBy === 'unknown') uncertain = true;
   }
-  return enabled;
+  return { enabled, uncertain };
 }
 
 /**
@@ -233,12 +248,26 @@ export const noUncheckedCd = createRule<[NoUncheckedCdOptions], NoUncheckedCdMes
     const prologue = resolveStrictModePrologue(context.settings);
     const transparentWrappers = resolveTransparentWrappers(context, TRANSPARENT_WRAPPERS);
     let errexitInForce = false;
+    let errexitUncertain = false;
+    let hasErrorTrap = false;
 
     return {
       File(node) {
-        errexitInForce =
-          options.ignoreWhenErrexit !== false &&
-          prologueEnabledOptions(node, sourceCode, prologue).has('errexit');
+        if (sourceCode.dialect !== 'posix') {
+          hasErrorTrap = sourceCode.getCommandInventory().commands.some((site) => {
+            const { effective, chainIndices } = site.resolveInvokedCommand({ transparentWrappers });
+            return (
+              (!effective.static || effective.text === 'trap') &&
+              site.argv
+                .slice((chainIndices.at(-1) ?? 0) + 1)
+                .some((word) => !word.static || /^(?:SIG)?(?:ERR|ZERR)$/iu.test(word.text))
+            );
+          });
+        }
+        if (options.ignoreWhenErrexit === false) return;
+        const { enabled, hasUnknownOptions } = prologueOptionState(node, sourceCode, prologue);
+        errexitInForce = enabled.has('errexit');
+        errexitUncertain = hasUnknownOptions;
       },
       CallExpr(node) {
         if (errexitInForce) return;
@@ -254,12 +283,20 @@ export const noUncheckedCd = createRule<[NoUncheckedCdOptions], NoUncheckedCdMes
         if (stmt?.type !== 'Stmt') return;
         const parentOf = (n: ShellNode) => sourceCode.getParent(n);
         if (isStatusChecked(stmt, parentOf)) return;
-        if (sourceCode.dialect === 'bats' && batsErrexitIsOn(stmt, parentOf, sourceCode)) return;
+        const batsErrexit =
+          sourceCode.dialect === 'bats' ? batsErrexitState(stmt, parentOf, sourceCode) : NO_ERREXIT;
+        if (batsErrexit.enabled) return;
 
         const container = parentOf(stmt);
         const hasHeredoc = stmt.redirs.some((r) => r.hdoc !== undefined);
         const canAppend =
-          !stmt.background && !stmt.negated && !hasHeredoc && container?.type !== 'BinaryCmd';
+          !errexitUncertain &&
+          !hasErrorTrap &&
+          !batsErrexit.uncertain &&
+          !stmt.background &&
+          !stmt.negated &&
+          !hasHeredoc &&
+          container?.type !== 'BinaryCmd';
 
         context.report({
           node,

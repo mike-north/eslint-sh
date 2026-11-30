@@ -102,7 +102,7 @@ ShellLanguage }, rules, configs: { recommended, 'agent-authored', 'bash-3.2', 'p
   gets the same answer: `resolveWord(word, options?)` (the full `WordResolution`) and
   `resolveWordText(word, options?)` (exactly its static text, or `null`). Both use grammar-position
   defaults: command-argument context for `CallExpr.args`, conservative tilde handling elsewhere;
-  explicit options override those defaults. Helpers also include `getCommandName(callExpr)` (the static command word,
+  explicit options override those context defaults. Word and command analysis use the parsed dialect. Helpers also include `getCommandName(callExpr)` (the static command word,
   without following wrappers), and `resolveInvokedCommand(callExpr, { transparentWrappers? })` (the
   full `Argv0Resolution` once wrappers such as `env`, `sudo`, and `exec` are followed, including the
   wrapper `chain` and the `effective` command or the reason it is unknowable). The `dialect` and
@@ -133,6 +133,9 @@ ShellLanguage }, rules, configs: { recommended, 'agent-authored', 'bash-3.2', 'p
   which follows wrappers. `ResolveArgv0Options` is that method's option bag (and
   `ShellSourceCode.resolveInvokedCommand`'s): `transparentWrappers` replaces the wrapper table
   followed.
+- `WordFacts` — facts for each word in a site's `argvFacts` array, in the same order as `argv`.
+  Each entry includes the resolution, field-count bounds, expansion features, known prefix and
+  suffix, known basename, and whether the word is quoted or escaped.
 - `WordResolution` — what `ShellSourceCode.resolveWord` and a site's `argv` words report: `{ static: true, text }`
   when the word's value is known without running the script, or `{ static: false, reason }` when
   it is not (`reason` is `'expansion'`, `'tilde'`, `'glob'`, `'brace'`, `'locale'` or
@@ -198,7 +201,7 @@ import { parseSync, printSync, walk } from 'sh-ast';
 import { DEFAULT_TRANSPARENT_WRAPPERS, enumerateCommands } from 'sh-analysis';
 ```
 
-The supported dependency ranges are `sh-ast@^0.11.0` and `sh-analysis@^0.1.0`.
+The supported dependency ranges are `sh-ast@^0.13.0` and `sh-analysis@^0.4.0`.
 The plugin has no syntax forwarding subpaths. Raw `resolveWord` from `sh-analysis` accepts
 faithful syntax records; `context.sourceCode.resolveWord` maps an ESLint Word view to its
 original syntax and applies grammar-position defaults.

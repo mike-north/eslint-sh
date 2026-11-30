@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { candidateDependencyOverrides } from '../../eslint-plugin/test/candidate/dependencies.js';
 
 /** Both public package names promise the same plugin and helper identities. */
 const PACKAGES = ['eslint-sh', '@eslint-sh/eslint-plugin'] as const;
@@ -124,6 +125,9 @@ describe('plain CommonJS installed contract (#217)', () => {
       [
         'overrides:',
         `  "@eslint-sh/eslint-plugin": ${JSON.stringify(`file:${plugin}`)}`,
+        ...Object.entries(candidateDependencyOverrides()).map(
+          ([packageName, target]) => `  ${packageName}: ${JSON.stringify(target)}`,
+        ),
         /^minimumReleaseAgeExclude:\n(?: {2}- .*\n)+/m.exec(policy)?.[0] ?? '',
       ].join('\n'),
     );

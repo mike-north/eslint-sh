@@ -83,7 +83,7 @@ that keeps behaviour may change the result. So the generator keeps these invaria
   directory. Every loop has a bound, and a call budget stops nested calls from blowing up.
 - No command fails outside a condition, no pipeline stage fails (readers drain their input,
   so no writer takes SIGPIPE), and no variable is read before it is assigned. Turning on
-  `set -euo pipefail` (the `require-strict-mode` fix) therefore changes nothing.
+  `set -euo pipefail` (the `require-strict-mode` suggestion) therefore changes nothing.
 - Every variable name is unique to its program. A function reads only its own variables, its
   arguments and the constants assigned before any function. Nothing outside a function reads
   what it assigns.

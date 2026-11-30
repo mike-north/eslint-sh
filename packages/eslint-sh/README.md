@@ -489,7 +489,7 @@ from what the plugin actually does.
 analysis installs those packages explicitly, including under pnpm's strict dependency layout:
 
 ```sh
-npm install eslint-sh sh-ast@^0.11.0 sh-analysis@^0.1.0
+npm install eslint-sh sh-ast@^0.13.0 sh-analysis@^0.4.0
 ```
 
 ```js
@@ -511,9 +511,9 @@ records use `resolveWord` from `sh-analysis` with upstream defaults.
 `settings.sh.declarationConvention`, returning `null` if unbound and `[]` if bound but empty.
 
 `context.sourceCode.getCommandInventory()` exposes `{ commands, uncertainties }`. Policies
-about known commands can inspect the represented sites. Completeness-dependent policies must
+about known commands can inspect each site’s `argvFacts` for field counts, literal edges, and known basenames. Completeness-dependent policies must
 also consider opaque executable syntax, along with their own assumptions about dynamic code.
-The supported dependency ranges are `sh-ast@^0.11.0` and `sh-analysis@^0.1.0`.
+The supported dependency ranges are `sh-ast@^0.13.0` and `sh-analysis@^0.4.0`.
 
 See the `@eslint-sh/eslint-plugin` package's README for the full API and the
 [custom-rule tutorial](https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-plugin/docs/custom-rule-tutorial.md).

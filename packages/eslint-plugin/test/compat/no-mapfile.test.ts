@@ -95,27 +95,13 @@ describe('sh/compat/no-mapfile', () => {
         name: '(a) mapfile -t NAME with a redirection at bash 3.2',
         code: 'mapfile -t lines < in.txt\n',
         languageOptions: BASH_3_2,
-        errors: [
-          reported(
-            'mapfile',
-            'bash 3.2',
-            [1, 1, 17],
-            [{ array: 'lines', output: `${loop('lines')} < in.txt\n` }],
-          ),
-        ],
+        errors: [reported('mapfile', 'bash 3.2', [1, 1, 17])],
       },
       {
         name: '(a) readarray -t NAME in a pipeline',
         code: 'git ls-files | readarray -t files\n',
         languageOptions: BASH_3_2,
-        errors: [
-          reported(
-            'readarray',
-            'bash 3.2',
-            [1, 16, 34],
-            [{ array: 'files', output: `git ls-files | ${loop('files')}\n` }],
-          ),
-        ],
+        errors: [reported('readarray', 'bash 3.2', [1, 16, 34])],
       },
       {
         name: '(a) mapfile -t with no name fills MAPFILE',
@@ -134,19 +120,12 @@ describe('sh/compat/no-mapfile', () => {
         name: '(a) a process substitution source',
         code: 'mapfile -t hosts < <(cat hosts.txt)\n',
         languageOptions: BASH_3_2,
-        errors: [
-          reported(
-            'mapfile',
-            'bash 3.2',
-            [1, 1, 17],
-            [{ array: 'hosts', output: `${loop('hosts')} < <(cat hosts.txt)\n` }],
-          ),
-        ],
+        errors: [reported('mapfile', 'bash 3.2', [1, 1, 17])],
       },
       {
         name: '(a) multibyte text around the command keeps ranges in UTF-16 units',
         // Emoji (2 UTF-16 units), CJK, and a combining mark (`e` + U+0301).
-        code: 'echo "🎉"; mapfile -t rows < "日本 e\u0301.txt"\n',
+        code: 'echo "🎉"; mapfile -t rows <<< "日本 e\u0301.txt"\n',
         languageOptions: BASH_3_2,
         errors: [
           reported(
@@ -156,7 +135,7 @@ describe('sh/compat/no-mapfile', () => {
             [
               {
                 array: 'rows',
-                output: `echo "🎉"; ${loop('rows')} < "日本 e\u0301.txt"\n`,
+                output: `echo "🎉"; ${loop('rows')} <<< "日本 e\u0301.txt"\n`,
               },
             ],
           ),
@@ -166,14 +145,7 @@ describe('sh/compat/no-mapfile', () => {
         name: '(a) bats files are gated as bash',
         code: 'mapfile -t lines < in.txt\n',
         languageOptions: { dialect: 'bats', minBashVersion: '3.2' },
-        errors: [
-          reported(
-            'mapfile',
-            'bash 3.2',
-            [1, 1, 17],
-            [{ array: 'lines', output: `${loop('lines')} < in.txt\n` }],
-          ),
-        ],
+        errors: [reported('mapfile', 'bash 3.2', [1, 1, 17])],
       },
       // (a) reported without a suggestion: no exact loop rewrite exists.
       {

@@ -457,17 +457,17 @@ describe('sh/no-unused-declarations', () => {
       },
       {
         name: 'criterion 5: without the option, with-retry is an ordinary static command',
-        code: '# uses: jq\nwith-retry "$tool" x\n',
+        code: '# uses: jq\nwith-retry other-tool x\n',
         settings: withPragma,
         errors: [unused('jq', 1, 9, 11)],
-        output: 'with-retry "$tool" x\n',
+        output: 'with-retry other-tool x\n',
       },
       {
         name: 'criterion 5: bats run is not a wrapper outside the bats dialect',
-        code: '# uses: jq\nrun "$tool"\n',
+        code: '# uses: jq\nrun other-tool\n',
         settings: withPragma,
         errors: [unused('jq', 1, 9, 11)],
-        output: 'run "$tool"\n',
+        output: 'run other-tool\n',
       },
       {
         name: 'criterion 6: emoji earlier in the header shift neither the report nor the fix',
@@ -554,6 +554,43 @@ describe('sh/no-unused-declarations', () => {
       );
     }
 
+    it.each([
+      [
+        'a locale-sensitive path',
+        "# uses: sample-tool\nfind . -maxdepth 0 -exec ./$'\\u00e9'/sample-tool \\;\n",
+      ],
+      ['a dynamic command operand', '# uses: sample-tool\nfind . -exec "$tool" \\;\n'],
+      [
+        'a glob and multibyte CRLF header',
+        '# 🎉 日本語 e\u0301\r\n# uses: 工具\r\nfind . -exec ./工具* \\;\r\n',
+      ],
+      [
+        'an unresolved unset operand',
+        '# uses: date stale\ndate() { :; }\nfn=date\nunset -f "$fn"\ndate\n',
+      ],
+    ])('keeps declarations when an argument could name a dependency: %s', (_, source) => {
+      expect(fixWithPragma(source)).toEqual({ fixed: false, messages: [], output: source });
+    });
+
+    it('keeps only the declarations an argument with a known basename can match', () => {
+      const body = 'find . -exec "$dir"/工具 \\;\r\n';
+      const source = `# 🎉 日本語 e\u0301\r\n# uses: 工具 ./other/工具 stale\r\n${body}`;
+      expect(fixWithPragma(source)).toEqual({
+        fixed: true,
+        messages: [],
+        output: `# 🎉 日本語 e\u0301\r\n# uses: 工具 ./other/工具\r\n${body}`,
+      });
+    });
+
+    it('reports unrelated declarations when the command directory varies', () => {
+      const body = '"$dir"/tool\n';
+      expect(fixWithPragma(`# uses: tool stale\n${body}`)).toEqual({
+        fixed: true,
+        messages: [],
+        output: `# uses: tool\n${body}`,
+      });
+    });
+
     it('criterion 2: when all names on a line are unused, the line is removed entirely', () => {
       const result = fixWithPragma('#!/bin/bash\n# uses: jq curl\necho hi\n');
       expect(result.output).toBe('#!/bin/bash\necho hi\n');
@@ -581,8 +618,8 @@ describe('sh/no-unused-declarations', () => {
     });
 
     it.each([
-      ['a direct unset', 'fn=date\nunset -f "$fn"\n'],
-      ['an unset inside a called function', 'remove() { builtin unset -f "$1"; }\nremove "$fn"\n'],
+      ['a direct unset', 'unset -f date\n'],
+      ['an unset inside a called function', 'remove() { builtin unset -f date; }\nremove\n'],
     ])('keeps the external dependency after %s removes its namesake', (_, removal) => {
       const body = `date() { printf 'function 🎉\\n'; }\nfn=date\n${removal}date -u +%Z\n`;
       const result = fixWithPragma(`# uses: date stale\n${body}`);
@@ -590,9 +627,8 @@ describe('sh/no-unused-declarations', () => {
     });
 
     it.each([
-      ['zsh', 'disable -f "$fn"', 'UTC\n', '# uses: date\n'],
+      ['zsh', 'disable -f date', 'UTC\n', '# uses: date\n'],
       ['bash', 'unset -v fn', '🎉 function\n', ''],
-      ['bash', 'unset -v "$fn"', '🎉 function\n', ''],
       ['zsh', 'disable -f', '🎉 function\n', ''],
       ['zsh', 'disable -f --', '🎉 function\n', ''],
     ] as const)(

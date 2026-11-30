@@ -7,19 +7,18 @@
  * nothing is printed. The message suggests the portable alternative for the
  * current time: `date '+fmt'`, which takes the same `strftime` format.
  *
- * What is read: a `printf` command (after transparent wrappers such as
- * `builtin`) whose format argument, after an optional `-v name` and `--`, is
- * a static word containing a `%(…)T` directive. The format is scanned as
- * `printf` reads it: `%%` is a literal percent sign, and a directive may
- * carry flags, a width and a precision before the `(`. A format that is not
- * static cannot be read, and is not reported. The report is on the format
- * word.
+ * The rule reads the first format field of a `printf` invocation, after
+ * optional `-v name` and `--` operands. It scans exact text and known
+ * literal edges for directives, honoring `%%`, flags, width and precision.
+ * The report points to the format word.
  */
+import { describeWordAtPosition, isSingleField } from '../../language/word-resolution.js';
 import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-analysis';
 import type { WrapperSpec } from 'sh-analysis';
 
 import { resolveTransparentWrappers } from '../resolve-transparent-wrappers.js';
 import { BUILTIN_WRAPPER } from '../transparent-wrappers.js';
+import { isBashBuiltinDestination } from './bash-builtin-destination.js';
 import { createCompatRule } from './create-compat-rule.js';
 
 /**
@@ -90,17 +89,42 @@ export const noPrintfTimeFormat = createCompatRule<NoPrintfTimeFormatMessageId>(
         });
         if (invoked?.effective.static !== true || invoked.effective.text !== 'printf') return;
         // `chainIndices` index `node.args` directly, so slice before filtering.
-        const words = node.args.slice((invoked.chainIndices.at(-1) ?? 0) + 1);
+        const words = node.args
+          .slice((invoked.chainIndices.at(-1) ?? 0) + 1)
+          .map((word) => ({ word, facts: describeWordAtPosition(sourceCode, word) }))
+          .filter(({ facts }) => facts.fields.max !== 0);
         let index = 0;
-        const first = words.at(0);
-        if (first !== undefined && sourceCode.resolveWordText(first) === '-v') index = 2;
-        if (index < words.length && sourceCode.resolveWordText(words[index]) === '--') index++;
-        const formatWord = words.at(index);
-        if (formatWord === undefined) return;
-        const text = sourceCode.resolveWordText(formatWord);
-        const format = text === null ? undefined : timeFormatIn(text);
+        const first = words.at(0)?.facts.resolution;
+        if (first?.static && first.text === '-v') {
+          const destination = words.at(1)?.facts;
+          if (destination === undefined || !isSingleField(destination)) return;
+          if (
+            destination.resolution.static &&
+            !isBashBuiltinDestination(destination.resolution.text)
+          )
+            return;
+          index = 2;
+        } else if (first?.static && first.text.startsWith('-v')) {
+          if (!isBashBuiltinDestination(first.text.slice(2))) return;
+          index = 1;
+        }
+        const option = words.at(index)?.facts.resolution;
+        if (option?.static && option.text === '--') index++;
+        const entry = words.at(index);
+        if (entry === undefined || !isSingleField(entry.facts)) return;
+        const { word, facts } = entry;
+        const text = facts.resolution.static ? facts.resolution.text : facts.knownPrefix;
+        let format = timeFormatIn(text);
+        if (
+          format === undefined &&
+          facts.features.every((feature) => feature === 'locale' || feature === 'tilde')
+        ) {
+          // The exact format can depend on encoding or a tilde directory.
+          // Recognize the directive in the literal suffix of that format.
+          format = timeFormatIn(facts.knownSuffix);
+        }
         if (format === undefined) return;
-        context.report({ node: formatWord, messageId: 'printfTime', data: { ...gate, format } });
+        context.report({ node: word, messageId: 'printfTime', data: { ...gate, format } });
       },
     };
   },

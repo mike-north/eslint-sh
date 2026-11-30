@@ -4,7 +4,7 @@ Disallow the `source` builtin in scripts that target POSIX sh, where the portabl
 
 | Configs | Fixable | Languages |
 | ------- | ------- | --------- |
-| `posix-portable` | suggestions | `sh/sh`   |
+| `posix-portable` | not fixable | `sh/sh`   |
 
 ## Rule details
 
@@ -23,23 +23,14 @@ A function named `source` anywhere in the file exempts a call that names it dire
 
 A call through a wrapper gets no exemption and is reported. `command source ./lib.sh` skips the function and fails with status 127, as does `env source ./lib.sh`, and dash has no `builtin` at all.
 
-The portable alternative is the `.` special built-in. The rule offers it as a suggestion only where the two read the same file with the same effect, which needs all of these:
+The portable alternative is to use the POSIX `.` special built-in with a path containing `/`.
+In dash, this changes a failed command lookup into execution of a readable shell file in the
+current shell. The rule reports without an edit because it cannot establish that the file is
+readable at runtime. Before replacing `source ./lib.sh` with `. ./lib.sh`, check that the file is
+readable, the path expands to one field, and the script does not rely on extra positional arguments
+or on the scope of a leading assignment.
 
-- The command is written directly, with no wrapper.
-- It has no leading assignment. `FOO=1 . ./lib.sh` leaves `FOO` set afterwards on a POSIX shell, while Bash outside POSIX mode scopes `FOO=1 source ./lib.sh` to that command.
-- It has exactly one operand. dash ignores further operands of `.`, where `source` would set the positional parameters.
-- The operand has a literal `/`, outside any expansion. With no slash, `.` searches `PATH` and does not look in the current directory.
-
-<!-- transform: {"kind": "suggestion", "dialect": "posix"} -->
-```sh
-source ./lib.sh
-# becomes
-. ./lib.sh
-```
-
-Other forms get the report without a suggestion.
-
-Those conditions do not cover a file that cannot be read, where the rewrite behaves differently. POSIX says a non-interactive shell aborts when [`.`](https://pubs.opengroup.org/onlinepubs/9799919799/utilities/V3_chap02.html#dot) finds no readable file. `. ./missing || echo fallback` ends the script with status 2 on dash and BusyBox ash and status 1 under `bash --posix`, and the fallback never runs. Bash outside POSIX mode returns status 1 from `source` and runs the fallback, and on dash `source ./missing || echo fallback` also runs it, because `source` is not found. To keep a fallback, test first:
+POSIX says a non-interactive shell aborts when [`.`](https://pubs.opengroup.org/onlinepubs/9799919799/utilities/V3_chap02.html#dot) finds no readable file. `. ./missing || echo fallback` ends the script with status 2 on dash and BusyBox ash and status 1 under `bash --posix`, and the fallback never runs. Bash outside POSIX mode returns status 1 from `source` and runs the fallback, and on dash `source ./missing || echo fallback` also runs it, because `source` is not found. To keep a fallback, test first:
 
 ```sh
 if [ -r ./lib.sh ]; then . ./lib.sh; else echo fallback; fi

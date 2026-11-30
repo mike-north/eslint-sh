@@ -192,6 +192,13 @@ describe('sh/no-masked-exit-status', () => {
         ],
       },
       {
+        name: 'an escaped declaration flag keeps the split suggestion',
+        code: 'f() { local \\-i x=$(printf 1); }\n',
+        errors: [
+          withSplit(masked('local', 'x', 1, 17, 30), 'x', 'f() { local -i x; x=$(printf 1); }\n'),
+        ],
+      },
+      {
         name: 'backticks',
         code: 'f() {\n  local x=`cmd`\n}\n',
         errors: [
@@ -414,6 +421,16 @@ describe('sh/no-masked-exit-status', () => {
         code: 'f() {\n  local x=$([ -v x ] && echo set)\n}\n',
         errors: [withoutSuggestion(masked('local', 'x', 2, 9, 34))],
       },
+      ...['test -v "$key" && echo set', '[[ -v "$key" ]] && echo set', 'declare -p "$key"'].map(
+        (value) => {
+          const line = `  local x=$(${value})`;
+          return {
+            name: `a computed argument in ${value} may name the local before it is declared`,
+            code: `f() {\n${line}\n}\n`,
+            errors: [withoutSuggestion(masked('local', 'x', 2, 9, line.length + 1))],
+          };
+        },
+      ),
       {
         name: 'a command reading the local by name: declare -p x, suggestion withheld',
         code: 'f() {\n  local x=$(declare -p x)\n}\n',

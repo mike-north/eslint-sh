@@ -33,6 +33,7 @@ import type { SourceLocation } from '@eslint/core';
 import type { SyntaxPos } from 'sh-ast';
 import { TextSourceCodeBase } from '@eslint/plugin-kit';
 import type { TraversalStep } from '@eslint/core';
+import { WordFacts } from 'sh-analysis';
 import { WordResolution } from 'sh-analysis';
 import { WrapperSpec } from 'sh-analysis';
 
@@ -146,6 +147,7 @@ export interface ShellCommandInventory {
 export interface ShellCommandSite {
     readonly argv: readonly WordResolution[];
     readonly argv0: WordResolution;
+    readonly argvFacts: readonly WordFacts[];
     readonly context: readonly CommandContext[];
     readonly node: ShellNodeOf<'CallExpr'>;
     resolveInvokedCommand(options?: ResolveArgv0Options): Argv0Resolution;
@@ -329,6 +331,8 @@ export class ShellSourceCode extends TextSourceCodeBase<{
         problems: FileProblem[];
     };
     get dialect(): ShellDialect;
+    // @internal
+    getCommandArgumentFacts(callExpr: ShellNodeOf<'CallExpr'>): readonly WordFacts[] | undefined;
     getCommandInventory(): ShellCommandInventory;
     getCommandName(callExpr: ShellNodeOf<'CallExpr'>): string | null;
     getDisableDirectives(): {
@@ -374,6 +378,8 @@ export interface TransparentWrappersBindingContext {
     readonly settings: SettingsConfig;
     readonly sourceCode: ShellSourceCode;
 }
+
+export { WordFacts }
 
 export { WordResolution }
 

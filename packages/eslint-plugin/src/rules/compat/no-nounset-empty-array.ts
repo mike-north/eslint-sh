@@ -42,11 +42,13 @@
  * `nounset-array-proof.ts` owns those boundaries. Reports remain conditional:
  * unknown state is a reason to report, not proof that the array is empty.
  */
+import { parseSetWords } from '../strict-mode-prologue.js';
+import { resolveWordTextAtPosition } from '../../language/word-resolution.js';
 import { AlternateUnset, AlternateUnsetOrNull } from 'sh-ast';
 import { createCompatRule } from './create-compat-rule.js';
 import { createArraySafetyProof } from './nounset-array-proof.js';
 import type { ShellNode, ShellNodeOf } from '../../language/syntax-view.js';
-import { parseSetArguments, shebangOptionChanges } from '../set-options.js';
+import { shebangOptionChanges } from '../set-options.js';
 import type { SetOptionChange } from '../set-options.js';
 
 /**
@@ -104,7 +106,7 @@ export const noNounsetEmptyArray = createCompatRule<NoNounsetEmptyArrayMessageId
     /** The `@` or `*` of a whole-array subscript, or `undefined`. */
     function wholeArraySubscript(index: ShellNode | undefined): string | undefined {
       if (index?.type !== 'Word') return undefined;
-      const text = sourceCode.resolveWordText(index) ?? sourceCode.getText(index);
+      const text = resolveWordTextAtPosition(sourceCode, index) ?? sourceCode.getText(index);
       return text === '@' || text === '*' ? text : undefined;
     }
 
@@ -140,8 +142,8 @@ export const noNounsetEmptyArray = createCompatRule<NoNounsetEmptyArrayMessageId
     return {
       CallExpr(node) {
         if (sourceCode.getCommandName(node) !== 'set') return;
-        const args = node.args.slice(1).map((word) => sourceCode.resolveWordText(word));
-        if (enablesNounset(parseSetArguments(args).changes)) nounset = true;
+        const args = node.args.slice(1);
+        if (enablesNounset(parseSetWords(sourceCode, args).changes)) nounset = true;
       },
       ParamExp(node) {
         const name = node.param?.value;
@@ -156,9 +158,10 @@ export const noNounsetEmptyArray = createCompatRule<NoNounsetEmptyArrayMessageId
       },
       'File:exit'() {
         if (!nounset || candidates.length === 0) return;
-        const provenSafe = createArraySafetyProof(sourceCode);
+        const arraySafety = createArraySafetyProof(sourceCode);
         for (const { node, name, subscript } of candidates) {
-          if (provenSafe(node, name)) continue;
+          const safety = arraySafety(node, name);
+          if (safety === 'safe') continue;
           const replacement = guardedExpansion(name, subscript);
           const quoted = wholeQuotedWord(node);
           context.report({
@@ -166,7 +169,7 @@ export const noNounsetEmptyArray = createCompatRule<NoNounsetEmptyArrayMessageId
             messageId: 'emptyArray',
             data: { ...gate, name, subscript, example: replacement },
             suggest:
-              quoted === undefined
+              quoted === undefined || safety === 'unresolved-word'
                 ? []
                 : [
                     {

@@ -32,8 +32,11 @@
  * command word. The rule offers no fix and no suggestion; choosing the
  * command is a human decision.
  */
+import { functionNames } from '../command-harvest/harvest-commands.js';
+import type { ShellSourceCode } from '../language/shell-source-code.js';
+import type { ShellNodeOf } from '../language/syntax-view.js';
 import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-analysis';
-import type { CommandContext, WrapperSpec } from 'sh-analysis';
+import type { WrapperSpec } from 'sh-analysis';
 
 import { resolveTransparentWrappers } from './resolve-transparent-wrappers.js';
 import { createRule } from './create-rule.js';
@@ -80,16 +83,19 @@ const NAME_LIST_SCHEMA = {
   uniqueItems: true,
 } as const;
 
-/**
- * Whether `context` places a command inside a function named in `names`, at
- * any depth. A function name that is not valid UTF-8 reaches analysis as
- * bytes (`Uint8Array`), and a configured name is always a string, so such a
- * function never matches.
- */
-function isInsideFunction(context: readonly CommandContext[], names: ReadonlySet<string>): boolean {
-  return context.some(
-    (frame) => frame.kind === 'function' && typeof frame.name === 'string' && names.has(frame.name),
-  );
+/** Whether the command is lexically inside an allowed dispatcher. */
+function isInsideFunction(
+  source: ShellSourceCode,
+  node: ShellNodeOf<'CallExpr'>,
+  names: ReadonlySet<string>,
+): boolean {
+  return source
+    .getAncestors(node)
+    .some(
+      (ancestor) =>
+        ancestor.type === 'FuncDecl' &&
+        functionNames(source, ancestor).some((name) => names.has(name)),
+    );
 }
 
 /**
@@ -145,7 +151,7 @@ export const noDynamicInvocation = createRule<
           if (effective.static) continue;
           if (effective.reason === 'embedded-command') {
             context.report({ node: site.node, messageId: 'embeddedCommand' });
-          } else if (!isInsideFunction(site.context, dispatchers)) {
+          } else if (!isInsideFunction(sourceCode, site.node, dispatchers)) {
             context.report({ node: site.node, messageId: 'dynamicInvocation' });
           }
         }

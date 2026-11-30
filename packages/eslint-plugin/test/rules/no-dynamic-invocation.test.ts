@@ -79,6 +79,12 @@ describe('sh/no-dynamic-invocation', () => {
         options: DISPATCH,
       },
       {
+        name: 'criterion 4: any declared Zsh function name can match the allowlist',
+        code: 'function first dispatch {\n  "$@"\n}\n',
+        languageOptions: { dialect: 'zsh' },
+        options: DISPATCH,
+      },
+      {
         name: 'criterion 4: a function nested inside an allowed function is inside it',
         code: 'dispatch() {\n  run() { "$c"; }\n  run\n}\n',
         options: DISPATCH,
@@ -109,6 +115,13 @@ describe('sh/no-dynamic-invocation', () => {
       },
     ],
     invalid: [
+      {
+        name: 'criterion 4: an anonymous Zsh function does not match the allowlist',
+        code: 'function {\n  "$@"\n}\n',
+        languageOptions: { dialect: 'zsh' },
+        options: DISPATCH,
+        errors: [{ messageId: 'dynamicInvocation', line: 2, column: 3, endLine: 2, endColumn: 7 }],
+      },
       {
         name: 'criterion 1: a quoted parameter expansion as the command word reports',
         code: '"$cmd" args\n',

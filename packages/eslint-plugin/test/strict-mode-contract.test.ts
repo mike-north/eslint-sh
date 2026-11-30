@@ -42,6 +42,17 @@ const BOTH = [
   ['sh/no-unchecked-cd', 'uncheckedCd'],
 ];
 
+function applyStrictModeSuggestion(source: string, cfg: Linter.Config): string {
+  const messages = new Linter().verify(source, cfg, { filename: 'script.sh' });
+  const suggestion = messages[0]?.suggestions?.[0];
+  if (suggestion === undefined) throw new Error('Expected a strict-mode suggestion');
+  const {
+    range: [start, end],
+    text,
+  } = suggestion.fix;
+  return source.slice(0, start) + text + source.slice(end);
+}
+
 describe('shell edits use the terminator of the edited line', () => {
   it.each([
     ['an LF body after a shebang', '#!/bin/bash\n', '\n'],
@@ -50,14 +61,14 @@ describe('shell edits use the terminator of the edited line', () => {
   ])('preserves a quoted carriage return in %s when inserting strict mode', (_, header, ending) => {
     const body = `printf '<%s>\\n' '🎉 a\rb'${ending}`;
     const source = header + body;
-    const fixed = new Linter().verifyAndFix(source, config(), { filename: 'script.sh' });
-    for (const script of [source, fixed.output]) {
+    const edited = applyStrictModeSuggestion(source, config());
+    for (const script of [source, edited]) {
       const run = spawnSync('bash', ['-c', script], { encoding: 'utf8' });
       expect(run.status, run.stderr).toBe(0);
       expect(run.stdout).toBe('<🎉 a\rb>\n');
     }
-    expect(fixed.output).toBe(`${header}set -euo pipefail\n${body}`);
-    expect(fixed.messages).toEqual([]);
+    expect(edited).toBe(`${header}set -euo pipefail\n${body}`);
+    expect(new Linter().verify(edited, config(), { filename: 'script.sh' })).toEqual([]);
   });
 
   it.each([
@@ -78,8 +89,9 @@ describe('shell edits use the terminator of the edited line', () => {
     {
       description: 'keeps inserted CRLF out of shell syntax',
       rule: 'require-tty-guard',
-      body: 'read $( #\r\n  printf value #\r\n) #\r\nprintf OK\n',
-      edited: 'if [ -t 0 ]; then #\r\nread $( #\r\n  printf value #\r\n) #\r\nfi #\r\nprintf OK\n',
+      body: 'read value 3<$( #\r\n  printf /dev/null #\r\n) #\r\nprintf OK\n',
+      edited:
+        'if [ -t 0 ]; then #\r\nread value 3<$( #\r\n  printf /dev/null #\r\n) #\r\nfi #\r\nprintf OK\n',
       stdout: 'OK',
     },
     {
@@ -140,10 +152,9 @@ describe('requiredOptions is an ESLint-validated requirement', () => {
     const cfg = config({ requiredOptions: ['nounset', 'pipefail', 'errexit', 'posix'] });
     const source = '#!/bin/bash # 日本語 🚀\r\necho "é café"\r\n';
     const expected = '#!/bin/bash # 日本語 🚀\r\nset -ueo pipefail -o posix #\r\necho "é café"\r\n';
-    const fixed = linter.verifyAndFix(source, cfg, { filename: 'script.sh' });
-    expect(Buffer.from(fixed.output)).toEqual(Buffer.from(expected));
-    expect(fixed.messages).toEqual([]);
-    expect(linter.verifyAndFix(fixed.output, cfg, { filename: 'script.sh' })).toMatchObject({
+    const edited = applyStrictModeSuggestion(source, cfg);
+    expect(Buffer.from(edited)).toEqual(Buffer.from(expected));
+    expect(linter.verifyAndFix(edited, cfg, { filename: 'script.sh' })).toMatchObject({
       fixed: false,
       output: expected,
       messages: [],
@@ -156,9 +167,9 @@ describe('requiredOptions is an ESLint-validated requirement', () => {
     ['bats', 'set -euo pipefail'],
   ])('retains the unconfigured %s dialect requirement', (dialect, prologue) => {
     const cfg = { ...config(), languageOptions: { dialect } };
-    const fixed = new Linter().verifyAndFix('echo "日本語 🚀"\n', cfg, { filename: 'script.sh' });
-    expect(fixed.output).toBe(`${prologue}\necho "日本語 🚀"\n`);
-    expect(fixed.messages).toEqual([]);
+    const edited = applyStrictModeSuggestion('echo "日本語 🚀"\n', cfg);
+    expect(edited).toBe(`${prologue}\necho "日本語 🚀"\n`);
+    expect(new Linter().verify(edited, cfg, { filename: 'script.sh' })).toEqual([]);
   });
 });
 

@@ -77,6 +77,9 @@ See [migration](../transparent-wrappers.md#migration).
 }
 ```
 
+Zsh's multi-name function declarations match any configured name after quote removal.
+For example, `function one tw\o { "$@"; }` matches `allowInFunctions: ['two']`.
+
 ## Examples
 
 ### Incorrect

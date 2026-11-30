@@ -210,11 +210,11 @@ test('real rules: overlapping and adjacent fixes keep every character and add no
 
   const cases = [
     {
-      name: 'a shebang and a strict-mode prologue both insert at offset 0',
+      name: 'a strict-mode suggestion does not compete with an automatic shebang',
       rules: { 'sh/require-shebang': 'error', 'sh/require-strict-mode': 'error' },
       code: 'echo 🎉 "你好"\n',
-      output: '#!/usr/bin/env bash\nset -euo pipefail\necho 🎉 "你好"\n',
-      groups: [[0, 0]],
+      output: '#!/usr/bin/env bash\necho 🎉 "你好"\n',
+      groups: [],
     },
     {
       name: 'three declaration lines are removed whole, each abutting the next',
@@ -224,10 +224,10 @@ test('real rules: overlapping and adjacent fixes keep every character and add no
       groups: [[0, 30]],
     },
     {
-      name: 'unused declarations and strict mode edit separate places in one file',
+      name: 'unused declarations can be fixed independently of strict-mode suggestions',
       rules: { 'sh/no-unused-declarations': 'error', 'sh/require-strict-mode': 'error' },
       code: '#!/bin/bash\n\n# uses: stale\n\nprintf "日本"\n',
-      output: '#!/bin/bash\nset -euo pipefail\n\n\nprintf "日本"\n',
+      output: '#!/bin/bash\n\n\nprintf "日本"\n',
       groups: [],
     },
   ];

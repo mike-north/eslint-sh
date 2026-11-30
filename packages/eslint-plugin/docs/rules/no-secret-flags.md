@@ -25,8 +25,7 @@ recognizes two forms:
 
 A value is literal only when its whole word is static. Any parameter expansion, command
 substitution, or other dynamic part makes the value fine: `--token="$TOKEN"` and
-`--password=$(cat f)` are the correct pattern. Static-ness is decided by the plugin's shared word
-resolution (`ShellSourceCode#resolveWordText`), so quoting that resolves to fixed text
+`--password=$(cat f)` are the correct pattern. The plugin resolves each word in its AST position, so quoting that resolves to fixed text
 (`"--password"='hunter2'`) is still literal.
 
 Only command arguments are matched. Assignment values (`X="--token=abc"`, `export`, `local`),
@@ -55,6 +54,27 @@ with the `additionalPatterns` option.
 
 Expect some false positives: a name such as `--token-type` still matches. Suppress a single false
 positive with a disable comment that says why, or narrow the `patterns` option for your project.
+
+## Analysis limits
+
+With `dialect: 'zsh'`, this command can miss `secretFlag` even though Zsh passes the literal value `secret(.)`.
+
+```zsh
+unsetopt GLOB; printf '%s\n' --token secret(.)
+```
+
+The plugin has no per-command shell option state for this rule. The analyzer treats the parentheses as possible glob syntax even after Zsh disables filename generation.
+
+In mksh mode, the analyzer conservatively treats command arguments with unquoted
+`=` as potentially subject to tilde expansion. Dash and default Zsh pass
+`PATH=a:~/bin` literally in this position. The Zsh result assumes
+`MAGIC_EQUAL_SUBST` is off.
+
+In Bash, the following script can miss `secretFlag`. When Bash starts in `C.UTF-8`, it passes the literal UTF-8 value `é`. Bash parses the line before executing the assignment, so the escape can produce different bytes when the shell starts in `C`. The analyzer treats the value as locale-dependent.
+
+```bash
+LC_ALL=C.UTF-8; printf '%s\n' --token $'\u00e9'
+```
 
 ## Options
 

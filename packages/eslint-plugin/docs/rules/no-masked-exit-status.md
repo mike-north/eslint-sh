@@ -89,7 +89,8 @@ The suggestion is withheld where the split would not mean the same thing, and th
   would read the new, empty local after the split. `export PATH="$(…):$PATH"` is safe to split,
   because `export` creates no new scope. For every builtin it also includes the other operands of
   the same declaration. Any mention of such a name in the value counts, because a command can read a
-  variable by name: `local x=$([ -v x ] && echo set)`, `local x=$(declare -p x)` and
+  variable by name. An unresolved operand can name it too, as in `local x=$(test -v "$key" && echo set)`.
+  `local x=$([ -v x ] && echo set)`, `local x=$(declare -p x)` and
   `export A=1 B=$(printenv A)` are withheld. So can an unrelated word, as in
   `local name=$(git config user.name)`. Under `-i` the builtin evaluates each value as arithmetic,
   so this reaches the values without a substitution too: `local -i a=$(cmd) b=a+1` is withheld. So

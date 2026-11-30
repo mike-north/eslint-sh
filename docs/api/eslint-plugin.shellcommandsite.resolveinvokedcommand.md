@@ -42,7 +42,7 @@ ResolveArgv0Options
 
 </td><td>
 
-_(Optional)_ Forwarded to `resolveArgv0` unchanged. `transparentWrappers` replaces `sh-analysis`<!-- -->'s `DEFAULT_TRANSPARENT_WRAPPERS`<!-- -->; spread the defaults into the array to extend them instead.
+_(Optional)_ Wrapper and interpreter settings. Resolution uses the parsed dialect. `transparentWrappers` replaces `sh-analysis`<!-- -->'s `DEFAULT_TRANSPARENT_WRAPPERS`<!-- -->; spread the defaults into the array to extend them instead.
 
 
 </td></tr>
