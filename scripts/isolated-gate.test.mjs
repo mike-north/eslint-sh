@@ -9,6 +9,7 @@ import {
   realpathSync,
   readdirSync,
   rmSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -17,8 +18,11 @@ import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import {
   assertIsolatedAncestors,
+  keptMarker,
   normalizeEnvironment,
   parseArguments,
+  pruneStaleWorkDirectories,
+  staleAfterMs,
   warnIfDirty,
 } from './isolated-gate.mjs';
 
@@ -123,7 +127,7 @@ test('warns that uncommitted changes are excluded', () => {
 });
 
 // The stub observes the real child environment and fails before any expensive gate work.
-test('retains the work directory on failure and gives children a clean temp directory', (t) => {
+test('keeps a failed work directory with --keep and gives children a clean temp directory', (t) => {
   const root = mkdtempSync(join(tmpdir(), 'gate-outcome-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const parent = join(root, 'clean');
@@ -150,7 +154,7 @@ test('retains the work directory on failure and gives children a clean temp dire
     { mode: 0o755 },
   );
   const script = fileURLToPath(new URL('./isolated-gate.mjs', import.meta.url));
-  const result = spawnSync(process.execPath, [script, '--parent', parent], {
+  const result = spawnSync(process.execPath, [script, '--parent', parent, '--keep'], {
     env: {
       ...process.env,
       GIT_CONFIG_GLOBAL: globalConfig,
@@ -168,9 +172,64 @@ test('retains the work directory on failure and gives children a clean temp dire
   assert.equal(entries.length, 1);
   const work = join(parent, entries[0]);
   assert.ok(existsSync(join(work, 'repo', '.git')));
+  assert.ok(existsSync(join(work, keptMarker)), 'a kept directory is marked so pruning skips it');
   const childTemp = readFileSync(receipt, 'utf8');
   assert.equal(childTemp, realpathSync(join(work, 'tmp')));
   assert.doesNotThrow(() => assertIsolatedAncestors(childTemp));
+});
+
+test('removes a failed work directory without --keep', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'gate-cleanup-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const parent = join(root, 'clean');
+  const bin = join(root, 'bin');
+  mkdirSync(parent);
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'pnpm'), `#!${process.execPath}\nprocess.exit(1);\n`, { mode: 0o755 });
+  const script = fileURLToPath(new URL('./isolated-gate.mjs', import.meta.url));
+  const result = spawnSync(process.execPath, [script, '--parent', parent], {
+    env: {
+      ...process.env,
+      PATH: [bin, dirname(process.execPath), '/usr/bin', '/bin'].join(delimiter),
+    },
+    encoding: 'utf8',
+  });
+  assert.notEqual(result.status, 0, result.stderr);
+  assert.match(result.stderr, /pnpm install --frozen-lockfile/u);
+  assert.match(result.stdout, /Removed isolated work directory.*--keep/u);
+  assert.deepEqual(readdirSync(parent), []);
+});
+
+test('prunes only stale, unkept gate work directories', (t) => {
+  const parent = mkdtempSync(join(tmpdir(), 'gate-prune-'));
+  t.after(() => rmSync(parent, { recursive: true, force: true }));
+  const now = Date.now();
+  const make = (name, ageMs, kept = false) => {
+    const path = join(parent, name);
+    mkdirSync(join(path, 'repo'), { recursive: true });
+    if (kept) writeFileSync(join(path, keptMarker), '');
+    const time = (now - ageMs) / 1000;
+    utimesSync(path, time, time);
+    return path;
+  };
+  const stale = make('eslint-sh-gate-stale', staleAfterMs + 1000);
+  make('eslint-sh-gate-fresh', 1000);
+  make('eslint-sh-gate-kept', staleAfterMs + 1000, true);
+  make('unrelated-dir', staleAfterMs + 1000);
+  writeFileSync(join(parent, 'eslint-sh-gate-file'), '');
+  const logs = [];
+  assert.deepEqual(
+    pruneStaleWorkDirectories(parent, now, (message) => logs.push(message)),
+    [stale],
+  );
+  assert.deepEqual(readdirSync(parent).sort(), [
+    'eslint-sh-gate-file',
+    'eslint-sh-gate-fresh',
+    'eslint-sh-gate-kept',
+    'unrelated-dir',
+  ]);
+  assert.match(logs[0], /Pruned 1 stale/u);
+  assert.deepEqual(pruneStaleWorkDirectories(join(parent, 'missing'), now), []);
 });
 
 test('explains an invalid copy parent', () => {

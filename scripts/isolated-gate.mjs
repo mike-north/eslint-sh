@@ -2,7 +2,9 @@
  * Runs the full contributor gate on a clean copy of committed HEAD, with its own temp
  * directory and a normalized environment. Project markers above fixture temp directories
  * and ambient Nx or color settings can change resolution and output. Invoke with
- * `pnpm run check:isolated-gate [--parent DIRECTORY] [--keep]`.
+ * `pnpm run check:isolated-gate [--parent DIRECTORY] [--keep]`. The work directory is removed
+ * when the run ends, pass or fail, unless `--keep` is given; stale unkept work directories from
+ * interrupted runs are pruned from the parent at startup.
  */
 import { spawnSync } from 'node:child_process';
 import {
@@ -11,10 +13,13 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  lstatSync,
   readFileSync,
+  readdirSync,
   realpathSync,
   rmSync,
   statSync,
+  writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
@@ -23,6 +28,40 @@ import semver from 'semver';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const markers = ['node_modules', 'package.json', 'tsconfig.json', 'pnpm-workspace.yaml'];
+const workPrefix = 'eslint-sh-gate-';
+/** Written into a work directory that `--keep` retained, so pruning leaves it for its owner. */
+export const keptMarker = '.kept';
+/** An unkept work directory this old belongs to no live run: a gate run takes well under a day. */
+export const staleAfterMs = 24 * 60 * 60 * 1000;
+
+/** Remove unkept gate work directories in `parent` left by runs that could not clean up. */
+export function pruneStaleWorkDirectories(parent, now = Date.now(), log = console.log) {
+  let entries;
+  try {
+    entries = readdirSync(parent);
+  } catch {
+    return [];
+  }
+  const removed = [];
+  for (const name of entries) {
+    if (!name.startsWith(workPrefix)) continue;
+    const path = join(parent, name);
+    try {
+      const stat = lstatSync(path);
+      if (!stat.isDirectory() || now - stat.mtimeMs < staleAfterMs) continue;
+      if (existsSync(join(path, keptMarker))) continue;
+      rmSync(path, { recursive: true, force: true });
+      removed.push(path);
+    } catch (error) {
+      log(`Could not prune stale work directory ${path}: ${error.message}`);
+    }
+  }
+  if (removed.length)
+    log(
+      `Pruned ${removed.length} stale isolated work director${removed.length === 1 ? 'y' : 'ies'}.`,
+    );
+  return removed;
+}
 
 /** Reject inherited package and TypeScript context through every ancestor, including root. */
 export function assertIsolatedAncestors(target, exists = existsSync) {
@@ -110,7 +149,15 @@ function run(command, args, options) {
   return result.stdout?.toString().trim() ?? '';
 }
 
-/** Clone the exact commit, then retain failed copies for inspection. */
+/** Let an interrupted child return so cleanup runs; the run then fails like any other. */
+function deferTerminationSignals() {
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'])
+    process.on(signal, () => {
+      process.exitCode = 1;
+    });
+}
+
+/** Clone the exact commit and remove the copy afterwards unless `--keep` retains it. */
 function main() {
   const { parent, keep } = parseArguments(process.argv.slice(2));
   const range = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).engines.node;
@@ -127,7 +174,9 @@ function main() {
     );
   }
   assertIsolatedAncestors(resolvedParent);
-  const work = mkdtempSync(join(resolvedParent, 'eslint-sh-gate-'));
+  pruneStaleWorkDirectories(resolvedParent);
+  deferTerminationSignals();
+  const work = mkdtempSync(join(resolvedParent, workPrefix));
   const copy = join(work, 'repo');
   const temp = join(work, 'tmp');
   const hooks = join(work, 'empty-hooks');
@@ -162,10 +211,15 @@ function main() {
     }
     success = true;
   } finally {
-    if (success && !keep) {
+    if (keep) {
+      writeFileSync(join(work, keptMarker), '');
+      console.log(`Kept isolated work directory: ${work}`);
+    } else {
       rmSync(work, { recursive: true, force: true });
-      console.log(`Removed isolated work directory: ${work}`);
-    } else console.log(`Kept isolated work directory: ${work}`);
+      console.log(
+        `Removed isolated work directory: ${work}${success ? '' : ' (rerun with --keep to inspect a failure)'}`,
+      );
+    }
   }
 }
 

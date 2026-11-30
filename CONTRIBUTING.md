@@ -45,8 +45,10 @@ The copy parent defaults to the caller's temp directory. If it is under a projec
 pnpm run check:isolated-gate --parent /tmp
 ```
 
-The parent and its ancestors must not contain project resolution markers. Use `--keep` to retain
-a successful copy; failed copies are always retained. Uncommitted changes are excluded.
+The parent and its ancestors must not contain project resolution markers. The copy is removed
+when the run ends, whether it passed or failed; use `--keep` to retain it for inspection. Each run
+also prunes unkept copies older than a day from the parent, left by runs that were killed before
+they could clean up. Uncommitted changes are excluded.
 
 The base branch moves, so rebase late. If CI reports no checks on your pull request, look
 for a merge conflict first: GitHub runs no pull-request CI on a conflicting branch.
