@@ -20,7 +20,9 @@ import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-analysis';
 import type { WrapperSpec } from 'sh-analysis';
 
 import { resolveTransparentWrappers } from '../resolve-transparent-wrappers.js';
+import type { ShellNodeOf } from '../../language/syntax-view.js';
 import { BUILTIN_WRAPPER } from '../transparent-wrappers.js';
+import { isBashBuiltinDestination } from './bash-builtin-destination.js';
 import { createCompatRule } from './create-compat-rule.js';
 
 /**
@@ -71,25 +73,37 @@ export const noWaitN = createCompatRule<NoWaitNMessageId>({
           .slice((invoked.chainIndices.at(-1) ?? 0) + 1)
           .map((word) => ({ word, facts: describeWordAtPosition(sourceCode, word) }))
           .filter(({ facts }) => facts.fields.max !== 0);
+        let nextOption: ShellNodeOf<'Word'> | undefined;
         for (let index = 0; index < words.length; index++) {
           const { word, facts } = words[index];
-          if (!facts.resolution.static || !isSingleField(facts)) return;
+          if (!facts.resolution.static || !isSingleField(facts)) break;
           const { text } = facts.resolution;
-          if (!text.startsWith('-') || text === '-' || text === '--') return;
+          if (!text.startsWith('-') || text === '-' || text === '--') break;
           for (let flag = 1; flag < text.length; flag++) {
             if (text[flag] === 'n') {
-              context.report({ node: word, messageId: 'waitNext', data: { ...gate } });
-              return;
+              nextOption ??= word;
+              continue;
             }
             if (text[flag] === 'p') {
-              if (flag === text.length - 1) {
-                const destination = words.at(++index);
-                if (destination === undefined || !isSingleField(destination.facts)) return;
+              const attached = text.slice(flag + 1);
+              if (attached === '') {
+                const destination = words.at(++index)?.facts;
+                if (destination === undefined || !isSingleField(destination)) return;
+                if (
+                  destination.resolution.static &&
+                  !isBashBuiltinDestination(destination.resolution.text)
+                )
+                  return;
+              } else if (!isBashBuiltinDestination(attached)) {
+                return;
               }
               break;
             }
             if (text[flag] !== 'f') return;
           }
+        }
+        if (nextOption !== undefined) {
+          context.report({ node: nextOption, messageId: 'waitNext', data: { ...gate } });
         }
       },
     };

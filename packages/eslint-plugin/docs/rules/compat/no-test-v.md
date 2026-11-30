@@ -19,6 +19,11 @@ The rule reports the `-v` test in two places:
 
 A `-v` used as an operand stays clean, as in `[ "$a" = -v ]`, `[ -n -v ]`, or `[[ $a == -v ]]`. A single field can still spell an operator. The rule reports a literal `-v` when its operator role is established across the possible argument spellings. Known text such as the prefix in `PATH=a:~/bin` can rule out operators. The report points to the `[[` test or the `-v` word.
 
+In a straight-line prologue, a plain `set --` establishes that a separate `"$@"` argument
+contributes zero fields. The rule stops tracking this after a statement that can run opaque
+shell code. In longer tests, unresolved fields after a proven unary expression leave that
+operator's role unchanged.
+
 The portable alternative is `[ -n "${name+set}" ]`. `${name+set}` expands to `set` when the variable is set, even to the empty string, and to nothing when it is unset, and it is safe under `set -u`. Under `dialect: "posix"` the parser does not read `[[` as a test, so only `test` and `[` report there; `[[` itself in a POSIX script is outside this rule.
 
 This is a version-compat rule. Whether it reports depends only on `languageOptions`, as

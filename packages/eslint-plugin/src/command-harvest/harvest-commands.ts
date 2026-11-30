@@ -124,8 +124,14 @@ export function mightNamePathFunction(
 ): boolean {
   const facts = site.argvFacts.at(index);
   if (facts === undefined || !facts.basename.known || facts.resolution.static) return false;
+  const { knownPrefix, knownSuffix } = facts;
   for (const name of names) {
-    if (name.startsWith(facts.knownPrefix) && name.endsWith(facts.knownSuffix)) return true;
+    if (
+      name.length >= knownPrefix.length + knownSuffix.length &&
+      name.startsWith(knownPrefix) &&
+      name.endsWith(knownSuffix)
+    )
+      return true;
   }
   return false;
 }

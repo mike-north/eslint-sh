@@ -257,8 +257,7 @@ export const noUncheckedCd = createRule<[NoUncheckedCdOptions], NoUncheckedCdMes
           hasErrorTrap = sourceCode.getCommandInventory().commands.some((site) => {
             const { effective, chainIndices } = site.resolveInvokedCommand({ transparentWrappers });
             return (
-              effective.static &&
-              effective.text === 'trap' &&
+              (!effective.static || effective.text === 'trap') &&
               site.argv
                 .slice((chainIndices.at(-1) ?? 0) + 1)
                 .some((word) => !word.static || /^(?:SIG)?(?:ERR|ZERR)$/iu.test(word.text))

@@ -35,6 +35,8 @@ import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-analysis';
 import type { WordFacts, WrapperSpec } from 'sh-analysis';
 
 import { resolveTransparentWrappers } from '../resolve-transparent-wrappers.js';
+import type { ShellSourceCode } from '../../language/shell-source-code.js';
+import { someShellNode } from '../../language/syntax-view.js';
 import type { ShellNode, ShellNodeOf } from '../../language/syntax-view.js';
 import { BUILTIN_WRAPPER } from '../transparent-wrappers.js';
 import { createCompatRule } from './create-compat-rule.js';
@@ -114,6 +116,53 @@ const STRING_OPERAND = '\0operand';
 /** Every spelling whose role is different from an ordinary string operand. */
 const TEST_OPERATORS = new Set([...UNARY_OPERATORS, ...BINARY_OPERATORS, '!', '(', ')']);
 
+/** An exact quoted expansion of the positional argument list. */
+function quotedPositionals(word: ShellNodeOf<'Word'>): boolean {
+  const [quote] = word.parts;
+  if (word.parts.length !== 1 || quote.type !== 'DblQuoted' || quote.dollar) return false;
+  const [part] = quote.parts;
+  return (
+    quote.parts.length === 1 &&
+    part.type === 'ParamExp' &&
+    part.param?.value === '@' &&
+    !part.length &&
+    !part.excl &&
+    part.exp === undefined &&
+    part.index === undefined &&
+    part.slice === undefined &&
+    part.repl === undefined
+  );
+}
+
+/** Commands reached after a plain top-level `set --` and before any opaque statement. */
+function callsWithEmptyPositionals(source: ShellSourceCode): WeakSet<ShellNodeOf<'CallExpr'>> {
+  const calls = new WeakSet<ShellNodeOf<'CallExpr'>>();
+  let empty = false;
+  for (const stmt of source.ast.stmts) {
+    const { cmd } = stmt;
+    if (
+      cmd?.type !== 'CallExpr' ||
+      stmt.background ||
+      stmt.coprocess ||
+      stmt.disown ||
+      stmt.negated ||
+      stmt.redirs.length !== 0 ||
+      someShellNode(cmd, (part) => part.type === 'CmdSubst' && (part.tempfile || part.replyvar))
+    )
+      break;
+    if (empty) calls.add(cmd);
+    if (cmd.args.length === 0) continue;
+    const command = source.getCommandName(cmd);
+    if (command === 'set') {
+      empty =
+        cmd.assigns.length === 0 &&
+        cmd.args.length === 2 &&
+        resolveWordTextAtPosition(source, cmd.args[1]) === '--';
+    } else if (command === null || !['unset', 'test', '[', 'printf', ':'].includes(command)) break;
+  }
+  return calls;
+}
+
 /** Text alternatives relevant to test's grammar for a proven single field. */
 function testArgumentChoices(word: ShellNodeOf<'Word'>, facts: WordFacts): readonly string[] {
   if (facts.resolution.static) return [facts.resolution.text];
@@ -133,7 +182,10 @@ function testArgumentChoices(word: ShellNodeOf<'Word'>, facts: WordFacts): reado
   return [
     STRING_OPERAND,
     ...[...TEST_OPERATORS].filter(
-      (operator) => operator.startsWith(facts.knownPrefix) && operator.endsWith(facts.knownSuffix),
+      (operator) =>
+        operator.length >= facts.knownPrefix.length + facts.knownSuffix.length &&
+        operator.startsWith(facts.knownPrefix) &&
+        operator.endsWith(facts.knownSuffix),
     ),
   ];
 }
@@ -147,12 +199,22 @@ function definiteVariableTests(
   const argv = choices.map(([first]) => first);
   let definite = variableTestIndices(argv);
   if (definite.length === 0) return definite;
-  const uncertain = choices.flatMap((options, index) =>
-    options.length > 1 ? [{ options, index }] : [],
-  );
-  // Bound the search. Unknown parses must never create a diagnostic.
-  const limit = 256;
-  if (uncertain.reduce((count, { options }) => count * options.length, 1) > limit) return [];
+  // The short arity rules inspect the whole list. In a longer expression,
+  // a unary operator's role is settled once its operand has been read.
+  let end = argv.length <= 4 ? argv.length : (definite.at(-1) ?? 0) + 2;
+  let combinations = 1;
+  for (let index = 0; index < end; index++) {
+    combinations *= choices[index].length;
+    if (combinations <= 256) continue;
+    if (argv.length <= 4) return [];
+    definite = definite.filter((candidate) => candidate + 1 < index);
+    if (definite.length === 0) return definite;
+    end = (definite.at(-1) ?? 0) + 2;
+    break;
+  }
+  const uncertain = choices
+    .slice(0, end)
+    .flatMap((options, index) => (options.length > 1 ? [{ options, index }] : []));
   function consider(position: number): void {
     const entry = uncertain.at(position);
     if (entry === undefined) {
@@ -294,6 +356,7 @@ export const noTestV = createCompatRule<NoTestVMessageId>({
   create(context, gate) {
     const { sourceCode } = context;
     const transparentWrappers = resolveTransparentWrappers(context, TRANSPARENT_WRAPPERS);
+    let emptyPositionals: WeakSet<ShellNodeOf<'CallExpr'>> | undefined;
 
     /** The variable name shown in the message for `operand`. */
     function nameOf(operand: ShellNode | undefined): string {
@@ -318,8 +381,12 @@ export const noTestV = createCompatRule<NoTestVMessageId>({
         const command = invoked.effective.text;
         if (!TEST_COMMANDS.has(command)) return;
         // `chainIndices` index `node.args` directly, so slice before filtering.
-        let words = node.args
-          .slice((invoked.chainIndices.at(-1) ?? 0) + 1)
+        const args = node.args.slice((invoked.chainIndices.at(-1) ?? 0) + 1);
+        const omitPositionals =
+          args.some(quotedPositionals) &&
+          (emptyPositionals ??= callsWithEmptyPositionals(sourceCode)).has(node);
+        let words = args
+          .filter((word) => !omitPositionals || !quotedPositionals(word))
           .map((word) => ({ word, facts: describeWordAtPosition(sourceCode, word) }))
           .filter(({ facts }) => facts.fields.max !== 0);
         if (command === '[') {

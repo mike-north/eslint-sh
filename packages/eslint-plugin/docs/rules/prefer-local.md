@@ -43,6 +43,9 @@ What the rule does not report:
   pipeline then runs in the current shell, and the rule checks it like any other statement. Earlier
   elements are still skipped.
 
+In mksh, `read -p` reads from a coprocess. The rule checks its targets when the file contains a
+coprocess or can run shell code that may start one.
+
 Each function is its own scope. A function defined inside another function is checked on its own.
 Only the **first** assignment to a name in a function is reported, since one declaration covers the
 rest.

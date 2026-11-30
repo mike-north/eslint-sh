@@ -60,7 +60,10 @@ The rule is honest about what it cannot see:
 
 Zsh `read -k` can open the terminal even when stdin is redirected. An explicit descriptor or coprocess option supplies input instead.
 
-The guard test sets the current exit status. The rule withholds the wrapper when the statement reads `$?`, including from an expanding here-document.
+The guard test replaces the current exit status and pipeline status. The rule withholds the
+wrapper when it sees a reference to `$?`, Bash's `PIPESTATUS`, or Zsh's `status` or
+`pipestatus` in the statement or its redirections, including expanding here-documents.
+It also withholds the wrapper for Bash indirect parameter expansions that can read status.
 
 An unresolved descriptor duplication such as `read answer 0<&"$fd"`, an unsupported
 input target such as `read answer 0<&foo`, or an unresolved option word such as

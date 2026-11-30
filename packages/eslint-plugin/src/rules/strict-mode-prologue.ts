@@ -5,7 +5,13 @@
  * ESLINT_SH_STRICT_MODE_SETTING identifies a malformed project prologue fact;
  * rule-option schema failures remain ESLint responsibilities.
  */
-import { describeWordAtPosition, isSingleField } from '../language/word-resolution.js';
+import { DplIn, DplOut } from 'sh-ast';
+import {
+  analysisDialect,
+  describeWordAtPosition,
+  isSingleField,
+  resolveWordTextAtPosition,
+} from '../language/word-resolution.js';
 import { configurationMessage } from '../configuration-message.js';
 import type { SettingsConfig } from '@eslint/core';
 import type { ShellFile, ShellNodeOf } from '../language/syntax-view.js';
@@ -114,7 +120,22 @@ export function setStatementArguments(
     return undefined;
   }
   const parsed = parseSetWords(sourceCode, cmd.args.slice(1));
-  if (stmt.redirs.length === 0) return parsed;
+  const bash = analysisDialect(sourceCode.dialect) === 'bash';
+  const onlyClosesDescriptors = stmt.redirs.every((redirect) => {
+    if (redirect.op !== DplIn && redirect.op !== DplOut) return false;
+    const descriptor = redirect.n?.value;
+    if (
+      descriptor !== undefined &&
+      !(bash
+        ? /^[0-9]+$/u.test(descriptor) && Number(descriptor) <= 0x7fff_ffff
+        : /^[0-9]$/u.test(descriptor))
+    )
+      return false;
+    return (
+      redirect.word !== undefined && resolveWordTextAtPosition(sourceCode, redirect.word) === '-'
+    );
+  });
+  if (onlyClosesDescriptors) return parsed;
   // The redirection may fail before set runs. A successful disable can
   // invalidate an earlier proof, but an enable here establishes none.
   const final = new Map(parsed.changes.map((change) => [change.option, change]));

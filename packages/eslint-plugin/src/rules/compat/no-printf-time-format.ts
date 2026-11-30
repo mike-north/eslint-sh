@@ -18,6 +18,7 @@ import type { WrapperSpec } from 'sh-analysis';
 
 import { resolveTransparentWrappers } from '../resolve-transparent-wrappers.js';
 import { BUILTIN_WRAPPER } from '../transparent-wrappers.js';
+import { isBashBuiltinDestination } from './bash-builtin-destination.js';
 import { createCompatRule } from './create-compat-rule.js';
 
 /**
@@ -95,10 +96,16 @@ export const noPrintfTimeFormat = createCompatRule<NoPrintfTimeFormatMessageId>(
         let index = 0;
         const first = words.at(0)?.facts.resolution;
         if (first?.static && first.text === '-v') {
-          const destination = words.at(1);
-          if (destination === undefined || !isSingleField(destination.facts)) return;
+          const destination = words.at(1)?.facts;
+          if (destination === undefined || !isSingleField(destination)) return;
+          if (
+            destination.resolution.static &&
+            !isBashBuiltinDestination(destination.resolution.text)
+          )
+            return;
           index = 2;
         } else if (first?.static && first.text.startsWith('-v')) {
+          if (!isBashBuiltinDestination(first.text.slice(2))) return;
           index = 1;
         }
         const option = words.at(index)?.facts.resolution;

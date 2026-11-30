@@ -373,6 +373,23 @@ export const requireTtyGuard = createRule<[RequireTtyGuardOptions?], RequireTtyG
   },
   create(context) {
     const { sourceCode } = context;
+    const dialect = analysisDialect(sourceCode.dialect);
+    const statusNames = new Set(['?']);
+    if (dialect === 'bash') statusNames.add('PIPESTATUS');
+    if (dialect === 'zsh') {
+      statusNames.add('pipestatus');
+      statusNames.add('status');
+    }
+    const readsStatus = (stmt: ShellNode): boolean =>
+      someShellNode(stmt, (part) => {
+        if (part.type === 'ParamExp') {
+          return statusNames.has(part.param?.value ?? '') || (dialect === 'bash' && part.excl);
+        }
+        return (
+          (part.type === 'ArithmExp' || part.type === 'ArithmCmd') &&
+          someShellNode(part, (term) => term.type === 'Lit' && statusNames.has(term.value))
+        );
+      });
     const options = context.options[0];
     // Empty replacements intentionally remove defaults; a set makes overlapping
     // base/additional names one policy without mutating either configured list.
@@ -462,7 +479,7 @@ export const requireTtyGuard = createRule<[RequireTtyGuardOptions?], RequireTtyG
             stmt?.type === 'Stmt' &&
             !stmt.background &&
             !isControlFlowOperand(stmt, sourceCode) &&
-            !someShellNode(stmt, (part) => part.type === 'ParamExp' && part.param?.value === '?') &&
+            !readsStatus(stmt) &&
             !sharesHeredocOpenerLine(stmt, sourceCode.text);
           context.report({
             node,

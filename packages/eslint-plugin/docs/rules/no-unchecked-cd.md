@@ -75,7 +75,8 @@ any other function of the same file, and a `cd` in a file read under another dia
 are reported as usual. `run cd x` is not reported either, as before: `run` is not one of the
 wrappers this rule follows, so the command it sees is `run`.
 
-**Suggestion.** The editor suggestion appends ` || exit` after the command and its redirections. When the rule accounts for `errexit` and a tracked `set` has an unresolved option, the rule withholds the suggestion because `errexit` may already handle failure. The rule also withholds the suggestion when the file can install an `ERR` trap, which `|| exit` can suppress.
+**Suggestion.** The editor suggestion appends ` || exit` after the command and its redirections. When the rule accounts for `errexit` and a tracked `set` has an unresolved option, the rule withholds the suggestion because `errexit` may already handle failure. The rule also withholds the suggestion when a literal or computed command name could invoke
+`trap` with an `ERR` or `ZERR` operand. Adding `|| exit` can suppress an error trap.
 
 <!-- transform: {"kind": "suggestion"} -->
 

@@ -12,7 +12,9 @@ function lint(code: string, names: readonly string[], dialect = 'bash', errexitO
           ? ['error', { wrapper: 'retry' }]
           : name === 'require-strict-mode' && errexitOnly
             ? ['error', { requiredOptions: ['errexit'] }]
-            : 'error',
+            : name === 'no-masked-exit-status' && errexitOnly
+              ? ['error', { onlyWithErrexit: true }]
+              : 'error',
       ]),
     ),
     settings: { sh: { declarationConvention: commentPragma } },
@@ -144,5 +146,86 @@ describe('shell behavior at word-facts rule boundaries', () => {
   it('withholds the source portability edit when readability is unknown', () => {
     const input = 'dir=/dev\nsource "$dir"/null\nprintf \'rc=%s\\n\' "$?"\n';
     expect(lint(input, ['compat/no-source'], 'posix')).toEqual([finding('source')]);
+  });
+});
+
+describe('shell behavior with partial command and argument facts', () => {
+  it('keeps both literal slashes when matching a path-named function', () => {
+    const input =
+      'function /bin/curl { printf \'local-function\\n\'; }\ngap=\n/bin/"$gap"/curl -q -sS file:///dev/null';
+    expect(lint(input, ['no-undeclared-commands', 'require-network-wrapper'])).toEqual([
+      finding('undeclaredCommand'),
+      finding('unwrappedCommand'),
+    ]);
+  });
+
+  it.each(['bash', 'posix', 'zsh', 'mksh'])(
+    'credits errexit after closing an unused descriptor in %s',
+    (dialect) => {
+      const input = "set -e 9<&-\ncd /dev/null\nprintf 'continued\\n'\n";
+      expect(lint(input, ['require-strict-mode', 'no-unchecked-cd'], dialect, true)).toEqual([]);
+    },
+  );
+
+  it('checks masked status after a set that closes a descriptor', () => {
+    const input = "set -e 9<&-\nexport x=$(false)\nprintf 'survived\\n'\n";
+    expect(lint(input, ['no-masked-exit-status'], 'bash', true)).toEqual([
+      finding('maskedExitStatus', 'assignThenExport'),
+    ]);
+  });
+
+  it('credits errexit after Bash closes a multi-digit descriptor', () => {
+    const input = "set -e 10>&-\ncd /dev/null\nprintf 'continued\\n'\n";
+    expect(lint(input, ['require-strict-mode', 'no-unchecked-cd'], 'bash', true)).toEqual([]);
+  });
+
+  it('recognizes test -v when set -- clears the quoted positional arguments', () => {
+    const input =
+      'set --\nunset x; test -v x "$@"; printf \'unset=%s\\n\' "$?"\nx=1; test -v x "$@"; printf \'set=%s\\n\' "$?"';
+    expect(lint(input, ['compat/no-test-v'])).toEqual([finding('testV'), finding('testV')]);
+    expect(lint('set --; set -- trailing; test -v x "$@"', ['compat/no-test-v'])).toEqual([]);
+    expect(
+      lint('trap \'set -- trailing\' DEBUG; set --; test -v x "$@"', ['compat/no-test-v']),
+    ).toEqual([]);
+  });
+
+  it('recognizes a leading test -v before several unresolved single fields', () => {
+    const input =
+      'x=1 y=\ntest -v x -o "$y" -o "$y"; printf \'set=%s\\n\' "$?"\nunset x\ntest -v x -o "$y" -o "$y"; printf \'unset=%s\\n\' "$?"';
+    expect(lint(input, ['compat/no-test-v'])).toEqual([finding('testV'), finding('testV')]);
+  });
+
+  it.each(['-p1 -n', '-p 1 -n', '-n!', '-n -p1'])('ignores rejected wait options %s', (args) => {
+    expect(lint(`wait ${args}`, ['compat/no-wait-n'])).toEqual([]);
+  });
+
+  it.each(['-v1', '-v 1'])('ignores printf time formats after rejected destination %s', (args) => {
+    expect(lint(`printf ${args} '%n%(%F)T' seen 0`, ['compat/no-printf-time-format'])).toEqual([]);
+  });
+
+  it('preserves PIPESTATUS observed in a TTY guard candidate’s redirection', () => {
+    const input =
+      'false\nread -t .01 answer 3<<<"$(printf \'previous=%s\\n\' "${PIPESTATUS[0]}" >&2)"\nprintf \'read=%s\\n\' "$?"';
+    expect(lint(input, ['require-tty-guard'])).toEqual([finding('unguardedInteractive')]);
+  });
+
+  it('preserves PIPESTATUS observed through arithmetic in a TTY guard candidate', () => {
+    const input =
+      'false\nread -t .01 answer 3<<<"$(printf \'previous=%s\\n\' "$((PIPESTATUS))" >&2)"';
+    expect(lint(input, ['require-tty-guard'])).toEqual([finding('unguardedInteractive')]);
+  });
+
+  it('only reports a mksh coprocess read when a coprocess can supply input', () => {
+    const setup = 'f() { read -p answer; }; ';
+    const run = 'f; print -r -- "global:${answer-unset}"';
+    expect(lint(setup + run, ['prefer-local'], 'mksh')).toEqual([]);
+    expect(lint(setup + 'print ready |&\n' + run, ['prefer-local'], 'mksh')).toEqual([
+      finding('preferLocal'),
+    ]);
+  });
+
+  it('preserves the ERR trap installed through a computed command name', () => {
+    const input = 't=trap; "$t" \'printf "ERR\\n" >&2\' ERR\ncd /dev/null';
+    expect(lint(input, ['no-unchecked-cd'])).toEqual([finding('uncheckedCd')]);
   });
 });

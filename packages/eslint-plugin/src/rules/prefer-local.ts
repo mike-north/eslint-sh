@@ -40,7 +40,7 @@
  */
 import { resolveWordTextAtPosition } from '../language/word-resolution.js';
 import type { ShellNode, ShellNodeOf } from '../language/syntax-view.js';
-import { childNodes, walkShell } from '../language/syntax-view.js';
+import { childNodes, someShellNode, walkShell } from '../language/syntax-view.js';
 import type { ShellSourceCode } from '../language/shell-source-code.js';
 import { createRule } from './create-rule.js';
 import { compileUserPattern } from './user-pattern.js';
@@ -103,7 +103,11 @@ interface Binding {
  * the rest of the cluster, or else the next word. `-a`'s array name is an
  * ordinary target word. Words that are not static are not guessed at.
  */
-function readTargets(args: readonly ShellNodeOf<'Word'>[], sourceCode: ShellSourceCode): Binding[] {
+function readTargets(
+  args: readonly ShellNodeOf<'Word'>[],
+  sourceCode: ShellSourceCode,
+  canReadCoprocess: boolean,
+): Binding[] {
   const targets: Binding[] = [];
   let optionsEnded = false;
   let nextIsOptionArgument = false;
@@ -123,6 +127,7 @@ function readTargets(args: readonly ShellNodeOf<'Word'>[], sourceCode: ShellSour
         const letter = text.charAt(index);
         const coprocess =
           letter === 'p' && (sourceCode.dialect === 'zsh' || sourceCode.dialect === 'mksh');
+        if (coprocess && !canReadCoprocess) return [];
         if (!coprocess && READ_OPTIONS_WITH_ARGUMENT.has(letter)) {
           nextIsOptionArgument = index === text.length - 1;
           break;
@@ -140,7 +145,11 @@ function readTargets(args: readonly ShellNodeOf<'Word'>[], sourceCode: ShellSour
  * `declare`/`typeset` with a `-g` flag, and every non-scoped declaration
  * (`export`, `readonly`), bind their names as intentional globals.
  */
-function bindingsOf(node: ShellNode, sourceCode: ShellSourceCode): Binding[] {
+function bindingsOf(
+  node: ShellNode,
+  sourceCode: ShellSourceCode,
+  canReadCoprocess: boolean,
+): Binding[] {
   if (node.type === 'ForClause') {
     const { loop } = node;
     if (loop?.type !== 'WordIter' || loop.name === undefined) return [];
@@ -154,7 +163,9 @@ function bindingsOf(node: ShellNode, sourceCode: ShellSourceCode): Binding[] {
           : [{ name: assign.name.value, kind: 'assign' as const, node: assign }],
       );
     }
-    return sourceCode.getCommandName(node) === 'read' ? readTargets(node.args, sourceCode) : [];
+    return sourceCode.getCommandName(node) === 'read'
+      ? readTargets(node.args, sourceCode, canReadCoprocess)
+      : [];
   }
   if (node.type === 'DeclClause') {
     const variant = node.variant?.value;
@@ -216,7 +227,12 @@ function enablesLastpipe(root: ShellNode, sourceCode: ShellSourceCode): boolean 
  * Pipeline elements run in subshells, so only the last element of a pipeline
  * is entered, and only when `lastpipe` is enabled.
  */
-function scopeBindings(root: ShellNode, sourceCode: ShellSourceCode, lastpipe: boolean): Binding[] {
+function scopeBindings(
+  root: ShellNode,
+  sourceCode: ShellSourceCode,
+  lastpipe: boolean,
+  canReadCoprocess: boolean,
+): Binding[] {
   const found: Binding[] = [];
   // Pre-order with an explicit stack: children are pushed in reverse so they pop in source order.
   const pending: ShellNode[] = [root];
@@ -227,7 +243,7 @@ function scopeBindings(root: ShellNode, sourceCode: ShellSourceCode, lastpipe: b
       if (lastpipe && node.y !== undefined) pending.push(node.y);
       continue;
     }
-    found.push(...bindingsOf(node, sourceCode));
+    found.push(...bindingsOf(node, sourceCode, canReadCoprocess));
     const children = childNodes(node);
     for (let index = children.length - 1; index >= 0; index--) pending.push(children[index]);
   }
@@ -275,6 +291,14 @@ const preferLocal = createRule<[PreferLocalOptions], 'preferLocal'>({
     if (sourceCode.dialect === 'posix') return {};
 
     const lastpipe = enablesLastpipe(sourceCode.ast, sourceCode);
+    // A fresh mksh has no coprocess. Opaque shell code can still start one.
+    const canReadCoprocess =
+      sourceCode.dialect !== 'mksh' ||
+      someShellNode(sourceCode.ast, (node) => node.type === 'Stmt' && node.coprocess) ||
+      sourceCode.getCommandInventory().commands.some((site) => {
+        const { effective } = site.resolveInvokedCommand();
+        return !effective.static || ['.', 'source', 'eval'].includes(effective.text);
+      });
 
     // Names assigned or declared outside every function, with where each
     // binding ends: assigned before a function is defined, they are globals
@@ -283,7 +307,9 @@ const preferLocal = createRule<[PreferLocalOptions], 'preferLocal'>({
     let topLevelCollected = false;
     const topLevelBefore = (position: number): ReadonlySet<string> => {
       if (!topLevelCollected) {
-        topLevelBindings.push(...scopeBindings(sourceCode.ast, sourceCode, lastpipe));
+        topLevelBindings.push(
+          ...scopeBindings(sourceCode.ast, sourceCode, lastpipe, canReadCoprocess),
+        );
         topLevelCollected = true;
       }
       return new Set(
@@ -299,7 +325,7 @@ const preferLocal = createRule<[PreferLocalOptions], 'preferLocal'>({
         const global = topLevelBefore(func.range[0]);
         const declared = new Set<string>();
         const functionName = func.name?.value ?? '';
-        for (const binding of scopeBindings(body, sourceCode, lastpipe)) {
+        for (const binding of scopeBindings(body, sourceCode, lastpipe, canReadCoprocess)) {
           const { name } = binding;
           if (binding.kind !== 'assign') {
             declared.add(name);
