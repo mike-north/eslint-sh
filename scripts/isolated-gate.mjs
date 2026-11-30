@@ -7,7 +7,7 @@
  * script created whose run has ended without cleaning up are pruned from the parent.
  */
 import { spawn } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import {
   accessSync,
   chmodSync,
@@ -45,7 +45,7 @@ const pendingOwnerMarker = `${ownerMarker}.tmp`;
  * copies older than this, far longer than any gate run takes, so it never needs to decide
  * whether a run is still alive.
  */
-export const staleAfterMs = 24 * 60 * 60 * 1000;
+export const staleAfterMs = 7 * 24 * 60 * 60 * 1000;
 const useProcessGroups = process.platform !== 'win32';
 
 /** A new owner record for a run starting now. */
@@ -61,9 +61,8 @@ export function writeOwner(work, owner) {
   return owner;
 }
 
-/** Read a work directory's owner record, or null when it is missing, not a plain file, or malformed. */
-export function readOwner(work) {
-  const path = join(work, ownerMarker);
+/** Parse an owner record file, or null when it is missing, not a plain file, or malformed. */
+function parseOwnerFile(path) {
   try {
     if (!lstatSync(path).isFile()) return null;
     const owner = JSON.parse(readFileSync(path, 'utf8'));
@@ -74,14 +73,39 @@ export function readOwner(work) {
   return null;
 }
 
-/** Whether `path` holds only a pending owner record: a run killed while writing its first record. */
-function onlyPendingOwner(path) {
+/** Read a work directory's owner record, or null when it has none. */
+export function readOwner(work) {
+  return parseOwnerFile(join(work, ownerMarker));
+}
+
+/** A name `mkdtemp` gives a work directory: the prefix and exactly six generated characters. */
+const workName = /^eslint-sh-gate-[A-Za-z0-9]{6}$/u;
+
+/** A fresh name in the work directory shape, used to claim a directory before removing it. */
+function claimName() {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+  return workPrefix + Array.from(randomBytes(6), (byte) => alphabet[byte % 62]).join('');
+}
+
+/**
+ * Decide whether a work directory was left by a gate run that ended more than `staleAfterMs`
+ * before `now`. Returns 'stale', 'recent', or 'unowned' (not provably created by this script).
+ */
+function classifyWorkDirectory(path, now) {
+  const stat = lstatSync(path);
+  if (!stat.isDirectory()) return 'unowned';
   const entries = readdirSync(path);
-  return (
-    entries.length === 1 &&
-    entries[0] === pendingOwnerMarker &&
-    lstatSync(join(path, pendingOwnerMarker)).isFile()
-  );
+  // A run killed while writing its first record leaves only the pending record.
+  const owner =
+    readOwner(path) ??
+    (entries.length === 1 && entries[0] === pendingOwnerMarker
+      ? parseOwnerFile(join(path, pendingOwnerMarker))
+      : null);
+  if (owner) return !owner.kept && now - owner.createdAt >= staleAfterMs ? 'stale' : 'recent';
+  // A run killed before its first record, or between deleting its record and its directory,
+  // leaves an empty directory; `rmdir` cannot remove anything else.
+  if (entries.length === 0) return now - stat.mtimeMs >= staleAfterMs ? 'stale' : 'recent';
+  return 'unowned';
 }
 
 /** Give the owner write and search permission on every directory in a tree, without following links. */
@@ -113,14 +137,18 @@ export function removeWorkDirectory(work) {
 
 /**
  * Remove gate work directories in `parent` left by runs that were killed before they could
- * clean up. A directory is removed only when it carries this script's owner record, the record
- * does not say `--keep`, and the run started more than `staleAfterMs` ago; or when it holds
- * nothing but a pending record older than that. Other directories with a matching name (older
- * gate versions, anything else) are reported and left alone.
+ * clean up. Only names in the exact `mkdtemp` shape are considered. Such a directory is removed
+ * when its owner record (or, for a run killed while writing it, its pending record) does not
+ * say `--keep` and the run started more than `staleAfterMs` ago, or when it is empty and was
+ * last changed that long ago. Other directories are reported and left alone.
+ *
+ * The cutoff is a week, far longer than any gate run. A run whose machine is suspended for
+ * longer than that can lose its disposable copy and fail; a contributor's own work is never in
+ * that copy.
  *
  * Removal is best effort against a hostile parent: the directory is claimed by renaming it and
- * re-checking its record, but a process that can rename entries in the parent (in a sticky
- * temp directory, only the same user) could still swap it after that check.
+ * re-checking it, but a process that can rename entries in the parent (in a sticky temp
+ * directory, only the same user) could still swap it after that check.
  */
 export function pruneStaleWorkDirectories(parent, { now = Date.now(), log = console.log } = {}) {
   let entries;
@@ -131,27 +159,16 @@ export function pruneStaleWorkDirectories(parent, { now = Date.now(), log = cons
   }
   const removed = [];
   let unowned = 0;
-  const isStale = (path) => {
-    const owner = readOwner(path);
-    if (owner) return !owner.kept && now - owner.createdAt >= staleAfterMs;
-    return (
-      onlyPendingOwner(path) &&
-      now - lstatSync(join(path, pendingOwnerMarker)).mtimeMs >= staleAfterMs
-    );
-  };
   for (const name of entries) {
-    if (!name.startsWith(workPrefix)) continue;
+    if (!workName.test(name)) continue;
     const path = join(parent, name);
     try {
-      if (!lstatSync(path).isDirectory()) continue;
-      if (!readOwner(path) && !onlyPendingOwner(path)) {
-        unowned++;
-        continue;
-      }
-      if (!isStale(path)) continue;
-      const claimed = join(parent, `${workPrefix}prune-${randomUUID()}`);
+      const kind = classifyWorkDirectory(path, now);
+      if (kind === 'unowned' && lstatSync(path).isDirectory()) unowned++;
+      if (kind !== 'stale') continue;
+      const claimed = join(parent, claimName());
       renameSync(path, claimed);
-      if (!isStale(claimed)) {
+      if (classifyWorkDirectory(claimed, now) !== 'stale') {
         renameSync(claimed, path);
         continue;
       }
@@ -219,6 +236,9 @@ export function normalizeEnvironment(source, copy, temp) {
     ),
   );
   env.NX_DAEMON = 'false';
+  // Isolated plugin workers run in their own process groups, beyond the reach of the signals
+  // the gate forwards to a step, and can outlive the copy they write into.
+  env.NX_ISOLATE_PLUGINS = 'false';
   env.NX_SKIP_NX_CACHE = 'true';
   env.NX_WORKSPACE_DATA_DIRECTORY = join(copy, '.nx', 'workspace-data');
   env.NX_CACHE_DIRECTORY = join(copy, '.nx', 'cache');

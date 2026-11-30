@@ -41,6 +41,7 @@ function runGateWithFailingPnpm(root, parent, extra = []) {
   mkdirSync(bin, { recursive: true });
   writeFileSync(join(bin, 'pnpm'), `#!${process.execPath}\nprocess.exit(1);\n`, { mode: 0o755 });
   return spawnSync(process.execPath, [gateScript, '--parent', parent, ...extra], {
+    timeout: 30_000,
     env: {
       ...process.env,
       PATH: [bin, dirname(process.execPath), '/usr/bin', '/bin'].join(delimiter),
@@ -72,7 +73,7 @@ function alive(pid) {
  * Start the gate with a pnpm step that spawns a sleeping worker, and wait until the worker
  * runs. Teardown is registered first, so a failed start never leaves processes behind.
  */
-async function startGateWithSleepingStep(t, root, parent) {
+async function startGateWithSleepingStep(t, root, parent, { ignoreTerm = false } = {}) {
   const bin = join(root, 'sleeping-bin');
   const workerFile = join(root, 'worker-pid');
   mkdirSync(bin, { recursive: true });
@@ -80,6 +81,7 @@ async function startGateWithSleepingStep(t, root, parent) {
     join(bin, 'pnpm'),
     `#!${process.execPath}
 const { spawn } = require('node:child_process');
+${ignoreTerm ? "process.on('SIGTERM', () => {});" : ''}
 const worker = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60_000)'], { stdio: 'ignore' });
 require('node:fs').writeFileSync(${JSON.stringify(workerFile)}, process.pid + ' ' + worker.pid);
 setTimeout(() => {}, 60_000);
@@ -205,6 +207,7 @@ test('removes ambient color and Nx settings while preserving useful environment'
   for (const name of ['TMPDIR', 'TMP', 'TEMP']) assert.equal(env[name], '/work/tmp');
   assert.equal(env.NX_DAEMON, 'false');
   assert.equal(env.NX_SKIP_NX_CACHE, 'true');
+  assert.equal(env.NX_ISOLATE_PLUGINS, 'false');
   assert.equal(env.NX_CACHE_DIRECTORY, '/copy/.nx/cache');
   assert.equal(env.NX_WORKSPACE_DATA_DIRECTORY, '/copy/.nx/workspace-data');
 });
@@ -246,6 +249,7 @@ test('keeps a failed work directory with --keep and gives children a clean temp 
   );
   const script = fileURLToPath(new URL('./isolated-gate.mjs', import.meta.url));
   const result = spawnSync(process.execPath, [script, '--parent', parent, '--keep'], {
+    timeout: 30_000,
     env: {
       ...process.env,
       GIT_CONFIG_GLOBAL: globalConfig,
@@ -281,11 +285,12 @@ test('removes a failed work directory without --keep', (t) => {
   assert.deepEqual(readdirSync(parent), []);
 });
 
-test('prunes only old, unkept directories that carry an owner record', (t) => {
+test('prunes only old, unkept work directories this script created', (t) => {
   const parent = mkdtempSync(join(tmpdir(), 'gate-prune-'));
   t.after(() => rmSync(parent, { recursive: true, force: true }));
   const now = Date.now();
   const old = now - staleAfterMs - 1000;
+  const oldSeconds = old / 1000;
   const make = (name, { createdAt = old, keep = false, owner = true } = {}) => {
     const path = join(parent, name);
     mkdirSync(join(path, 'repo', 'deep'), { recursive: true });
@@ -293,39 +298,48 @@ test('prunes only old, unkept directories that carry an owner record', (t) => {
     if (owner) writeOwner(path, newOwner({ keep, now: createdAt }));
     return path;
   };
-  const stale = make('eslint-sh-gate-stale');
-  make('eslint-sh-gate-fresh', { createdAt: now - 1000 });
-  make('eslint-sh-gate-kept', { keep: true });
-  make('eslint-sh-gate-legacy', { owner: false });
+  const pending = (name, content) => {
+    const path = join(parent, name);
+    mkdirSync(path);
+    writeFileSync(join(path, `${ownerMarker}.tmp`), content);
+    return path;
+  };
+  const stale = make('eslint-sh-gate-Stale1');
+  make('eslint-sh-gate-Fresh1', { createdAt: now - 1000 });
+  make('eslint-sh-gate-Kept01', { keep: true });
+  make('eslint-sh-gate-Legacy', { owner: false });
+  make('eslint-sh-gate-Stale1-backup');
   make('unrelated-dir');
-  mkdirSync(join(parent, 'eslint-sh-gate-forged'));
-  writeFileSync(join(parent, 'eslint-sh-gate-forged', ownerMarker), 'not json');
-  mkdirSync(join(parent, 'eslint-sh-gate-empty'));
-  const pending = join(parent, 'eslint-sh-gate-pending');
-  mkdirSync(pending);
-  writeFileSync(join(pending, `${ownerMarker}.tmp`), '{');
-  const oldSeconds = old / 1000;
-  utimesSync(join(pending, `${ownerMarker}.tmp`), oldSeconds, oldSeconds);
-  const freshPending = join(parent, 'eslint-sh-gate-pending-fresh');
-  mkdirSync(freshPending);
-  writeFileSync(join(freshPending, `${ownerMarker}.tmp`), '{');
-  writeFileSync(join(parent, 'eslint-sh-gate-file'), '');
-  symlinkSync(stale, join(parent, 'eslint-sh-gate-link'));
+  mkdirSync(join(parent, 'eslint-sh-gate-Forged'));
+  writeFileSync(join(parent, 'eslint-sh-gate-Forged', ownerMarker), 'not json');
+  const pendingStale = pending('eslint-sh-gate-Pend01', JSON.stringify(newOwner({ now: old })));
+  pending('eslint-sh-gate-Pend02', JSON.stringify(newOwner({ keep: true, now: old })));
+  pending('eslint-sh-gate-Pend03', 'arbitrary text');
+  pending('eslint-sh-gate-Pend04', JSON.stringify(newOwner()));
+  const emptyOld = join(parent, 'eslint-sh-gate-Empty1');
+  mkdirSync(emptyOld);
+  utimesSync(emptyOld, oldSeconds, oldSeconds);
+  mkdirSync(join(parent, 'eslint-sh-gate-Empty2'));
+  writeFileSync(join(parent, 'eslint-sh-gate-File01'), '');
+  symlinkSync(stale, join(parent, 'eslint-sh-gate-Link01'));
   const logs = [];
   const removed = pruneStaleWorkDirectories(parent, { now, log: (message) => logs.push(message) });
-  assert.deepEqual(removed.sort(), [pending, stale].sort());
+  assert.deepEqual(removed.sort(), [emptyOld, pendingStale, stale].sort());
   assert.deepEqual(readdirSync(parent).sort(), [
-    'eslint-sh-gate-empty',
-    'eslint-sh-gate-file',
-    'eslint-sh-gate-forged',
-    'eslint-sh-gate-fresh',
-    'eslint-sh-gate-kept',
-    'eslint-sh-gate-legacy',
-    'eslint-sh-gate-link',
-    'eslint-sh-gate-pending-fresh',
+    'eslint-sh-gate-Empty2',
+    'eslint-sh-gate-File01',
+    'eslint-sh-gate-Forged',
+    'eslint-sh-gate-Fresh1',
+    'eslint-sh-gate-Kept01',
+    'eslint-sh-gate-Legacy',
+    'eslint-sh-gate-Link01',
+    'eslint-sh-gate-Pend02',
+    'eslint-sh-gate-Pend03',
+    'eslint-sh-gate-Pend04',
+    'eslint-sh-gate-Stale1-backup',
     'unrelated-dir',
   ]);
-  assert.match(logs.join('\n'), /Pruned 2 stale/u);
+  assert.match(logs.join('\n'), /Pruned 3 stale/u);
   assert.match(logs.join('\n'), /Left 3 .*without an owner record/u);
   assert.deepEqual(pruneStaleWorkDirectories(join(parent, 'missing')), []);
 });
@@ -372,12 +386,24 @@ test('a SIGTERM to the gate alone stops the whole step and removes the work dire
   assert.deepEqual(readdirSync(parent), []);
 });
 
+test('kills a step that ignores the forwarded signal', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'gate-escalate-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const parent = join(root, 'clean');
+  mkdirSync(parent);
+  const gate = await startGateWithSleepingStep(t, root, parent, { ignoreTerm: true });
+  gate.child.kill('SIGTERM');
+  assert.equal(await exitOf(gate.child, 30_000), 143, gate.output);
+  assert.equal(alive(-gate.stepPid), false);
+  assert.deepEqual(readdirSync(parent), []);
+});
+
 test('explains an invalid copy parent', () => {
   const script = fileURLToPath(new URL('./isolated-gate.mjs', import.meta.url));
   const result = spawnSync(
     process.execPath,
     [script, '--parent', join(tmpdir(), 'missing-gate-parent', 'nope')],
-    { encoding: 'utf8' },
+    { encoding: 'utf8', timeout: 30_000 },
   );
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /copy parent.*existing directory.*--parent/iu);
@@ -393,7 +419,11 @@ test('a blocked default parent names the marker and suggests a clean parent', (t
   const env = { ...process.env, TMPDIR: temp, TMP: temp, TEMP: temp };
   delete env.ISOLATED_GATE_PARENT;
   const script = fileURLToPath(new URL('./isolated-gate.mjs', import.meta.url));
-  const result = spawnSync(process.execPath, [script], { env, encoding: 'utf8' });
+  const result = spawnSync(process.execPath, [script], {
+    env,
+    encoding: 'utf8',
+    timeout: 30_000,
+  });
   assert.notEqual(result.status, 0);
   assert.ok(result.stderr.includes(realpathSync(marker)));
   assert.match(result.stderr, /--parent/u);
