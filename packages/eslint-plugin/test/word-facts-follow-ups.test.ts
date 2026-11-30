@@ -148,8 +148,18 @@ describe('#380 require-tty-guard reports Zsh read -q despite redirected stdin', 
   });
 
   it.each([
+    // A guard would turn the operand error into success.
+    ['-q reading stdin selected with -u', 'read -Aq -u0 a b'],
+    ['a coprocess descriptor replaced by a later -u0', 'read -q -up -u0 answer'],
+  ])('reports %s without a suggestion', (_, input) => {
+    expect(lint(input, 'require-tty-guard', 'zsh')).toEqual([finding('unguardedInteractive')]);
+  });
+
+  it.each([
     ['an explicit descriptor', 'read -k1 -q -u 3 answer 3<<<ready'],
     ['descriptor 0 selected with -u', 'read -k1 -q -u0 answer <<<ready'],
+    ['a coprocess descriptor selected last', 'read -q -u0 -up answer'],
+    ['the coprocess flag before -u0', 'read -q -p -u0 answer'],
   ])('stays quiet for %s', (_, input) => {
     expect(lint(input, 'require-tty-guard', 'zsh')).toEqual([]);
   });
@@ -166,7 +176,14 @@ describe('#380 require-tty-guard reports Zsh read -q despite redirected stdin', 
       },
     );
 
+    it('read -Aq -u0 fails on its operands', () => {
+      const result = run(DETACHED_ZSH, 'read -Aq -u0 a b <<<y' + PRINT);
+      expect(result.stdout).toBe('rc=1 <>\n');
+      expect(result.stderr).toContain('only one array argument allowed');
+    });
+
     it.each([
+      ['read -q -up -u0 answer <<<y', 'rc=0 <y>\n'],
       ['read -k1 -q -u 3 answer 3<<<y', 'rc=0 <y>\n'],
       ['read -k1 -q -u0 answer <<<ready', 'rc=1 <n>\n'],
     ])('%s reads the descriptor', (input, stdout) => {
@@ -176,22 +193,24 @@ describe('#380 require-tty-guard reports Zsh read -q despite redirected stdin', 
 });
 
 describe('#381 compat/no-test-v leaves a test Bash rejects unreported', () => {
-  it.each([
-    'test -v name trailing',
-    '[ -v name trailing ]',
-    'test ! -v name trailing',
-    'test -v name trailing extra',
-    'test -v x -a -n y z',
-  ])('%s', (input) => {
-    expect(lint(input, 'compat/no-test-v')).toEqual([]);
-  });
-
-  it.each(['test -v name', '[ -v name ]', 'test ! -v name', 'test -v x -a -n y'])(
-    'still reports %s',
+  it.each(['test -v name trailing', '[ -v name trailing ]', 'test ! -v name trailing'])(
+    '%s',
     (input) => {
-      expect(lint(input, 'compat/no-test-v')).toEqual([finding('testV')]);
+      expect(lint(input, 'compat/no-test-v')).toEqual([]);
     },
   );
+
+  it.each([
+    'test -v name',
+    '[ -v name ]',
+    'test ! -v name',
+    'test -v x -a -n y',
+    // Bash evaluates the expression before rejecting the leftover arguments.
+    'test -v name trailing extra',
+    'test -v x -a -n y z',
+  ])('still reports %s', (input) => {
+    expect(lint(input, 'compat/no-test-v')).toEqual([finding('testV')]);
+  });
 
   describe.skipIf(!HAS_BASH)('under Bash', () => {
     it.each([
@@ -203,6 +222,12 @@ describe('#381 compat/no-test-v leaves a test Bash rejects unreported', () => {
       const result = run(BASH, `${input}; printf 'rc=%s\\n' "$?"`);
       expect(result.stdout).toBe('rc=2\n');
       expect(result.stderr).toContain(message);
+    });
+
+    it('evaluates -v before rejecting leftover arguments', () => {
+      const script =
+        'RANDOM=123; test -v RANDOM trailing extra; a=$RANDOM; RANDOM=123; b=$RANDOM; c=$RANDOM; [ "$a" = "$c" ] && [ "$a" != "$b" ] && echo consumed';
+      expect(run(BASH, script).stdout).toBe('consumed\n');
     });
 
     it('a valid four-argument test runs', () => {
@@ -221,6 +246,7 @@ describe('#382 compat/no-printf-time-format reads past an expanded attached dest
     ['the issue fixture', ISSUE],
     ['a literal attached destination', `printf -vstamp '%(%F)T' 0`],
     ['an expanded name after a literal prefix', `x=amp; printf "-vst$x" '%(%F)T' 0`],
+    ['an expanded array destination', `i=1; printf "-va[$i]" '%(%F)T' 0`],
   ])('reports %s', (_, input) => {
     expect(lint(input, 'compat/no-printf-time-format')).toEqual([finding('printfTime')]);
   });
@@ -261,6 +287,8 @@ describe('#384 rejected array destinations stop printf -v and wait -p', () => {
     `a=(); printf -v 'a[1]' '%(%F)T' 0`,
     `declare -A a; printf -v 'a["k"]' '%(%F)T' 0`,
     `printf -v 'a[$i]' '%(%F)T' 0`,
+    `b=(1); printf -v 'a[b[0]]' '%(%F)T' 0`,
+    `printf -v 'a[$(echo 1)]' '%(%F)T' 0`,
   ])('printf still reports %s', (input) => {
     expect(lint(input, 'compat/no-printf-time-format')).toEqual([finding('printfTime')]);
   });
@@ -268,6 +296,9 @@ describe('#384 rejected array destinations stop printf -v and wait -p', () => {
   it('wait follows the same destination rule', () => {
     expect(lint(`sleep 0 & wait -n -p 'a[1][2]'`, 'compat/no-wait-n')).toEqual([]);
     expect(lint(`sleep 0 & wait -n -p 'a[1]'`, 'compat/no-wait-n')).toEqual([finding('waitNext')]);
+    expect(lint(`sleep 0 & wait -n -p 'a[b[0]]'`, 'compat/no-wait-n')).toEqual([
+      finding('waitNext'),
+    ]);
   });
 
   describe.skipIf(!HAS_BASH)('under Bash', () => {
@@ -278,6 +309,15 @@ describe('#384 rejected array destinations stop printf -v and wait -p', () => {
       );
       expect(result.stdout).toBe('rc=2 seen=<unset>\n');
       expect(result.stderr).toContain('not a valid identifier');
+    });
+
+    it('printf accepts a nested subscript and an expanded array destination', () => {
+      expect(
+        run(
+          BASH,
+          `b=(1); printf -v 'a[b[0]]' '%(%F)T' 0; i=2; printf "-va[$i]" '%(%F)T' 0; printf '<%s>\\n' "\${a[@]}"`,
+        ),
+      ).toMatchObject({ stdout: '<1970-01-01>\n<1970-01-01>\n', stderr: '' });
     });
 
     it('printf -v a[1] evaluates the format', () => {

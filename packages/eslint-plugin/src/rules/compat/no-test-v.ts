@@ -397,8 +397,9 @@ function variableTestIndices(argv: readonly string[]): number[] {
       return true;
     };
     // Arguments left over after a complete expression are Bash's "too many
-    // arguments" error, so no operator in the list takes effect.
-    if (or() && pos < argv.length) found.length = 0;
+    // arguments" error, raised only after the expression has been evaluated,
+    // so a `-v` in it has already run.
+    or();
   }
 
   switch (argv.length) {

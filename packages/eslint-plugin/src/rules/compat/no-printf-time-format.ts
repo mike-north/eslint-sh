@@ -114,13 +114,16 @@ export const noPrintfTimeFormat = createCompatRule<NoPrintfTimeFormatMessageId>(
           // An expanded word with a literal `-v` prefix is an attached
           // destination: Bash takes the rest of the field as the variable
           // name. Expect the format next only when the known edges can
-          // belong to a plain variable name.
+          // belong to a variable name or an array member.
           const facts = words[0].facts;
+          const name = facts.knownPrefix.slice(2);
           if (
             isSingleField(facts) &&
             facts.knownPrefix.startsWith('-v') &&
-            /^(?:[A-Za-z_][A-Za-z0-9_]*)?$/u.test(facts.knownPrefix.slice(2)) &&
-            /^[A-Za-z0-9_]*$/u.test(facts.knownSuffix)
+            ((/^(?:[A-Za-z_][A-Za-z0-9_]*)?$/u.test(name) &&
+              /^[A-Za-z0-9_]*$/u.test(facts.knownSuffix)) ||
+              (/^(?:[A-Za-z_][A-Za-z0-9_]*)?(?:\[|$)/u.test(name) &&
+                facts.knownSuffix.endsWith(']')))
           )
             index = 1;
         }
