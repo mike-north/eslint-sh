@@ -21,7 +21,10 @@ import type { WrapperSpec } from 'sh-analysis';
 
 import { resolveTransparentWrappers } from '../resolve-transparent-wrappers.js';
 import { BUILTIN_WRAPPER } from '../transparent-wrappers.js';
-import { isBashBuiltinDestination } from './bash-builtin-destination.js';
+import {
+  canStartBashBuiltinDestination,
+  isBashBuiltinDestination,
+} from './bash-builtin-destination.js';
 import { createCompatRule } from './create-compat-rule.js';
 
 /**
@@ -122,8 +125,7 @@ export const noPrintfTimeFormat = createCompatRule<NoPrintfTimeFormatMessageId>(
             facts.knownPrefix.startsWith('-v') &&
             ((/^(?:[A-Za-z_][A-Za-z0-9_]*)?$/u.test(name) &&
               /^[A-Za-z0-9_]*$/u.test(facts.knownSuffix)) ||
-              (/^(?:[A-Za-z_][A-Za-z0-9_]*)?(?:\[|$)/u.test(name) &&
-                facts.knownSuffix.endsWith(']')))
+              (canStartBashBuiltinDestination(name) && facts.knownSuffix.endsWith(']')))
           )
             index = 1;
         }

@@ -279,6 +279,8 @@ describe('#384 rejected array destinations stop printf -v and wait -p', () => {
     ['the issue fixture', `a=(); printf -v 'a[1][2]' '%n%(%F)T' seen 0`],
     ['an unterminated quote in the subscript', `printf -v 'a["1]' '%(%F)T' 0`],
     ['an attached nested subscript', `printf '-va[1][2]' '%(%F)T' 0`],
+    ['an expanded second subscript', `i=2; printf "-va[1][$i]" '%n%(%F)T' seen 0`],
+    ['an unclosed subscript with an expansion', `i=1; printf -v 'a[\${i}' '%n%(%F)T' seen 0`],
   ])('printf stays quiet for %s', (_, input) => {
     expect(lint(input, 'compat/no-printf-time-format')).toEqual([]);
   });
@@ -295,6 +297,7 @@ describe('#384 rejected array destinations stop printf -v and wait -p', () => {
 
   it('wait follows the same destination rule', () => {
     expect(lint(`sleep 0 & wait -n -p 'a[1][2]'`, 'compat/no-wait-n')).toEqual([]);
+    expect(lint(`sleep 0 & wait -n -p 'a[\${i}'`, 'compat/no-wait-n')).toEqual([]);
     expect(lint(`sleep 0 & wait -n -p 'a[1]'`, 'compat/no-wait-n')).toEqual([finding('waitNext')]);
     expect(lint(`sleep 0 & wait -n -p 'a[b[0]]'`, 'compat/no-wait-n')).toEqual([
       finding('waitNext'),
@@ -302,14 +305,17 @@ describe('#384 rejected array destinations stop printf -v and wait -p', () => {
   });
 
   describe.skipIf(!HAS_BASH)('under Bash', () => {
-    it.each([`'a[1][2]'`, `'a["1]'`])('printf -v %s fails before the format', (destination) => {
-      const result = run(
-        BASH,
-        `a=(); printf -v ${destination} '%n%(%F)T' seen 0; printf 'rc=%s seen=<%s>\\n' "$?" "\${seen-unset}"`,
-      );
-      expect(result.stdout).toBe('rc=2 seen=<unset>\n');
-      expect(result.stderr).toContain('not a valid identifier');
-    });
+    it.each([`-v 'a[1][2]'`, `-v 'a["1]'`, `-v 'a[\${i}'`, `"-va[1][$i]"`])(
+      'printf -v %s fails before the format',
+      (destination) => {
+        const result = run(
+          BASH,
+          `a=(); i=2; printf ${destination} '%n%(%F)T' seen 0; printf 'rc=%s seen=<%s>\\n' "$?" "\${seen-unset}"`,
+        );
+        expect(result.stdout).toBe('rc=2 seen=<unset>\n');
+        expect(result.stderr).toContain('not a valid identifier');
+      },
+    );
 
     it('printf accepts a nested subscript and an expanded array destination', () => {
       expect(
