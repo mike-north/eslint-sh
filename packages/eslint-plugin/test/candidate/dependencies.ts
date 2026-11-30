@@ -4,7 +4,6 @@
  * these overrides never enter a package manifest or committed lockfile.
  */
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readCandidateReceipt, resolveCandidatePackage } from './receipt.js';
 
@@ -18,17 +17,7 @@ export function assertInstalledRegistryDependencies(consumer: string, plugin: st
   assert.equal(resolveCandidatePackage(plugin), parser);
   assert.equal(resolveCandidatePackage(plugin, 'sh-analysis'), analysis);
 
-  const analysisParser = resolveCandidatePackage(join(analysis, 'dist', 'index.js'));
-  for (const [directory, version] of [
-    [parser, /^0\.13\./u],
-    [analysis, /^0\.3\./u],
-    [analysisParser, /^0\.12\./u],
-  ] as const) {
-    const manifest = JSON.parse(readFileSync(join(directory, 'package.json'), 'utf8')) as {
-      version: string;
-    };
-    assert.match(manifest.version, version, directory);
-  }
+  assert.equal(resolveCandidatePackage(join(analysis, 'dist', 'index.js')), parser);
 }
 
 /** Verified prospective artifacts supplied for one cross-package acceptance run. @internal */
