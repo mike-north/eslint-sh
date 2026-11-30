@@ -58,7 +58,7 @@ The rule is honest about what it cannot see:
   or with a dynamic name is not matched.
 - A CR on a delimiter-like heredoc line can make the guard suggestion end inside the body.
 
-Zsh `read -k` can open the terminal even when stdin is redirected. An explicit descriptor or coprocess option supplies input instead.
+Zsh `read -k` and `read -q` can open the terminal even when stdin is redirected. An explicit descriptor or coprocess option supplies input instead.
 
 The guard test replaces the current exit status and pipeline status. The rule withholds the
 wrapper when it sees a reference to `$?`, Bash's `PIPESTATUS`, or Zsh's `status` or

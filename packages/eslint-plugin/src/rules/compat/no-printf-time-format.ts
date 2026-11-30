@@ -8,7 +8,10 @@
  * current time: `date '+fmt'`, which takes the same `strftime` format.
  *
  * The rule reads the first format field of a `printf` invocation, after
- * optional `-v name` and `--` operands. It scans exact text and known
+ * optional `-v name` and `--` operands. A destination Bash rejects (such as
+ * `a[1][2]`) stops `printf` before it reads the format, so nothing is
+ * reported. A destination that is not known, separate (`-v "$name"`) or
+ * attached to a literal `-v` (`"-v$name"`), is assumed to be valid. It scans exact text and known
  * literal edges for directives, honoring `%%`, flags, width and precision.
  * The report points to the format word.
  */
@@ -107,6 +110,19 @@ export const noPrintfTimeFormat = createCompatRule<NoPrintfTimeFormatMessageId>(
         } else if (first?.static && first.text.startsWith('-v')) {
           if (!isBashBuiltinDestination(first.text.slice(2))) return;
           index = 1;
+        } else if (first !== undefined && !first.static) {
+          // An expanded word with a literal `-v` prefix is an attached
+          // destination: Bash takes the rest of the field as the variable
+          // name. Expect the format next only when the known edges can
+          // belong to a plain variable name.
+          const facts = words[0].facts;
+          if (
+            isSingleField(facts) &&
+            facts.knownPrefix.startsWith('-v') &&
+            /^(?:[A-Za-z_][A-Za-z0-9_]*)?$/u.test(facts.knownPrefix.slice(2)) &&
+            /^[A-Za-z0-9_]*$/u.test(facts.knownSuffix)
+          )
+            index = 1;
         }
         const option = words.at(index)?.facts.resolution;
         if (option?.static && option.text === '--') index++;

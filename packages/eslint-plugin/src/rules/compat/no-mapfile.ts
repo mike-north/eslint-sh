@@ -13,6 +13,11 @@
  * trailing here-string supplies stdin. Here-strings provide shell text, while
  * files, pipes and inherited stdin may contain NUL bytes that mapfile and read
  * handle differently. The loop intentionally sets `REPLY` to the empty string.
+ * It is withheld when the file may give `REPLY` attributes: a `declare`,
+ * `typeset`, `local` or `readonly` naming `REPLY`, or one with an operand that
+ * is not static. An integer `REPLY` reads as `0` after the last line, so the
+ * loop never ends, and other attributes (case conversion, `readonly`, a
+ * nameref) change what the loop stores.
  */
 import { resolveWordTextAtPosition } from '../../language/word-resolution.js';
 import { WordHdoc } from 'sh-ast';
@@ -21,6 +26,7 @@ import type { WrapperSpec } from 'sh-analysis';
 
 import { resolveTransparentWrappers } from '../resolve-transparent-wrappers.js';
 import type { ShellSourceCode } from '../../language/shell-source-code.js';
+import { someShellNode } from '../../language/syntax-view.js';
 import type { ShellNodeOf } from '../../language/syntax-view.js';
 import { BUILTIN_WRAPPER } from '../transparent-wrappers.js';
 import { createCompatRule } from './create-compat-rule.js';
@@ -38,6 +44,17 @@ const MAPFILE_COMMANDS: ReadonlySet<string> = new Set(['mapfile', 'readarray']);
 
 /** The array `mapfile` fills when no name is given. */
 const DEFAULT_ARRAY = 'MAPFILE';
+
+/** The commands that can give a variable attributes. */
+const DECLARATION_COMMANDS: ReadonlySet<string> = new Set([
+  'declare',
+  'typeset',
+  'local',
+  'readonly',
+]);
+
+/** A declaration operand that names `REPLY`, with or without a value or subscript. */
+const REPLY_OPERAND = /^REPLY(?:$|[=+[])/u;
 
 /** A shell variable name, the only operand shape the suggestion rewrites. */
 const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/u;
@@ -112,6 +129,31 @@ export const noMapfile = createCompatRule<NoMapfileMessageId>({
     const { sourceCode } = context;
     const transparentWrappers = resolveTransparentWrappers(context, TRANSPARENT_WRAPPERS);
     const arraysAvailable = sourceCode.dialect !== 'posix';
+    let replyDeclared: boolean | undefined;
+    /** Whether any declaration command in the file may set attributes on `REPLY`. */
+    const mayDeclareReply = (): boolean =>
+      (replyDeclared ??=
+        someShellNode(
+          sourceCode.ast,
+          (part) =>
+            part.type === 'DeclClause' &&
+            DECLARATION_COMMANDS.has(part.variant?.value ?? '') &&
+            part.args.some((arg) => {
+              if (arg.name !== undefined) return arg.name.value === 'REPLY';
+              if (arg.value === undefined) return false;
+              const text = resolveWordTextAtPosition(sourceCode, arg.value);
+              return text === null || REPLY_OPERAND.test(text);
+            }),
+        ) ||
+        sourceCode.getCommandInventory().commands.some((site) => {
+          const { effective, chainIndices } = site.resolveInvokedCommand({ transparentWrappers });
+          return (
+            (!effective.static || DECLARATION_COMMANDS.has(effective.text)) &&
+            site.argv
+              .slice((chainIndices.at(-1) ?? 0) + 1)
+              .some((word) => !word.static || REPLY_OPERAND.test(word.text))
+          );
+        }));
     return {
       CallExpr(node) {
         const invoked = sourceCode.resolveInvokedCommand(node, {
@@ -120,7 +162,8 @@ export const noMapfile = createCompatRule<NoMapfileMessageId>({
         if (invoked?.effective.static !== true) return;
         const command = invoked.effective.text;
         if (!MAPFILE_COMMANDS.has(command)) return;
-        const array = arraysAvailable ? rewritableArray(sourceCode, node) : undefined;
+        const array =
+          arraysAvailable && !mayDeclareReply() ? rewritableArray(sourceCode, node) : undefined;
         context.report({
           node,
           messageId: 'mapfile',

@@ -213,6 +213,12 @@ function readInput(call: ShellNodeOf<'CallExpr'>, sourceCode: ShellSourceCode): 
       const flag = text.charAt(j);
       const rest = text.slice(j + 1);
       if (switches.includes(flag)) continue;
+      // Zsh's -q, like -k, reads one character from the terminal unless -u
+      // or -p selects another descriptor, even when stdin is redirected.
+      if (dialect === 'zsh' && flag === 'q') {
+        readsKeys = true;
+        continue;
+      }
       if (dialect === 'zsh' && flag === 'k') {
         readsKeys = true;
         if (rest !== '') {

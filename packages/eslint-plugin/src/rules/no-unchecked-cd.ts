@@ -46,11 +46,15 @@
  * `&&`/`||`/pipeline (appending would change what the rest of the list does),
  * negated, in the background, or carrying a here-document (the text after the
  * statement is the document body, not shell code).
+ * It is also withheld when the file may install an error trap (`trap … ERR`,
+ * Zsh's `trap … ZERR` or a `TRAPZERR` function): the trap does not run for
+ * the left side of `||`, so the edit would silence it.
  */
 import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-analysis';
 import type { WrapperSpec } from 'sh-analysis';
 
 import { resolveTransparentWrappers } from './resolve-transparent-wrappers.js';
+import { someShellNode } from '../language/syntax-view.js';
 import type { ShellNode, ShellNodeOf } from '../language/syntax-view.js';
 import type { ShellSourceCode } from '../language/shell-source-code.js';
 import { createRule } from './create-rule.js';
@@ -263,6 +267,15 @@ export const noUncheckedCd = createRule<[NoUncheckedCdOptions], NoUncheckedCdMes
                 .some((word) => !word.static || /^(?:SIG)?(?:ERR|ZERR)$/iu.test(word.text))
             );
           });
+        }
+        // Zsh also runs a function named TRAPZERR on failure; defining it,
+        // directly or through the `functions` parameter, installs the trap.
+        if (sourceCode.dialect === 'zsh' && !hasErrorTrap) {
+          hasErrorTrap = someShellNode(node, (part) =>
+            part.type === 'FuncDecl'
+              ? [part.name, ...part.names].some((name) => name?.value === 'TRAPZERR')
+              : part.type === 'Assign' && part.name?.value === 'functions',
+          );
         }
         if (options.ignoreWhenErrexit === false) return;
         const { enabled, hasUnknownOptions } = prologueOptionState(node, sourceCode, prologue);
