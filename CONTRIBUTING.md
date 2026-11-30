@@ -46,11 +46,10 @@ pnpm run check:isolated-gate --parent /tmp
 ```
 
 The parent and its ancestors must not contain project resolution markers. The copy is removed
-when the run ends, whether it passed or failed; use `--keep` to retain it for inspection. Each run
-also removes copies left in the parent by earlier gate runs on this host that ended without
-cleaning up (for example, killed with `SIGKILL`). It only removes a copy whose owner record shows
-that the run and every process its steps started have exited, and that was not kept; copies from older gate versions are reported and left
-for you to delete. Uncommitted changes are excluded.
+when the run ends, whether it passed or failed, or was interrupted; use `--keep` to retain it for
+inspection. A run that is killed outright (for example with `SIGKILL`) cannot clean up, so each
+run also removes copies in the parent that an earlier gate run created more than a day ago and
+did not keep. Copies from older gate versions are reported and left for you to delete. Uncommitted changes are excluded.
 
 The base branch moves, so rebase late. If CI reports no checks on your pull request, look
 for a merge conflict first: GitHub runs no pull-request CI on a conflicting branch.

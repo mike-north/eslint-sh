@@ -25,7 +25,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
-import { hostname, tmpdir } from 'node:os';
+import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import semver from 'semver';
@@ -35,41 +35,30 @@ const markers = ['node_modules', 'package.json', 'tsconfig.json', 'pnpm-workspac
 const workPrefix = 'eslint-sh-gate-';
 /**
  * Written into every work directory as the run's first act: the only proof that pruning may
- * remove the directory. It names the gate process, the process group of the running step, and
- * whether `--keep` asked to retain the copy.
+ * remove the directory. It records when the run started and whether `--keep` asked to retain
+ * the copy.
  */
 export const ownerMarker = '.gate-owner.json';
-/** An empty, unowned work directory this old is a removal or creation that was cut short. */
-const emptyAfterMs = 60_000;
+const pendingOwnerMarker = `${ownerMarker}.tmp`;
+/**
+ * A run cleans up its own copy whenever it exits short of a hard kill. Pruning only removes
+ * copies older than this, far longer than any gate run takes, so it never needs to decide
+ * whether a run is still alive.
+ */
+export const staleAfterMs = 24 * 60 * 60 * 1000;
 const useProcessGroups = process.platform !== 'win32';
 
-/** Whether a process (or, for a negative id, any process in that group) exists. EPERM means it exists under another user. */
-export function processIsAlive(pid) {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return error.code !== 'ESRCH';
-  }
+/** A new owner record for a run starting now. */
+export function newOwner({ keep = false, now = Date.now() } = {}) {
+  return { createdAt: now, kept: keep };
 }
 
-/** Whether the run that owns a record may still be using its directory. */
-export function ownerIsAlive(owner, isAlive = processIsAlive) {
-  return isAlive(owner.pid) || (owner.group > 0 && isAlive(-owner.group));
-}
-
-/** Create or replace a work directory's owner record atomically, so readers never see a partial one. */
+/** Write a work directory's owner record atomically, so readers never see a partial one. */
 export function writeOwner(work, owner) {
-  const path = join(work, ownerMarker);
-  const pending = `${path}.${process.pid}.tmp`;
-  writeFileSync(pending, JSON.stringify(owner), { flag: 'w', mode: 0o600 });
-  renameSync(pending, path);
+  const pending = join(work, pendingOwnerMarker);
+  writeFileSync(pending, JSON.stringify(owner), { mode: 0o600 });
+  renameSync(pending, join(work, ownerMarker));
   return owner;
-}
-
-/** A new owner record for the current process. */
-export function newOwner({ keep = false, pid = process.pid, host = hostname() } = {}) {
-  return { pid, host, token: randomUUID(), kept: keep, group: 0 };
 }
 
 /** Read a work directory's owner record, or null when it is missing, not a plain file, or malformed. */
@@ -78,20 +67,21 @@ export function readOwner(work) {
   try {
     if (!lstatSync(path).isFile()) return null;
     const owner = JSON.parse(readFileSync(path, 'utf8'));
-    if (
-      Number.isInteger(owner?.pid) &&
-      owner.pid > 0 &&
-      Number.isInteger(owner.group) &&
-      owner.group >= 0 &&
-      typeof owner.host === 'string' &&
-      typeof owner.token === 'string' &&
-      typeof owner.kept === 'boolean'
-    )
-      return owner;
+    if (Number.isFinite(owner?.createdAt) && typeof owner.kept === 'boolean') return owner;
   } catch {
     // An unreadable record proves nothing; the directory is not ours to remove.
   }
   return null;
+}
+
+/** Whether `path` holds only a pending owner record: a run killed while writing its first record. */
+function onlyPendingOwner(path) {
+  const entries = readdirSync(path);
+  return (
+    entries.length === 1 &&
+    entries[0] === pendingOwnerMarker &&
+    lstatSync(join(path, pendingOwnerMarker)).isFile()
+  );
 }
 
 /** Give the owner write and search permission on every directory in a tree, without following links. */
@@ -113,11 +103,7 @@ function removeEntry(path) {
   }
 }
 
-/**
- * Remove a work directory, deleting its owner record last so a partial removal stays prunable.
- * If the process dies between deleting the record and the directory, the directory left is
- * empty, and pruning removes empty work directories.
- */
+/** Remove a work directory, deleting its owner record last so a partial removal stays prunable. */
 export function removeWorkDirectory(work) {
   chmodSync(work, lstatSync(work).mode | 0o700);
   for (const name of readdirSync(work)) if (name !== ownerMarker) removeEntry(join(work, name));
@@ -126,22 +112,17 @@ export function removeWorkDirectory(work) {
 }
 
 /**
- * Remove gate work directories in `parent` whose owning run has ended without cleaning up
- * (killed, or its cleanup failed). A non-empty directory is removed only when it carries this
- * script's owner record for this host, neither the gate process nor its last step's process
- * group still exists, and the record does not say `--keep`. An empty one is removed once it is
- * a minute old: `rmdir` cannot delete content, and every run fills its directory at once.
- * Other directories with a matching name (older gate versions, anything else) are reported and
- * left alone.
+ * Remove gate work directories in `parent` left by runs that were killed before they could
+ * clean up. A directory is removed only when it carries this script's owner record, the record
+ * does not say `--keep`, and the run started more than `staleAfterMs` ago; or when it holds
+ * nothing but a pending record older than that. Other directories with a matching name (older
+ * gate versions, anything else) are reported and left alone.
  *
  * Removal is best effort against a hostile parent: the directory is claimed by renaming it and
  * re-checking its record, but a process that can rename entries in the parent (in a sticky
  * temp directory, only the same user) could still swap it after that check.
  */
-export function pruneStaleWorkDirectories(
-  parent,
-  { host = hostname(), isAlive = processIsAlive, now = Date.now(), log = console.log } = {},
-) {
+export function pruneStaleWorkDirectories(parent, { now = Date.now(), log = console.log } = {}) {
   let entries;
   try {
     entries = readdirSync(parent);
@@ -150,25 +131,27 @@ export function pruneStaleWorkDirectories(
   }
   const removed = [];
   let unowned = 0;
+  const isStale = (path) => {
+    const owner = readOwner(path);
+    if (owner) return !owner.kept && now - owner.createdAt >= staleAfterMs;
+    return (
+      onlyPendingOwner(path) &&
+      now - lstatSync(join(path, pendingOwnerMarker)).mtimeMs >= staleAfterMs
+    );
+  };
   for (const name of entries) {
     if (!name.startsWith(workPrefix)) continue;
     const path = join(parent, name);
     try {
-      const stat = lstatSync(path);
-      if (!stat.isDirectory()) continue;
-      const owner = readOwner(path);
-      if (!owner) {
-        if (readdirSync(path).length === 0 && now - stat.mtimeMs >= emptyAfterMs) {
-          rmdirSync(path);
-          removed.push(path);
-        } else unowned++;
+      if (!lstatSync(path).isDirectory()) continue;
+      if (!readOwner(path) && !onlyPendingOwner(path)) {
+        unowned++;
         continue;
       }
-      if (owner.kept || owner.host !== host || ownerIsAlive(owner, isAlive)) continue;
+      if (!isStale(path)) continue;
       const claimed = join(parent, `${workPrefix}prune-${randomUUID()}`);
       renameSync(path, claimed);
-      const moved = readOwner(claimed);
-      if (moved?.token !== owner.token || moved.kept || ownerIsAlive(moved, isAlive)) {
+      if (!isStale(claimed)) {
         renameSync(claimed, path);
         continue;
       }
@@ -271,6 +254,16 @@ const killAfterMs = 10_000;
 let current = null;
 let interrupted = null;
 
+/** Whether any process in a step's process group exists. EPERM means one exists under another user. */
+function groupIsAlive(pid) {
+  try {
+    process.kill(-pid, 0);
+    return true;
+  } catch (error) {
+    return error.code !== 'ESRCH';
+  }
+}
+
 /** Signal a step and every process it started; each step leads its own process group. */
 function signalStep(pid, signal) {
   try {
@@ -287,10 +280,10 @@ function pause(ms) {
 
 /** Kill whatever a finished step left running in its group, so nothing writes into the copy afterwards. */
 function stopLeftovers(pid) {
-  if (!useProcessGroups || !processIsAlive(-pid)) return;
+  if (!useProcessGroups || !groupIsAlive(pid)) return;
   console.error('Stopping processes the previous step left running.');
   signalStep(pid, 'SIGKILL');
-  for (let waited = 0; waited < 5000 && processIsAlive(-pid); waited += 50) pause(50);
+  for (let waited = 0; waited < 5000 && groupIsAlive(pid); waited += 50) pause(50);
 }
 
 /**
@@ -310,11 +303,8 @@ function handleTerminationSignals() {
     });
 }
 
-/**
- * Run one step at a time so the first failing gate step is authoritative. `onStart` receives
- * the step's process group id before the step can do any work in the copy.
- */
-function run(command, args, options, onStart = () => {}) {
+/** Run one step at a time so the first failing gate step is authoritative. */
+function run(command, args, options) {
   if (interrupted) return Promise.reject(new Error(`Interrupted by ${interrupted}`));
   const capture = options.stdio !== 'inherit';
   return new Promise((resolvePromise, reject) => {
@@ -329,13 +319,6 @@ function run(command, args, options, onStart = () => {}) {
       return;
     }
     current = child;
-    try {
-      onStart(useProcessGroups ? child.pid : 0);
-    } catch (error) {
-      signalStep(child.pid, 'SIGKILL');
-      fail(`: could not record the step: ${error.message}`);
-      return;
-    }
     let stdout = '';
     if (capture) child.stdout.on('data', (chunk) => (stdout += chunk));
     child.on('error', (error) => fail(`: ${error.message}`));
@@ -373,33 +356,27 @@ async function main() {
   const temp = join(work, 'tmp');
   const hooks = join(work, 'empty-hooks');
   console.log(`Isolated work directory: ${work}`);
-  const owner = newOwner({ keep });
-  // Every step records its process group first, so pruning sees the run as live while any
-  // process it started is still running, even after the gate itself is killed.
-  const recordStep = (group) => writeOwner(work, { ...owner, group });
   let success = false;
   try {
-    writeOwner(work, owner);
+    writeOwner(work, newOwner({ keep }));
     mkdirSync(temp);
     mkdirSync(hooks);
     const env = normalizeEnvironment(process.env, copy, temp);
     const gitOptions = { cwd: root, encoding: 'utf8', env };
-    const head = await run('git', ['rev-parse', 'HEAD'], gitOptions, recordStep);
-    warnIfDirty(await run('git', ['status', '--porcelain'], gitOptions, recordStep));
+    const head = await run('git', ['rev-parse', 'HEAD'], gitOptions);
+    warnIfDirty(await run('git', ['status', '--porcelain'], gitOptions));
     // Copy construction must not execute a contributor's Git hooks; install may set up this repo's own hooks later.
     const noHooks = ['-c', `core.hooksPath=${hooks}`];
     await run(
       'git',
       [...noHooks, 'clone', '--quiet', '--no-hardlinks', '--no-checkout', root, copy],
       { env, stdio: 'inherit' },
-      recordStep,
     );
-    await run(
-      'git',
-      [...noHooks, 'checkout', '--quiet', '--detach', head],
-      { cwd: copy, env, stdio: 'inherit' },
-      recordStep,
-    );
+    await run('git', [...noHooks, 'checkout', '--quiet', '--detach', head], {
+      cwd: copy,
+      env,
+      stdio: 'inherit',
+    });
     for (const args of [
       ['install', '--frozen-lockfile'],
       ['run', 'build'],
@@ -407,7 +384,7 @@ async function main() {
       ['test'],
     ]) {
       console.log(`Running pnpm ${args.join(' ')}`);
-      await run('pnpm', args, { cwd: copy, env, stdio: 'inherit' }, recordStep);
+      await run('pnpm', args, { cwd: copy, env, stdio: 'inherit' });
     }
     success = true;
   } finally {
@@ -421,7 +398,7 @@ async function main() {
         );
       } catch (error) {
         console.error(
-          `Could not remove isolated work directory ${work}: ${error.message}. A later run retries once this run's processes have exited.`,
+          `Could not remove isolated work directory ${work}: ${error.message}. A later run prunes it after a day.`,
         );
         process.exitCode ||= 1;
       }
