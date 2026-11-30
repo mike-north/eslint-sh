@@ -47,10 +47,9 @@ How the rule reads the file:
   an argument's value is only known at run time (`set -e "$flags"`), the rule stops reading that
   `set` command there. Options turned on before that argument still count.
 
-A redirection that can fail prevents the rule from counting an option that `set` enables.
-Closing a literal file descriptor with a supported spelling, such as `9<&-`, counts because
-closing it succeeds even if it was already closed. A `set` whose redirection can fail may
-still disable an option when it runs.
+The rule counts option enables from a plain `set` without redirections. Even a descriptor
+close can fail if the shell needs another descriptor to restore the original. A redirected
+`set` can still disable an option when it runs.
 
 The report is placed at line 1, column 1 and lists the required options that are not on.
 

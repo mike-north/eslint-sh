@@ -40,7 +40,7 @@
  */
 import { resolveWordTextAtPosition } from '../language/word-resolution.js';
 import type { ShellNode, ShellNodeOf } from '../language/syntax-view.js';
-import { childNodes, someShellNode, walkShell } from '../language/syntax-view.js';
+import { childNodes, walkShell } from '../language/syntax-view.js';
 import type { ShellSourceCode } from '../language/shell-source-code.js';
 import { createRule } from './create-rule.js';
 import { compileUserPattern } from './user-pattern.js';
@@ -110,14 +110,19 @@ function readTargets(
 ): Binding[] {
   const targets: Binding[] = [];
   let optionsEnded = false;
-  let nextIsOptionArgument = false;
+  let argumentTo: string | undefined;
+  const unprovenMkshCoprocess = sourceCode.dialect === 'mksh' && !canReadCoprocess;
   for (const word of args.slice(1)) {
     const text = resolveWordTextAtPosition(sourceCode, word);
-    if (nextIsOptionArgument) {
-      nextIsOptionArgument = false;
+    if (argumentTo !== undefined) {
+      if (unprovenMkshCoprocess && argumentTo === 'u' && (text === null || text === 'p')) return [];
+      argumentTo = undefined;
       continue;
     }
-    if (text === null) continue;
+    if (text === null) {
+      if (unprovenMkshCoprocess && !optionsEnded) return [];
+      continue;
+    }
     if (!optionsEnded && text === '--') {
       optionsEnded = true;
       continue;
@@ -129,7 +134,9 @@ function readTargets(
           letter === 'p' && (sourceCode.dialect === 'zsh' || sourceCode.dialect === 'mksh');
         if (coprocess && !canReadCoprocess) return [];
         if (!coprocess && READ_OPTIONS_WITH_ARGUMENT.has(letter)) {
-          nextIsOptionArgument = index === text.length - 1;
+          const attached = text.slice(index + 1);
+          if (unprovenMkshCoprocess && letter === 'u' && attached === 'p') return [];
+          if (attached === '') argumentTo = letter;
           break;
         }
       }
@@ -148,7 +155,7 @@ function readTargets(
 function bindingsOf(
   node: ShellNode,
   sourceCode: ShellSourceCode,
-  canReadCoprocess: boolean,
+  coprocessReads: ReadonlySet<ShellNodeOf<'CallExpr'>>,
 ): Binding[] {
   if (node.type === 'ForClause') {
     const { loop } = node;
@@ -164,7 +171,11 @@ function bindingsOf(
       );
     }
     return sourceCode.getCommandName(node) === 'read'
-      ? readTargets(node.args, sourceCode, canReadCoprocess)
+      ? readTargets(
+          node.args,
+          sourceCode,
+          sourceCode.dialect !== 'mksh' || coprocessReads.has(node),
+        )
       : [];
   }
   if (node.type === 'DeclClause') {
@@ -220,6 +231,69 @@ function enablesLastpipe(root: ShellNode, sourceCode: ShellSourceCode): boolean 
   return enabled;
 }
 
+/** An unconditional statement in the current shell, with no redirection to set up. */
+function plainStatement(stmt: ShellNodeOf<'Stmt'>): boolean {
+  return !stmt.background && !stmt.disown && !stmt.negated && stmt.redirs.length === 0;
+}
+
+/**
+ * mksh starts with no coprocess. A direct launch can supply a following read
+ * before an intervening command can replace or consume its pipe. Follow only
+ * the first command of a directly invoked function, and stop at opaque code.
+ */
+function provenMkshCoprocessReads(source: ShellSourceCode): Set<ShellNodeOf<'CallExpr'>> {
+  const reads = new Set<ShellNodeOf<'CallExpr'>>();
+  const functions = new Map<string, ShellNodeOf<'Stmt'>>();
+  if (source.dialect !== 'mksh') return reads;
+
+  function literalCall(stmt: ShellNodeOf<'Stmt'> | undefined): ShellNodeOf<'CallExpr'> | undefined {
+    if (stmt === undefined || !plainStatement(stmt) || stmt.cmd?.type !== 'CallExpr')
+      return undefined;
+    const call = stmt.cmd;
+    return call.assigns.length === 0 &&
+      call.args.every((word) => resolveWordTextAtPosition(source, word) !== null)
+      ? call
+      : undefined;
+  }
+
+  let live = false;
+  for (const stmt of source.ast.stmts) {
+    if (!plainStatement(stmt)) break;
+    if (!stmt.coprocess && stmt.cmd?.type === 'FuncDecl') {
+      const { name, body } = stmt.cmd;
+      if (name === undefined || body === undefined) break;
+      functions.set(name.value, body);
+      continue;
+    }
+    const call = literalCall(stmt);
+    if (call === undefined) break;
+    if (stmt.coprocess) {
+      live = true;
+      continue;
+    }
+    const name = source.getCommandName(call);
+    if (name === null) break;
+    const body = functions.get(name);
+    if (body === undefined || !plainStatement(body) || body.coprocess) break;
+    const statements = body.cmd?.type === 'Block' ? body.cmd.stmts : [body];
+    const first = statements.at(0);
+    const startsCoprocess = (first?.coprocess ?? false) && literalCall(first) !== undefined;
+    const readStatement = statements[startsCoprocess ? 1 : 0];
+    const read = literalCall(readStatement);
+    if (
+      (live || startsCoprocess) &&
+      read !== undefined &&
+      !readStatement.coprocess &&
+      source.getCommandName(read) === 'read' &&
+      !functions.has('read')
+    ) {
+      reads.add(read);
+    }
+    break;
+  }
+  return reads;
+}
+
 /**
  * Every binding in `root`'s own scope, in source order. Nested function
  * definitions and isolated scopes (subshells, substitutions, background jobs)
@@ -231,7 +305,7 @@ function scopeBindings(
   root: ShellNode,
   sourceCode: ShellSourceCode,
   lastpipe: boolean,
-  canReadCoprocess: boolean,
+  coprocessReads: ReadonlySet<ShellNodeOf<'CallExpr'>>,
 ): Binding[] {
   const found: Binding[] = [];
   // Pre-order with an explicit stack: children are pushed in reverse so they pop in source order.
@@ -243,7 +317,7 @@ function scopeBindings(
       if (lastpipe && node.y !== undefined) pending.push(node.y);
       continue;
     }
-    found.push(...bindingsOf(node, sourceCode, canReadCoprocess));
+    found.push(...bindingsOf(node, sourceCode, coprocessReads));
     const children = childNodes(node);
     for (let index = children.length - 1; index >= 0; index--) pending.push(children[index]);
   }
@@ -291,14 +365,7 @@ const preferLocal = createRule<[PreferLocalOptions], 'preferLocal'>({
     if (sourceCode.dialect === 'posix') return {};
 
     const lastpipe = enablesLastpipe(sourceCode.ast, sourceCode);
-    // A fresh mksh has no coprocess. Opaque shell code can still start one.
-    const canReadCoprocess =
-      sourceCode.dialect !== 'mksh' ||
-      someShellNode(sourceCode.ast, (node) => node.type === 'Stmt' && node.coprocess) ||
-      sourceCode.getCommandInventory().commands.some((site) => {
-        const { effective } = site.resolveInvokedCommand();
-        return !effective.static || ['.', 'source', 'eval'].includes(effective.text);
-      });
+    const coprocessReads = provenMkshCoprocessReads(sourceCode);
 
     // Names assigned or declared outside every function, with where each
     // binding ends: assigned before a function is defined, they are globals
@@ -308,7 +375,7 @@ const preferLocal = createRule<[PreferLocalOptions], 'preferLocal'>({
     const topLevelBefore = (position: number): ReadonlySet<string> => {
       if (!topLevelCollected) {
         topLevelBindings.push(
-          ...scopeBindings(sourceCode.ast, sourceCode, lastpipe, canReadCoprocess),
+          ...scopeBindings(sourceCode.ast, sourceCode, lastpipe, coprocessReads),
         );
         topLevelCollected = true;
       }
@@ -325,7 +392,7 @@ const preferLocal = createRule<[PreferLocalOptions], 'preferLocal'>({
         const global = topLevelBefore(func.range[0]);
         const declared = new Set<string>();
         const functionName = func.name?.value ?? '';
-        for (const binding of scopeBindings(body, sourceCode, lastpipe, canReadCoprocess)) {
+        for (const binding of scopeBindings(body, sourceCode, lastpipe, coprocessReads)) {
           const { name } = binding;
           if (binding.kind !== 'assign') {
             declared.add(name);

@@ -74,7 +74,7 @@ export const noWaitN = createCompatRule<NoWaitNMessageId>({
           .map((word) => ({ word, facts: describeWordAtPosition(sourceCode, word) }))
           .filter(({ facts }) => facts.fields.max !== 0);
         let nextOption: ShellNodeOf<'Word'> | undefined;
-        for (let index = 0; index < words.length; index++) {
+        options: for (let index = 0; index < words.length; index++) {
           const { word, facts } = words[index];
           if (!facts.resolution.static || !isSingleField(facts)) break;
           const { text } = facts.resolution;
@@ -88,7 +88,10 @@ export const noWaitN = createCompatRule<NoWaitNMessageId>({
               const attached = text.slice(flag + 1);
               if (attached === '') {
                 const destination = words.at(++index)?.facts;
-                if (destination === undefined || !isSingleField(destination)) return;
+                if (destination === undefined) return;
+                // The next source word could supply the destination and more
+                // fields (such as --). Keep any -n already encountered.
+                if (!isSingleField(destination)) break options;
                 if (
                   destination.resolution.static &&
                   !isBashBuiltinDestination(destination.resolution.text)

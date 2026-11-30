@@ -160,23 +160,32 @@ describe('shell behavior with partial command and argument facts', () => {
   });
 
   it.each(['bash', 'posix', 'zsh', 'mksh'])(
-    'credits errexit after closing an unused descriptor in %s',
+    'keeps established errexit credit across an unproven descriptor close in %s',
     (dialect) => {
       const input = "set -e 9<&-\ncd /dev/null\nprintf 'continued\\n'\n";
-      expect(lint(input, ['require-strict-mode', 'no-unchecked-cd'], dialect, true)).toEqual([]);
+      const rules = ['require-strict-mode', 'no-unchecked-cd'];
+      expect(lint(input, rules, dialect, true)).toEqual([
+        finding('missingStrictMode'),
+        finding('uncheckedCd'),
+      ]);
+      expect(lint(`set -e\n${input}`, rules, dialect, true)).toEqual([]);
     },
   );
 
-  it('checks masked status after a set that closes a descriptor', () => {
+  it('checks masked status after errexit is established before a descriptor close', () => {
     const input = "set -e 9<&-\nexport x=$(false)\nprintf 'survived\\n'\n";
-    expect(lint(input, ['no-masked-exit-status'], 'bash', true)).toEqual([
+    expect(lint(input, ['no-masked-exit-status'], 'bash', true)).toEqual([]);
+    expect(lint(`set -e\n${input}`, ['no-masked-exit-status'], 'bash', true)).toEqual([
       finding('maskedExitStatus', 'assignThenExport'),
     ]);
   });
 
-  it('credits errexit after Bash closes a multi-digit descriptor', () => {
+  it('withholds errexit credit from an unproven multi-digit descriptor close', () => {
     const input = "set -e 10>&-\ncd /dev/null\nprintf 'continued\\n'\n";
-    expect(lint(input, ['require-strict-mode', 'no-unchecked-cd'], 'bash', true)).toEqual([]);
+    expect(lint(input, ['require-strict-mode', 'no-unchecked-cd'], 'bash', true)).toEqual([
+      finding('missingStrictMode'),
+      finding('uncheckedCd'),
+    ]);
   });
 
   it('recognizes test -v when set -- clears the quoted positional arguments', () => {
@@ -227,5 +236,56 @@ describe('shell behavior with partial command and argument facts', () => {
   it('preserves the ERR trap installed through a computed command name', () => {
     const input = 't=trap; "$t" \'printf "ERR\\n" >&2\' ERR\ncd /dev/null';
     expect(lint(input, ['no-unchecked-cd'])).toEqual([finding('uncheckedCd')]);
+  });
+});
+
+describe('proofs for shell options, builtin operands, and coprocess reads', () => {
+  it('withholds errexit credit when a descriptor close can fail', () => {
+    const input = "ulimit -n 3\nset -e 0<&-\ncd /dev/null\nprintf 'continued\\n'";
+    expect(lint(input, ['require-strict-mode', 'no-unchecked-cd'], 'bash', true)).toEqual([
+      finding('missingStrictMode'),
+      finding('uncheckedCd'),
+    ]);
+    const masked =
+      "exec 3</dev/null 4</dev/null\nulimit -n 5\nset -e 0<&-\nexec 3<&- 4<&-\nexport x=$(false)\nprintf 'survived\\n'";
+    expect(lint(masked, ['no-masked-exit-status'], 'bash', true)).toEqual([]);
+  });
+
+  it('forgets empty positionals before a builtin can evaluate a variable subscript', () => {
+    const input =
+      'set --\nprintf -v \'a[${ set -- "!"; printf 0; }]\' \'%s\' word\nx=1\ntest -v x "$@"';
+    expect(lint(input, ['compat/no-test-v'])).toEqual([]);
+  });
+
+  it('stops looking for test -v after an operand Bash can reject', () => {
+    const input =
+      'a=(yes) y=\ntest bad -eq 0 -o -v \'a[$(printf "evaluated\\n" >&2; printf 0)]\' -o "$y" -o "$y"';
+    expect(lint(input, ['compat/no-test-v'])).toEqual([]);
+    expect(lint('test 1 -eq 1 -a -v x', ['compat/no-test-v'])).toEqual([finding('testV')]);
+  });
+
+  it('keeps an observed wait -n when -p can consume an expanded destination', () => {
+    expect(lint('wait -n -p {slot,--}', ['compat/no-wait-n'])).toEqual([finding('waitNext')]);
+    expect(lint('set -- slot --; wait -n -p "$@"', ['compat/no-wait-n'])).toEqual([
+      finding('waitNext'),
+    ]);
+    expect(lint('wait -p {slot,--} -n', ['compat/no-wait-n'])).toEqual([]);
+  });
+
+  it('requires a live mksh coprocess at the point of a read', () => {
+    const read = 'f() { read -p answer; }\n';
+    const state = '\nprint -r -- "global:${answer-unset}"';
+    expect(lint(read + 'f\nprint ready |&' + state, ['prefer-local'], 'mksh')).toEqual([]);
+    expect(
+      lint(
+        read + 'trap \'print ready |&\' USR1\nkill -USR1 "$$"\nf' + state,
+        ['prefer-local'],
+        'mksh',
+      ),
+    ).toEqual([]);
+    expect(lint('f() { read -up answer; }; f' + state, ['prefer-local'], 'mksh')).toEqual([]);
+    expect(
+      lint('f() { read -up answer; }; print ready |&\nf' + state, ['prefer-local'], 'mksh'),
+    ).toEqual([finding('preferLocal')]);
   });
 });

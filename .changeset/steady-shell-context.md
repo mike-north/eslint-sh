@@ -9,8 +9,8 @@ Built-in rules use the parsed dialect and the word's AST position. Bats uses Bas
 
 - `no-dynamic-invocation` matches any declared Zsh dispatcher name after quote removal, so `allowInFunctions: ['two']` covers `function one tw\o { "$@"; }`.
 - `require-tty-guard` reads descriptor and option syntax by dialect. A Bash prompt that supplies one field leaves the later descriptor visible. mksh coprocess input is recognized, and the wrapper suggestion is withheld when it could hide an invalid descriptor or option or change an observed exit status.
-- `compat/no-nounset-empty-array` uses field bounds to prove a surviving array member and recognizes inert single-field tests. The strict-mode, directory-change and masked-exit-status rules count option changes through a redirection that only closes a known descriptor.
-- `compat/no-test-v` retains a proven operator across unresolved trailing fields and accounts for empty `"$@"` after a plain `set --`. The wait and printf compatibility rules distinguish valid options and destination operands from rejected ones.
+- `compat/no-nounset-empty-array` uses field bounds to prove a surviving array member and recognizes inert single-field tests. The strict-mode, directory-change and masked-exit-status rules require proof that `set` ran before crediting an enabled option.
+- `compat/no-test-v` retains a proven operator across unresolved trailing fields and accounts for empty `"$@"` after a plain `set --` only across operations that cannot evaluate shell code. The wait and printf compatibility rules distinguish valid options and destination operands from rejected ones.
 - Dependency declarations and wrapper rules use a known basename when the directory is unresolved. An unresolved word with no basename can still make dependency usage incomplete.
 - `no-eval` and `no-secret-flags` honor the literal assignment-shaped tilde spelling in dash and default Zsh. The declaration-split suggestion still requires enough information to rule out changes to variable lookup.
 

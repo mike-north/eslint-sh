@@ -36,7 +36,6 @@ import type { WordFacts, WrapperSpec } from 'sh-analysis';
 
 import { resolveTransparentWrappers } from '../resolve-transparent-wrappers.js';
 import type { ShellSourceCode } from '../../language/shell-source-code.js';
-import { someShellNode } from '../../language/syntax-view.js';
 import type { ShellNode, ShellNodeOf } from '../../language/syntax-view.js';
 import { BUILTIN_WRAPPER } from '../transparent-wrappers.js';
 import { createCompatRule } from './create-compat-rule.js';
@@ -134,6 +133,73 @@ function quotedPositionals(word: ShellNodeOf<'Word'>): boolean {
   );
 }
 
+const SCALAR_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/u;
+const STRING_PRINTF_FORMAT = /^(?:[^%]|%%|%[sbqc])*$/u;
+
+/** Word syntax that cannot execute code while it expands. */
+function inertWordPart(node: ShellNode): boolean {
+  switch (node.type) {
+    case 'Word':
+      return node.parts.every(inertWordPart);
+    case 'DblQuoted':
+      return !node.dollar && node.parts.every(inertWordPart);
+    case 'Lit':
+    case 'SglQuoted':
+      return true;
+    case 'ParamExp':
+      return (
+        !node.excl &&
+        node.index === undefined &&
+        node.exp === undefined &&
+        node.slice === undefined &&
+        node.repl === undefined
+      );
+    default:
+      return false;
+  }
+}
+
+/** Some builtins evaluate strings again after expansion. Keep only inert forms. */
+function preservesPositionals(
+  source: ShellSourceCode,
+  command: string | null,
+  args: readonly ShellNodeOf<'Word'>[],
+): boolean {
+  switch (command) {
+    case ':':
+      return true;
+    case 'unset':
+      return args.every((arg) => SCALAR_NAME.test(resolveWordTextAtPosition(source, arg) ?? ''));
+    case 'printf': {
+      const first = args.at(0);
+      if (first === undefined || !isSingleField(describeWordAtPosition(source, first)))
+        return false;
+      const optionsEnded = resolveWordTextAtPosition(source, first) === '--';
+      const formatWord = args.at(optionsEnded ? 1 : 0);
+      if (formatWord === undefined || !isSingleField(describeWordAtPosition(source, formatWord)))
+        return false;
+      const format = resolveWordTextAtPosition(source, formatWord);
+      return (
+        format !== null &&
+        (optionsEnded || !format.startsWith('-')) &&
+        STRING_PRINTF_FORMAT.test(format)
+      );
+    }
+    case 'test':
+    case '[': {
+      if (!args.every((arg) => isSingleField(describeWordAtPosition(source, arg)))) return false;
+      const words = args.map((arg) => resolveWordTextAtPosition(source, arg));
+      if (command === '[' && words.pop() !== ']') return false;
+      return (
+        words.length <= 1 ||
+        (words.length === 2 && words[0] === '-v' && SCALAR_NAME.test(words[1] ?? ''))
+      );
+    }
+    default:
+      return false;
+  }
+}
+
 /** Commands reached after a plain top-level `set --` and before any opaque statement. */
 function callsWithEmptyPositionals(source: ShellSourceCode): WeakSet<ShellNodeOf<'CallExpr'>> {
   const calls = new WeakSet<ShellNodeOf<'CallExpr'>>();
@@ -147,18 +213,35 @@ function callsWithEmptyPositionals(source: ShellSourceCode): WeakSet<ShellNodeOf
       stmt.disown ||
       stmt.negated ||
       stmt.redirs.length !== 0 ||
-      someShellNode(cmd, (part) => part.type === 'CmdSubst' && (part.tempfile || part.replyvar))
+      !cmd.args.every(inertWordPart)
     )
       break;
+
+    if (cmd.args.length === 0) {
+      // An integer attribute can cause an otherwise literal assignment to
+      // evaluate the right-hand side as arithmetic.
+      if (
+        !cmd.assigns.every(
+          (assign) =>
+            assign.index === undefined &&
+            assign.array === undefined &&
+            (assign.value === undefined ||
+              /^\d*$/u.test(resolveWordTextAtPosition(source, assign.value) ?? '-')),
+        )
+      )
+        break;
+      continue;
+    }
+    if (cmd.assigns.length > 0) break;
     if (empty) calls.add(cmd);
-    if (cmd.args.length === 0) continue;
     const command = source.getCommandName(cmd);
     if (command === 'set') {
-      empty =
-        cmd.assigns.length === 0 &&
-        cmd.args.length === 2 &&
-        resolveWordTextAtPosition(source, cmd.args[1]) === '--';
-    } else if (command === null || !['unset', 'test', '[', 'printf', ':'].includes(command)) break;
+      if (cmd.args.length !== 2 || resolveWordTextAtPosition(source, cmd.args[1]) !== '--') break;
+      empty = true;
+    } else {
+      const args = cmd.args.slice(1).filter((arg) => !empty || !quotedPositionals(arg));
+      if (!preservesPositionals(source, command, args)) break;
+    }
   }
   return calls;
 }
@@ -235,6 +318,15 @@ function definiteVariableTests(
 /** A shell variable name, optionally with an array subscript. */
 const VARIABLE_NAME = /^[A-Za-z_][A-Za-z0-9_]*(?:\[[^\]]*\])?$/u;
 
+const INTEGER_TESTS = new Set(['-eq', '-ne', '-lt', '-le', '-gt', '-ge']);
+
+/** A literal decimal that Bash accepts without evaluating an operand. */
+function isTestInteger(text: string): boolean {
+  if (!/^[+-]?\d{1,19}$/u.test(text)) return false;
+  const value = BigInt(text);
+  return value >= -(2n ** 63n) && value < 2n ** 63n;
+}
+
 /**
  * The indices of the arguments in `args` that Bash's `test` reads as the
  * `-v` operator. `args` are the static texts after the command name (and
@@ -262,51 +354,49 @@ function variableTestIndices(argv: readonly string[]): number[] {
   /** `test`'s precedence parser over every argument (`expr` in Bash's test.c). */
   function expression(): void {
     let pos = 0;
-    const term = (): void => {
-      if (pos >= argv.length) return;
-      const word = argv[pos];
-      if (word === '!') {
-        // A run of negations applies to the one term after it; consume them in a loop.
-        while (argv[pos] === '!') pos++;
-        term();
-        return;
-      }
+    const term = (): boolean => {
+      while (argv[pos] === '!') pos++;
+      const word = argv.at(pos);
+      if (word === undefined) return false;
       if (word === '(') {
         pos++;
-        or();
-        if (argv[pos] === ')') pos++;
-        return;
+        if (!or() || argv[pos] !== ')') return false;
+        pos++;
+        return true;
       }
-      if (pos + 3 <= argv.length && BINARY_OPERATORS.has(argv[pos + 1])) {
+      const operator = argv.at(pos + 1);
+      const right = argv.at(pos + 2);
+      if (operator !== undefined && right !== undefined && BINARY_OPERATORS.has(operator)) {
         pos += 3;
-        return;
+        return !INTEGER_TESTS.has(operator) || (isTestInteger(word) && isTestInteger(right));
       }
-      if (UNARY_OPERATORS.has(word) && pos + 1 < argv.length) {
+      if (operator !== undefined && UNARY_OPERATORS.has(word)) {
         if (word === '-v') found.push(pos);
         pos += 2;
-        return;
+        if (word === '-v' || word === '-R') return SCALAR_NAME.test(operator);
+        if (word === '-t') return isTestInteger(operator);
+        return true;
       }
       pos++;
+      return true;
     };
-    const and = (): void => {
-      term();
+    const and = (): boolean => {
+      if (!term()) return false;
       while (argv[pos] === '-a') {
         pos++;
-        term();
+        if (!term()) return false;
       }
+      return true;
     };
-    const or = (): void => {
-      and();
+    const or = (): boolean => {
+      if (!and()) return false;
       while (argv[pos] === '-o') {
         pos++;
-        and();
+        if (!and()) return false;
       }
+      return true;
     };
-    while (pos < argv.length) {
-      const before = pos;
-      or();
-      if (pos === before) pos++;
-    }
+    or();
   }
 
   switch (argv.length) {
