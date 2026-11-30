@@ -16,18 +16,38 @@ function getPins(exclusion) {
   }
 }
 
+function isMetadataMap(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
 async function getPackageMetadata(name, registry, fetchRegistry) {
   const base = registry.endsWith('/') ? registry : `${registry}/`;
   const url = new URL(encodeURIComponent(name), base);
-  const response = await fetchRegistry(url, { signal: AbortSignal.timeout(15_000) });
-  if (response.status === 404) return { time: {} };
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const response = await fetchRegistry(url, {
+    redirect: 'manual',
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (response.status !== 200) throw new Error(`HTTP ${response.status}`);
   const metadata = await response.json();
-  const times = metadata?.time;
-  if (!times || typeof times !== 'object' || Array.isArray(times)) {
+  if (!isMetadataMap(metadata?.time)) {
     throw new Error('missing publish times in registry metadata');
   }
+  if (!isMetadataMap(metadata.versions))
+    throw new Error('invalid versions map in registry metadata');
   return metadata;
+}
+
+function parsePublishTime(value) {
+  if (typeof value !== 'string') return NaN;
+  const match =
+    /^(\d{4}-\d{2}-\d{2})T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-](?:[01]\d|2[0-3]):?[0-5]\d)$/u.exec(
+      value,
+    );
+  if (!match) return NaN;
+  // Check the calendar date before applying the offset. Date.parse can normalize February 30.
+  const midnight = `${match[1]}T00:00:00.000Z`;
+  if (new Date(midnight).toJSON() !== midnight) return NaN;
+  return Date.parse(value);
 }
 
 export async function checkReleaseAgeExclusions(
@@ -62,7 +82,11 @@ export async function checkReleaseAgeExclusions(
     report(document.errors[0].message, document.errors[0].linePos?.[0]?.line);
     return status;
   }
-  const minimumAge = document.get('minimumReleaseAge') ?? defaultMinimumAge;
+  const configuredAge = document.get('minimumReleaseAge') ?? defaultMinimumAge;
+  const minimumAge =
+    typeof configuredAge === 'string' && configuredAge.trim()
+      ? Number(configuredAge)
+      : configuredAge;
   if (!Number.isFinite(minimumAge) || minimumAge < 0) {
     report('minimumReleaseAge must be a finite, non-negative number of minutes.');
     return status;
@@ -81,10 +105,17 @@ export async function checkReleaseAgeExclusions(
       report('minimumReleaseAgeExclude entries must be strings.', line);
       continue;
     }
-    const pins = getPins(entry.value);
-    if (!pins) {
+    if (entry.value.lastIndexOf('@') <= 0) {
       stdout(
         `${workspace}:${line}: ${JSON.stringify(entry.value)} is unpinned and does not expire.`,
+      );
+      continue;
+    }
+    const pins = getPins(entry.value);
+    if (!pins) {
+      report(
+        `Expected an exact version or a list joined by || in ${JSON.stringify(entry.value)}.`,
+        line,
       );
       continue;
     }
@@ -97,12 +128,16 @@ export async function checkReleaseAgeExclusions(
         packages.set(name, getPackageMetadata(name, registry, fetchRegistry));
       const { time, versions: publishedVersions } = await packages.get(name);
       for (const version of versions) {
+        if (!Object.hasOwn(time, version)) {
+          if (Object.hasOwn(publishedVersions, version)) {
+            throw new Error(`missing publish time for ${name}@${version}`);
+          }
+          remaining.push(version);
+          continue;
+        }
         const published = time[version];
-        const timestamp = typeof published === 'string' ? Date.parse(published) : NaN;
-        if (
-          !Number.isFinite(timestamp) &&
-          (Object.hasOwn(time, version) || Object.hasOwn(publishedVersions ?? {}, version))
-        ) {
+        const timestamp = parsePublishTime(published);
+        if (!Number.isFinite(timestamp)) {
           throw new Error(`invalid publish time for ${name}@${version}`);
         }
         if (now - timestamp >= minimumAge * 60_000) expired.push({ version, published });
