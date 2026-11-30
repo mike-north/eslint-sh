@@ -49,8 +49,8 @@ export const staleAfterMs = 7 * 24 * 60 * 60 * 1000;
 const useProcessGroups = process.platform !== 'win32';
 
 /** A new owner record for a run starting now. */
-export function newOwner({ keep = false, now = Date.now() } = {}) {
-  return { createdAt: now, kept: keep };
+export function newOwner(work, { keep = false, now = Date.now() } = {}) {
+  return { path: work, createdAt: now, kept: keep };
 }
 
 /** Write a work directory's owner record atomically, so readers never see a partial one. */
@@ -66,7 +66,12 @@ function parseOwnerFile(path) {
   try {
     if (!lstatSync(path).isFile()) return null;
     const owner = JSON.parse(readFileSync(path, 'utf8'));
-    if (Number.isFinite(owner?.createdAt) && typeof owner.kept === 'boolean') return owner;
+    if (
+      typeof owner?.path === 'string' &&
+      Number.isFinite(owner.createdAt) &&
+      typeof owner.kept === 'boolean'
+    )
+      return owner;
   } catch {
     // An unreadable record proves nothing; the directory is not ours to remove.
   }
@@ -88,20 +93,30 @@ function claimName() {
 }
 
 /**
- * Decide whether a work directory was left by a gate run that ended more than `staleAfterMs`
- * before `now`. Returns 'stale', 'recent', or 'unowned' (not provably created by this script).
+ * Decide whether the directory at `path`, created by the gate as `origin`, was left by a run
+ * that started more than `staleAfterMs` before `now`. Returns 'stale', 'recent', or 'unowned'
+ * (not provably created there by this script). A record names the path it was created at, so
+ * a copy of a work directory saved elsewhere is not mistaken for the original.
  */
-function classifyWorkDirectory(path, now) {
+function classifyWorkDirectory(path, now, origin = path) {
   const stat = lstatSync(path);
   if (!stat.isDirectory()) return 'unowned';
   const entries = readdirSync(path);
-  // A run killed while writing its first record leaves only the pending record.
-  const owner =
-    readOwner(path) ??
-    (entries.length === 1 && entries[0] === pendingOwnerMarker
-      ? parseOwnerFile(join(path, pendingOwnerMarker))
-      : null);
-  if (owner) return !owner.kept && now - owner.createdAt >= staleAfterMs ? 'stale' : 'recent';
+  const age = (time) => (now - time >= staleAfterMs ? 'stale' : 'recent');
+  const owner = readOwner(path);
+  const judge = (record) =>
+    record.path !== origin ? 'unowned' : record.kept ? 'recent' : age(record.createdAt);
+  if (owner) return judge(owner);
+  // A run killed while writing its first record leaves only the pending record, possibly
+  // incomplete or empty; it is honored when it parses, and aged by its own timestamp otherwise.
+  if (entries.length === 1 && entries[0] === pendingOwnerMarker) {
+    const pendingPath = join(path, pendingOwnerMarker);
+    const pendingStat = lstatSync(pendingPath);
+    if (!pendingStat.isFile()) return 'unowned';
+    const pending = parseOwnerFile(pendingPath);
+    if (!pending) return age(pendingStat.mtimeMs);
+    return judge(pending);
+  }
   // A run killed before its first record, or between deleting its record and its directory,
   // leaves an empty directory; `rmdir` cannot remove anything else.
   if (entries.length === 0) return now - stat.mtimeMs >= staleAfterMs ? 'stale' : 'recent';
@@ -138,13 +153,14 @@ export function removeWorkDirectory(work) {
 /**
  * Remove gate work directories in `parent` left by runs that were killed before they could
  * clean up. Only names in the exact `mkdtemp` shape are considered. Such a directory is removed
- * when its owner record (or, for a run killed while writing it, its pending record) does not
- * say `--keep` and the run started more than `staleAfterMs` ago, or when it is empty and was
- * last changed that long ago. Other directories are reported and left alone.
+ * when its owner record (or, for a run killed while writing it, its pending record) names
+ * this path, does not say `--keep`, and the run started more than `staleAfterMs` ago, or when
+ * it is empty and was last changed that long ago (an empty directory holds no data). Other
+ * directories are reported and left alone.
  *
- * The cutoff is a week, far longer than any gate run. A run whose machine is suspended for
- * longer than that can lose its disposable copy and fail; a contributor's own work is never in
- * that copy.
+ * The cutoff is a week, far longer than any gate run. A run that is suspended, stopped with
+ * job control, or stuck on a hung step for longer than that can lose its disposable copy and
+ * fail; a contributor's own work is never in that copy.
  *
  * Removal is best effort against a hostile parent: the directory is claimed by renaming it and
  * re-checking it, but a process that can rename entries in the parent (in a sticky temp
@@ -168,7 +184,7 @@ export function pruneStaleWorkDirectories(parent, { now = Date.now(), log = cons
       if (kind !== 'stale') continue;
       const claimed = join(parent, claimName());
       renameSync(path, claimed);
-      if (classifyWorkDirectory(claimed, now) !== 'stale') {
+      if (classifyWorkDirectory(claimed, now, path) !== 'stale') {
         renameSync(claimed, path);
         continue;
       }
@@ -268,7 +284,7 @@ export function warnIfDirty(status, warn = console.warn) {
   if (status.trim()) warn('Warning: uncommitted changes are not included in the isolated copy.');
 }
 
-const signalExitCodes = { SIGHUP: 129, SIGINT: 130, SIGTERM: 143 };
+const signalExitCodes = { SIGHUP: 129, SIGINT: 130, SIGQUIT: 131, SIGTERM: 143 };
 /** How long an interrupted step may take to exit before it is killed. */
 const killAfterMs = 10_000;
 let current = null;
@@ -307,7 +323,7 @@ function stopLeftovers(pid) {
 }
 
 /**
- * Stop the gate on SIGINT, SIGTERM or SIGHUP: forward the signal to the running step's process
+ * Stop the gate on SIGINT, SIGQUIT, SIGTERM or SIGHUP: forward the signal to the running step's process
  * group, kill the group if the step does not exit, and start no further step, so cleanup runs
  * and the gate fails.
  */
@@ -378,7 +394,7 @@ async function main() {
   console.log(`Isolated work directory: ${work}`);
   let success = false;
   try {
-    writeOwner(work, newOwner({ keep }));
+    writeOwner(work, newOwner(work, { keep }));
     mkdirSync(temp);
     mkdirSync(hooks);
     const env = normalizeEnvironment(process.env, copy, temp);
@@ -418,7 +434,7 @@ async function main() {
         );
       } catch (error) {
         console.error(
-          `Could not remove isolated work directory ${work}: ${error.message}. A later run prunes it after a day.`,
+          `Could not remove isolated work directory ${work}: ${error.message}. A later run prunes it after a week.`,
         );
         process.exitCode ||= 1;
       }

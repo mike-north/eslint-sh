@@ -112,11 +112,20 @@ setTimeout(() => {}, 60_000);
 
 /** Wait for a child to exit, failing after `timeoutMs`. */
 async function exitOf(child, timeoutMs = 20_000) {
-  if (child.exitCode !== null) return child.exitCode;
-  const timer = setTimeout(() => child.kill('SIGKILL'), timeoutMs);
-  const [status] = await once(child, 'exit');
-  clearTimeout(timer);
-  return status;
+  if (child.exitCode !== null || child.signalCode !== null) return child.exitCode;
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      child.kill('SIGKILL');
+      reject(new Error('timed out waiting for the gate to exit'));
+    }, timeoutMs);
+  });
+  try {
+    const [status] = await Promise.race([once(child, 'exit'), timeout]);
+    return status;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 // Like other fixture suites, these tests rely on the gate or contributor to provide a clean temp directory.
@@ -291,19 +300,21 @@ test('prunes only old, unkept work directories this script created', (t) => {
   const now = Date.now();
   const old = now - staleAfterMs - 1000;
   const oldSeconds = old / 1000;
-  const make = (name, { createdAt = old, keep = false, owner = true } = {}) => {
+  const make = (name, { createdAt = old, keep = false, owner = true, recordPath } = {}) => {
     const path = join(parent, name);
     mkdirSync(join(path, 'repo', 'deep'), { recursive: true });
     writeFileSync(join(path, 'repo', 'deep', 'file'), '');
-    if (owner) writeOwner(path, newOwner({ keep, now: createdAt }));
+    if (owner) writeOwner(path, newOwner(recordPath ?? path, { keep, now: createdAt }));
     return path;
   };
-  const pending = (name, content) => {
+  const pending = (name, content, { modified } = {}) => {
     const path = join(parent, name);
     mkdirSync(path);
     writeFileSync(join(path, `${ownerMarker}.tmp`), content);
+    if (modified) utimesSync(join(path, `${ownerMarker}.tmp`), modified, modified);
     return path;
   };
+  const at = (name) => join(parent, name);
   const stale = make('eslint-sh-gate-Stale1');
   make('eslint-sh-gate-Fresh1', { createdAt: now - 1000 });
   make('eslint-sh-gate-Kept01', { keep: true });
@@ -312,10 +323,18 @@ test('prunes only old, unkept work directories this script created', (t) => {
   make('unrelated-dir');
   mkdirSync(join(parent, 'eslint-sh-gate-Forged'));
   writeFileSync(join(parent, 'eslint-sh-gate-Forged', ownerMarker), 'not json');
-  const pendingStale = pending('eslint-sh-gate-Pend01', JSON.stringify(newOwner({ now: old })));
-  pending('eslint-sh-gate-Pend02', JSON.stringify(newOwner({ keep: true, now: old })));
+  const pendingStale = pending(
+    'eslint-sh-gate-Pend01',
+    JSON.stringify(newOwner(at('eslint-sh-gate-Pend01'), { now: old })),
+  );
+  pending(
+    'eslint-sh-gate-Pend02',
+    JSON.stringify(newOwner(at('eslint-sh-gate-Pend02'), { keep: true, now: old })),
+  );
   pending('eslint-sh-gate-Pend03', 'arbitrary text');
-  pending('eslint-sh-gate-Pend04', JSON.stringify(newOwner()));
+  pending('eslint-sh-gate-Pend04', JSON.stringify(newOwner(at('eslint-sh-gate-Pend04'))));
+  const pendingEmpty = pending('eslint-sh-gate-Pend05', '', { modified: oldSeconds });
+  make('eslint-sh-gate-Copy01', { recordPath: '/elsewhere/eslint-sh-gate-Copy01' });
   const emptyOld = join(parent, 'eslint-sh-gate-Empty1');
   mkdirSync(emptyOld);
   utimesSync(emptyOld, oldSeconds, oldSeconds);
@@ -324,8 +343,9 @@ test('prunes only old, unkept work directories this script created', (t) => {
   symlinkSync(stale, join(parent, 'eslint-sh-gate-Link01'));
   const logs = [];
   const removed = pruneStaleWorkDirectories(parent, { now, log: (message) => logs.push(message) });
-  assert.deepEqual(removed.sort(), [emptyOld, pendingStale, stale].sort());
+  assert.deepEqual(removed.sort(), [emptyOld, pendingEmpty, pendingStale, stale].sort());
   assert.deepEqual(readdirSync(parent).sort(), [
+    'eslint-sh-gate-Copy01',
     'eslint-sh-gate-Empty2',
     'eslint-sh-gate-File01',
     'eslint-sh-gate-Forged',
@@ -339,7 +359,7 @@ test('prunes only old, unkept work directories this script created', (t) => {
     'eslint-sh-gate-Stale1-backup',
     'unrelated-dir',
   ]);
-  assert.match(logs.join('\n'), /Pruned 3 stale/u);
+  assert.match(logs.join('\n'), /Pruned 4 stale/u);
   assert.match(logs.join('\n'), /Left 3 .*without an owner record/u);
   assert.deepEqual(pruneStaleWorkDirectories(join(parent, 'missing')), []);
 });
@@ -349,7 +369,7 @@ test('removes a tree whose directories a step made read-only', (t) => {
     return t.skip('permissions do not restrict this user');
   const work = mkdtempSync(join(tmpdir(), 'gate-remove-'));
   t.after(() => rmSync(work, { recursive: true, force: true }));
-  writeOwner(work, newOwner());
+  writeOwner(work, newOwner(work));
   mkdirSync(join(work, 'repo', 'locked'), { recursive: true });
   writeFileSync(join(work, 'repo', 'locked', 'file'), '');
   chmodSync(join(work, 'repo', 'locked'), 0o555);
@@ -383,6 +403,17 @@ test('a SIGTERM to the gate alone stops the whole step and removes the work dire
   assert.equal(await exitOf(gate.child), 143, gate.output);
   assert.match(gate.output, /interrupted by SIGTERM/u);
   await waitFor(() => !alive(gate.workerPid));
+  assert.deepEqual(readdirSync(parent), []);
+});
+
+test('a SIGQUIT to the gate also stops the step and removes the work directory', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'gate-quit-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const parent = join(root, 'clean');
+  mkdirSync(parent);
+  const gate = await startGateWithSleepingStep(t, root, parent);
+  gate.child.kill('SIGQUIT');
+  assert.equal(await exitOf(gate.child), 131, gate.output);
   assert.deepEqual(readdirSync(parent), []);
 });
 
