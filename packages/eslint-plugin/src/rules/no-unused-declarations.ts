@@ -26,8 +26,7 @@
  *   `source` of another file, and every shell run with no script operand
  *   and no `-c`, which reads its code from standard input
  *   (`curl x | bash`, `bash < script`). `no-dynamic-invocation` surfaces the
- *   first group. An unresolved command argument also prevents reporting:
- *   it can name any dependency, including by basename.
+ *   first group. An argument with no known text or basename can name any dependency, so it also prevents reporting.
  * - **Used commands** are the internal command harvest
  *   (`../command-harvest/harvest-commands.ts`), with the wrapper table built
  *   by the same `harvestWrapperTable` from the same inputs as
@@ -77,6 +76,7 @@ import type { Argv0Resolution, WordResolution, WrapperSpec } from 'sh-analysis';
 import { resolveTransparentWrappers } from './resolve-transparent-wrappers.js';
 import { functionNames, harvestCommands } from '../command-harvest/harvest-commands.js';
 import { harvestWrapperTable } from '../command-harvest/wrapper-table.js';
+import { commandBasename } from '../language/command-resolution.js';
 import type { ShellCommandSite } from '../language/command-resolution.js';
 import type { ShellDialect } from '../language/shell-language-options.js';
 import type { ShellSourceCode } from '../language/shell-source-code.js';
@@ -216,14 +216,19 @@ const COMMAND_STRING_CLUSTER = /^-[A-Za-z]*c[A-Za-z]*$/u;
  * shell never becomes the effective command. Matching the words directly
  * catches them without modeling each command's options.
  */
-function passesShellCommandString(argv: readonly WordResolution[]): boolean {
-  const shellIndex = argv.findIndex(
-    (word, index) =>
-      index > 0 && word.static && SHELL_NAMES.has(pathBasename(word.text) ?? word.text),
+function passesShellCommandString(site: ShellCommandSite): boolean {
+  const shellIndex = site.argvFacts.findIndex(
+    ({ basename }, index) => index > 0 && basename.known && SHELL_NAMES.has(basename.text),
   );
   return (
     shellIndex !== -1 &&
-    argv.slice(shellIndex + 1).some((word) => word.static && COMMAND_STRING_CLUSTER.test(word.text))
+    site.argvFacts
+      .slice(shellIndex + 1)
+      .some((facts) =>
+        facts.resolution.static
+          ? COMMAND_STRING_CLUSTER.test(facts.resolution.text)
+          : facts.fields.max !== 0,
+      )
   );
 }
 
@@ -241,16 +246,30 @@ function passesShellCommandString(argv: readonly WordResolution[]): boolean {
  *   is still the effective command reads its code from standard input
  *   (`curl x | bash`, `bash < script`, `bash -s`).
  */
-function runsUnknownCode(site: ShellCommandSite, resolution: Argv0Resolution): boolean {
+function runsUnknownCode(
+  site: ShellCommandSite,
+  resolution: Argv0Resolution,
+  wrapperBasenames: ReadonlySet<string>,
+): boolean {
   const { effective, chainIndices } = resolution;
-  if (!effective.static) return true;
+  if (!effective.static) {
+    const index = chainIndices.at(-1);
+    const base = index === undefined ? null : commandBasename(site, effective, index);
+    return base === null || wrapperBasenames.has(base);
+  }
   const { text } = effective;
   if (text === 'eval') return true;
   if (SHELL_NAMES.has(pathBasename(text) ?? text)) return true;
   if (!SOURCE_COMMANDS.has(text) && text !== 'trap') return false;
   // `chainIndices` locates the effective command in argv; its operands follow it.
   const effectiveIndex = chainIndices.at(-1);
-  const operands = effectiveIndex === undefined ? [] : site.argv.slice(effectiveIndex + 1);
+  const operands =
+    effectiveIndex === undefined
+      ? []
+      : site.argvFacts
+          .slice(effectiveIndex + 1)
+          .filter(({ fields }) => fields.max !== 0)
+          .map(({ resolution }) => resolution);
   return text === 'trap' ? trapSetsCodeString(operands) : operands.length > 0;
 }
 
@@ -265,7 +284,7 @@ function topLevelFunctionEnds(sourceCode: ShellSourceCode): ReadonlyMap<string, 
   const ends = new Map<string, number>();
   for (const stmt of sourceCode.ast.stmts) {
     if (stmt.cmd?.type !== 'FuncDecl' || stmt.background || stmt.coprocess || stmt.disown) continue;
-    for (const name of functionNames(stmt.cmd)) {
+    for (const name of functionNames(sourceCode, stmt.cmd)) {
       if (!ends.has(name)) ends.set(name, stmt.range[1]);
     }
   }
@@ -332,6 +351,11 @@ export const noUnusedDeclarations = createRule<
     ];
     // Bound once so the hook keeps its convention as `this`, however it is written.
     const removeDeclaration = convention.removeDeclaration?.bind(convention);
+    const wrapperBasenames = new Set(
+      completenessWrappers.flatMap((wrapper) =>
+        wrapper.names.map((name) => pathBasename(name) ?? name),
+      ),
+    );
 
     return {
       File() {
@@ -342,17 +366,30 @@ export const noUnusedDeclarations = createRule<
         }
         const sites = inventory.commands;
         const used = new Set<string>();
+        const possiblePaths = new Set<string>();
         let mayRemoveFunctions = false;
         for (const site of sites) {
           // Any argument can name a program that the command runs. An unresolved
           // word can still have a matching basename even when only its directory varies.
-          for (const word of site.argv.slice(1)) {
-            if (!word.static) return;
-            for (const name of namesFor(word.text)) used.add(name);
+          for (const { resolution, basename, fields } of site.argvFacts.slice(1)) {
+            if (fields.max === 0) continue;
+            if (resolution.static) {
+              used.add(resolution.text);
+              if (basename.known) used.add(basename.text);
+            } else {
+              if (!basename.known) return;
+              possiblePaths.add(basename.text);
+            }
           }
-          if (passesShellCommandString(site.argv)) return;
+          if (passesShellCommandString(site)) return;
           const resolution = resolveEffective(site, completenessWrappers);
-          if (runsUnknownCode(site, resolution)) return;
+          if (runsUnknownCode(site, resolution, wrapperBasenames)) return;
+          if (!resolution.effective.static) {
+            const index = resolution.chainIndices.at(-1);
+            const base =
+              index === undefined ? null : commandBasename(site, resolution.effective, index);
+            if (base !== null) possiblePaths.add(base);
+          }
           // A removal in a function or a trap can happen at a later call site.
           mayRemoveFunctions ||= canRemoveFunctions(site, resolution, sourceCode.dialect);
         }
@@ -376,7 +413,12 @@ export const noUnusedDeclarations = createRule<
           return;
         }
         for (const declared of declarations) {
-          if (used.has(declared.name)) continue;
+          if (
+            used.has(declared.name) ||
+            possiblePaths.has(pathBasename(declared.name) ?? declared.name)
+          ) {
+            continue;
+          }
           if (declared.kind === 'script') {
             context.report({
               loc: {

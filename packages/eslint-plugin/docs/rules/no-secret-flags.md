@@ -55,9 +55,9 @@ with the `additionalPatterns` option.
 Expect some false positives: a name such as `--token-type` still matches. Suppress a single false
 positive with a disable comment that says why, or narrow the `patterns` option for your project.
 
-## Diagnostic changes with sh-analysis 0.3
+## Analysis limits
 
-With `dialect: 'zsh'`, this command can now miss `secretFlag` even though Zsh passes the literal value `secret(.)`.
+With `dialect: 'zsh'`, this command can miss `secretFlag` even though Zsh passes the literal value `secret(.)`.
 
 ```zsh
 unsetopt GLOB; printf '%s\n' --token secret(.)
@@ -65,15 +65,12 @@ unsetopt GLOB; printf '%s\n' --token secret(.)
 
 The plugin has no per-command shell option state for this rule. The analyzer treats the parentheses as possible glob syntax even after Zsh disables filename generation.
 
-With `dialect: 'posix'`, `'zsh'`, or `'mksh'`, this command can now miss `secretFlag`.
+In mksh mode, the analyzer conservatively treats command arguments with unquoted
+`=` as potentially subject to tilde expansion. Dash and default Zsh pass
+`PATH=a:~/bin` literally in this position. The Zsh result assumes
+`MAGIC_EQUAL_SUBST` is off.
 
-```sh
-printf '%s\n' --token TOKEN=a:~/bin
-```
-
-The value is literal in dash, default Zsh, and mksh. In Zsh, `setopt MAGIC_EQUAL_SUBST` enables tilde expansion in this argument. The analyzer applies Bash's assignment-argument tilde rules without a dialect or option policy and treats the value as unresolved. [Zsh option reference](https://zsh.sourceforge.io/Doc/Release/Options.html#index-MAGIC_005fEQUAL_005fSUBST)
-
-In Bash, the following script can now miss `secretFlag`. When Bash starts in `C.UTF-8`, it passes the literal UTF-8 value `é`. Bash parses the line before executing the assignment, so the escape can produce different bytes when the shell starts in `C`. The analyzer treats the value as locale-dependent.
+In Bash, the following script can miss `secretFlag`. When Bash starts in `C.UTF-8`, it passes the literal UTF-8 value `é`. Bash parses the line before executing the assignment, so the escape can produce different bytes when the shell starts in `C`. The analyzer treats the value as locale-dependent.
 
 ```bash
 LC_ALL=C.UTF-8; printf '%s\n' --token $'\u00e9'

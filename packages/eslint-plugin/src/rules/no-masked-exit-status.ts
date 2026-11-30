@@ -84,7 +84,7 @@
  * `-r` (and `readonly` itself) forbids a later assignment, so those forms are
  * split into the declaration, the assignment, then `readonly <names>`.
  */
-import { resolveWordTextAtPosition } from '../language/word-resolution.js';
+import { describeWordAtPosition, resolveWordTextAtPosition } from '../language/word-resolution.js';
 import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-analysis';
 import type { WrapperSpec } from 'sh-analysis';
 import { TsRefVar, TsVarSet } from 'sh-ast';
@@ -287,9 +287,13 @@ function runsUnseenCodeHere(
     const name = invoked.effective.text;
     if (CODE_RUNNING_BUILTINS.has(name) || functionNames.has(name)) return true;
     // A computed operand may name a variable that the split declares earlier.
-    if (node.args.slice(1).some((word) => resolveWordTextAtPosition(sourceCode, word) === null)) {
+    if (
+      node.args.slice(1).some((word) => {
+        const { resolution, fields } = describeWordAtPosition(sourceCode, word);
+        return fields.max !== 0 && !resolution.static;
+      })
+    )
       return true;
-    }
   }
   if (node.type === 'DeclClause') {
     return node.args.some(

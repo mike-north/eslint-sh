@@ -10,16 +10,23 @@
  */
 import { enumerateCommands, resolveArgv0 } from 'sh-analysis';
 import type {
+  Argv0ChainWord,
   Argv0Resolution,
   CommandUncertainty,
   CommandContext,
   CommandSite,
   ResolveArgv0Options,
+  WordFacts,
   WordResolution,
 } from 'sh-analysis';
 import type { CallExpr } from 'sh-ast';
-import { syntaxForNode, viewForSyntax, withoutCrlfCarriageReturn } from './syntax-view.js';
+import { syntaxForNode, viewForSyntax } from './syntax-view.js';
+import { analysisDialect, withLfWordFacts } from './word-resolution.js';
+import type { ShellDialect } from './shell-language-options.js';
 import type { ShellFile, ShellNode, ShellNodeOf } from './syntax-view.js';
+
+/** Inventory requested with the source dialect always includes facts. @internal */
+export type DialectCommandSite = CommandSite & Required<Pick<CommandSite, 'dialect' | 'argvFacts'>>;
 
 /**
  * Every command site in one parsed file, from a single `enumerateCommands`
@@ -30,10 +37,10 @@ import type { ShellFile, ShellNode, ShellNodeOf } from './syntax-view.js';
  * @internal
  */
 export interface CommandSiteIndex {
-  readonly sites: readonly CommandSite[];
+  readonly sites: readonly DialectCommandSite[];
   /** Opaque execution boundaries retained alongside represented commands. */
   readonly uncertainties: readonly CommandUncertainty[];
-  readonly byNode: ReadonlyMap<CallExpr, CommandSite>;
+  readonly byNode: ReadonlyMap<CallExpr, DialectCommandSite>;
 }
 
 /**
@@ -81,6 +88,8 @@ export interface ShellCommandSite {
    * assignments are not part of argv.
    */
   readonly argv: readonly WordResolution[];
+  /** Word facts for the same original argv positions, using the parsed dialect. */
+  readonly argvFacts: readonly WordFacts[];
   /**
    * Follows this command's argv0 through transparent wrappers (`env`, `sudo`,
    * `nohup`, `exec`, …) and returns `sh-analysis`'s `resolveArgv0`
@@ -88,7 +97,7 @@ export interface ShellCommandSite {
    * `ShellSourceCode.resolveInvokedCommand(node, options)`; both read the
    * same per-file index.
    *
-   * @param options - Forwarded to `resolveArgv0` unchanged.
+   * @param options - Wrapper and interpreter settings. Resolution uses the parsed dialect.
    * `transparentWrappers` replaces `sh-analysis`'s
    * `DEFAULT_TRANSPARENT_WRAPPERS`; spread the defaults into the array to
    * extend them instead.
@@ -99,6 +108,18 @@ export interface ShellCommandSite {
    * `options.transparentWrappers` contains a malformed entry.
    */
   resolveInvokedCommand(options?: ResolveArgv0Options): Argv0Resolution;
+}
+
+/** The known basename of a real chain word at its original argv position. @internal */
+export function commandBasename(
+  site: ShellCommandSite,
+  word: Argv0ChainWord,
+  index: number,
+): string | null {
+  const facts = site.argvFacts.at(index);
+  // An unresolved wrapper flag or embedded program is not an observed command word.
+  if (word !== facts?.resolution || !facts.basename.known) return null;
+  return facts.basename.text;
 }
 
 /**
@@ -149,14 +170,14 @@ export interface ShellCommandInventory {
  * partial index would silently omit real commands, so callers fail closed.
  * @internal
  */
-export function buildCommandSiteIndex(file: ShellFile): CommandSiteIndex {
+export function buildCommandSiteIndex(file: ShellFile, dialect: ShellDialect): CommandSiteIndex {
   const syntax = syntaxForNode(file);
   if (syntax?.Type !== 'File') {
     throw Object.assign(new TypeError('expected a parsed shell File from this language adapter'), {
       code: 'ESLINT_SH_FILE_NODE',
     });
   }
-  const inventory = enumerateCommands(syntax);
+  const inventory = enumerateCommands(syntax, { dialect: analysisDialect(dialect) });
   const sites = Object.freeze(
     inventory.commands.map((site) => freezeCommandSite(withLfArgv(site))),
   );
@@ -176,13 +197,23 @@ export function buildCommandSiteIndex(file: ShellFile): CommandSiteIndex {
  * here, once, reaches every consumer, because `resolveArgv0` reads wrapper
  * chains from `site.argv` and `getCommandName` reads `site.argv0`.
  */
-function withLfArgv(site: CommandSite): CommandSite {
+function withLfArgv(site: CommandSite): DialectCommandSite {
+  const { dialect, argvFacts: observed } = site;
+  if (dialect === undefined || observed === undefined) {
+    throw new Error('dialect-aware command inventory must include word facts');
+  }
   const words = site.node.Args ?? [];
-  const argv = site.argv.map((resolution, index) =>
-    withoutCrlfCarriageReturn(words[index] ?? null, resolution),
-  );
-  if (argv.every((resolution, index) => resolution === site.argv[index])) return site;
-  return { ...site, argv0: argv[0], argv };
+  const argvFacts = observed.map((facts, index) => withLfWordFacts(words[index] ?? null, facts));
+  const argv = argvFacts.map(({ resolution }) => resolution);
+  return { ...site, dialect, argvFacts, argv0: argv[0], argv };
+}
+
+/** Resolves wrappers using the same dialect and facts as command enumeration. @internal */
+export function resolveSiteArgv0(
+  site: DialectCommandSite,
+  options?: ResolveArgv0Options,
+): Argv0Resolution {
+  return resolveArgv0(site, { ...options, dialect: site.dialect });
 }
 
 /**
@@ -196,9 +227,16 @@ function withLfArgv(site: CommandSite): CommandSite {
  * objects fresh on each call, and nothing in `sh-analysis` writes to them
  * after it returns: `resolveArgv0` only reads a site.
  */
-function freezeCommandSite(site: CommandSite): CommandSite {
+function freezeCommandSite(site: DialectCommandSite): DialectCommandSite {
   freezeCommandContext(site.context);
   for (const word of site.argv) Object.freeze(word);
+  for (const facts of site.argvFacts) {
+    Object.freeze(facts.features);
+    Object.freeze(facts.fields);
+    Object.freeze(facts.basename);
+    Object.freeze(facts);
+  }
+  Object.freeze(site.argvFacts);
   Object.freeze(site.argv);
   Object.freeze(site.argv0);
   return Object.freeze(site);
@@ -246,7 +284,8 @@ export function viewCommandSites(
         context: site.context,
         argv0: site.argv0,
         argv: site.argv,
-        resolveInvokedCommand: (options?: ResolveArgv0Options) => resolveArgv0(site, options),
+        argvFacts: site.argvFacts,
+        resolveInvokedCommand: (options?: ResolveArgv0Options) => resolveSiteArgv0(site, options),
       });
     }),
   );

@@ -36,7 +36,7 @@
 import { definedFunctionNames } from '../../command-harvest/harvest-commands.js';
 import type { ShellSourceCode } from '../../language/shell-source-code.js';
 import type { ShellNodeOf } from '../../language/syntax-view.js';
-import { resolveWordTextAtPosition } from '../../language/word-resolution.js';
+import { describeWordAtPosition, isSingleField } from '../../language/word-resolution.js';
 import { createCompatRule } from './create-compat-rule.js';
 import { reachableCommandWord } from './posix-absent-command.js';
 
@@ -54,8 +54,14 @@ const SOURCE = 'source';
 /** Whether `.` is an exact replacement for this `source` command (see the module comment). */
 function dotIsEquivalent(sourceCode: ShellSourceCode, node: ShellNodeOf<'CallExpr'>): boolean {
   if (sourceCode.getCommandName(node) !== SOURCE) return false;
-  if (node.assigns.length > 0 || node.args.length !== 2) return false;
-  return resolveWordTextAtPosition(sourceCode, node.args[1])?.includes('/') === true;
+  if (node.assigns.length > 0) return false;
+  const operands = node.args
+    .slice(1)
+    .map((word) => describeWordAtPosition(sourceCode, word))
+    .filter((facts) => facts.fields.max !== 0);
+  if (operands.length !== 1 || !isSingleField(operands[0])) return false;
+  const { knownPrefix, knownSuffix } = operands[0];
+  return knownPrefix.includes('/') || knownSuffix.includes('/');
 }
 
 /**

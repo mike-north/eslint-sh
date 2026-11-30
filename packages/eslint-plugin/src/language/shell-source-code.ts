@@ -42,19 +42,23 @@ import { DashHdoc, Hdoc, SYNTAX_INTERFACES, printSync } from 'sh-ast';
 import type { Node as SyntaxNode, PrintOptions, Redirect, Stmt, SyntaxPos } from 'sh-ast';
 import type {
   Argv0Resolution,
-  CommandSite,
   ResolveArgv0Options,
   ResolveWordOptions,
+  WordFacts,
   WordResolution,
 } from 'sh-analysis';
-import { resolveArgv0 } from 'sh-analysis';
 import type { ShellDialect, ShellLanguageOptions } from './shell-language-options.js';
 import {
   buildCommandSiteIndex,
   rawCallExprFor,
+  resolveSiteArgv0,
   viewCommandInventory,
 } from './command-resolution.js';
-import type { CommandSiteIndex, ShellCommandInventory } from './command-resolution.js';
+import type {
+  CommandSiteIndex,
+  DialectCommandSite,
+  ShellCommandInventory,
+} from './command-resolution.js';
 import { resolvePublicWord } from './word-resolution.js';
 
 /**
@@ -635,7 +639,7 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    * `PATH=a:~/bin` is dynamic because Bash can expand the tilde in an
    * assignment-shaped argument. Other positions use the analyzer's
    * conservative default, which also considers assignment-value expansion.
-   * Explicit options are forwarded unchanged, even when empty.
+   * Explicit options override the context defaults. Resolution uses the parsed dialect.
    * Since sh-analysis 0.3, a top-level escaped literal can return `unsupported`
    * when the analyzer receives no context. For the assignment value in
    * `label=a\ b`, pass `{ context: 'assignment-value' }` to resolve `a b`.
@@ -725,7 +729,7 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    * index would silently omit real commands.
    *
    * @param callExpr - A parsed `CallExpr` node from this file's lint tree.
-   * @param options - Forwarded to `resolveArgv0` unchanged.
+   * @param options - Wrapper and interpreter settings. Resolution uses the parsed dialect.
    * `transparentWrappers` replaces `sh-analysis`'s
    * `DEFAULT_TRANSPARENT_WRAPPERS`; spread the defaults into the array to
    * extend them instead.
@@ -741,7 +745,7 @@ export class ShellSourceCode extends TextSourceCodeBase<{
     options?: ResolveArgv0Options,
   ): Argv0Resolution | null {
     const site = this.#commandSiteFor(callExpr);
-    return site ? resolveArgv0(site, options) : null;
+    return site ? resolveSiteArgv0(site, options) : null;
   }
 
   /**
@@ -1068,7 +1072,7 @@ export class ShellSourceCode extends TextSourceCodeBase<{
 
   /** This file's command-site index, built by one `enumerateCommands` call on first use. */
   #getCommandSiteIndex(): CommandSiteIndex {
-    this.#commandSites ??= buildCommandSiteIndex(this.ast);
+    this.#commandSites ??= buildCommandSiteIndex(this.ast, this.dialect);
     return this.#commandSites;
   }
 
@@ -1077,9 +1081,14 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    * The `CallExpr` is validated before the index is built, so a misuse
    * reports `TypeError` rather than an unrelated analysis error.
    */
-  #commandSiteFor(callExpr: ShNode): CommandSite | undefined {
+  #commandSiteFor(callExpr: ShNode): DialectCommandSite | undefined {
     const raw = rawCallExprFor(callExpr);
     return this.#getCommandSiteIndex().byNode.get(raw);
+  }
+
+  /** Returns inventory facts for parsed command arguments. @internal */
+  getCommandArgumentFacts(callExpr: ShellNodeOf<'CallExpr'>): readonly WordFacts[] | undefined {
+    return this.#commandSiteFor(callExpr)?.argvFacts;
   }
 
   /**

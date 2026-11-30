@@ -11,7 +11,7 @@ Disallow `printf`'s `%(fmt)T` date format in scripts that must support a shell l
 
 The `%(fmt)T` directive arrived in Bash 4.2 (Bash NEWS for 4.2). Bash 4.1 rejects it with ``printf: `(': invalid format character``, so the timestamp is never printed.
 
-The rule reads `printf` commands (also through `builtin` or `command`). The format is the first argument after an optional `-v name` and `--`; when it is a static word, the rule scans it as `printf` does: `%%` is a literal percent sign, and a directive may carry flags, a width and a precision before the `(`. A format with a `%(…)T` directive reports, on the format word. A format that is not static (`printf "$fmt"`) cannot be read, and the same text as another argument or in another command (`echo '%(%Y)T'`) is not a format, so neither reports.
+The rule reads `printf` commands, including through `builtin` or `command`. The format is the first argument after an optional `-v name` and `--`. The rule reads the exact text or the known literal edges of a proven single field. For locale- or tilde-dependent formats it can recognize a time directive in a literal suffix such as `$'\u00e9''%(%F)T'`. Its format scan handles `%%`, flags, width, and precision within the known text. An unresolved prefix may affect how `printf` reads the first directive in a suffix. A fully computed format such as `printf "$fmt"` provides no literal directive to check.
 
 The portable alternative for the current time is `date '+fmt'`, which takes the same `strftime` format. `printf '%(fmt)T' N` formats an arbitrary epoch time `N`, which has no portable `date` spelling (GNU `date -d @N` and BSD `date -r N` differ), so convert those by hand.
 
@@ -36,16 +36,6 @@ This rule has no options. Set the required support through `languageOptions`:
   },
 }
 ```
-
-## Diagnostic changes with sh-analysis 0.3
-
-The rule can now miss `printfTime` for this format with `dialect: "posix"`.
-
-```sh
-printf TIME=a:~/'%(%F)T' -1
-```
-
-POSIX shells such as dash leave the tilde in this argument literal. The analyzer cannot yet select a POSIX tilde policy, so it applies Bash's assignment-argument expansion rules and treats the format as unresolved. The rule skips that format.
 
 ## Examples
 

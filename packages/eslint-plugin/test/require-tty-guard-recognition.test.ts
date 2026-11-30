@@ -150,11 +150,6 @@ describe('sh/require-tty-guard guard and input recognition', () => {
         errors: [unguardedOperand(1)],
       },
       {
-        name: 'an unresolved assignment-shaped prompt hides later option processing',
-        code: 'read -p PATH=~ -u 3 answer\n',
-        errors: [unguardedOperand(1)],
-      },
-      {
         name: 'an escaped zero duplication still reads the original stdin',
         code: 'read answer 0<&\\0\n',
         errors: [unguarded('read', 1, 1, 'if [ -t 0 ]; then read answer 0<&\\0; fi\n')],

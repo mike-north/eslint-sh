@@ -511,7 +511,7 @@ records use `resolveWord` from `sh-analysis` with upstream defaults.
 `settings.sh.declarationConvention`, returning `null` if unbound and `[]` if bound but empty.
 
 `context.sourceCode.getCommandInventory()` exposes `{ commands, uncertainties }`. Policies
-about known commands can inspect the represented sites. Completeness-dependent policies must
+about known commands can inspect each site’s `argvFacts` for field counts, literal edges, and known basenames. Completeness-dependent policies must
 also consider opaque executable syntax, along with their own assumptions about dynamic code.
 The supported dependency ranges are `sh-ast@^0.13.0` and `sh-analysis@^0.3.0`.
 

@@ -83,15 +83,21 @@ export default defineConfig(
           paths: [
             {
               name: 'sh-analysis',
-              importNames: ['resolveWord'],
-              message: 'Resolve rule words through resolveWordTextAtPosition.',
+              importNames: [
+                'describeWord',
+                'resolveWord',
+                'wordFilenameExpansions',
+                'enumerateCommands',
+                'resolveArgv0',
+              ],
+              message: 'Use the dialect-aware word and command helpers in the language adapter.',
             },
           ],
           patterns: [
             {
               group: ['**/word-resolution.js'],
-              importNames: ['resolvePublicWord'],
-              message: 'Resolve rule words through resolveWordTextAtPosition.',
+              importNames: ['resolvePublicWord', 'withLfWordFacts'],
+              message: 'Use the dialect-aware word and command helpers in the language adapter.',
             },
           ],
         },
@@ -101,12 +107,12 @@ export default defineConfig(
         {
           selector:
             'MemberExpression:matches([property.name=/^resolve(Word(Text)?|PublicWord)$/], [property.value=/^resolve(Word(Text)?|PublicWord)$/])',
-          message: 'Resolve rule words through resolveWordTextAtPosition.',
+          message: 'Use the dialect-aware word and command helpers in the language adapter.',
         },
         {
           selector:
             'ObjectPattern > Property:matches([key.name=/^resolve(Word(Text)?|PublicWord)$/], [key.value=/^resolve(Word(Text)?|PublicWord)$/])',
-          message: 'Resolve rule words through resolveWordTextAtPosition.',
+          message: 'Use the dialect-aware word and command helpers in the language adapter.',
         },
       ],
     },

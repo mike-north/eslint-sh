@@ -66,13 +66,13 @@ const inventory = root.defineShellRule({
     return {
       File(file) {
         const syntax = sourceCode.getSyntax(file);
-        const [site] = enumerateCommands(syntax).commands;
+        const [site] = enumerateCommands(syntax, { dialect: sourceCode.dialect === 'bats' ? 'bash' : sourceCode.dialect }).commands;
         const [projected] = sourceCode.getCommandInventory().commands;
         composition = {
           originalNode: sourceCode.getViewNode(site.node) === projected.node,
           printedCommand: printSync(site.node),
           assignment: site.argv[1],
-          analyzed: resolveArgv0(site).effective,
+          analyzed: resolveArgv0(site, { dialect: site.dialect }).effective,
           projected: projected.resolveInvokedCommand().effective,
         };
       },

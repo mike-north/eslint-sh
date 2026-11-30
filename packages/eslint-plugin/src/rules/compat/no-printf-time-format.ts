@@ -15,7 +15,7 @@
  * static cannot be read, and is not reported. The report is on the format
  * word.
  */
-import { resolveWordTextAtPosition } from '../../language/word-resolution.js';
+import { describeWordAtPosition, isSingleField } from '../../language/word-resolution.js';
 import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-analysis';
 import type { WrapperSpec } from 'sh-analysis';
 
@@ -91,18 +91,34 @@ export const noPrintfTimeFormat = createCompatRule<NoPrintfTimeFormatMessageId>(
         });
         if (invoked?.effective.static !== true || invoked.effective.text !== 'printf') return;
         // `chainIndices` index `node.args` directly, so slice before filtering.
-        const words = node.args.slice((invoked.chainIndices.at(-1) ?? 0) + 1);
+        const words = node.args
+          .slice((invoked.chainIndices.at(-1) ?? 0) + 1)
+          .map((word) => ({ word, facts: describeWordAtPosition(sourceCode, word) }))
+          .filter(({ facts }) => facts.fields.max !== 0);
         let index = 0;
-        const first = words.at(0);
-        if (first !== undefined && resolveWordTextAtPosition(sourceCode, first) === '-v') index = 2;
-        if (index < words.length && resolveWordTextAtPosition(sourceCode, words[index]) === '--')
-          index++;
-        const formatWord = words.at(index);
-        if (formatWord === undefined) return;
-        const text = resolveWordTextAtPosition(sourceCode, formatWord);
-        const format = text === null ? undefined : timeFormatIn(text);
+        const first = words.at(0)?.facts.resolution;
+        if (first?.static && first.text === '-v') {
+          const destination = words.at(1);
+          if (destination === undefined || !isSingleField(destination.facts)) return;
+          index = 2;
+        }
+        const option = words.at(index)?.facts.resolution;
+        if (option?.static && option.text === '--') index++;
+        const entry = words.at(index);
+        if (entry === undefined || !isSingleField(entry.facts)) return;
+        const { word, facts } = entry;
+        const text = facts.resolution.static ? facts.resolution.text : facts.knownPrefix;
+        let format = timeFormatIn(text);
+        if (
+          format === undefined &&
+          facts.features.every((feature) => feature === 'locale' || feature === 'tilde')
+        ) {
+          // The exact format can depend on encoding or a tilde directory.
+          // Recognize the directive in the literal suffix of that format.
+          format = timeFormatIn(facts.knownSuffix);
+        }
         if (format === undefined) return;
-        context.report({ node: formatWord, messageId: 'printfTime', data: { ...gate, format } });
+        context.report({ node: word, messageId: 'printfTime', data: { ...gate, format } });
       },
     };
   },

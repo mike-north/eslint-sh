@@ -42,12 +42,13 @@
  * `nounset-array-proof.ts` owns those boundaries. Reports remain conditional:
  * unknown state is a reason to report, not proof that the array is empty.
  */
+import { parseSetWords } from '../strict-mode-prologue.js';
 import { resolveWordTextAtPosition } from '../../language/word-resolution.js';
 import { AlternateUnset, AlternateUnsetOrNull } from 'sh-ast';
 import { createCompatRule } from './create-compat-rule.js';
 import { createArraySafetyProof } from './nounset-array-proof.js';
 import type { ShellNode, ShellNodeOf } from '../../language/syntax-view.js';
-import { parseSetArguments, shebangOptionChanges } from '../set-options.js';
+import { shebangOptionChanges } from '../set-options.js';
 import type { SetOptionChange } from '../set-options.js';
 
 /**
@@ -141,8 +142,8 @@ export const noNounsetEmptyArray = createCompatRule<NoNounsetEmptyArrayMessageId
     return {
       CallExpr(node) {
         if (sourceCode.getCommandName(node) !== 'set') return;
-        const args = node.args.slice(1).map((word) => resolveWordTextAtPosition(sourceCode, word));
-        if (enablesNounset(parseSetArguments(args).changes)) nounset = true;
+        const args = node.args.slice(1);
+        if (enablesNounset(parseSetWords(sourceCode, args).changes)) nounset = true;
       },
       ParamExp(node) {
         const name = node.param?.value;

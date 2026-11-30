@@ -17,7 +17,7 @@ The rule reports the `-v` test in two places:
 - inside `[[ … ]]`, where the parser gives the test its own node;
 - in a `test` or `[` command (also through `builtin` or `command`), where `-v` is an ordinary argument. The rule reads the arguments the way Bash's `test` does: with two arguments a leading `-v` is the operator; with three, the middle one is a binary operator if it can be one, and `! -v name` negates the test; with four, a leading `!` or surrounding parentheses peel off; anything longer goes through `test`'s own precedence rules, where `-v` is the operator only where a primary is expected and another argument follows it.
 
-So `-v` as an operand does not report: `[ "$a" = -v ]`, `[ -n -v ]`, a lone `[ -v ]`, and `[[ $a == -v ]]` are clean, and so is `-v` of another command (`grep -v`) and any `-v` in quotes. A double-quoted expansion (`"$name"`) always makes exactly one argument, so it counts as an operand; an unquoted one may split into several arguments or none, so reading stops there. The report is on the `[[` test or on the `-v` word.
+A `-v` used as an operand stays clean, as in `[ "$a" = -v ]`, `[ -n -v ]`, or `[[ $a == -v ]]`. When an unresolved word is guaranteed to produce one field, the rule reads it as an operand. That covers ordinary quoted scalars, locale-sensitive ANSI-C quotes, and fixed-shape words like `PATH=a:~/bin`. An unknown field count stops the scan. The report points to the `[[` test or the `-v` word.
 
 The portable alternative is `[ -n "${name+set}" ]`. `${name+set}` expands to `set` when the variable is set, even to the empty string, and to nothing when it is unset, and it is safe under `set -u`. Under `dialect: "posix"` the parser does not read `[[` as a test, so only `test` and `[` report there; `[[` itself in a POSIX script is outside this rule.
 
@@ -42,16 +42,6 @@ This rule has no options. Set the required support through `languageOptions`:
   },
 }
 ```
-
-## Diagnostic changes with sh-analysis 0.3
-
-The rule can now miss `testV` for `-v x` in this example with `minBashVersion: "3.2"`.
-
-```bash
-test PATH=a:~/bin -a -v x
-```
-
-Bash passes `PATH=a:~/bin` as one operand even when the tilde expands. The analyzer cannot yet identify it as a single field with a fixed `PATH=` prefix, which would establish that it cannot be a `test` operator. The rule therefore stops before recognizing the later `-v`.
 
 ## Examples
 

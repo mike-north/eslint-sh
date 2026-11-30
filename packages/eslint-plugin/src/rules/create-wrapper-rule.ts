@@ -40,6 +40,7 @@
  * syntax is outside that named-command scope; no-dynamic-invocation reports those
  * inventory limits when a project requires execution completeness.
  */
+import { commandBasename } from '../language/command-resolution.js';
 import { configurationMessage } from '../configuration-message.js';
 import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-analysis';
 import type { Argv0ChainWord, Argv0Resolution, WrapperSpec } from 'sh-analysis';
@@ -474,13 +475,13 @@ function wrapperRuleListeners<RuleOptions extends unknown[]>(
       let functions: ReadonlySet<string> | undefined;
       for (const site of sourceCode.getCommandInventory().commands) {
         const resolution = resolveChain(compiled, site);
-        const finding = findListedCommand(compiled, resolution.chain);
+        const finding = findListedCommand(compiled, site, resolution);
         if (finding === null || finding.wrapped) continue;
         // A function the file defines runs instead of the external command of
         // the same name, wherever it is defined. Only the command word itself
         // is looked up as a function; behind a wrapper (`command curl`) the
         // external command runs.
-        if (finding.index === 0) {
+        if (finding.index === 0 && finding.word !== null) {
           functions ??= definedFunctionNames(sourceCode);
           if (functions.has(finding.word)) continue;
         }
@@ -507,7 +508,7 @@ interface ListedCommandFinding {
   /** The chain position of the listed command's word. */
   readonly index: number;
   /** The listed command's word as written (`/usr/bin/curl`). */
-  readonly word: string;
+  readonly word: string | null;
   /** The chain position of the last word the finding consists of: the subcommand when there is one, else the command. */
   readonly lastIndex: number;
 }
@@ -599,12 +600,18 @@ function isLocalInvocation(
  */
 function findListedCommand(
   compiled: CompiledWrapperRule,
-  chain: readonly Argv0ChainWord[],
+  site: ShellCommandSite,
+  { chain, chainIndices }: Argv0Resolution,
 ): ListedCommandFinding | null {
   for (const [index, word] of chain.entries()) {
     const text = staticText(word);
-    if (text === null) return null;
-    const name = matchName(text, compiled.commands);
+    const base = commandBasename(site, word, chainIndices[index]);
+    const name =
+      text !== null && compiled.commands.has(text)
+        ? text
+        : base !== null && compiled.commands.has(base)
+          ? base
+          : null;
     if (name === null) continue;
 
     let command = name;

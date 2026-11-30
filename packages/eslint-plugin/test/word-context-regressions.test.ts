@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { ShellLanguageOptions } from '../src/index.js';
-import { resolveWordTextAtPosition } from '../src/language/word-resolution.js';
+import {
+  describeWordAtPosition,
+  resolveWordTextAtPosition,
+} from '../src/language/word-resolution.js';
 import { walkShell } from '../src/language/syntax-view.js';
 import { sourceCodeFor } from './declaration-convention-harness.js';
 import { verifyShell } from './helpers.js';
@@ -160,9 +163,9 @@ function arrayDiagnostics(code: string) {
 }
 
 describe('word facts available from the analyzer', () => {
-  it('cannot prove a locale-sensitive quoted array member survives with filename generation disabled', () => {
+  it('proves a locale-sensitive quoted array member survives with filename generation disabled', () => {
     const code = `set -uf; a=($'\\u00e9'); printf '<%s>\\n' "\${a[@]}"`;
-    expect(arrayDiagnostics(code)).toEqual([['emptyArray', []]]);
+    expect(arrayDiagnostics(code)).toEqual([]);
   });
 
   it('keeps filename generation possible when Zsh option state is unavailable', () => {
@@ -179,17 +182,17 @@ describe('word facts available from the analyzer', () => {
     ).toEqual([expect.objectContaining({ messageId: 'secretFlag' })]);
   });
 
-  it('cannot recognize an assignment-shaped literal secret argument under POSIX tilde policy', () => {
+  it('recognizes an assignment-shaped literal secret argument under POSIX tilde policy', () => {
     const language = { dialect: 'posix' };
     expect(
       diagnostics('no-secret-flags', "printf '%s\\n' --token TOKEN=a:~/bin", language),
-    ).toEqual([]);
+    ).toEqual([expect.objectContaining({ messageId: 'secretFlag' })]);
     expect(
       diagnostics('no-secret-flags', `printf '%s\\n' --token 'TOKEN=a:~/bin'`, language),
     ).toEqual([expect.objectContaining({ messageId: 'secretFlag' })]);
   });
 
-  it('cannot prove an assignment-shaped array member survives with filename generation disabled', () => {
+  it('proves an assignment-shaped array member survives with filename generation disabled', () => {
     const rule = 'compat/no-nounset-empty-array';
     const code = 'set -uf; a=(PATH=~/bin); echo "${a[@]}"';
     const source = sourceCodeFor(code, BASH_3_2);
@@ -201,11 +204,14 @@ describe('word facts available from the analyzer', () => {
     expect(
       source.resolveWord(member, { context: 'command-argument', filenameGeneration: false }),
     ).toEqual({ static: false, reason: 'tilde' });
-    expect(arrayDiagnostics(code)).toEqual([['emptyArray', []]]);
+    expect(arrayDiagnostics(code)).toEqual([]);
     expect(diagnostics(rule, 'set -uf; a=("PATH=~/bin"); echo "${a[@]}"')).toEqual([]);
-    expect(diagnostics(rule, 'set -u; shopt -s nullglob; a=(PATH=~/bin); echo "${a[@]}"')).toEqual([
-      expect.objectContaining({ messageId: 'emptyArray' }),
-    ]);
+    expect(diagnostics(rule, 'set -u; shopt -s nullglob; a=(PATH=~/bin); echo "${a[@]}"')).toEqual(
+      [],
+    );
+    expect(
+      diagnostics(rule, 'set -u; shopt -s nullglob; a=(/no-such-dir/*); echo "${a[@]}"'),
+    ).toEqual([expect.objectContaining({ messageId: 'emptyArray' })]);
   });
 
   it.each([
@@ -217,10 +223,10 @@ describe('word facts available from the analyzer', () => {
       'set -u; set +u PATH=a:~/bin; a=(); echo "${a[@]}"',
       'set -u; set +u PATH=a:/home/bin; a=(); echo "${a[@]}"',
     ],
-  ])('treats an unresolved set operand conservatively in %s', (dynamic, literal) => {
+  ])('recognizes a non-option set operand in %s', (dynamic, literal) => {
     const rule = 'compat/no-nounset-empty-array';
     expect(diagnostics(rule, literal)).toEqual([]);
-    expect(arrayDiagnostics(dynamic)).toEqual([['emptyArray', []]]);
+    expect(arrayDiagnostics(dynamic)).toEqual([]);
   });
 
   it.each([
@@ -237,31 +243,143 @@ describe('word facts available from the analyzer', () => {
     expect(diagnostics(rule, 'test PATH=a:/home/bin -a -v x')).toEqual([
       expect.objectContaining({ messageId: 'testV' }),
     ]);
-    expect(diagnostics(rule, 'test PATH=a:~/bin -a -v x')).toEqual([]);
+    expect(diagnostics(rule, 'test PATH=a:~/bin -a -v x')).toEqual([
+      expect.objectContaining({ messageId: 'testV' }),
+    ]);
+    expect(diagnostics(rule, 'test "$@" -a -v x')).toEqual([]);
   });
 
-  it.each(['bash', 'posix'])('retains assignment-shaped tilde uncertainty in %s', (dialect) => {
-    const language = dialect === 'bash' ? BASH_3_2 : { dialect };
-    expect(diagnostics('no-eval', '. PATH=a:/home/bin', language)).toEqual([]);
-    expect(diagnostics('no-eval', '. PATH=a:~/bin', language)).toEqual([
-      expect.objectContaining({ messageId: 'dynamicSource' }),
-    ]);
-    const rule = 'compat/no-printf-time-format';
-    expect(diagnostics(rule, "printf TIME=a:/home/'%(%F)T' -1", language)).toEqual([
-      expect.objectContaining({ messageId: 'printfTime' }),
-    ]);
-    expect(diagnostics(rule, "printf TIME=a:~/'%(%F)T' -1", language)).toEqual([]);
-  });
-
-  it.each(['bash', 'posix'] as const)(
-    'keeps the same tilde uncertainty in %s inventory',
+  it.each(['bash', 'bats', 'posix', 'zsh', 'mksh'] as const)(
+    'uses the %s dialect for assignment-shaped tilde words',
     (dialect) => {
       const source = sourceCodeFor('. PATH=a:~/bin', { dialect });
       const [site] = source.getCommandInventory().commands;
       const word = site.node.args[1];
-      expect(site.argv[1]).toEqual({ static: false, reason: 'tilde' });
-      expect(source.resolveWord(word)).toEqual(site.argv[1]);
-      expect(resolveWordTextAtPosition(source, word)).toBeNull();
+      const expected =
+        dialect === 'posix' || dialect === 'zsh'
+          ? { static: true, text: 'PATH=a:~/bin' }
+          : { static: false, reason: 'tilde' };
+      expect(site.argv[1]).toEqual(expected);
+      expect(source.resolveWord(word)).toEqual(expected);
+      expect(describeWordAtPosition(source, word)).toBe(site.argvFacts[1]);
+      expect(diagnostics('no-eval', '. PATH=a:~/bin', { dialect })).toEqual(
+        expected.static ? [] : [expect.objectContaining({ messageId: 'dynamicSource' })],
+      );
     },
   );
+
+  it.each(['bash', 'posix'] as const)(
+    'recognizes a known printf format suffix in %s',
+    (dialect) => {
+      expect(
+        diagnostics(
+          'compat/no-printf-time-format',
+          "printf TIME=a:~/'%(%F)T' -1",
+          dialect === 'bash' ? BASH_3_2 : { dialect },
+        ),
+      ).toEqual([expect.objectContaining({ messageId: 'printfTime' })]);
+    },
+  );
+
+  it('does not expand heredoc braces or pathname patterns', () => {
+    const source = sourceCodeFor('cat <<{a,b}*\n{c,d}*\n{a,b}*\n', { dialect: 'bash' });
+    const [redirect] = source.ast.stmts[0].redirs;
+    for (const [word, text] of [
+      [redirect.word, '{a,b}*'],
+      [redirect.hdoc, '{c,d}*\n'],
+    ] as const) {
+      if (word === undefined) throw new Error('expected parsed heredoc');
+      expect(describeWordAtPosition(source, word).resolution).toEqual({ static: true, text });
+    }
+  });
+});
+
+describe('round 7 shell behavior', () => {
+  it('matches the name that Zsh registers after removing escapes', () => {
+    const code = String.raw`function one tw\o { "$@"; }`;
+    const check = (name: string) =>
+      verifyShell(code, {
+        languageOptions: { dialect: 'zsh' },
+        rules: { 'sh/no-dynamic-invocation': ['error', { allowInFunctions: [name] }] },
+      }).map(({ messageId }) => messageId);
+    expect(check('two')).toEqual([]);
+    expect(check(String.raw`tw\o`)).toEqual(['dynamicInvocation']);
+  });
+
+  it.each([
+    ['posix', 'read answer 0<&00'],
+    ['mksh', 'read answer 0<&00'],
+    ['posix', 'read -u00 answer'],
+    ['mksh', 'read -u00 answer'],
+    ['bash', 'read -t nope -u 00 answer'],
+    ['bash', 'read PATH=~'],
+  ])('keeps the %s failure observable for %s', (dialect, code) => {
+    const messages = verifyShell(code, {
+      languageOptions: { dialect },
+      rules: { 'sh/require-tty-guard': 'error' },
+    });
+    expect(messages.map(({ messageId, suggestions }) => [messageId, suggestions])).toEqual([
+      ['unguardedInteractive', undefined],
+    ]);
+  });
+
+  it.each([
+    ['bash', "read -u ' 3' answer"],
+    ['mksh', 'read -up answer'],
+    ['bash', 'read -u 3 -p "$prompt" answer'],
+    ['bash', 'read -p PATH=~ -u 3 answer'],
+  ])('recognizes explicit %s input in %s', (dialect, code) => {
+    expect(diagnostics('require-tty-guard', code, { dialect })).toEqual([]);
+  });
+
+  it('preserves the array proof across a single ANSI-C-quoted test operand', () => {
+    expect(arrayDiagnostics('set -u; a=(x); test $\'\\u00e9\'; echo "${a[@]}"')).toEqual([]);
+  });
+
+  it('recognizes -v after a locale-sensitive ANSI-C-quoted test operand', () => {
+    expect(diagnostics('compat/no-test-v', String.raw`test $'\u00e9' -a -v x`)).toEqual([
+      expect.objectContaining({ messageId: 'testV' }),
+    ]);
+  });
+
+  it('recognizes a time conversion in the known format suffix', () => {
+    expect(
+      diagnostics('compat/no-printf-time-format', String.raw`printf $'\u00e9''%(%F)T' -1`),
+    ).toEqual([expect.objectContaining({ messageId: 'printfTime' })]);
+  });
+});
+
+describe('command basename matching', () => {
+  function wrapperDiagnostics(command: string) {
+    return verifyShell(command, {
+      rules: { 'sh/require-network-wrapper': ['error', { wrapper: 'retry' }] },
+    }).map(({ messageId }) => messageId);
+  }
+
+  it('matches a network command even when its directory varies', () => {
+    expect(wrapperDiagnostics('"$dir"/curl https://example.test')).toEqual(['unwrappedCommand']);
+    expect(wrapperDiagnostics('retry "$dir"/curl https://example.test')).toEqual([]);
+  });
+
+  it('requires a known basename in an invocation', () => {
+    expect(wrapperDiagnostics('$dir/curl https://example.test')).toEqual([]);
+  });
+});
+
+it('permits a strict-mode fix after proving a set word starts the positional arguments', () => {
+  const messages = verifyShell('set -e PATH=a:~/bin\n# 日本語 🚀 e\u0301\n', {
+    rules: { 'sh/require-strict-mode': 'error' },
+  });
+  expect(messages.map(({ messageId, fix }) => [messageId, fix?.text])).toEqual([
+    ['missingStrictMode', 'set -euo pipefail\n'],
+  ]);
+});
+
+it('permits a cd suggestion when a known positional argument ends set option parsing', () => {
+  const messages = verifyShell('set PATH=a:~/bin\ncd /tmp\n', {
+    rules: { 'sh/no-unchecked-cd': 'error' },
+  });
+  expect(
+    messages.map(({ messageId, suggestions }) => [messageId, suggestions?.[0]?.fix.text]),
+  ).toEqual([['uncheckedCd', ' || exit']]);
 });

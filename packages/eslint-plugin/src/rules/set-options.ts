@@ -105,6 +105,9 @@ export interface ParsedSetArguments {
   readonly stoppedBy: 'operand' | 'unknown' | 'malformed' | undefined;
 }
 
+/** One field known to start positional arguments when an option does not consume it. @internal */
+export const SET_POSITIONAL_OPERAND = Symbol('set positional operand');
+
 /**
  * Reads a `set`-style argument list (the arguments after the command word, so
  * `["-euo", "pipefail"]` for `set -euo pipefail`) into the option changes it
@@ -119,12 +122,15 @@ export interface ParsedSetArguments {
  * @param args - Each argument's static text, or `null` when it is not static.
  * @internal
  */
-export function parseSetArguments(args: readonly (string | null)[]): ParsedSetArguments {
+export function parseSetArguments(
+  args: readonly (string | null | typeof SET_POSITIONAL_OPERAND)[],
+): ParsedSetArguments {
   const changes: SetOptionChange[] = [];
   let index = 0;
   while (index < args.length) {
     const arg = args[index];
     index += 1;
+    if (arg === SET_POSITIONAL_OPERAND) return { changes, stoppedBy: 'operand' };
     if (arg === null) return { changes, stoppedBy: 'unknown' };
     if (arg === '--') return { changes, stoppedBy: undefined };
     if (arg === '-') {
@@ -139,7 +145,8 @@ export function parseSetArguments(args: readonly (string | null)[]): ParsedSetAr
       if (flag === 'o') {
         const name = index < args.length ? args[index] : undefined;
         index += 1;
-        if (name === null) return { changes, stoppedBy: 'unknown' };
+        if (name === null || name === SET_POSITIONAL_OPERAND)
+          return { changes, stoppedBy: 'unknown' };
         if (name === undefined || !Object.hasOwn(SET_OPTION_FLAGS, name)) {
           return { changes, stoppedBy: 'malformed' };
         }

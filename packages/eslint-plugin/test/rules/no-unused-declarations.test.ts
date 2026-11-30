@@ -572,6 +572,25 @@ describe('sh/no-unused-declarations', () => {
       expect(fixWithPragma(source)).toEqual({ fixed: false, messages: [], output: source });
     });
 
+    it('keeps only the declarations an argument with a known basename can match', () => {
+      const body = 'find . -exec "$dir"/工具 \\;\r\n';
+      const source = `# 🎉 日本語 e\u0301\r\n# uses: 工具 ./other/工具 stale\r\n${body}`;
+      expect(fixWithPragma(source)).toEqual({
+        fixed: true,
+        messages: [],
+        output: `# 🎉 日本語 e\u0301\r\n# uses: 工具 ./other/工具\r\n${body}`,
+      });
+    });
+
+    it('reports unrelated declarations when the command directory varies', () => {
+      const body = '"$dir"/tool\n';
+      expect(fixWithPragma(`# uses: tool stale\n${body}`)).toEqual({
+        fixed: true,
+        messages: [],
+        output: `# uses: tool\n${body}`,
+      });
+    });
+
     it('criterion 2: when all names on a line are unused, the line is removed entirely', () => {
       const result = fixWithPragma('#!/bin/bash\n# uses: jq curl\necho hi\n');
       expect(result.output).toBe('#!/bin/bash\necho hi\n');

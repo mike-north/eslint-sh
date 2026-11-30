@@ -50,7 +50,7 @@ export function siteCount(sites: readonly CommandSite[]): number {
 export function inspectSyntax(source: ShellSourceCode) {
   const syntax = source.getSyntax(source.ast);
   if (syntax?.Type !== 'File') throw new Error('expected raw File');
-  return enumerateCommands(syntax).commands.map(({ node }) => ({
+  return enumerateCommands(syntax, { dialect: source.dialect === 'bats' ? 'bash' : source.dialect }).commands.map(({ node }) => ({
     view: source.getViewNode(node),
     index: source.getIndexFromSyntaxPos(nodePos(node)),
     printed: printSync(node),

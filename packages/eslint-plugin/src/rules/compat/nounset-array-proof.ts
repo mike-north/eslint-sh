@@ -12,7 +12,8 @@
  * report, never assume safety from source order across execution boundaries.
  */
 import {
-  resolveWordAtPosition,
+  describeWordAtPosition,
+  isSingleField,
   resolveWordTextAtPosition,
 } from '../../language/word-resolution.js';
 import type { WordResolution } from 'sh-analysis';
@@ -31,7 +32,7 @@ import {
 import type { ShellSourceCode } from '../../language/shell-source-code.js';
 import { walkShell } from '../../language/syntax-view.js';
 import type { ShellNode, ShellNodeOf } from '../../language/syntax-view.js';
-import { parseSetArguments } from '../set-options.js';
+import { parseSetWords } from '../strict-mode-prologue.js';
 import { hasSpecialBashIntegerSetter } from '../bash-variable-semantics.js';
 
 /** How the local proof treats an array expansion. @internal */
@@ -385,30 +386,6 @@ export function createArraySafetyProof(
     );
   }
 
-  /** A quoted scalar is one test operand; array/positional @ expansions can inject operators. */
-  function singleTestArgument(word: ShellNodeOf<'Word'>): boolean {
-    if (resolveWordTextAtPosition(source, word) !== null) {
-      return true;
-    }
-    if (word.parts.length !== 1 || word.parts[0].type !== 'DblQuoted' || word.parts[0].dollar) {
-      return false;
-    }
-    let single = true;
-    walkShell(word.parts[0], (part) => {
-      if (
-        part.type === 'ParamExp' &&
-        !part.length &&
-        (part.param?.value === '@' ||
-          (part.index !== undefined &&
-            wholeArrayIndex(part.index) &&
-            source.getText(part.index) === '@'))
-      ) {
-        single = false;
-      }
-    });
-    return single;
-  }
-
   /** Fixed test operators plus one-word operands exclude hidden -v/-R variable-name evaluation. */
   function inertTest(name: string, words: readonly ShellNodeOf<'Word'>[]): boolean {
     const args = [...words];
@@ -419,7 +396,7 @@ export function createArraySafetyProof(
       }
       args.pop();
     }
-    if (!args.every(singleTestArgument)) {
+    if (!args.every((word) => isSingleField(describeWordAtPosition(source, word)))) {
       return false;
     }
     if (args.length < 2) {
@@ -521,15 +498,15 @@ export function createArraySafetyProof(
     ) {
       return 'unproven';
     }
-    let safety: ArraySafety = 'safe';
+    let hasMember = false;
+    let unresolved = false;
     for (const elem of assign.array.elems) {
       if (elem.index !== undefined || elem.value === undefined) return 'unproven';
-      const resolution = resolveWordAtPosition(source, elem.value);
-      if (resolution.static) continue;
-      if (!hasLocaleOrTildeUncertainty(resolution)) return 'unproven';
-      safety = 'unresolved-word';
+      const facts = describeWordAtPosition(source, elem.value);
+      hasMember ||= facts.fields.min > 0;
+      unresolved ||= hasLocaleOrTildeUncertainty(facts.resolution);
     }
-    return safety;
+    return hasMember ? 'safe' : unresolved ? 'unresolved-word' : 'unproven';
   }
 
   /** Ordinary assignments preserve other names only when no expansion can write indirectly. */
@@ -582,9 +559,18 @@ export function createArraySafetyProof(
       }
       return { nounsetOff: facts.nounsetOff, nonEmpty };
     }
-    if (source.getCommandName(cmd) === 'set' && cmd.assigns.length === 0) {
-      const args = cmd.args.slice(1).map((arg) => resolveWordAtPosition(source, arg));
-      const parsed = parseSetArguments(args.map((arg) => (arg.static ? arg.text : null)));
+    const command = source.getCommandName(cmd);
+    if (
+      (command === '[' || command === 'test') &&
+      cmd.assigns.length === 0 &&
+      cmd.args.every(inert) &&
+      inertTest(command, cmd.args.slice(1))
+    ) {
+      return facts;
+    }
+    if (command === 'set' && cmd.assigns.length === 0) {
+      const args = cmd.args.slice(1);
+      const parsed = parseSetWords(source, args);
       if (parsed.stoppedBy === 'malformed') return UNKNOWN;
       let nounsetOff = facts.nounsetOff;
       for (const change of parsed.changes) {
@@ -593,7 +579,9 @@ export function createArraySafetyProof(
         }
       }
       if (parsed.stoppedBy === 'unknown') {
-        const unresolved = args.find((arg) => !arg.static);
+        const unresolved = args
+          .map((arg) => describeWordAtPosition(source, arg).resolution)
+          .find((arg) => !arg.static);
         if (unresolved === undefined || !hasLocaleOrTildeUncertainty(unresolved)) return UNKNOWN;
         // The unresolved word can be the first positional operand. Keep the
         // evidence from the recognized prefix for edit eligibility only.

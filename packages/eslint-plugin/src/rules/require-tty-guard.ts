@@ -30,7 +30,12 @@
  * that here-document's terminator and would carry the other command into the
  * guard.
  */
-import { resolveWordTextAtPosition } from '../language/word-resolution.js';
+import {
+  analysisDialect,
+  describeWordAtPosition,
+  isSingleField,
+  resolveWordTextAtPosition,
+} from '../language/word-resolution.js';
 import { DashHdoc, Hdoc } from 'sh-ast';
 import type { ShellNode, ShellNodeOf } from '../language/syntax-view.js';
 import type { ShellSourceCode } from '../language/shell-source-code.js';
@@ -78,11 +83,38 @@ const DUP_INPUT = 67;
 /** The `-t` unary test operator (`sh-ast`'s `TsFdTerm`). */
 const TS_FD_TERM = 123;
 
-/**
- * Read options that consume an argument, so the next word is not a variable
- * name or another option cluster.
- */
-const READ_ARG_FLAGS: ReadonlySet<string> = new Set(['a', 'd', 'i', 'n', 'N', 'p', 't', 'u']);
+/** Flags whose argument is required, and switches that leave stdin selected. */
+const READ_FLAGS = {
+  bash: { operands: 'adinNptu', switches: 'Eers' },
+  posix: { operands: 'p', switches: 'r' },
+  mksh: { operands: 'adnNt', switches: 'Ars' },
+  zsh: { operands: 'du', switches: 'Aers' },
+} as const;
+
+/** Decimal spellings of fd 0 and supported alternate descriptors. */
+function descriptorInput(
+  target: string | null,
+  dialect: keyof typeof READ_FLAGS,
+  redirect: boolean,
+): InputSource {
+  if (target === null) return 'unknown';
+  if (redirect && target === '-') return 'explicit';
+  if (target === 'p' && (dialect === 'mksh' || dialect === 'zsh')) return 'explicit';
+
+  const numeric =
+    dialect === 'posix' || dialect === 'mksh'
+      ? /^[0-9]$/u
+      : redirect
+        ? dialect === 'bash'
+          ? /^[0-9]+-?$/u
+          : /^[0-9]+$/u
+        : /^[ \t\n\r\f\v]*[+-]?[0-9]+$/u;
+  if (!numeric.test(target)) return 'unknown';
+  const fd = Number(redirect ? target.replace(/-$/u, '') : target);
+  if (!Number.isSafeInteger(fd) || fd < 0 || fd > 2_147_483_647) return 'unknown';
+  if (fd > 0) return 'explicit';
+  return redirect && target.endsWith('-') ? 'unknown' : 'stdin';
+}
 
 /** The static text of `node` if it is a `Word` with a known value. */
 function textOf(sourceCode: ShellSourceCode, node: ShellNode | undefined): string | null {
@@ -129,24 +161,16 @@ export type InputSource = 'stdin' | 'explicit' | 'unknown';
  * a Zsh or mksh coprocess (`<&p`), or a closed descriptor (`<&-`).
  */
 function redirectedInput(stmt: ShellNodeOf<'Stmt'>, sourceCode: ShellSourceCode): InputSource {
-  const { dialect } = sourceCode;
+  const dialect = analysisDialect(sourceCode.dialect);
   let input: InputSource = 'stdin';
   for (const redir of stmt.redirs) {
     if (!REDIRECT_INPUT_OPS.has(redir.op)) continue;
     const fd = redir.n === undefined ? '0' : redir.n.value;
     if (fd !== '0') continue;
     if (redir.op !== DUP_INPUT) return 'explicit';
-    const target = textOf(sourceCode, redir.word);
-    if (
-      target === '-' ||
-      (target === 'p' && (dialect === 'zsh' || dialect === 'mksh')) ||
-      (target !== null && /^0*[1-9][0-9]*-?$/u.test(target))
-    ) {
-      return 'explicit';
-    }
-    // Only a plain duplication of fd 0 preserves stdin. Skipping an
-    // unsupported redirect can hide an error or a descriptor side effect.
-    if (target === null || !/^0+$/u.test(target)) input = 'unknown';
+    const duplicated = descriptorInput(textOf(sourceCode, redir.word), dialect, true);
+    if (duplicated === 'explicit') return 'explicit';
+    if (duplicated === 'unknown') input = 'unknown';
   }
   return input;
 }
@@ -157,34 +181,77 @@ function redirectedInput(stmt: ShellNodeOf<'Stmt'>, sourceCode: ShellSourceCode)
  * is zero, an earlier nonzero descriptor can fail Bash's checks before the read.
  */
 function readInput(call: ShellNodeOf<'CallExpr'>, sourceCode: ShellSourceCode): InputSource {
-  const words = call.args.slice(1);
+  const dialect = analysisDialect(sourceCode.dialect);
+  const { operands, switches } = READ_FLAGS[dialect];
+  const words = call.args
+    .slice(1)
+    .map((word) => describeWordAtPosition(sourceCode, word))
+    .filter((facts) => facts.fields.max !== 0);
   let input: InputSource = 'stdin';
   let checkedAlternateDescriptor = false;
+  let usesCoprocess = false;
+  let uncertainArguments = false;
   for (let i = 0; i < words.length; i += 1) {
-    const text = textOf(sourceCode, words[i]);
-    if (text === null) return 'unknown';
+    const word = words[i];
+    if (!isSingleField(word)) return 'unknown';
+    if (!word.resolution.static) {
+      if (word.knownPrefix === '' || word.knownPrefix.startsWith('-')) return 'unknown';
+      // Option processing stops here. The variable operand can still be invalid.
+      uncertainArguments = true;
+      break;
+    }
+    const text = word.resolution.text;
     if (!text.startsWith('-') || text === '-' || text === '--') break;
     for (let j = 1; j < text.length; j += 1) {
       const flag = text.charAt(j);
-      if (!READ_ARG_FLAGS.has(flag)) continue;
       const rest = text.slice(j + 1);
-      const operand = rest === '' ? textOf(sourceCode, words[i + 1]) : rest;
-      if (operand === null) return 'unknown';
-      if (flag === 'u') {
-        if (/^[+-]?0+$/u.test(operand)) {
-          input = 'stdin';
-        } else if (/^\+?[0-9]+$/u.test(operand)) {
-          input = 'explicit';
-          checkedAlternateDescriptor = true;
-        } else {
-          return 'unknown';
-        }
+      if (switches.includes(flag)) continue;
+      if (flag === 'p' && (dialect === 'mksh' || dialect === 'zsh')) {
+        if (dialect === 'zsh') usesCoprocess = true;
+        input = 'explicit';
+        checkedAlternateDescriptor = true;
+        continue;
       }
-      if (rest === '') i += 1;
+      // mksh's -u takes an optional attached descriptor. -u with no digits
+      // selects stdin and leaves the next word to be read as a variable name.
+      if (flag === 'u' && dialect === 'mksh') {
+        input = descriptorInput(rest === '' ? '0' : rest, dialect, false);
+        if (input === 'unknown') return input;
+        checkedAlternateDescriptor ||= input === 'explicit';
+        break;
+      }
+      if (!operands.includes(flag)) return 'unknown';
+      let operand: string | null = rest;
+      if (rest === '') {
+        const next = words.at(++i);
+        if (next === undefined || !isSingleField(next)) return 'unknown';
+        operand = next.resolution.static ? next.resolution.text : null;
+        // These arguments can be any one string. Keep uncertain expansions
+        // out of the proposed edit when read still uses stdin.
+        uncertainArguments ||= operand === null;
+      }
+      if (flag === 'u') {
+        if (dialect === 'zsh' && operand === 'p') usesCoprocess = true;
+        input = descriptorInput(operand, dialect, false);
+        if (input === 'unknown') return input;
+        checkedAlternateDescriptor ||= input === 'explicit';
+      } else if (flag === 't' && (operand === null || !/^[0-9]+(?:\.[0-9]+)?$/u.test(operand))) {
+        return 'unknown';
+      } else if (
+        (flag === 'n' || flag === 'N') &&
+        (operand === null || !/^[0-9]+$/u.test(operand) || Number(operand) > 2_147_483_647)
+      ) {
+        return 'unknown';
+      } else if (flag === 'a' && (operand === null || !/^[A-Za-z_][A-Za-z_0-9]*$/u.test(operand))) {
+        return 'unknown';
+      }
       break;
     }
   }
-  return input === 'stdin' && checkedAlternateDescriptor ? 'unknown' : input;
+  if (usesCoprocess) return 'explicit';
+  return input === 'stdin' && (checkedAlternateDescriptor || uncertainArguments)
+    ? 'unknown'
+    : input;
 }
 
 /**

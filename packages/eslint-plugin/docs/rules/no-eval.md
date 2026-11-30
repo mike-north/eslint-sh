@@ -60,17 +60,14 @@ This rule has no options.
 }
 ```
 
-## Diagnostic changes with sh-analysis 0.3
+## Analysis limits
 
-With `dialect: 'posix'`, `'zsh'`, or `'mksh'`, the path word in this example can now report `dynamicSource`.
+In mksh mode, the analyzer conservatively treats command arguments with unquoted
+`=` as potentially subject to tilde expansion. Dash and default Zsh pass
+`PATH=a:~/bin` literally in this position. The Zsh result assumes
+`MAGIC_EQUAL_SUBST` is off.
 
-```sh
-. PATH=a:~/bin
-```
-
-The path is literal in dash, default Zsh, and mksh. In Zsh, `setopt MAGIC_EQUAL_SUBST` enables tilde expansion in this argument. The analyzer applies Bash's assignment-argument tilde rules without a dialect or option policy and treats the path as unresolved. [Zsh option reference](https://zsh.sourceforge.io/Doc/Release/Options.html#index-MAGIC_005fEQUAL_005fSUBST)
-
-With `dialect: 'zsh'`, this command can now report `dynamicSource` even though Zsh uses the literal filename `file(.)`.
+With `dialect: 'zsh'`, this command can report `dynamicSource` even though Zsh uses the literal filename `file(.)`.
 
 ```zsh
 unsetopt GLOB; . ./file(.)
@@ -78,7 +75,7 @@ unsetopt GLOB; . ./file(.)
 
 The plugin has no per-command shell option state for this rule. The analyzer treats the parentheses as possible glob syntax even after Zsh disables filename generation.
 
-In Bash, the following script can now report `dynamicSource`. When Bash starts in `C.UTF-8`, it reads `./é/lib.sh`. Bash parses the line before executing the assignment, so the escape can produce different bytes when the shell starts in `C`. The analyzer treats the path as locale-dependent.
+In Bash, the following script can report `dynamicSource`. When Bash starts in `C.UTF-8`, it reads `./é/lib.sh`. Bash parses the line before executing the assignment, so the escape can produce different bytes when the shell starts in `C`. The analyzer treats the path as locale-dependent.
 
 ```bash
 LC_ALL=C.UTF-8; . ./$'\u00e9'/lib.sh

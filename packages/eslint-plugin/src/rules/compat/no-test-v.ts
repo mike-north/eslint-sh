@@ -19,19 +19,23 @@
  *   `! …` and `( … )` peel off; anything longer goes through `test`'s own
  *   precedence parser, where `-v` is the operator only where a primary is
  *   expected and another argument follows it. So `[ "$x" = -v ]` and
- *   `[ -n -v ]` do not report. A double-quoted expansion (`"$name"`) is one
- *   operand whatever its value. Any other argument that is not a static word
- *   ends the reading, because it may expand to several arguments or none.
+ *   `[ -n -v ]` do not report. The analyzer supplies field counts. An
+ *   unresolved single field stands in for an operand; an unknown count ends
+ *   the reading.
  *
  * The report is on the `[[` test, or on the `-v` word.
  */
-import { resolveWordTextAtPosition } from '../../language/word-resolution.js';
+import {
+  describeWordAtPosition,
+  isSingleField,
+  resolveWordTextAtPosition,
+} from '../../language/word-resolution.js';
 import { TsVarSet } from 'sh-ast';
 import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-analysis';
 import type { WrapperSpec } from 'sh-analysis';
 
 import { resolveTransparentWrappers } from '../resolve-transparent-wrappers.js';
-import type { ShellNode, ShellNodeOf } from '../../language/syntax-view.js';
+import type { ShellNode } from '../../language/syntax-view.js';
 import { BUILTIN_WRAPPER } from '../transparent-wrappers.js';
 import { createCompatRule } from './create-compat-rule.js';
 
@@ -103,7 +107,7 @@ const UNARY_OPERATORS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * What a double-quoted, non-static argument stands for while reading `test`'s
+ * What an unresolved single field stands for while reading `test`'s
  * arguments: an operand that is never an operator. A NUL cannot occur in a
  * shell word, so no real argument equals it.
  */
@@ -242,21 +246,6 @@ export const noTestV = createCompatRule<NoTestVMessageId>({
       return text !== null && VARIABLE_NAME.test(text) ? text : 'name';
     }
 
-    /**
-     * The argument `word` gives `test`: its static text; a stand-in operand
-     * for a word that is one double-quoted string, which always makes exactly
-     * one argument whatever it expands to; or `null` for any other word, which
-     * may split into several arguments or none.
-     */
-    function argumentText(word: ShellNodeOf<'Word'>): string | null {
-      const text = resolveWordTextAtPosition(sourceCode, word);
-      if (text !== null) return text;
-      if (word.parts.length === 1 && word.parts[0].type === 'DblQuoted') {
-        return QUOTED_OPERAND;
-      }
-      return null;
-    }
-
     return {
       UnaryTest(node) {
         if (node.op !== TsVarSet) return;
@@ -274,18 +263,24 @@ export const noTestV = createCompatRule<NoTestVMessageId>({
         const command = invoked.effective.text;
         if (!TEST_COMMANDS.has(command)) return;
         // `chainIndices` index `node.args` directly, so slice before filtering.
-        let words = node.args.slice((invoked.chainIndices.at(-1) ?? 0) + 1);
+        let words = node.args
+          .slice((invoked.chainIndices.at(-1) ?? 0) + 1)
+          .map((word) => ({ word, facts: describeWordAtPosition(sourceCode, word) }))
+          .filter(({ facts }) => facts.fields.max !== 0);
         if (command === '[') {
           const last = words.at(-1);
-          if (last === undefined || resolveWordTextAtPosition(sourceCode, last) !== ']') return;
+          if (last?.facts.resolution.static !== true || last.facts.resolution.text !== ']') return;
           words = words.slice(0, -1);
         }
-        const texts = words.map((word) => argumentText(word));
+        const texts = words.map(({ facts }) => {
+          if (!isSingleField(facts)) return null;
+          return facts.resolution.static ? facts.resolution.text : QUOTED_OPERAND;
+        });
         for (const index of variableTestIndices(texts)) {
           context.report({
-            node: words[index],
+            node: words[index].word,
             messageId: 'testV',
-            data: { ...gate, name: nameOf(words[index + 1]) },
+            data: { ...gate, name: nameOf(words[index + 1]?.word) },
           });
         }
       },

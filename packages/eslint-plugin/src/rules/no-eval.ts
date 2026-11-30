@@ -27,7 +27,7 @@
  * syntax is outside that named-command scope; no-dynamic-invocation reports those
  * inventory limits when a project requires execution completeness.
  */
-import { resolveWordTextAtPosition } from '../language/word-resolution.js';
+import { describeWordAtPosition, isSingleField } from '../language/word-resolution.js';
 import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-analysis';
 import type { WrapperSpec } from 'sh-analysis';
 
@@ -102,9 +102,14 @@ export const noEval = createRule<[], NoEvalMessageId>({
         // The path is the word right after the effective command, wherever the
         // wrapper chain placed that command in the call's arguments.
         const effectiveIndex = invoked.chainIndices.at(-1);
-        const path = effectiveIndex === undefined ? undefined : node.args[effectiveIndex + 1];
-        if (path !== undefined && resolveWordTextAtPosition(sourceCode, path) === null) {
-          context.report({ node: path, messageId: 'dynamicSource', data: { command } });
+        if (effectiveIndex === undefined) return;
+        for (const path of node.args.slice(effectiveIndex + 1)) {
+          const facts = describeWordAtPosition(sourceCode, path);
+          if (facts.fields.max === 0) continue;
+          if (!facts.resolution.static || !isSingleField(facts)) {
+            context.report({ node: path, messageId: 'dynamicSource', data: { command } });
+          }
+          break;
         }
       },
     };

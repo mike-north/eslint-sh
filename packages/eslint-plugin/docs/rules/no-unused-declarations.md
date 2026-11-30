@@ -35,8 +35,9 @@ replace them with literal commands:
   also applies behind a wrapper (`sudo "$prog"`) or behind a wrapper flag the rule doesn't
   recognize;
 - an argument whose text the analyzer cannot resolve. Any command can use its arguments as
-  program names or paths. For example, the directory in `find . -exec ./$'\u00e9'/sample-tool \;`
-  depends on the locale, so the rule keeps the declaration of `sample-tool`;
+  program names or paths unless a basename is guaranteed. For example, with
+  `find . -exec "$dir"/sample-tool \;` the rule preserves declarations for
+  `sample-tool` and paths ending in `sample-tool`, and can remove unrelated declarations;
 - a command string run by a shell: `bash -c '…'`, `sh -c '…'`, or `env -S '…'`, also when the
   shell or `env` is run by path (`/bin/bash -c '…'`, `/usr/bin/env -S '…'`);
 - a shell given a command string as the argument of another command: a word after the command
@@ -69,7 +70,7 @@ replace them with literal commands:
   `echo jqfilter` doesn't use `jq`.
 - **A path to it is used.** A command or argument word written as a path also uses its basename:
   `/usr/bin/jq` and `./bin/jq` use `jq`. A declared path, such as `./bin/jq`, is used only by
-  that exact path.
+  that exact path when the word is static. When only the basename is known, the rule keeps declared paths with that basename.
 
 Not counted:
 

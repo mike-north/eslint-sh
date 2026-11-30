@@ -199,7 +199,7 @@ A command word that contains a slash is matched by its basename, so running a co
 cannot bypass the policy. `/usr/bin/curl x` and `./bin/curl x` are `curl`, and the message names
 `curl`. The same holds for wrappers: `/usr/local/bin/retry curl x` is `curl` run through `retry`,
 with `retry`'s declared options, and `/usr/bin/sudo curl x` is `curl` run through `sudo`. Only the
-whole basename is compared: `/usr/bin/curly` is not `curl`.
+whole basename is compared. A word like `"$dir"/curl` matches when analysis guarantees one field ending in `/curl`. Following a wrapper through an unresolved path or resolving a subcommand after it still requires an analyzable chain.
 
 ### Subcommands
 

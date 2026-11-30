@@ -27,6 +27,8 @@
  * first-use report nodes. Opaque analysis boundaries travel with the harvest;
  * known observations do not prove exhaustive dependencies.
  */
+import { resolveFunctionName } from '../language/word-resolution.js';
+import { commandBasename } from '../language/command-resolution.js';
 import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-analysis';
 import type { WrapperSpec } from 'sh-analysis';
 import type { ShellCommandSite, ShellCommandUncertainty } from '../language/command-resolution.js';
@@ -84,10 +86,15 @@ export interface CommandHarvest {
 }
 
 /** The names introduced by one declaration, including zsh's multi-name form. @internal */
-export function functionNames(node: ShellNodeOf<'FuncDecl'>): readonly string[] {
-  const names = node.names.map((lit) => lit.value);
-  if (node.name) names.push(node.name.value);
-  return names;
+export function functionNames(
+  source: ShellSourceCode,
+  node: ShellNodeOf<'FuncDecl'>,
+): readonly string[] {
+  const names = node.name === undefined ? node.names : [node.name];
+  return names.flatMap((lit) => {
+    const name = resolveFunctionName(source, lit);
+    return name === null ? [] : [name];
+  });
 }
 
 /**
@@ -104,7 +111,7 @@ export function definedFunctionNames(sourceCode: ShellSourceCode): ReadonlySet<s
   const names = new Set<string>();
   walkShell(sourceCode.ast, (node) => {
     if (node.type !== 'FuncDecl') return;
-    for (const name of functionNames(node)) names.add(name);
+    for (const name of functionNames(sourceCode, node)) names.add(name);
   });
   return names;
 }
@@ -122,10 +129,10 @@ function wordNodeAt(site: ShellCommandSite, index: number): ShellNode {
  * Returns known represented external commands `sourceCode` runs, keyed by name, each with
  * its first use. The map iterates in first-use (source) order.
  *
- * A command is every static word in an invocation's wrapper chain (the
+ * A command is every known name or basename in an invocation's wrapper chain (the
  * wrappers and the effective command), excluding:
  *
- * - dynamic words, which name no knowable command;
+ * - words with neither known text nor a known basename;
  * - builtins of the file's dialect (`sourceCode.dialect`);
  * - functions the file defines anywhere, subject to `options.excludeFunction`.
  *
@@ -148,10 +155,12 @@ export function harvestCommands(
   for (const site of sourceCode.getCommandInventory().commands) {
     const { chain, chainIndices } = site.resolveInvokedCommand({ transparentWrappers });
     for (const [position, word] of chain.entries()) {
-      if (!word.static) continue;
-      const name = word.text;
-      if (harvested.has(name) || builtins.has(name)) continue;
-      if (functions.has(name) && (options.excludeFunction?.(name, site) ?? true)) continue;
+      const name = word.static ? word.text : commandBasename(site, word, chainIndices[position]);
+      if (name === null || harvested.has(name)) continue;
+      if (word.static && builtins.has(name)) continue;
+      if (word.static && functions.has(name) && (options.excludeFunction?.(name, site) ?? true)) {
+        continue;
+      }
       harvested.set(name, { name, node: wordNodeAt(site, chainIndices[position]), site });
     }
   }

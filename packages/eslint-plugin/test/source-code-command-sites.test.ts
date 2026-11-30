@@ -283,6 +283,13 @@ describe('shared sites are immutable, so one rule cannot change what another rea
       expect(Object.isFrozen(site.argv)).toBe(true);
       expect(site.argv.every((word) => Object.isFrozen(word))).toBe(true);
       expect(Object.isFrozen(site.argv0)).toBe(true);
+      expect(Object.isFrozen(site.argvFacts)).toBe(true);
+      for (const [index, facts] of site.argvFacts.entries()) {
+        expect(facts.resolution).toBe(site.argv[index]);
+        for (const part of [facts, facts.fields, facts.features, facts.basename]) {
+          expect(Object.isFrozen(part)).toBe(true);
+        }
+      }
     }
   });
 });
@@ -435,5 +442,13 @@ describe('criterion 8: types are re-exported from the package root', () => {
     expectTypeOf<ShellCommandSite['resolveInvokedCommand']>().toEqualTypeOf<
       (options?: ResolveArgv0Options) => Argv0Resolution
     >();
+  });
+});
+
+it('projects a dynamic basename without the CRLF terminator', () => {
+  const { sites } = lintObservingSites('echo "$dir"/工具\r\n');
+  expect(sites[0].argvFacts[1]).toMatchObject({
+    knownSuffix: '/工具',
+    basename: { known: true, text: '工具' },
   });
 });

@@ -5,12 +5,17 @@
  * ESLINT_SH_STRICT_MODE_SETTING identifies a malformed project prologue fact;
  * rule-option schema failures remain ESLint responsibilities.
  */
-import { resolveWordTextAtPosition } from '../language/word-resolution.js';
+import { describeWordAtPosition, isSingleField } from '../language/word-resolution.js';
 import { configurationMessage } from '../configuration-message.js';
 import type { SettingsConfig } from '@eslint/core';
 import type { ShellFile, ShellNodeOf } from '../language/syntax-view.js';
 import type { ShellSourceCode } from '../language/shell-source-code.js';
-import { applySetOptionChanges, parseSetArguments, shebangOptionChanges } from './set-options.js';
+import {
+  applySetOptionChanges,
+  parseSetArguments,
+  SET_POSITIONAL_OPERAND,
+  shebangOptionChanges,
+} from './set-options.js';
 import type { ParsedSetArguments, SetOptionChange } from './set-options.js';
 
 /** The normalized project definition, independent of any required option list. @internal */
@@ -108,8 +113,30 @@ export function setStatementArguments(
   if (cmd?.type !== 'CallExpr' || sourceCode.getCommandName(cmd) !== 'set') {
     return undefined;
   }
-  const args = cmd.args.slice(1);
-  return parseSetArguments(args.map((word) => resolveWordTextAtPosition(sourceCode, word)));
+  return parseSetWords(sourceCode, cmd.args.slice(1));
+}
+
+/** Reads shell set options from the proven argument shape. @internal */
+export function parseSetWords(
+  source: ShellSourceCode,
+  words: readonly ShellNodeOf<'Word'>[],
+): ParsedSetArguments {
+  const args: (string | null | typeof SET_POSITIONAL_OPERAND)[] = [];
+  for (const word of words) {
+    const facts = describeWordAtPosition(source, word);
+    if (facts.fields.max === 0) continue;
+    if (facts.resolution.static && isSingleField(facts)) {
+      args.push(facts.resolution.text);
+    } else {
+      const first = facts.knownPrefix.charAt(0);
+      args.push(
+        isSingleField(facts) && first !== '' && first !== '-' && first !== '+'
+          ? SET_POSITIONAL_OPERAND
+          : null,
+      );
+    }
+  }
+  return parseSetArguments(args);
 }
 
 /** The known option changes for a plain `set` statement. @internal */

@@ -28,7 +28,7 @@ The portable alternative is the `.` special built-in. The rule offers it as a su
 - The command is written directly, with no wrapper.
 - It has no leading assignment. `FOO=1 . ./lib.sh` leaves `FOO` set afterwards on a POSIX shell, while Bash outside POSIX mode scopes `FOO=1 source ./lib.sh` to that command.
 - It has exactly one operand. dash ignores further operands of `.`, where `source` would set the positional parameters.
-- The operand resolves to a static path containing `/`. An expansion in `source $DIR/lib.sh` can split the argument into several fields and leave the first one without a slash. With no slash, `.` searches `PATH`.
+- The operand is guaranteed to produce one field with a literal `/`. An expansion in `source $DIR/lib.sh` can split the argument into several fields and leave the first one without a slash. With no slash, `.` searches `PATH`.
 
 <!-- transform: {"kind": "suggestion", "dialect": "posix"} -->
 ```sh
