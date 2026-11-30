@@ -59,14 +59,25 @@ async function waitFor(condition, timeoutMs = 15_000) {
   }
 }
 
-/** Whether a process (or, for a negative id, a process group) exists. */
+/**
+ * Whether a process (or, for a negative id, a process group) exists. A Linux zombie counts as
+ * exited, since a container's init may not reap orphans promptly.
+ */
 function alive(pid) {
   try {
     process.kill(pid, 0);
-    return true;
   } catch (error) {
     return error.code !== 'ESRCH';
   }
+  if (pid > 0 && process.platform === 'linux') {
+    try {
+      const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
+      return stat.slice(stat.lastIndexOf(')') + 2, stat.lastIndexOf(')') + 3) !== 'Z';
+    } catch {
+      return false;
+    }
+  }
+  return true;
 }
 
 /**

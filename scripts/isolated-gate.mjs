@@ -7,7 +7,6 @@
  * script created whose run has ended without cleaning up are pruned from the parent.
  */
 import { spawn } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
 import {
   accessSync,
   chmodSync,
@@ -86,26 +85,20 @@ export function readOwner(work) {
 /** A name `mkdtemp` gives a work directory: the prefix and exactly six generated characters. */
 const workName = /^eslint-sh-gate-[A-Za-z0-9]{6}$/u;
 
-/** A fresh name in the work directory shape, used to claim a directory before removing it. */
-function claimName() {
-  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-  return workPrefix + Array.from(randomBytes(6), (byte) => alphabet[byte % 62]).join('');
-}
-
 /**
- * Decide whether the directory at `path`, created by the gate as `origin`, was left by a run
+ * Decide whether the directory at `path` was left by a gate run
  * that started more than `staleAfterMs` before `now`. Returns 'stale', 'recent', or 'unowned'
  * (not provably created there by this script). A record names the path it was created at, so
  * a copy of a work directory saved elsewhere is not mistaken for the original.
  */
-function classifyWorkDirectory(path, now, origin = path) {
+function classifyWorkDirectory(path, now) {
   const stat = lstatSync(path);
   if (!stat.isDirectory()) return 'unowned';
   const entries = readdirSync(path);
   const age = (time) => (now - time >= staleAfterMs ? 'stale' : 'recent');
   const owner = readOwner(path);
   const judge = (record) =>
-    record.path !== origin ? 'unowned' : record.kept ? 'recent' : age(record.createdAt);
+    record.path !== path ? 'unowned' : record.kept ? 'recent' : age(record.createdAt);
   if (owner) return judge(owner);
   // A run killed while writing its first record leaves only the pending record, possibly
   // incomplete or empty; it is honored when it parses, and aged by its own timestamp otherwise.
@@ -162,9 +155,9 @@ export function removeWorkDirectory(work) {
  * job control, or stuck on a hung step for longer than that can lose its disposable copy and
  * fail; a contributor's own work is never in that copy.
  *
- * Removal is best effort against a hostile parent: the directory is claimed by renaming it and
- * re-checking it, but a process that can rename entries in the parent (in a sticky temp
- * directory, only the same user) could still swap it after that check.
+ * Removal is best effort against a hostile parent: a process that can rename entries in the
+ * parent (in a sticky temp directory, only the same user) could swap a directory between the
+ * check and the removal.
  */
 export function pruneStaleWorkDirectories(parent, { now = Date.now(), log = console.log } = {}) {
   let entries;
@@ -182,13 +175,8 @@ export function pruneStaleWorkDirectories(parent, { now = Date.now(), log = cons
       const kind = classifyWorkDirectory(path, now);
       if (kind === 'unowned' && lstatSync(path).isDirectory()) unowned++;
       if (kind !== 'stale') continue;
-      const claimed = join(parent, claimName());
-      renameSync(path, claimed);
-      if (classifyWorkDirectory(claimed, now, path) !== 'stale') {
-        renameSync(claimed, path);
-        continue;
-      }
-      removeWorkDirectory(claimed);
+      // The record is deleted last, so a prune that is itself interrupted stays prunable.
+      removeWorkDirectory(path);
       removed.push(path);
     } catch (error) {
       log(`Could not prune stale work directory ${path}: ${error.message}`);
