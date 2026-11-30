@@ -1,14 +1,14 @@
 /**
  * `sh/require-strict-mode`: how the rule reads the shebang
  * line under `allowShebangOnly`, and the statements in its window, and when it
- * offers the autofix. These cases complement `require-strict-mode.test.ts`
+ * offers the suggestion. These cases complement `require-strict-mode.test.ts`
  * with the spellings at the edges of each of those readings.
  *
  * Every expected value is written by hand from the rule's documentation and
  * TSDoc: required option names describe policy;
  * shebang options count only when the kernel (or `env -S`) hands them to the
  * shell as written; only plain top-level `set` commands change the state; and
- * the fix is offered when inserting the prologue as the new first statement
+ * the suggestion is offered when inserting the prologue as the new first statement
  * would satisfy the rule. Reports are at line 1, column 1.
  *
  * @see design/RULES.md — Hygiene rules, `require-strict-mode`
@@ -83,7 +83,14 @@ describe('sh/require-strict-mode: reading the shebang under allowShebangOnly', (
         errors: missing('errexit, nounset', 'set -eu'),
         output: '#!/usr/bin/env bash -e -u\nset -eu\necho hi\n',
       },
-    ],
+    ].map(({ errors, output, ...fixture }) => ({
+      ...fixture,
+      output: null,
+      errors: errors.map((error) => ({
+        ...error,
+        suggestions: [{ messageId: 'enableStrictMode', output }],
+      })),
+    })),
   });
 });
 
@@ -109,12 +116,19 @@ describe('sh/require-strict-mode: which statements count', () => {
       {
         // Inserting the prologue pushes the 5th statement (`set +e`) out of
         // the window, so the fixed file satisfies the rule.
-        name: 'a disable that the insertion pushes out of the window does not block the fix',
+        name: 'a disable that the insertion pushes out of the window does not block the suggestion',
         code: 'echo 1\necho 2\necho 3\necho 4\nset +e\n',
         errors: missing('errexit, nounset, pipefail', 'set -euo pipefail'),
         output: 'set -euo pipefail\necho 1\necho 2\necho 3\necho 4\nset +e\n',
       },
-    ],
+    ].map(({ errors, output, ...fixture }) => ({
+      ...fixture,
+      output: null,
+      errors: errors.map((error) => ({
+        ...error,
+        suggestions: [{ messageId: 'enableStrictMode', output }],
+      })),
+    })),
   });
 });
 

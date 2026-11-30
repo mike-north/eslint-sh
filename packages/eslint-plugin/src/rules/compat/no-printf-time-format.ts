@@ -98,6 +98,8 @@ export const noPrintfTimeFormat = createCompatRule<NoPrintfTimeFormatMessageId>(
           const destination = words.at(1);
           if (destination === undefined || !isSingleField(destination.facts)) return;
           index = 2;
+        } else if (first?.static && first.text.startsWith('-v')) {
+          index = 1;
         }
         const option = words.at(index)?.facts.resolution;
         if (option?.static && option.text === '--') index++;

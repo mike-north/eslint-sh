@@ -15,7 +15,7 @@
  * (Bash 5.1's `wait -p var`) is its operand, not an option. The report is on
  * the option word.
  */
-import { resolveWordTextAtPosition } from '../../language/word-resolution.js';
+import { describeWordAtPosition, isSingleField } from '../../language/word-resolution.js';
 import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-analysis';
 import type { WrapperSpec } from 'sh-analysis';
 
@@ -38,9 +38,6 @@ const TRANSPARENT_WRAPPERS: readonly WrapperSpec[] = [
   ...DEFAULT_TRANSPARENT_WRAPPERS,
   BUILTIN_WRAPPER,
 ];
-
-/** An option cluster of `wait`: letters after a single `-`. */
-const OPTION_CLUSTER = /^-[A-Za-z]+$/u;
 
 /**
  * The `sh/compat/no-wait-n` rule module.
@@ -70,15 +67,29 @@ export const noWaitN = createCompatRule<NoWaitNMessageId>({
         });
         if (invoked?.effective.static !== true || invoked.effective.text !== 'wait') return;
         // `chainIndices` index `node.args` directly, so slice before filtering.
-        const words = node.args.slice((invoked.chainIndices.at(-1) ?? 0) + 1);
+        const words = node.args
+          .slice((invoked.chainIndices.at(-1) ?? 0) + 1)
+          .map((word) => ({ word, facts: describeWordAtPosition(sourceCode, word) }))
+          .filter(({ facts }) => facts.fields.max !== 0);
         for (let index = 0; index < words.length; index++) {
-          const text = resolveWordTextAtPosition(sourceCode, words[index]);
-          if (text === null || !OPTION_CLUSTER.test(text)) return;
-          if (text.includes('n')) {
-            context.report({ node: words[index], messageId: 'waitNext', data: { ...gate } });
-            return;
+          const { word, facts } = words[index];
+          if (!facts.resolution.static || !isSingleField(facts)) return;
+          const { text } = facts.resolution;
+          if (!text.startsWith('-') || text === '-' || text === '--') return;
+          for (let flag = 1; flag < text.length; flag++) {
+            if (text[flag] === 'n') {
+              context.report({ node: word, messageId: 'waitNext', data: { ...gate } });
+              return;
+            }
+            if (text[flag] === 'p') {
+              if (flag === text.length - 1) {
+                const destination = words.at(++index);
+                if (destination === undefined || !isSingleField(destination.facts)) return;
+              }
+              break;
+            }
+            if (text[flag] !== 'f') return;
           }
-          if (text.includes('p')) index++;
         }
       },
     };

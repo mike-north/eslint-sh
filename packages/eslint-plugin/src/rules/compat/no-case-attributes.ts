@@ -73,6 +73,7 @@ export const noCaseAttributes = createCompatRule<NoCaseAttributesMessageId>({
         });
       },
       DECLARATION_AND_LOCAL_COMMANDS,
+      true,
     );
   },
 });

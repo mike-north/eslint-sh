@@ -86,7 +86,7 @@ const REPORTS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   },
   'no-negative-array-index': {
     negativeIndex:
-      'Negative array subscripts need {{required}}, but this file must support {{target}}. Count from the length instead, for example `${arr[$((${#arr[@]}-1))]}`.',
+      'Negative array subscripts need {{required}}, but this file must support {{target}}. Use a nonnegative index. A length-based index is equivalent only for a dense zero-based array.',
   },
   'no-nounset-empty-array': {
     emptyArray:

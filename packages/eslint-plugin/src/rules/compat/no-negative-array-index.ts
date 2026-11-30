@@ -6,14 +6,8 @@
  *
  * Bash 3.2 evaluates `-1` as the arithmetic value minus one and fails with
  * "bad array subscript", so the read yields nothing and the assignment is
- * refused. The message suggests the portable alternative: count from the
- * array length, `${arr[$((${#arr[@]}-1))]}`.
- *
- * The suggestion rewrites exactly a bare `${NAME[-N]}` read to
- * `${NAME[$((${#NAME[@]}-N))]}`. Negative subscripts count back from the
- * highest assigned index plus one, while `${#NAME[@]}` counts set elements,
- * so the two agree only for arrays without holes; the suggestion message says
- * so. Assignments and other expansion forms are reported without a suggestion.
+ * refused. A length-based index is only equivalent for a dense zero-based
+ * array. The rule reports the incompatible syntax without rewriting it.
  *
  * What is read: an `Index` that is a unary minus applied to a static
  * integer (decimal, octal, hexadecimal or base#digits), on a `ParamExp` or an `Assign`.
@@ -37,16 +31,8 @@ import { BUILTIN_WRAPPER } from '../transparent-wrappers.js';
 import type { ShellNode } from '../../language/syntax-view.js';
 import { createCompatRule } from './create-compat-rule.js';
 
-/**
- * Message ids this rule reports with: `negativeIndex` for the report and
- * `useArrayLength` for its suggestion.
- *
- * @internal
- */
-export type NoNegativeArrayIndexMessageId = 'negativeIndex' | 'useArrayLength';
-
-/** A bare negative-subscript read, the only shape the suggestion rewrites. */
-const BARE_READ = /^\$\{([A-Za-z_][A-Za-z0-9_]*)\[\s*-\s*(\d+)\s*\]\}$/u;
+/** Message id for an unsupported negative subscript. @internal */
+export type NoNegativeArrayIndexMessageId = 'negativeIndex';
 
 /**
  * The wrappers followed to find an `unset` command: `sh-analysis`'s
@@ -94,16 +80,13 @@ export const noNegativeArrayIndex = createCompatRule<NoNegativeArrayIndexMessage
   feature: 'negativeArrayIndex',
   meta: {
     type: 'problem',
-    hasSuggestions: true,
     docs: {
       description:
         'Disallow negative array subscripts (`${arr[-1]}`) when the target shell lacks them',
     },
     messages: {
       negativeIndex:
-        'Negative array subscripts need {{required}}, but this file must support {{target}}. Count from the length instead, for example `${arr[$((${#arr[@]}-1))]}`.',
-      useArrayLength:
-        'Replace with `${{{name}}[$((${#{{name}}[@]}-{{n}}))]}` (the two differ only for an array with unset elements).',
+        'Negative array subscripts need {{required}}, but this file must support {{target}}. Use a nonnegative index. A length-based index is equivalent only for a dense zero-based array.',
     },
   },
   create(context, gate) {
@@ -141,26 +124,7 @@ export const noNegativeArrayIndex = createCompatRule<NoNegativeArrayIndexMessage
       },
       ParamExp(node) {
         if (!isNegativeLiteral(node.index)) return;
-        const match = BARE_READ.exec(sourceCode.getText(node));
-        context.report({
-          node,
-          messageId: 'negativeIndex',
-          data: { ...gate },
-          suggest:
-            match === null
-              ? []
-              : [
-                  {
-                    messageId: 'useArrayLength',
-                    data: { name: match[1], n: match[2] },
-                    fix: (fixer) =>
-                      fixer.replaceText(
-                        node,
-                        `\${${match[1]}[$((\${#${match[1]}[@]}-${match[2]}))]}`,
-                      ),
-                  },
-                ],
-        });
+        context.report({ node, messageId: 'negativeIndex', data: { ...gate } });
       },
       Assign(node) {
         if (!isNegativeLiteral(node.index)) return;

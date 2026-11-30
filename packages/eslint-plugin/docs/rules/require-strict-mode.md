@@ -5,7 +5,7 @@ Require a script to turn on its strict-mode shell options (`set -euo pipefail` b
 
 | Configs | Fixable | Languages |
 | ------- | ------- | --------- |
-| `recommended`, `agent-authored` | autofix | `sh/sh` |
+| `recommended`, `agent-authored` | suggestions | `sh/sh` |
 
 ## Rule details
 
@@ -47,12 +47,16 @@ How the rule reads the file:
   an argument's value is only known at run time (`set -e "$flags"`), the rule stops reading that
   `set` command there. Options turned on before that argument still count.
 
+A redirected `set` cannot establish that an option is enabled, since a failure opening the
+redirection can prevent `set` from running. A redirected `set` can still disable a
+previously enabled option when it runs.
+
 The report is placed at line 1, column 1 and lists the required options that are not on.
 
-**Autofix.** An unresolved `set` operand in the prologue, such as `set "$opts"`, may already set the required options. The rule withholds the edit in that case. Otherwise the fix inserts the prologue on its own line right after the shebang, or at line 1 when
+**Suggestion.** An unresolved `set` operand in the prologue, such as `set "$opts"`, may already set the required options. The rule withholds the edit in that case. The suggestion inserts the prologue on its own line right after the shebang, or at line 1 when
 the file has no shebang:
 
-<!-- transform: {"kind": "fix"} -->
+<!-- transform: {"kind": "suggestion"} -->
 
 ```sh
 #!/bin/bash
@@ -63,10 +67,14 @@ set -euo pipefail
 cd "$1"
 ```
 
-The prologue uses the body’s line ending. With CRLF, the fix adds a trailing `#` so the shell
-reads the carriage return as comment text. The fix is
+Applying the suggestion changes the script's shell options. With the defaults,
+a failed command or pipeline may stop the script, and expanding an unset variable
+can abort under `nounset`. Apply it when those effects are intended.
+
+The prologue uses the body’s line ending. With CRLF, the suggestion adds a trailing `#` so the shell
+reads the carriage return as comment text. The suggestion is
 offered only when inserting the prologue would satisfy the rule. For example, `set -e` followed by
-`set +e` in the window is reported with no fix, because the `set +e` would turn `errexit` off
+`set +e` in the window is reported with no suggestion, because the `set +e` would turn `errexit` off
 again. Decide what that `set +e` is for, then edit the file by hand.
 
 ### Dialects
@@ -79,7 +87,7 @@ When `requiredOptions` is not configured, the required prologue depends on `lang
 | `posix`                                      | `set -eu`           |
 
 `pipefail` became part of POSIX only in POSIX.1-2024, and older `dash` and BusyBox `ash` builds
-still reject `set -o pipefail`. An autofix that inserted it would break a working `#!/bin/sh` script
+still reject `set -o pipefail`. Inserting it would break a working `#!/bin/sh` script
 on those shells, so under `posix` the default requires and inserts only `set -eu`. A `posix` file
 may still turn `pipefail` on; the rule just doesn't require it.
 
@@ -98,11 +106,11 @@ This rule takes one options object:
 - `requiredOptions` (`string[]`, dialect-aware default above): a nonempty list of unique
   long option names from the supported `set -o` domain (`errexit`, `nounset`, `pipefail`,
   `noclobber`, …). ESLint rejects strings, empty lists, duplicates, unknown names and short
-  aliases as configuration errors. The autofix always builds a `set` command from this list:
+  aliases as configuration errors. The suggestion builds a `set` command from this list:
   options with a one-letter flag go into one cluster in list order, the first long-only option
   follows that cluster with `o`, and any others follow as `-o <name>`.
 
-    <!-- transform: {"kind": "fix", "options": {"requiredOptions": ["errexit", "nounset", "pipefail"]}} -->
+    <!-- transform: {"kind": "suggestion", "options": {"requiredOptions": ["errexit", "nounset", "pipefail"]}} -->
 
     ```sh
     echo hi
@@ -111,7 +119,7 @@ This rule takes one options object:
     echo hi
     ```
 
-    <!-- transform: {"kind": "fix", "options": {"requiredOptions": ["errexit", "nounset"]}} -->
+    <!-- transform: {"kind": "suggestion", "options": {"requiredOptions": ["errexit", "nounset"]}} -->
 
     ```sh
     echo hi
@@ -215,7 +223,7 @@ set -eu
 <!-- example: {"findings": 1, "messageIds": ["missingStrictMode"]} -->
 ```sh
 #!/bin/bash
-# reported: the set +e in the window turns errexit off again (no autofix)
+# reported: the set +e in the window turns errexit off again (no suggestion)
 set -euo pipefail
 set +e
 ```

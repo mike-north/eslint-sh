@@ -113,7 +113,15 @@ export function setStatementArguments(
   if (cmd?.type !== 'CallExpr' || sourceCode.getCommandName(cmd) !== 'set') {
     return undefined;
   }
-  return parseSetWords(sourceCode, cmd.args.slice(1));
+  const parsed = parseSetWords(sourceCode, cmd.args.slice(1));
+  if (stmt.redirs.length === 0) return parsed;
+  // The redirection may fail before set runs. A successful disable can
+  // invalidate an earlier proof, but an enable here establishes none.
+  const final = new Map(parsed.changes.map((change) => [change.option, change]));
+  return {
+    changes: [...final.values()].filter((change) => !change.enable),
+    stoppedBy: 'unknown',
+  };
 }
 
 /** Reads shell set options from the proven argument shape. @internal */

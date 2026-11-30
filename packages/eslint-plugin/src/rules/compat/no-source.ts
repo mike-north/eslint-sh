@@ -19,50 +19,18 @@
  * calls still fail on dash. A call through a wrapper is never exempt, because
  * wrappers such as `command`, `env` and `exec` do not run functions.
  *
- * The suggestion replaces the word with `.` only where the two read the same
- * file with the same effect, apart from a file that cannot be read: `.` then
- * ends the script on a POSIX shell, so a `|| fallback` never runs, and the
- * suggestion's text says so. The conditions are:
- *
- * - The command is written directly, with no wrapper.
- * - It has no leading `VAR=value`. Such an assignment persists after `.` on a
- *   POSIX shell, while Bash outside POSIX mode scopes it to the `source`
- *   command.
- * - It has exactly one operand. `.` takes one in POSIX, and dash ignores any
- *   others where `source` would set the positional parameters.
- * - The operand is guaranteed to yield one field containing `/`. A name without
- *   one makes `.` search `PATH`.
+ * The diagnostic gives the portable spelling. The edit requires a readable
+ * shell file at runtime, which lint cannot establish.
  */
 import { definedFunctionNames } from '../../command-harvest/harvest-commands.js';
-import type { ShellSourceCode } from '../../language/shell-source-code.js';
-import type { ShellNodeOf } from '../../language/syntax-view.js';
-import { describeWordAtPosition, isSingleField } from '../../language/word-resolution.js';
 import { createCompatRule } from './create-compat-rule.js';
 import { reachableCommandWord } from './posix-absent-command.js';
 
-/**
- * Message ids this rule reports with: `source` for the report and `useDot` for
- * its suggestion.
- *
- * @internal
- */
-export type NoSourceMessageId = 'source' | 'useDot';
+/** The message id this rule reports with. @internal */
+export type NoSourceMessageId = 'source';
 
 /** The builtin this rule gates. */
 const SOURCE = 'source';
-
-/** Whether `.` is an exact replacement for this `source` command (see the module comment). */
-function dotIsEquivalent(sourceCode: ShellSourceCode, node: ShellNodeOf<'CallExpr'>): boolean {
-  if (sourceCode.getCommandName(node) !== SOURCE) return false;
-  if (node.assigns.length > 0) return false;
-  const operands = node.args
-    .slice(1)
-    .map((word) => describeWordAtPosition(sourceCode, word))
-    .filter((facts) => facts.fields.max !== 0);
-  if (operands.length !== 1 || !isSingleField(operands[0])) return false;
-  const { knownPrefix, knownSuffix } = operands[0];
-  return knownPrefix.includes('/') || knownSuffix.includes('/');
-}
 
 /**
  * The `sh/compat/no-source` rule module.
@@ -74,14 +42,12 @@ export const noSource = createCompatRule<NoSourceMessageId>({
   feature: 'sourceCommand',
   meta: {
     type: 'problem',
-    hasSuggestions: true,
     docs: {
       description: 'Disallow the `source` builtin when the target shell is POSIX sh',
     },
     messages: {
       source:
-        '`source` is not part of {{target}}. dash fails with `source: not found` and the file is never read. Use the `.` special built-in with a path that contains a slash, for example `. ./lib.sh`.',
-      useDot: 'Replace `source` with `.`, which ends the script if the file is missing.',
+        '`source` is not part of {{target}}. dash fails with `source: not found` and the file is never read. To execute a readable shell file, use the `.` special built-in with a path that contains a slash, for example `. ./lib.sh`. An unreadable file can end the script.',
     },
   },
   create(context, gate) {
@@ -98,9 +64,6 @@ export const noSource = createCompatRule<NoSourceMessageId>({
           node: word,
           messageId: 'source',
           data: { target: gate.target },
-          suggest: dotIsEquivalent(sourceCode, node)
-            ? [{ messageId: 'useDot', fix: (fixer) => fixer.replaceText(word, '.') }]
-            : [],
         });
       },
     };

@@ -121,7 +121,9 @@ function readTargets(args: readonly ShellNodeOf<'Word'>[], sourceCode: ShellSour
     if (!optionsEnded && text.startsWith('-') && text.length > 1) {
       for (let index = 1; index < text.length; index += 1) {
         const letter = text.charAt(index);
-        if (READ_OPTIONS_WITH_ARGUMENT.has(letter)) {
+        const coprocess =
+          letter === 'p' && (sourceCode.dialect === 'zsh' || sourceCode.dialect === 'mksh');
+        if (!coprocess && READ_OPTIONS_WITH_ARGUMENT.has(letter)) {
           nextIsOptionArgument = index === text.length - 1;
           break;
         }

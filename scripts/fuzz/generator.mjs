@@ -17,7 +17,7 @@
  *   outside its working directory, and terminates (every loop is bounded);
  * - no command fails outside a condition, no pipeline stage fails, and no
  *   variable is read before it is assigned, so turning on `errexit`,
- *   `nounset` and `pipefail` (the `require-strict-mode` fix) cannot change
+ *   `nounset` and `pipefail` (the `require-strict-mode` suggestion) cannot change
  *   what it does;
  * - every variable name is unique to the program, a function reads only its
  *   own variables, its arguments and the constants assigned before any

@@ -127,7 +127,7 @@ describe('createChecker end to end', { skip: shellsUnavailable() ?? false }, () 
   });
   after(() => checker.dispose());
 
-  it('passes a correct program that only gains a shebang and strict mode', () => {
+  it('passes a correct program with a shebang fix and a strict-mode suggestion', () => {
     const { failures, stats } = checker.check({
       seed: 1,
       dialect: 'bash',
@@ -135,24 +135,22 @@ describe('createChecker end to end', { skip: shellsUnavailable() ?? false }, () 
       expectedStatus: 0,
     });
     assert.deepEqual(failures, []);
-    assert.ok(stats.fixes >= 2);
+    assert.equal(stats['fix:sh/require-shebang'], 1);
+    assert.equal(stats['suggestion:sh/require-strict-mode'], 1);
     assert.ok(stats.behaviourRuns >= 1);
   });
 
-  it('reports a fix that changes behaviour, and names the rule that made it', () => {
-    // `x=$(false)` does not stop the script, so it prints `after`; with the
-    // strict prologue the fix inserts, the failed substitution exits with 1.
-    const { failures } = checker.check({
+  it('leaves a behavior-changing strict prologue out of --fix', () => {
+    // The script prints after. With errexit, the failed substitution exits with 1.
+    const { failures, stats } = checker.check({
       seed: 1,
       dialect: 'bash',
       text: '#!/bin/bash\nx=$(false)\nprintf "%s\\n" after\n',
       expectedStatus: 0,
     });
-    const signatures = failures.map((f) => f.signature).sort();
-    assert.deepEqual(signatures, [
-      'behaviour|(fix-all)|fix-all:bash',
-      'behaviour|sh/require-strict-mode|fix:bash',
-    ]);
+    assert.deepEqual(failures, []);
+    assert.equal(stats['fix:sh/require-strict-mode'], undefined);
+    assert.equal(stats['suggestion:sh/require-strict-mode'], 1);
   });
 
   it('reports a misbehaving original as a generator bug, not an eslint-sh one', () => {

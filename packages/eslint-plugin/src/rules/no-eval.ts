@@ -99,13 +99,17 @@ export const noEval = createRule<[], NoEvalMessageId>({
           return;
         }
 
-        // The path is the word right after the effective command, wherever the
-        // wrapper chain placed that command in the call's arguments.
+        // The operand follows the command and an optional end-of-options word.
         const effectiveIndex = invoked.chainIndices.at(-1);
         if (effectiveIndex === undefined) return;
+        let firstOperand = true;
         for (const path of node.args.slice(effectiveIndex + 1)) {
           const facts = describeWordAtPosition(sourceCode, path);
           if (facts.fields.max === 0) continue;
+          if (firstOperand && facts.resolution.static && facts.resolution.text === '--') {
+            firstOperand = false;
+            continue;
+          }
           if (!facts.resolution.static || !isSingleField(facts)) {
             context.report({ node: path, messageId: 'dynamicSource', data: { command } });
           }

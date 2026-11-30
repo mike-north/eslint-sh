@@ -13,7 +13,7 @@
  *   `configs-rules-catalog.test.ts`.
  * - criterion 2: the posix pack and `require-strict-mode` do not fight. A
  *   `#!/bin/sh` script with `set -eu` is clean, and a script without it gets
- *   exactly one strict-mode error whose autofix (`set -eu`, no `pipefail`)
+ *   exactly one strict-mode error whose suggestion (`set -eu`, no `pipefail`)
  *   leaves the file clean under the same pack.
  *
  * Fixtures run through the `Linter` with the pack extended from a user entry
@@ -217,10 +217,15 @@ describe('posix-portable and require-strict-mode do not fight (criterion 2)', ()
     expect(messages[0]?.message).not.toContain('pipefail');
   });
 
-  it('the autofix inserts set -eu after the shebang and the result lints clean under the pack', () => {
-    const { fixed } = lintWithPack('posix-portable', '#!/bin/sh\necho ok\n');
-    expect(fixed.output).toBe('#!/bin/sh\nset -eu\necho ok\n');
-    expect(fixed.messages).toEqual([]);
+  it('inserting the suggested set -eu after the shebang satisfies the pack', () => {
+    const source = '#!/bin/sh\necho ok\n';
+    const { fixed, messages } = lintWithPack('posix-portable', source);
+    expect(fixed.output).toBe(source);
+    const edit = messages[0]?.suggestions?.[0]?.fix;
+    if (edit === undefined) throw new Error('Expected the strict-mode suggestion');
+    const edited = source.slice(0, edit.range[0]) + edit.text + source.slice(edit.range[1]);
+    expect(edited).toBe('#!/bin/sh\nset -eu\necho ok\n');
+    expect(lintWithPack('posix-portable', edited).messages).toEqual([]);
   });
 
   it('a bash-ism in a strict #!/bin/sh script is reported by the compat gate alone', () => {

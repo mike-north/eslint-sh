@@ -58,6 +58,10 @@ The rule is honest about what it cannot see:
   or with a dynamic name is not matched.
 - A CR on a delimiter-like heredoc line can make the guard suggestion end inside the body.
 
+Zsh `read -k` can open the terminal even when stdin is redirected. An explicit descriptor or coprocess option supplies input instead.
+
+The guard test sets the current exit status. The rule withholds the wrapper when the statement reads `$?`, including from an expanding here-document.
+
 An unresolved descriptor duplication such as `read answer 0<&"$fd"`, an unsupported
 input target such as `read answer 0<&foo`, or an unresolved option word such as
 `read "$arg" answer` can still report. The rule withholds the wrapper because the command

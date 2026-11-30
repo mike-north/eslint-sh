@@ -66,7 +66,7 @@ const FIXTURES: readonly Fixture[] = [
     rule: 'require-strict-mode',
     name: 'inserts the prologue ahead of a script whose code is multibyte',
     code: 'echo "你好 🎉"\n',
-    fix: 'set -euo pipefail\necho "你好 🎉"\n',
+    suggestions: ['set -euo pipefail\necho "你好 🎉"\n'],
   },
   {
     rule: 'no-unused-declarations',
@@ -89,27 +89,13 @@ const FIXTURES: readonly Fixture[] = [
     suggestions: ['echo "🎉 é"\nf() {\n  local x\n  x="你好$(cmd)"\n}\necho "日本"\n'],
   },
   {
-    rule: 'compat/no-negative-array-index',
-    name: 'rewrites a negative index among emoji and CJK text',
-    code: 'echo "🎉 日本 é ${arr[-1]} 你好 🎉"\n',
-    languageOptions: { dialect: 'bash', minBashVersion: '4.0' },
-    suggestions: ['echo "🎉 日本 é ${arr[$((${#arr[@]}-1))]} 你好 🎉"\n'],
-  },
-  {
     rule: 'compat/no-mapfile',
     name: 'replaces mapfile with a read loop between multibyte commands',
-    code: 'echo 🎉\nmapfile -t lines < "入力.txt"; echo é\n',
+    code: 'echo 🎉\r\nmapfile -t lines <<< "入力.txt"; echo é\r\n',
     languageOptions: { dialect: 'bash', minBashVersion: '3.2' },
     suggestions: [
-      'echo 🎉\n{ lines=(); while IFS= read -r || [ -n "$REPLY" ]; do lines+=("$REPLY"); done; } < "入力.txt"; echo é\n',
+      'echo 🎉\r\n{ lines=(); while IFS= read -r || [ -n "$REPLY" ]; do lines+=("$REPLY"); done; } <<< "入力.txt"; echo é\r\n',
     ],
-  },
-  {
-    rule: 'compat/no-source',
-    name: 'replaces source with a dot between multibyte commands',
-    code: 'echo 🎉; source "./日本.sh"; echo é\n',
-    languageOptions: { dialect: 'posix' },
-    suggestions: ['echo 🎉; . "./日本.sh"; echo é\n'],
   },
   {
     rule: 'compat/no-pipe-all',

@@ -19,9 +19,9 @@
  *   `! …` and `( … )` peel off; anything longer goes through `test`'s own
  *   precedence parser, where `-v` is the operator only where a primary is
  *   expected and another argument follows it. So `[ "$x" = -v ]` and
- *   `[ -n -v ]` do not report. The analyzer supplies field counts. An
- *   unresolved single field stands in for an operand; an unknown count ends
- *   the reading.
+ *   `[ -n -v ]` do not report. The analyzer supplies field counts. A single field can still be an operator.
+ *   The rule checks literal -v words whose role is known across the possible
+ *   argument texts.
  *
  * The report is on the `[[` test, or on the `-v` word.
  */
@@ -32,10 +32,10 @@ import {
 } from '../../language/word-resolution.js';
 import { TsVarSet } from 'sh-ast';
 import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-analysis';
-import type { WrapperSpec } from 'sh-analysis';
+import type { WordFacts, WrapperSpec } from 'sh-analysis';
 
 import { resolveTransparentWrappers } from '../resolve-transparent-wrappers.js';
-import type { ShellNode } from '../../language/syntax-view.js';
+import type { ShellNode, ShellNodeOf } from '../../language/syntax-view.js';
 import { BUILTIN_WRAPPER } from '../transparent-wrappers.js';
 import { createCompatRule } from './create-compat-rule.js';
 
@@ -107,11 +107,68 @@ const UNARY_OPERATORS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * What an unresolved single field stands for while reading `test`'s
- * arguments: an operand that is never an operator. A NUL cannot occur in a
- * shell word, so no real argument equals it.
+ * Representative text for every non-operator. A NUL cannot occur in argv.
  */
-const QUOTED_OPERAND = '\0operand';
+const STRING_OPERAND = '\0operand';
+
+/** Every spelling whose role is different from an ordinary string operand. */
+const TEST_OPERATORS = new Set([...UNARY_OPERATORS, ...BINARY_OPERATORS, '!', '(', ')']);
+
+/** Text alternatives relevant to test's grammar for a proven single field. */
+function testArgumentChoices(word: ShellNodeOf<'Word'>, facts: WordFacts): readonly string[] {
+  if (facts.resolution.static) return [facts.resolution.text];
+  const [part] = word.parts;
+  // An isolated locale-sensitive Unicode escape in ANSI-C quotes cannot
+  // spell any of test's ASCII operators, even if the shell emits an escape.
+  if (
+    word.parts.length === 1 &&
+    part.type === 'SglQuoted' &&
+    part.dollar &&
+    facts.features.length === 1 &&
+    facts.features[0] === 'locale' &&
+    /^\\(?:u[0-9a-f]{1,4}|U[0-9a-f]{1,8})$/iu.test(part.value)
+  ) {
+    return [STRING_OPERAND];
+  }
+  return [
+    STRING_OPERAND,
+    ...[...TEST_OPERATORS].filter(
+      (operator) => operator.startsWith(facts.knownPrefix) && operator.endsWith(facts.knownSuffix),
+    ),
+  ];
+}
+
+/** Reports only literal -v words that are operators across all compatible argument shapes. */
+function definiteVariableTests(
+  words: readonly { word: ShellNodeOf<'Word'>; facts: WordFacts }[],
+): number[] {
+  if (!words.every(({ facts }) => isSingleField(facts))) return [];
+  const choices = words.map(({ word, facts }) => testArgumentChoices(word, facts));
+  const argv = choices.map(([first]) => first);
+  let definite = variableTestIndices(argv);
+  if (definite.length === 0) return definite;
+  const uncertain = choices.flatMap((options, index) =>
+    options.length > 1 ? [{ options, index }] : [],
+  );
+  // Bound the search. Unknown parses must never create a diagnostic.
+  const limit = 256;
+  if (uncertain.reduce((count, { options }) => count * options.length, 1) > limit) return [];
+  function consider(position: number): void {
+    const entry = uncertain.at(position);
+    if (entry === undefined) {
+      const indices = variableTestIndices(argv);
+      definite = definite.filter((index) => indices.includes(index));
+      return;
+    }
+    for (const option of entry.options) {
+      if (definite.length === 0) return;
+      argv[entry.index] = option;
+      consider(position + 1);
+    }
+  }
+  consider(0);
+  return definite;
+}
 
 /** A shell variable name, optionally with an array subscript. */
 const VARIABLE_NAME = /^[A-Za-z_][A-Za-z0-9_]*(?:\[[^\]]*\])?$/u;
@@ -119,11 +176,9 @@ const VARIABLE_NAME = /^[A-Za-z_][A-Za-z0-9_]*(?:\[[^\]]*\])?$/u;
 /**
  * The indices of the arguments in `args` that Bash's `test` reads as the
  * `-v` operator. `args` are the static texts after the command name (and
- * without a closing `]`); reading stops at the first `null`.
+ * without a closing `]`).
  */
-function variableTestIndices(args: readonly (string | null)[]): number[] {
-  const end = args.indexOf(null);
-  const argv = (end === -1 ? args : args.slice(0, end)) as readonly string[];
+function variableTestIndices(argv: readonly string[]): number[] {
   const found: number[] = [];
 
   /** `test`'s two-argument rule, at offset `at`. */
@@ -272,11 +327,7 @@ export const noTestV = createCompatRule<NoTestVMessageId>({
           if (last?.facts.resolution.static !== true || last.facts.resolution.text !== ']') return;
           words = words.slice(0, -1);
         }
-        const texts = words.map(({ facts }) => {
-          if (!isSingleField(facts)) return null;
-          return facts.resolution.static ? facts.resolution.text : QUOTED_OPERAND;
-        });
-        for (const index of variableTestIndices(texts)) {
+        for (const index of definiteVariableTests(words)) {
           context.report({
             node: words[index].word,
             messageId: 'testV',

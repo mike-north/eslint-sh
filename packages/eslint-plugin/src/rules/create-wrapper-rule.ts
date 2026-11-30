@@ -46,7 +46,10 @@ import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-analysis';
 import type { Argv0ChainWord, Argv0Resolution, WrapperSpec } from 'sh-analysis';
 
 import { resolveTransparentWrappers } from './resolve-transparent-wrappers.js';
-import { definedFunctionNames } from '../command-harvest/harvest-commands.js';
+import {
+  definedFunctionNames,
+  mightNamePathFunction,
+} from '../command-harvest/harvest-commands.js';
 import type { ShellCommandSite } from '../language/command-resolution.js';
 import { createRule, packageDocsUrl } from './create-rule.js';
 import type { ShellRule, ShellRuleContext, ShellRuleVisitor } from './define-shell-rule.js';
@@ -481,9 +484,13 @@ function wrapperRuleListeners<RuleOptions extends unknown[]>(
         // the same name, wherever it is defined. Only the command word itself
         // is looked up as a function; behind a wrapper (`command curl`) the
         // external command runs.
-        if (finding.index === 0 && finding.word !== null) {
+        if (finding.index === 0) {
           functions ??= definedFunctionNames(sourceCode);
-          if (functions.has(finding.word)) continue;
+          const matchesFunction =
+            finding.word === null
+              ? mightNamePathFunction(functions, site, resolution.chainIndices[0])
+              : functions.has(finding.word);
+          if (matchesFunction) continue;
         }
         if (isLocalInvocation(compiled, finding, resolution, site)) continue;
         context.report({

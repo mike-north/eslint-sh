@@ -116,6 +116,20 @@ export function definedFunctionNames(sourceCode: ShellSourceCode): ReadonlySet<s
   return names;
 }
 
+/** A variable directory can still select a function with the complete path as its name. @internal */
+export function mightNamePathFunction(
+  names: ReadonlySet<string>,
+  site: ShellCommandSite,
+  index: number,
+): boolean {
+  const facts = site.argvFacts.at(index);
+  if (facts === undefined || !facts.basename.known || facts.resolution.static) return false;
+  for (const name of names) {
+    if (name.startsWith(facts.knownPrefix) && name.endsWith(facts.knownSuffix)) return true;
+  }
+  return false;
+}
+
 /**
  * The `Word` node in `site`'s command at argv position `index`. argv and the
  * `CallExpr`'s `args` list the same words in the same order, so a position
@@ -158,6 +172,12 @@ export function harvestCommands(
       const name = word.static ? word.text : commandBasename(site, word, chainIndices[position]);
       if (name === null || harvested.has(name)) continue;
       if (word.static && builtins.has(name)) continue;
+      if (
+        position === 0 &&
+        options.excludeFunction === undefined &&
+        mightNamePathFunction(functions, site, chainIndices[position])
+      )
+        continue;
       if (word.static && functions.has(name) && (options.excludeFunction?.(name, site) ?? true)) {
         continue;
       }

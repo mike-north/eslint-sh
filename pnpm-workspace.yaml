@@ -4,5 +4,4 @@ packages:
 allowBuilds:
   nx: true
 minimumReleaseAgeExclude:
-  - sh-ast@0.13.0
   - sh-analysis@0.4.0

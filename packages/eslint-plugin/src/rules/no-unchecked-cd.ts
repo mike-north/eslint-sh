@@ -249,9 +249,22 @@ export const noUncheckedCd = createRule<[NoUncheckedCdOptions], NoUncheckedCdMes
     const transparentWrappers = resolveTransparentWrappers(context, TRANSPARENT_WRAPPERS);
     let errexitInForce = false;
     let errexitUncertain = false;
+    let hasErrorTrap = false;
 
     return {
       File(node) {
+        if (sourceCode.dialect !== 'posix') {
+          hasErrorTrap = sourceCode.getCommandInventory().commands.some((site) => {
+            const { effective, chainIndices } = site.resolveInvokedCommand({ transparentWrappers });
+            return (
+              effective.static &&
+              effective.text === 'trap' &&
+              site.argv
+                .slice((chainIndices.at(-1) ?? 0) + 1)
+                .some((word) => !word.static || /^(?:SIG)?(?:ERR|ZERR)$/iu.test(word.text))
+            );
+          });
+        }
         if (options.ignoreWhenErrexit === false) return;
         const { enabled, hasUnknownOptions } = prologueOptionState(node, sourceCode, prologue);
         errexitInForce = enabled.has('errexit');
@@ -279,6 +292,7 @@ export const noUncheckedCd = createRule<[NoUncheckedCdOptions], NoUncheckedCdMes
         const hasHeredoc = stmt.redirs.some((r) => r.hdoc !== undefined);
         const canAppend =
           !errexitUncertain &&
+          !hasErrorTrap &&
           !batsErrexit.uncertain &&
           !stmt.background &&
           !stmt.negated &&

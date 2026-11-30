@@ -43,7 +43,7 @@ POSIX [section 2.9.1.4, Command Search and Execution](https://pubs.opengroup.org
 
 ### `source`: reported, `compat/no-source`
 
-Section 2.9.1.4 lists `source` too, and dash has no such command. The portable spelling is the `.` special built-in, offered as a suggestion only where the rewrite reads the same file with the same effect (see the rule's page). One difference remains: POSIX has a non-interactive shell abort when [`.`](https://pubs.opengroup.org/onlinepubs/9799919799/utilities/V3_chap02.html#dot) finds no readable file, so `. ./missing || echo fallback` ends the script with status 2 on dash, where Bash's `source` runs the fallback. The rule's page and the suggestion's text both say so.
+Section 2.9.1.4 lists `source` too, and dash has no such command. The manual portability repair uses the `.` special built-in. Lint cannot establish that the file will be readable at runtime. POSIX has a non-interactive shell abort when [`.`](https://pubs.opengroup.org/onlinepubs/9799919799/utilities/V3_chap02.html#dot) finds no readable file, so `. ./missing || echo fallback` ends the script with status 2 on dash, where Bash's `source` runs the fallback.
 
 ### A function with the same name: exempt by name only
 

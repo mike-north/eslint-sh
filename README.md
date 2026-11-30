@@ -53,10 +53,11 @@ deploy.sh
   2:1  error  `eval` runs text as shell code at run time, so the code it executes cannot be statically reviewed. Write the commands directly instead  sh/no-eval
 
 ✖ 3 problems (3 errors, 0 warnings)
-  2 errors and 0 warnings potentially fixable with the `--fix` option.
+  1 error and 0 warnings potentially fixable with the `--fix` option.
 ```
 
-Run `npx eslint . --fix` to add the shebang and strict mode. The `eval` stays for you to rewrite.
+Run `npx eslint . --fix` to add the shebang. Apply the strict-mode suggestion if the script should
+exit on errors or unset variables, and rewrite the `eval` call.
 
 ## Learn more
 

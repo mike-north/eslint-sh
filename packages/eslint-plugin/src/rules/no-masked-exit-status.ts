@@ -91,7 +91,8 @@ import { TsRefVar, TsVarSet } from 'sh-ast';
 
 import { resolveTransparentWrappers } from './resolve-transparent-wrappers.js';
 import type { ShellFile, ShellNode, ShellNodeOf } from '../language/syntax-view.js';
-import { someShellNode, walkShell } from '../language/syntax-view.js';
+import { definedFunctionNames } from '../command-harvest/harvest-commands.js';
+import { someShellNode } from '../language/syntax-view.js';
 import type { ShellSourceCode } from '../language/shell-source-code.js';
 import { shellLineBreakOf } from '../language/line-breaks.js';
 import { createRule } from './create-rule.js';
@@ -242,14 +243,6 @@ function insideFunction(node: ShellNode, sourceCode: ShellSourceCode): boolean {
  * file, so they may read any variable.
  */
 const CODE_RUNNING_BUILTINS: ReadonlySet<string> = new Set(['eval', 'source', '.']);
-
-/** The names of the functions defined anywhere in the file, at any depth. */
-function collectFunctionNames(root: ShellNode, into: Set<string>): Set<string> {
-  walkShell(root, (node) => {
-    if (node.type === 'FuncDecl' && node.name !== undefined) into.add(node.name.value);
-  });
-  return into;
-}
 
 /**
  * Whether evaluating `node` may run code that reads shell variables without
@@ -528,7 +521,11 @@ const VALID_FLAG_LETTERS: Readonly<Record<string, string>> = {
 /** Whether every flag word is a short-option cluster of letters valid for `variant`. */
 function flagsAreValid(variant: string, flags: readonly string[]): boolean {
   const letters = VALID_FLAG_LETTERS[variant] ?? '';
-  return flags.every((flag) => new RegExp(`^-[${letters}]+$`, 'u').test(flag));
+  const supported = new RegExp(`^-[${letters}]+$`, 'u');
+  const cluster = flags.join('');
+  return (
+    flags.every((flag) => supported.test(flag)) && !(cluster.includes('a') && cluster.includes('A'))
+  );
 }
 
 /** Whether a flag word is a short-option cluster that includes `-i` (integer). */
@@ -783,7 +780,7 @@ const noMaskedExitStatus = createRule<[NoMaskedExitStatusOptions], NoMaskedExitS
 
     return {
       File(node) {
-        functionNames = collectFunctionNames(node, new Set());
+        functionNames = definedFunctionNames(sourceCode);
         if (options.onlyWithErrexit === true) {
           errexitBefore = errexitBeforeEachTopLevelStatement(
             node,

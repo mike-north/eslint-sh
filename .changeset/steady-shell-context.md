@@ -10,9 +10,11 @@ Built-in rules use the parsed dialect and the word's AST position. Bats uses Bas
 - `no-dynamic-invocation` matches any declared Zsh dispatcher name after quote removal, so `allowInFunctions: ['two']` covers `function one tw\o { "$@"; }`.
 - `require-tty-guard` reads descriptor and option syntax by dialect. A Bash prompt that supplies one field leaves the later descriptor visible. mksh coprocess input is recognized, and the wrapper suggestion is withheld when it could hide an invalid descriptor or option.
 - `compat/no-nounset-empty-array` uses field bounds to prove a surviving array member and recognizes inert single-field tests. The strict-mode and directory-change rules use the same `set` argument handling to distinguish known positional operands from unresolved options.
-- `compat/no-test-v` reads unresolved single-field operands, and `compat/no-printf-time-format` can use a known literal format suffix. `compat/no-source` can offer `.` when the sole operand is guaranteed to yield one field containing a slash.
+- `compat/no-test-v` reads unresolved single-field operands, and `compat/no-printf-time-format` can use a known literal format suffix.
 - Dependency declarations and wrapper rules use a known basename when the directory is unresolved. An unresolved word with no basename can still make dependency usage incomplete.
 - `no-eval` and `no-secret-flags` honor the literal assignment-shaped tilde spelling in dash and default Zsh. The declaration-split suggestion still requires enough information to rule out changes to variable lookup.
+
+Strict-mode insertion is an editor suggestion. It changes shell options and can stop scripts that currently continue after an error or an unset expansion. The negative-index rule reports without offering a length-based rewrite, since array density is unproven. The POSIX source rule gives manual advice because lint cannot prove that the file will be readable. The mapfile read-loop suggestion requires a trailing here-string and intentionally changes `REPLY`.
 
 ### Remaining analysis limits
 

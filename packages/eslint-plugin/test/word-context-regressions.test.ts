@@ -366,13 +366,13 @@ describe('command basename matching', () => {
   });
 });
 
-it('permits a strict-mode fix after proving a set word starts the positional arguments', () => {
+it('permits a strict-mode suggestion after proving a set word starts the positional arguments', () => {
   const messages = verifyShell('set -e PATH=a:~/bin\n# 日本語 🚀 e\u0301\n', {
     rules: { 'sh/require-strict-mode': 'error' },
   });
-  expect(messages.map(({ messageId, fix }) => [messageId, fix?.text])).toEqual([
-    ['missingStrictMode', 'set -euo pipefail\n'],
-  ]);
+  expect(
+    messages.map(({ messageId, suggestions }) => [messageId, suggestions?.[0]?.fix.text]),
+  ).toEqual([['missingStrictMode', 'set -euo pipefail\n']]);
 });
 
 it('permits a cd suggestion when a known positional argument ends set option parsing', () => {
