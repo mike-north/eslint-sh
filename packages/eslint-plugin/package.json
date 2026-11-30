@@ -10,7 +10,7 @@
     "sh-analysis": "^0.3.0"
   },
   "devDependencies": {
-    "eslint": "^10.14.0"
+    "eslint": "^10.15.0"
   },
   "peerDependencies": {
     "eslint": "^10.2.0"
