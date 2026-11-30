@@ -30,7 +30,7 @@
  *   command.
  * - It has exactly one operand. `.` takes one in POSIX, and dash ignores any
  *   others where `source` would set the positional parameters.
- * - The operand resolves to one static path containing `/`. A name without
+ * - The operand is guaranteed to yield one field containing `/`. A name without
  *   one makes `.` search `PATH`.
  */
 import { definedFunctionNames } from '../../command-harvest/harvest-commands.js';

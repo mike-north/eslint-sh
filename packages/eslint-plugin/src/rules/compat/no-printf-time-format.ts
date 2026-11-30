@@ -7,13 +7,10 @@
  * nothing is printed. The message suggests the portable alternative for the
  * current time: `date '+fmt'`, which takes the same `strftime` format.
  *
- * What is read: a `printf` command (after transparent wrappers such as
- * `builtin`) whose format argument, after an optional `-v name` and `--`, is
- * a static word containing a `%(…)T` directive. The format is scanned as
- * `printf` reads it: `%%` is a literal percent sign, and a directive may
- * carry flags, a width and a precision before the `(`. A format that is not
- * static cannot be read, and is not reported. The report is on the format
- * word.
+ * The rule reads the first format field of a `printf` invocation, after
+ * optional `-v name` and `--` operands. It scans exact text and known
+ * literal edges for directives, honoring `%%`, flags, width and precision.
+ * The report points to the format word.
  */
 import { describeWordAtPosition, isSingleField } from '../../language/word-resolution.js';
 import { DEFAULT_TRANSPARENT_WRAPPERS } from 'sh-analysis';

@@ -18,8 +18,8 @@
  * `retry curl x` and `retry sudo curl x` are wrapped, while `sudo curl x` and
  * the `curl` in `retry echo "$(curl x)"` are not.
  *
- * Names are matched by basename when a static command word contains a slash,
- * so a path cannot bypass the policy: `/usr/bin/curl x` is `curl`, and
+ * A listed command can match by its known basename when the directory varies.
+ * For example, `/usr/bin/curl x` is `curl`, and
  * `/usr/local/bin/retry curl x` is `curl` run through `retry`. This holds for
  * listed commands, the bound wrapper, and every transparent wrapper followed
  * (`/usr/bin/sudo curl x` is `curl` run through `sudo`).

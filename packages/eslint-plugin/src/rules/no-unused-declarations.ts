@@ -15,8 +15,8 @@
  *
  * - **Complete usage.** If any command in the file runs code that cannot be
  *   read from the source, the file could run any declared name, and the rule
- *   reports nothing in it. That is every command site whose effective command
- *   is not static (`"$cmd"`, `"$@"`, a loop variable, `${arr[@]}`, `$(…)` in
+ *   reports nothing in it. This includes command sites without a known name
+ *   or basename (`"$cmd"`, `"$@"`, a loop variable, `${arr[@]}`, `$(…)` in
  *   command position, an unrecognized wrapper flag, and the embedded command
  *   strings of `bash -c`, `sh -c` and `env -S`, also when the shell or `env`
  *   is run by path), as `no-dynamic-invocation` finds them. It is also any
@@ -26,7 +26,8 @@
  *   `source` of another file, and every shell run with no script operand
  *   and no `-c`, which reads its code from standard input
  *   (`curl x | bash`, `bash < script`). `no-dynamic-invocation` surfaces the
- *   first group. An argument with no known text or basename can name any dependency, so it also prevents reporting.
+ *   first group. An argument with no known text or basename can name any
+ *   dependency, so it also prevents reporting.
  * - **Used commands** are the internal command harvest
  *   (`../command-harvest/harvest-commands.ts`), with the wrapper table built
  *   by the same `harvestWrapperTable` from the same inputs as
