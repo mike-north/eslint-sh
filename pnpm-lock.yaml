@@ -248,8 +248,8 @@ importers:
         specifier: ^10.15.0
         version: 10.15.0(jiti@2.7.0)(supports-color@10.2.2)
       sh-analysis:
-        specifier: ^0.3.0
-        version: 0.3.0
+        specifier: ^0.4.0
+        version: 0.4.0
 
   examples/third-party-pack:
     devDependencies:
@@ -269,8 +269,8 @@ importers:
         specifier: ^0.7.2
         version: 0.7.2
       sh-analysis:
-        specifier: ^0.3.0
-        version: 0.3.0
+        specifier: ^0.4.0
+        version: 0.4.0
       sh-ast:
         specifier: ^0.13.0
         version: 0.13.0
@@ -1882,12 +1882,8 @@ packages:
     engines: {node: '>=10'}
     hasBin: true
 
-  sh-analysis@0.3.0:
-    resolution: {integrity: sha512-eNLSVOiRVvIf80amBr/yyETR1q6D6T8pECiiTDd/lAGIzpMx0Q/AHnzcYk4ex09v6+v+HDfOZDa+4EbpvIlfOQ==}
-    engines: {node: ^22.14.0 || >=24}
-
-  sh-ast@0.12.0:
-    resolution: {integrity: sha512-ox9ZmXFAwoqirULczi8BNlBlcR0GvHerR0pJOZZvOo5ilhNE54I6LEhwhqnWlVkgK4Nt77wyb/GQHBrsIkZrlg==}
+  sh-analysis@0.4.0:
+    resolution: {integrity: sha512-+6ZdX35dwamhS/UjmnB/xRylBXuWykC02PJmTHh/DZUCsZqAwjjGUUHZc+8STX8lao4OD+rFDiHw841IZDqnuw==}
     engines: {node: ^22.14.0 || >=24}
 
   sh-ast@0.13.0:
@@ -3952,11 +3948,9 @@ snapshots:
 
   semver@7.8.6: {}
 
-  sh-analysis@0.3.0:
+  sh-analysis@0.4.0:
     dependencies:
-      sh-ast: 0.12.0
-
-  sh-ast@0.12.0: {}
+      sh-ast: 0.13.0
 
   sh-ast@0.13.0: {}
 

@@ -201,7 +201,7 @@ import { parseSync, printSync, walk } from 'sh-ast';
 import { DEFAULT_TRANSPARENT_WRAPPERS, enumerateCommands } from 'sh-analysis';
 ```
 
-The supported dependency ranges are `sh-ast@^0.13.0` and `sh-analysis@^0.3.0`.
+The supported dependency ranges are `sh-ast@^0.13.0` and `sh-analysis@^0.4.0`.
 The plugin has no syntax forwarding subpaths. Raw `resolveWord` from `sh-analysis` accepts
 faithful syntax records; `context.sourceCode.resolveWord` maps an ESLint Word view to its
 original syntax and applies grammar-position defaults.

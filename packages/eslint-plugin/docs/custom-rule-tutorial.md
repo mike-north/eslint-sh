@@ -416,7 +416,7 @@ import { walk, printSync, type Node, type PrintOptions } from 'sh-ast';
 import { enumerateCommands, resolveArgv0, type CommandInventory } from 'sh-analysis';
 ```
 
-The supported dependency ranges are `sh-ast@^0.13.0` and `sh-analysis@^0.3.0`.
+The supported dependency ranges are `sh-ast@^0.13.0` and `sh-analysis@^0.4.0`.
 There are no plugin or umbrella syntax forwarding subpaths. Keep using source helpers when you
 need ESLint nodes, UTF-16 locations or fixes: they map the original syntax by identity.
 

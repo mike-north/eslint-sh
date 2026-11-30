@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { readCandidateReceipt, resolveCandidatePackage } from './receipt.js';
 
 /** Direct imports in installed consumers follow the documented registry ranges. @internal */
-export const REGISTRY_DEPENDENCY_RANGES = { 'sh-ast': '^0.13.0', 'sh-analysis': '^0.3.0' };
+export const REGISTRY_DEPENDENCY_RANGES = { 'sh-ast': '^0.13.0', 'sh-analysis': '^0.4.0' };
 
 /** Verifies that the consumer and plugin load the same direct dependencies. @internal */
 export function assertInstalledRegistryDependencies(consumer: string, plugin: string): void {

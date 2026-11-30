@@ -3,7 +3,7 @@
 'eslint-sh': minor
 ---
 
-Upgrade to `sh-ast` 0.13, based on mvdan/sh 3.14.1, and use the dialect-aware word facts from `sh-analysis`. Function context frames in `getCommandInventory()` now expose a `names` array in declaration order, which is empty for anonymous functions. Update custom rules to read `frame.names` in place of `frame.name`. Command sites expose a frozen `argvFacts` array alongside `argv`, with the same original word indices.
+Upgrade to `sh-ast` 0.13, based on mvdan/sh 3.14.1, and use the dialect-aware word facts from `sh-analysis` 0.4. Function context frames in `getCommandInventory()` now expose a `names` array in declaration order, which is empty for anonymous functions. Update custom rules to read `frame.names` in place of `frame.name`. Command sites expose a frozen `argvFacts` array alongside `argv`, with the same original word indices.
 
 Built-in rules use the parsed dialect and the word's AST position. Bats uses Bash expansion rules. Custom `resolveWord()` calls use the source dialect and retain their conservative context default outside command arguments. Pass `{ context: 'assignment-value' }` to resolve an escaped assignment value like `a\ b` in `label=a\ b`. When handling propagated parser errors, match their `code`; the constructor belongs to the parser instance used by the operation.
 
