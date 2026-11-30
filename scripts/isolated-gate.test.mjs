@@ -10,7 +10,9 @@ import {
   realpathSync,
   readdirSync,
   rmSync,
+  chmodSync,
   symlinkSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -19,10 +21,11 @@ import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import {
   assertIsolatedAncestors,
-  keptMarker,
   normalizeEnvironment,
   parseArguments,
+  newOwner,
   ownerMarker,
+  processIsAlive,
   pruneStaleWorkDirectories,
   readOwner,
   removeWorkDirectory,
@@ -44,6 +47,60 @@ function runGateWithFailingPnpm(root, parent, extra = []) {
     },
     encoding: 'utf8',
   });
+}
+
+/** Poll until `condition` holds, failing after `timeoutMs`. */
+async function waitFor(condition, timeoutMs = 15_000) {
+  const deadline = Date.now() + timeoutMs;
+  while (!condition()) {
+    if (Date.now() > deadline) throw new Error('timed out waiting for a condition');
+    await new Promise((done) => setTimeout(done, 50));
+  }
+}
+
+/** Start the gate with a pnpm step that spawns a sleeping worker, and wait until the worker runs. */
+async function startGateWithSleepingStep(root, parent) {
+  const bin = join(root, 'sleeping-bin');
+  const workerFile = join(root, 'worker-pid');
+  mkdirSync(bin, { recursive: true });
+  writeFileSync(
+    join(bin, 'pnpm'),
+    `#!${process.execPath}
+const { spawn } = require('node:child_process');
+const worker = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60_000)'], { stdio: 'ignore' });
+require('node:fs').writeFileSync(${JSON.stringify(workerFile)}, process.pid + ' ' + worker.pid);
+setTimeout(() => {}, 60_000);
+`,
+    { mode: 0o755 },
+  );
+  const child = spawn(process.execPath, [gateScript, '--parent', parent], {
+    env: {
+      ...process.env,
+      PATH: [bin, dirname(process.execPath), '/usr/bin', '/bin'].join(delimiter),
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let output = '';
+  child.stdout.on('data', (chunk) => (output += chunk));
+  child.stderr.on('data', (chunk) => (output += chunk));
+  await waitFor(() => {
+    if (child.exitCode !== null) throw new Error(`gate exited early: ${output}`);
+    return existsSync(workerFile) && readFileSync(workerFile, 'utf8') !== '';
+  });
+  const [stepPid, workerPid] = readFileSync(workerFile, 'utf8').split(' ').map(Number);
+  return {
+    child,
+    stepPid,
+    workerPid,
+    output: () => output,
+    stopWorker: () => {
+      try {
+        process.kill(-stepPid, 'SIGKILL');
+      } catch {
+        // Already gone.
+      }
+    },
+  };
 }
 
 // Like other fixture suites, these tests rely on the gate or contributor to provide a clean temp directory.
@@ -192,8 +249,7 @@ test('keeps a failed work directory with --keep and gives children a clean temp 
   assert.equal(entries.length, 1);
   const work = join(parent, entries[0]);
   assert.ok(existsSync(join(work, 'repo', '.git')));
-  assert.ok(existsSync(join(work, keptMarker)), 'a kept directory is marked so pruning skips it');
-  assert.equal(readOwner(work)?.pid > 0, true);
+  assert.equal(readOwner(work)?.kept, true, 'a kept directory is marked so pruning skips it');
   const childTemp = readFileSync(receipt, 'utf8');
   assert.equal(childTemp, realpathSync(join(work, 'tmp')));
   assert.doesNotThrow(() => assertIsolatedAncestors(childTemp));
@@ -211,103 +267,119 @@ test('removes a failed work directory without --keep', (t) => {
   assert.deepEqual(readdirSync(parent), []);
 });
 
-test('prunes only owned gate directories whose run has ended', (t) => {
+test('prunes only gate directories whose run and its processes have ended', async (t) => {
   const parent = mkdtempSync(join(tmpdir(), 'gate-prune-'));
-  t.after(() => rmSync(parent, { recursive: true, force: true }));
+  const sleeper = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60_000)'], {
+    detached: true,
+    stdio: 'ignore',
+  });
+  t.after(() => {
+    sleeper.kill('SIGKILL');
+    rmSync(parent, { recursive: true, force: true });
+  });
   const dead = 999_999;
-  const make = (name, { pid, host = 'here', kept = false, owner = true } = {}) => {
+  const old = Date.now() / 1000 - 3600;
+  const make = (
+    name,
+    { pid = dead, group = 0, host = 'here', keep = false, owner = true } = {},
+  ) => {
     const path = join(parent, name);
     mkdirSync(join(path, 'repo', 'deep'), { recursive: true });
     writeFileSync(join(path, 'repo', 'deep', 'file'), '');
-    if (owner) writeOwner(path, pid, host);
-    if (kept) writeFileSync(join(path, keptMarker), '');
+    if (owner) writeOwner(path, { ...newOwner({ keep, pid, host }), group });
     return path;
   };
-  const stale = make('eslint-sh-gate-dead', { pid: dead });
+  const stale = make('eslint-sh-gate-dead');
   make('eslint-sh-gate-live', { pid: process.pid });
-  make('eslint-sh-gate-kept', { pid: dead, kept: true });
-  make('eslint-sh-gate-other-host', { pid: dead, host: 'elsewhere' });
+  make('eslint-sh-gate-live-step', { group: sleeper.pid });
+  make('eslint-sh-gate-kept', { keep: true });
+  make('eslint-sh-gate-other-host', { host: 'elsewhere' });
   make('eslint-sh-gate-legacy', { owner: false });
-  make('unrelated-dir', { pid: dead });
+  make('unrelated-dir');
   mkdirSync(join(parent, 'eslint-sh-gate-forged'));
   writeFileSync(join(parent, 'eslint-sh-gate-forged', ownerMarker), 'not json');
+  const emptyOld = join(parent, 'eslint-sh-gate-empty-old');
+  mkdirSync(emptyOld);
+  utimesSync(emptyOld, old, old);
+  mkdirSync(join(parent, 'eslint-sh-gate-empty-new'));
   writeFileSync(join(parent, 'eslint-sh-gate-file'), '');
   symlinkSync(stale, join(parent, 'eslint-sh-gate-link'));
   const logs = [];
   const removed = pruneStaleWorkDirectories(parent, {
     host: 'here',
-    isAlive: (pid) => pid !== dead,
+    isAlive: (pid) => pid !== dead && processIsAlive(pid),
     log: (message) => logs.push(message),
   });
-  assert.deepEqual(removed, [stale]);
+  assert.deepEqual(removed.sort(), [stale, emptyOld].sort());
   assert.deepEqual(readdirSync(parent).sort(), [
+    'eslint-sh-gate-empty-new',
     'eslint-sh-gate-file',
     'eslint-sh-gate-forged',
     'eslint-sh-gate-kept',
     'eslint-sh-gate-legacy',
     'eslint-sh-gate-link',
     'eslint-sh-gate-live',
+    'eslint-sh-gate-live-step',
     'eslint-sh-gate-other-host',
     'unrelated-dir',
   ]);
-  assert.match(logs.join('\n'), /Pruned 1 stale/u);
-  assert.match(logs.join('\n'), /Left 2 .*without an owner record/u);
+  assert.match(logs.join('\n'), /Pruned 2 stale/u);
+  assert.match(logs.join('\n'), /Left 3 .*without an owner record/u);
   assert.deepEqual(pruneStaleWorkDirectories(join(parent, 'missing')), []);
 });
 
-test('removes the owner record last so a partial removal stays prunable', (t) => {
+test('removes a tree whose directories a step made read-only', (t) => {
+  if (process.platform === 'win32' || process.getuid?.() === 0)
+    return t.skip('permissions do not restrict this user');
   const work = mkdtempSync(join(tmpdir(), 'gate-remove-'));
   t.after(() => rmSync(work, { recursive: true, force: true }));
-  const owner = writeOwner(work, 4242, 'here');
-  assert.deepEqual(readOwner(work), owner);
-  mkdirSync(join(work, 'repo'));
+  writeOwner(work, newOwner());
+  mkdirSync(join(work, 'repo', 'locked'), { recursive: true });
+  writeFileSync(join(work, 'repo', 'locked', 'file'), '');
+  chmodSync(join(work, 'repo', 'locked'), 0o555);
   removeWorkDirectory(work);
   assert.equal(existsSync(work), false);
 });
 
-test('a live run keeps its directory while a second run prunes', (t) => {
+test('a live run, even with its gate killed, keeps its directory while another run prunes', async (t) => {
   const root = mkdtempSync(join(tmpdir(), 'gate-concurrent-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
   const parent = join(root, 'clean');
   mkdirSync(parent);
-  const live = join(parent, 'eslint-sh-gate-live');
-  mkdirSync(live);
-  writeOwner(live);
-  const legacyKept = join(parent, 'eslint-sh-gate-legacy');
-  mkdirSync(join(legacyKept, 'repo'), { recursive: true });
-  const result = runGateWithFailingPnpm(root, parent);
-  assert.notEqual(result.status, 0, result.stderr);
-  assert.deepEqual(readdirSync(parent).sort(), ['eslint-sh-gate-legacy', 'eslint-sh-gate-live']);
+  const gate = await startGateWithSleepingStep(root, parent);
+  t.after(() => {
+    gate.stopWorker();
+    rmSync(root, { recursive: true, force: true });
+  });
+  const legacy = join(parent, 'eslint-sh-gate-legacy');
+  mkdirSync(join(legacy, 'repo'), { recursive: true });
+  const work = readdirSync(parent).find((name) => name !== 'eslint-sh-gate-legacy');
+  assert.equal(runGateWithFailingPnpm(root, parent).status, 1);
+  assert.deepEqual(readdirSync(parent).sort(), ['eslint-sh-gate-legacy', work].sort());
+  gate.child.kill('SIGKILL');
+  await once(gate.child, 'exit');
+  assert.equal(processIsAlive(gate.workerPid), true, 'the step outlives its gate');
+  assert.equal(runGateWithFailingPnpm(root, parent).status, 1);
+  assert.deepEqual(readdirSync(parent).sort(), ['eslint-sh-gate-legacy', work].sort());
+  gate.stopWorker();
+  await waitFor(() => !processIsAlive(gate.workerPid) && !processIsAlive(-gate.stepPid));
+  assert.equal(runGateWithFailingPnpm(root, parent).status, 1);
+  assert.deepEqual(readdirSync(parent), ['eslint-sh-gate-legacy']);
 });
 
-test('a SIGTERM to the gate alone stops the step and removes the work directory', async (t) => {
+test('a SIGTERM to the gate alone stops the whole step and removes the work directory', async (t) => {
   const root = mkdtempSync(join(tmpdir(), 'gate-signal-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
   const parent = join(root, 'clean');
-  const bin = join(root, 'bin');
-  const started = join(root, 'started');
   mkdirSync(parent);
-  mkdirSync(bin);
-  writeFileSync(
-    join(bin, 'pnpm'),
-    `#!${process.execPath}\nrequire('node:fs').writeFileSync(${JSON.stringify(started)}, '');\nsetTimeout(() => {}, 60_000);\n`,
-    { mode: 0o755 },
-  );
-  const child = spawn(process.execPath, [gateScript, '--parent', parent], {
-    env: {
-      ...process.env,
-      PATH: [bin, dirname(process.execPath), '/usr/bin', '/bin'].join(delimiter),
-    },
-    stdio: ['ignore', 'pipe', 'pipe'],
+  const gate = await startGateWithSleepingStep(root, parent);
+  t.after(() => {
+    gate.stopWorker();
+    rmSync(root, { recursive: true, force: true });
   });
-  let output = '';
-  child.stdout.on('data', (chunk) => (output += chunk));
-  child.stderr.on('data', (chunk) => (output += chunk));
-  while (!existsSync(started)) await new Promise((r) => setTimeout(r, 50));
-  child.kill('SIGTERM');
-  const [status] = await once(child, 'close');
-  assert.equal(status, 143, output);
-  assert.match(output, /interrupted by SIGTERM/u);
+  gate.child.kill('SIGTERM');
+  const [status] = await once(gate.child, 'close');
+  assert.equal(status, 143, gate.output());
+  assert.match(gate.output(), /interrupted by SIGTERM/u);
+  await waitFor(() => !processIsAlive(gate.workerPid));
   assert.deepEqual(readdirSync(parent), []);
 });
 

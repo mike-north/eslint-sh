@@ -49,7 +49,7 @@ The parent and its ancestors must not contain project resolution markers. The co
 when the run ends, whether it passed or failed; use `--keep` to retain it for inspection. Each run
 also removes copies left in the parent by earlier gate runs on this host that ended without
 cleaning up (for example, killed with `SIGKILL`). It only removes a copy whose owner record shows
-the run has exited and that was not kept; copies from older gate versions are reported and left
+that the run and every process its steps started have exited, and that was not kept; copies from older gate versions are reported and left
 for you to delete. Uncommitted changes are excluded.
 
 The base branch moves, so rebase late. If CI reports no checks on your pull request, look
