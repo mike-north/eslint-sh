@@ -194,8 +194,12 @@ function readInput(call: ShellNodeOf<'CallExpr'>, sourceCode: ShellSourceCode): 
     .filter((facts) => facts.fields.max !== 0);
   let input: InputSource = 'stdin';
   let checkedAlternateDescriptor = false;
+  // Zsh's -p flag reads the coprocess wherever it appears; `-u p` selects it
+  // only until a later -u selects another descriptor.
   let usesCoprocess = false;
+  let coprocessDescriptor = false;
   let readsKeys = false;
+  let readsAnswer = false;
   let selectedDescriptor = false;
   let uncertainArguments = false;
   for (let i = 0; i < words.length; i += 1) {
@@ -213,6 +217,13 @@ function readInput(call: ShellNodeOf<'CallExpr'>, sourceCode: ShellSourceCode): 
       const flag = text.charAt(j);
       const rest = text.slice(j + 1);
       if (switches.includes(flag)) continue;
+      // Zsh's -q, like -k, reads one character from the terminal unless -u
+      // or -p selects another descriptor, even when stdin is redirected.
+      if (dialect === 'zsh' && flag === 'q') {
+        readsKeys = true;
+        readsAnswer = true;
+        continue;
+      }
       if (dialect === 'zsh' && flag === 'k') {
         readsKeys = true;
         if (rest !== '') {
@@ -249,7 +260,7 @@ function readInput(call: ShellNodeOf<'CallExpr'>, sourceCode: ShellSourceCode): 
       }
       if (flag === 'u') {
         selectedDescriptor = true;
-        if (dialect === 'zsh' && operand === 'p') usesCoprocess = true;
+        coprocessDescriptor = dialect === 'zsh' && operand === 'p';
         input = descriptorInput(operand, dialect, false);
         if (input === 'unknown') return input;
         checkedAlternateDescriptor ||= input === 'explicit';
@@ -267,8 +278,11 @@ function readInput(call: ShellNodeOf<'CallExpr'>, sourceCode: ShellSourceCode): 
       break;
     }
   }
-  if (usesCoprocess) return 'explicit';
+  if (usesCoprocess || coprocessDescriptor) return 'explicit';
   if (readsKeys && !selectedDescriptor) return 'terminal';
+  // `read -q` from a selected stdin can still fail on its operands (such as
+  // `-A` with two names); a guard would turn that failure into success.
+  if (readsAnswer && input === 'stdin') return 'unknown';
   return input === 'stdin' && (checkedAlternateDescriptor || uncertainArguments)
     ? 'unknown'
     : input;

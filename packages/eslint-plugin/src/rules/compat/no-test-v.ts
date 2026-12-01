@@ -340,15 +340,15 @@ function variableTestIndices(argv: readonly string[]): number[] {
     if (argv[at] === '-v') found.push(at);
   }
 
-  /** `test`'s three-argument rule, at offset `at`. */
-  function threeArguments(at: number): boolean {
+  /**
+   * `test`'s three-argument rule, at offset `at`. Only `! x y` can hold a
+   * `-v` operator; every other fitting form is a binary test or `( x )`, and
+   * arguments that fit no form are a syntax error.
+   */
+  function threeArguments(at: number): void {
     const middle = argv[at + 1];
-    if (BINARY_OPERATORS.has(middle) || middle === '-a' || middle === '-o') return true;
-    if (argv[at] === '!') {
-      twoArguments(at + 1);
-      return true;
-    }
-    return argv[at] === '(' && argv[at + 2] === ')';
+    if (BINARY_OPERATORS.has(middle) || middle === '-a' || middle === '-o') return;
+    if (argv[at] === '!') twoArguments(at + 1);
   }
 
   /** `test`'s precedence parser over every argument (`expr` in Bash's test.c). */
@@ -396,6 +396,9 @@ function variableTestIndices(argv: readonly string[]): number[] {
       }
       return true;
     };
+    // Arguments left over after a complete expression are Bash's "too many
+    // arguments" error, raised only after the expression has been evaluated,
+    // so a `-v` in it has already run.
     or();
   }
 
@@ -406,12 +409,14 @@ function variableTestIndices(argv: readonly string[]): number[] {
     case 2:
       if (argv[0] !== '!') twoArguments(0);
       break;
+    // Three arguments that fit no three-argument form are Bash's "binary
+    // operator expected" error; Bash does not fall back to the expression parser.
     case 3:
-      if (!threeArguments(0)) expression();
+      threeArguments(0);
       break;
     case 4:
       if (argv[0] === '!') {
-        if (!threeArguments(1)) expression();
+        threeArguments(1);
       } else if (argv[0] === '(' && argv[3] === ')') {
         if (argv[1] !== '!') twoArguments(1);
       } else {

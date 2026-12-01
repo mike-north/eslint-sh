@@ -40,7 +40,10 @@ mapfile -t lines <<< "$text"
 
 The loop intentionally leaves `REPLY` set to the empty string. Use the suggestion
 when that change is acceptable. With no array name, both forms fill `MAPFILE`.
-The destination must be a static array name other than `REPLY`.
+The destination must be a static array name other than `REPLY`. The suggestion is
+also withheld when a `declare`, `typeset`, `local` or `readonly` in the file names
+`REPLY` or has an operand that is not static: an integer `REPLY` reads as `0` at end
+of input, so the loop would never end, and other attributes change what it stores.
 
 A here-string supplies shell text. Files, pipes, process substitutions, and
 inherited stdin can contain NUL bytes, which `read` and `mapfile` handle differently.
