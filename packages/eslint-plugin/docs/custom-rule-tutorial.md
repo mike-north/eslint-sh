@@ -943,3 +943,13 @@ Both appear when the test file runs, before any case is checked. A rule built wi
 declares `meta.languages: ['sh/sh']`, so ESLint refuses to run it under any other language.
 
 See [error codes](error-codes.md) for stable failure identities, source-helper argument boundaries, and dependency pass-through behavior.
+
+
+## Policy exceptions
+
+Use your custom rule to report the prohibited operation. Enable
+[`sh/require-disable-justification`](./rules/require-disable-justification.md) alongside it so
+a disable directive targeting your policy rule also needs a reason after `--`. Set
+`{ rules: ['policy/*'] }` to require reasons for all rules in the `policy` plugin, or list
+individual rule IDs. Name the policy rule in the directive so the justification checker
+stays active.

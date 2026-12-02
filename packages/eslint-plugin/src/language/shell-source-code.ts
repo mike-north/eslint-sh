@@ -1181,6 +1181,10 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    * source as the named ecosystem precedent), generalized to a configurable
    * prefix instead of the hardcoded `"eslint"` label.
    *
+   * Rules that report on directives, such as `sh/require-disable-justification`,
+   * should use the directive node's location. Its range may extend beyond the
+   * comment so ESLint can remove an unused directive cleanly.
+   *
    * Unlike `JSONSourceCode` (whose block comments can span multiple
    * physical lines, making `<prefix>-disable-line` spanning lines a real,
    * reportable problem), mvdan/sh's `#` line comments cannot contain an

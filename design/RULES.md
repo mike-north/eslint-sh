@@ -18,6 +18,7 @@ Config membership: R = `recommended`, A = `agent-authored` (superset of R plus c
 | `no-secret-flags` | R, A | — | `--password=`/`--token=`-shaped literal arguments |
 | `no-secret-env-reads` | A | — | reads of `*_TOKEN`/`*_SECRET`/etc. env vars outside allowed patterns |
 | `require-tty-guard` | A | suggest | `read` from terminal without `[ -t 0 ]`-style guard |
+| `require-disable-justification` | | — | require a reason for inline ESLint disable directives |
 | `require-network-wrapper` | A* | — | configured network commands must be wrapped by X |
 | `no-unchecked-cd` | R, A | suggest | `cd` outside `&&`/<code>&#124;&#124;</code>/`if` context (subsumed by strict mode `-e`, kept for non-strict files) |
 | `no-masked-exit-status` | A | suggest | `local`/`export`/`readonly`/`declare`/`typeset` `x=$(cmd)` hides `cmd`'s exit status from `set -e` and `&&` (SC2155) |
@@ -49,6 +50,15 @@ Options: `{ commands?: string[], wrapper?: string | WrapperSpec, additionalComma
 The wrapper can be declared once with `settings: { sh: { networkWrapper: 'with-retry' } }` (a name or a JSON-expressible `WrapperSpec`). A disagreeing `wrapper` rule option throws instead of silently overriding the shared policy; equivalent values are accepted. A wrapper configured only as a rule option remains local to that policy because rules cannot read one another's options.
 
 Every rule that follows wrappers uses `resolveTransparentWrappers(context, builtIns)`. Project facts live in `settings: { sh: { transparentWrappers: ['with-retry', { names: ['audit-run'], argFlags: ['--ticket'] }] } }`, together with the transparent fact implied by the shared network wrapper. Explicit project specs replace lower-priority names, including default names, while unrelated aliases survive. Overlapping shared names compare one canonical effective matcher grammar: omitted flag lists are empty, shellBuiltin defaults to false, positional count defaults to zero, assignment grammar follows the published legacy-alias precedence, and expanded internal flag patterns retain source/flags versus absence; extra transparent aliases do not gain network approval. Network rule options still compare the full policy name set. Duplicate project names, conflicting shared network/project specs, and malformed values throw configuration errors. Utility wrappers invoked by absolute or relative paths match by basename, including when only built-ins are supplied, while retaining their written paths in command usage; `shellBuiltin: true` entries require exact names. The declaration rules, dynamic invocation, eval, unchecked cd, secret sink checks, masked status, command-based compat rules, and wrapper factory all consume these facts. Rules retain their own built-in scopes and policy. The per-rule `transparentWrappers` and `allowWrappers` options are removed and rejected by schema validation. `allowWrappers` added checks, so migrating its list to shared settings preserves those checks while exposing the same wrappers to every other consumer; actual allowances use `allowInFunctions` or an ESLint disable comment.
+
+### `require-disable-justification` — opt-in
+
+Requires a nonempty justification on block, same-line, and next-line disable comments.
+The optional `rules` list selects exact rule IDs or literal prefixes ending in `*`. One
+matching ID is sufficient for a multi-rule directive to require a reason. The language
+supplies the parsed directives and their comment locations, and ESLint applies suppression
+to the resulting findings as it does for other rules. Presets leave this rule opt-in
+because requiring explanations for inline exceptions is a project policy.
 
 ## Replacement and additive list options
 
