@@ -170,6 +170,8 @@ Description
 
 Follows this command's argv0 through transparent wrappers (`env`<!-- -->, `sudo`<!-- -->, `nohup`<!-- -->, `exec`<!-- -->, …) and returns `sh-analysis`<!-- -->'s `resolveArgv0` result. Same answer as `ShellSourceCode.resolveInvokedCommand(node, options)`<!-- -->; both read the same per-file index.
 
+For a static `effective` result, the final `chainIndices` entry indexes the effective word in `node.args` and its facts in `argvFacts`<!-- -->. The `basename` fact has `text` when `known` is true. Use it to compare command basenames, since `effective.text` preserves the whole path.
+
 
 </td></tr>
 </tbody></table>

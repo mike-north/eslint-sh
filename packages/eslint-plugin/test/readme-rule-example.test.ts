@@ -44,22 +44,30 @@ describe("the README's rule example (issue #189, criterion 6)", () => {
     );
   });
 
-  it('declares meta.languages: ["sh/sh"] and reports eval, and only eval', async () => {
+  it('shows the same rule as the command guide', () => {
+    const example = readFileSync(
+      join(packageDir, 'docs/examples/no-sample-command-rule.mjs'),
+      'utf8',
+    );
+    expect(readmeRuleFence().trimEnd()).toBe(example.trimEnd());
+  });
+
+  it('declares meta.languages: ["sh/sh"] and reports the wrapped command word', async () => {
     const rule = await loadReadmeRule();
     expect(rule.meta?.languages).toEqual(['sh/sh']);
 
     const messages = new Linter().verify(
-      'echo ok\neval "$cmd"\n',
+      'echo sample-tool\nenv "/usr/bin/sample-tool"\n',
       {
         files: ['**/*.sh'],
-        plugins: { sh: shPlugin, 'my-rules': { rules: { 'no-eval': rule } } },
+        plugins: { sh: shPlugin, 'my-rules': { rules: { 'no-sample-command': rule } } },
         language: 'sh/sh',
-        rules: { 'my-rules/no-eval': 'error' },
+        rules: { 'my-rules/no-sample-command': 'error' },
       },
       { filename: 'test.sh' },
     );
     expect(messages.map((m) => [m.line, m.column, m.message])).toEqual([
-      [2, 1, 'Avoid `eval`; it runs a string as code.'],
+      [2, 5, 'This script invokes sample-tool.'],
     ]);
   });
 });

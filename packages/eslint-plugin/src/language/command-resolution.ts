@@ -97,6 +97,11 @@ export interface ShellCommandSite {
    * `ShellSourceCode.resolveInvokedCommand(node, options)`; both read the
    * same per-file index.
    *
+   * For a static `effective` result, the final `chainIndices` entry indexes
+   * the effective word in `node.args` and its facts in `argvFacts`. The
+   * `basename` fact has `text` when `known` is true. Use it to compare command
+   * basenames, since `effective.text` preserves the whole path.
+   *
    * @param options - Wrapper and interpreter settings. Resolution uses the parsed dialect.
    * `transparentWrappers` replaces `sh-analysis`'s
    * `DEFAULT_TRANSPARENT_WRAPPERS`; spread the defaults into the array to

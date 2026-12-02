@@ -12,6 +12,9 @@ Looking for a complete, runnable `create()` that uses one of these selectors —
 `{ meta, create(context) }` rule module, `context.report`, and the `eslint.config.mjs`
 `plugins`/`rules`/`language` wiring? See the [custom-rule tutorial](./custom-rule-tutorial.md).
 
+For rules about which command a script invokes, start with
+[Rules about commands](./rules-about-commands.md).
+
 ## The six launch classes
 
 | Class          | Matches                                             |
@@ -43,15 +46,16 @@ upstream field spellings; rule listeners receive the plugin view. Import view ty
 
 ## Recipes
 
-### Match a specific command by name
+### Match the first part of a command word (syntax only)
 
 ```
 CallExpr[args.0.parts.0.value='jq']
 ```
 
-`args.0` is the command word (the first argument of a `CallExpr` is the command name itself, not
-a separate field); `.parts.0.value` reaches that word's first literal part. This is the pattern
-behind rules like "forbid calling `curl` directly, use the wrapped helper instead."
+`args.0` is the command word. This recipe tests the `value` field of its first syntax part, so
+it matches bare `jq` and can also match a longer word such as `jq"$suffix"`. A double-quoted
+word like `"jq"` has a different shape. For policies based on the resolved program name,
+use the [wrapper-aware command inventory recipe](./rules-about-commands.md).
 
 ### Match every command nested inside a function
 

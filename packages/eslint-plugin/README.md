@@ -241,23 +241,33 @@ syntax error. Until the parser accepts them, write the workaround in the right-h
 
 ## Writing your own rules
 
-Build a rule with `defineShellRule`. It takes the `{ meta, create(context) }` object you would
-write for any ESLint rule and returns an ESLint rule you register in a plugin's `rules`:
+Start with [Rules about commands](./docs/rules-about-commands.md) for a runnable example
+that recognizes quoted, escaped, path-qualified, and wrapped invocations. Use the
+[selector cookbook](./docs/selectors.md) for rules about syntax.
 
 ```js
 import { defineShellRule } from '@eslint-sh/eslint-plugin';
 
 export default defineShellRule({
   meta: {
-    type: 'problem',
+    type: 'suggestion',
     schema: [],
-    messages: { noEval: 'Avoid `eval`; it runs a string as code.' },
+    messages: { match: 'This script invokes sample-tool.' },
   },
   create(context) {
     return {
-      CallExpr(node) {
-        if (context.sourceCode.getCommandName(node) === 'eval') {
-          context.report({ node, messageId: 'noEval' });
+      File() {
+        const { commands } = context.sourceCode.getCommandInventory();
+        for (const site of commands) {
+          const { effective, chainIndices } = site.resolveInvokedCommand();
+          const index = chainIndices.at(-1);
+          if (!effective.static || index === undefined) continue;
+
+          const basename = site.argvFacts[index]?.basename;
+          const word = site.node.args[index];
+          if (basename?.known && basename.text === 'sample-tool' && word) {
+            context.report({ node: word, messageId: 'match' });
+          }
         }
       },
     };
@@ -276,9 +286,8 @@ accepts only the message ids in `meta.messages`, with no `@eslint/core` import o
 receive: narrow a `ShellNode` on `type` and read its fields, typed, with one worked rule.
 
 The [custom-rule tutorial](./docs/custom-rule-tutorial.md) is a complete, CI-tested walkthrough: a
-selector from the cookbook, a full rule with `context.report`, the flat-config wiring to run it,
-fixes (and when a printed fix reflows code, so a position-based text edit is the better choice),
-and a TypeScript rule. `docs/` ships with this package (see `package.json#files`), so the
+minimal flat config for one local rule, a full rule with `context.report`, fixes, and a
+TypeScript rule. `docs/` ships with this package (see `package.json#files`), so the
 tutorial and its example files (`docs/examples/`) are available in every installed copy — not just
 on GitHub.
 

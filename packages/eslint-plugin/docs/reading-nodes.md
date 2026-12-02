@@ -38,6 +38,13 @@ node type. **Narrow it on `type`** and the node's own fields appear, typed:
 union of every `type` value. Field access that does not exist is a compile error, so a typo or a
 field from another node type is caught by the compiler.
 
+## Walking to a parent
+
+Inside a listener, `context.sourceCode.getParent(node)` returns the immediate lint-view parent,
+or `undefined` for the root `File`. For example, the parent of a command argument `Word` is
+its `CallExpr`. Narrow the parent on `type` before accessing fields specific to that node kind.
+Call `getParent` again to walk outward one level at a time.
+
 ## Where the fields come from
 
 The nodes mirror [mvdan/sh](https://github.com/mvdan/sh)'s syntax tree, as `sh-ast` exposes it.
@@ -51,7 +58,7 @@ rules that turn an upstream record into a lint-view node are fixed:
 | a slice (`CallExpr.Args`)     | a read-only array of nodes; **always present**, empty when none  |
 | a string (`Lit.Value`)        | a JavaScript `string` (decoded from Go bytes)                    |
 | a boolean (`Stmt.Background`) | a `boolean`                                                      |
-| an operator (`BinaryCmd.Op`)  | a number; compare with the constants from `…/syntax` (`AndStmt`) |
+| an operator (`BinaryCmd.Op`)  | a number with [named constants](#operator-constants) |
 | a position (`Stmt.Semicolon`) | none: use `range` and `loc`                                      |
 
 A child that may be absent is an **optional** property, so the compiler makes you check it before
@@ -60,6 +67,24 @@ use (`stmt.cmd?.type`). A slice is never absent and never holds a missing entry,
 
 To find a field, hover the narrowed node in your editor, or read the `sh-ast` record of the same
 name: its field list is the node's field list, minus positions, lowercased.
+
+## Operator constants
+
+Import named constants from `sh-ast`. The lint view preserves their numeric values in
+`BinaryCmd.op` (`BinCmdOperator`) and `Redirect.op` (`RedirOperator`). The
+[tutorial's operator rule](./custom-rule-tutorial.md#6-report-on-an-operator) uses
+`AndStmt` and `OrStmt` to identify `&&` and `||`.
+
+| Node | Shell tokens | Constants from `sh-ast` (in token order) |
+| --- | --- | --- |
+| `BinaryCmd` | `&&`, `\|\|`, `\|`, `\|&` | `AndStmt`, `OrStmt`, `Pipe`, `PipeAll` |
+| `Redirect` | `>`, `>>`, `<`, `<>` | `RdrOut`, `AppOut`, `RdrIn`, `RdrInOut` |
+| `Redirect` | `<&`, `>&` | `DplIn`, `DplOut` |
+| `Redirect` | `>\|`, `>>\|` | `RdrClob`, `AppClob` |
+| `Redirect` | `<<`, `<<-`, `<<<` | `Hdoc`, `DashHdoc`, `WordHdoc` |
+| `Redirect` | `&>`, `&>\|`, `&>>`, `&>>\|` | `RdrAll`, `RdrAllClob`, `AppAll`, `AppAllClob` |
+
+The available tokens depend on the shell dialect. For example, `>>|` is a Zsh redirect.
 
 ## What the view adapts
 
