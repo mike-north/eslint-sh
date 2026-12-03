@@ -3,5 +3,3 @@ packages:
   - 'examples/*'
 allowBuilds:
   nx: true
-minimumReleaseAgeExclude:
-  - sh-analysis@0.4.0
