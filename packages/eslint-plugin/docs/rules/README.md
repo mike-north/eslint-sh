@@ -46,7 +46,6 @@ See the [canonical quickstart](https://github.com/mike-north/eslint-sh/blob/main
 | [`sh/no-unused-declarations`](./no-unused-declarations.md) | `agent-authored` | Yes (when the convention provides an edit hook) | No | Remove command declarations that a fully understood script does not use. |
 | [`sh/prefer-local`](./prefer-local.md) | `agent-authored` | No | No | Require variables assigned in a function to be declared `local`. |
 | [`sh/quote-expansions`](./quote-expansions.md) | `recommended`, `agent-authored` | No | Yes | Require double quotes around expansions in words the shell splits and globs. |
-| [`sh/require-disable-justification`](./require-disable-justification.md) | None (opt-in) | No | No | Require a written reason for ESLint disable directives. |
 | [`sh/require-network-wrapper`](./require-network-wrapper.md) | `agent-authored` | No | No | Require network commands to run through your configured wrapper. |
 | [`sh/require-shebang`](./require-shebang.md) | `recommended`, `agent-authored` | Yes (missing shebang only) | No | Require a recognized shell interpreter on line 1. |
 | [`sh/require-strict-mode`](./require-strict-mode.md) | `recommended`, `agent-authored` | No | Yes | Require strict-mode options near the start of the script. |
@@ -54,7 +53,7 @@ See the [canonical quickstart](https://github.com/mike-north/eslint-sh/blob/main
 | [`sh/shebang-matches-dialect`](./shebang-matches-dialect.md) | `recommended`, `agent-authored`, `posix-portable` | No | No | Require the shebang to name the same kind of shell (bash or POSIX) as `languageOptions.dialect`. |
 
 `recommended` enables `no-secret-flags` and `quote-expansions` at `warn` and its other rules at
-`error`. `agent-authored` enables the rules that list the preset at `error`. `compat/no-append-all-redirect`, `compat/no-mapfile`,
+`error`. `agent-authored` enables every rule above except the gated `compat/*` rules, all at `error`. `compat/no-append-all-redirect`, `compat/no-mapfile`,
 `compat/no-nounset-empty-array`, `compat/no-pipe-all`, `no-masked-exit-status`, `no-unchecked-cd`, `quote-expansions`, `require-strict-mode` and `require-tty-guard`
 offer editor suggestions, which you apply one at a time from your editor; the Autofix column
 describes edits available through `eslint --fix`. `quote-expansions` suggests quoting instead of

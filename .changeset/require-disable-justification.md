@@ -2,4 +2,4 @@
 '@eslint-sh/eslint-plugin': minor
 ---
 
-Add the opt-in `sh/require-disable-justification` rule for shell scripts. Require a written reason on ESLint disable directives and optionally limit the check to selected rule IDs or prefixes.
+Add the opt-in `sh/require-disable-justification` processor for shell scripts. It reports missing reasons on ESLint disable directives, including disable-all comments, while preserving ESLint's unused-directive reporting and fixes. Use `createDisableJustificationProcessor` to limit the check to selected rule IDs or prefixes.

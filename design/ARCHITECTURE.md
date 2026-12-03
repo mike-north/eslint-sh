@@ -129,6 +129,14 @@ interface ShellLanguageOptions {
 
 `getDisableDirectives()` recognizes `# eslint-disable-next-line rule-a, rule-b -- justification` (and `-line`, `-disable`, `-enable` variants) in comment nodes, gathered by walking the AST (the consumer's schema-derived `walkShell`) and parsed with `@eslint/plugin-kit`'s `ConfigCommentParser` — the same building blocks `@eslint/json`'s `JSONSourceCode` uses. Verified end-to-end against a real `Linter.verify()`: suppression works through ESLint's native machinery, and `linterOptions.reportUnusedDisableDirectives` reports unused directives with no extra work from us — the "for free" claim is real. The directive prefix is configurable (`languageOptions.directivePrefix`) but defaults to the ESLint-conventional spelling (`"eslint"`).
 
+The opt-in `sh/require-disable-justification` processor reports missing reasons at disable
+comments. It uses the ordinary shell source built for the unchanged block, so the selected
+dialect, directive prefix, and parser coordinates apply. It appends its own errors in
+`postprocess`, after ESLint has applied directives and computed unused-directive reports
+and fixes. A policy directive cannot suppress the processor's finding or be counted as used
+because of it. An optional processor factory selects exact rule IDs and literal prefixes
+ending in `*`.
+
 `getInlineConfigNodes()` / `applyInlineConfig()` are supported so consumers can _choose_ to honor or forbid whole-file inline rule config (a bare `# eslint rule-a: "error"` comment). **Verified against a real `Linter.verify()` run (`eslint@10.7.0`, both the built-in JS language and this one): `linterOptions.noInlineConfig: true` suppresses this whole-file inline config _and_ per-line disable directives together, not independently.** ESLint core gates both on the same flag in its own `lib/linter/linter.js` (`commentDirectives = options.allowInlineConfig && !options.warnInlineConfig ? getDirectiveCommentsForFlatConfig(...) : []`) before a language's `SourceCode` is ever consulted about which comments stay active — no `SourceCode` implementation can make per-line disables survive `noInlineConfig: true`. `noInlineConfig` cannot split the two (https://github.com/mike-north/eslint-sh/issues/22). A consumer who genuinely needs "forbid whole-file config, keep per-line disables" for untrusted/machine-generated scripts would need a custom `Linter` wrapper that post-processes `getDisableDirectives()`/`applyInlineConfig()` results itself, outside what this package's `SourceCode` alone can express.
 
 `ShellLanguage` declares `fileType: "text"`, `lineStart: 1`, `columnStart: 1`, `nodeTypeKey: "type"`, the generated `visitorKeys`, `validateLanguageOptions`, `parse`, and `createSourceCode`.

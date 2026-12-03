@@ -947,9 +947,10 @@ See [error codes](error-codes.md) for stable failure identities, source-helper a
 
 ## Policy exceptions
 
-Use your custom rule to report the prohibited operation. Enable
-[`sh/require-disable-justification`](./rules/require-disable-justification.md) alongside it so
-a disable directive targeting your policy rule also needs a reason after `--`. Set
-`{ rules: ['policy/*'] }` to require reasons for all rules in the `policy` plugin, or list
-individual rule IDs. Name the policy rule in the directive so the justification checker
-stays active.
+Use your custom rule to report the prohibited operation. Select
+`processor: 'sh/require-disable-justification'` on the same flat-config entry to require a
+reason after `--` on each disable comment, including comments that disable all rules.
+Use `createDisableJustificationProcessor({ rules: ['policy/*'] })` to scope the requirement
+to your policy plugin. ESLint applies the directive to your rule before the processor
+checks the comment. See [disable justification](./disable-justification.md) for the
+configuration and options.

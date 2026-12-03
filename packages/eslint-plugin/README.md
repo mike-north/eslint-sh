@@ -161,6 +161,8 @@ ShellLanguage }, rules, configs: { recommended, 'agent-authored', 'bash-3.2', 'p
   when a bound convention declares nothing. See [reading
   the convention in your own
   rule](./docs/declaration-conventions.md#reading-the-convention-in-your-own-rule).
+- `createDisableJustificationProcessor` — configures the opt-in processor that requires reasons on ESLint
+  disable directives. See [disable justification](./docs/disable-justification.md).
 - `defineShellRule` / `ShellRule` / `ShellRuleSpec` / `ShellRuleMeta` / `ShellRuleContext` /
   `ShellRuleVisitor` / `ShellListener` / `ShellTypedListeners` — the rule-authoring helper and its types. `defineShellRule({ meta, create })`
   returns an ordinary ESLint rule with `meta.languages: ['sh/sh']` set, so ESLint refuses to run it

@@ -1181,8 +1181,7 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    * source as the named ecosystem precedent), generalized to a configurable
    * prefix instead of the hardcoded `"eslint"` label.
    *
-   * Rules that report on directives, such as `sh/require-disable-justification`,
-   * should use the directive node's location. Its range may extend beyond the
+   * Diagnostics about a directive should use the node's location. Its range may extend beyond the
    * comment so ESLint can remove an unused directive cleanly.
    *
    * Unlike `JSONSourceCode` (whose block comments can span multiple

@@ -86,8 +86,6 @@ async function runExample(
         files: ['**/*.sh', '**/*.bash'],
         plugins: { sh: plugin },
         language: 'sh/sh',
-        // Examples run one rule, so directives may name rules the harness leaves off.
-        linterOptions: { reportUnusedDisableDirectives: 'off' },
         languageOptions: {
           ...(annotation.dialect === undefined ? {} : { dialect: annotation.dialect }),
           ...(annotation.minBashVersion === undefined

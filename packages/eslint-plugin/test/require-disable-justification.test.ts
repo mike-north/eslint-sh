@@ -1,13 +1,8 @@
-import { Linter } from 'eslint';
+import { ESLint, Linter } from 'eslint';
 import { describe, expect, it } from 'vitest';
-import sh, { defineShellRule } from '../src/index.js';
-import { requireDisableJustification } from '../src/rules/require-disable-justification.js';
-import { runShellRuleTests } from './rule-tester.js';
+import sh, { createDisableJustificationProcessor, defineShellRule } from '../src/index.js';
 
-const ruleId = 'sh/require-disable-justification';
-const ignoreUnusedDirectives: Pick<Linter.Config, 'linterOptions'> = {
-  linterOptions: { reportUnusedDisableDirectives: 'off' },
-};
+const processorId = 'sh/require-disable-justification';
 
 const noWork = defineShellRule<[], 'forbidden'>({
   meta: { schema: [], messages: { forbidden: 'Use the dedicated entry point.' } },
@@ -22,149 +17,152 @@ const noWork = defineShellRule<[], 'forbidden'>({
   },
 });
 
-const secondary = defineShellRule({
-  meta: { schema: [] },
-  create() {
-    return {};
-  },
-});
-
-function lint(source: string, rules?: string[], languageOptions?: Record<string, unknown>) {
-  return new Linter().verify(
-    source,
-    {
-      files: ['**/*.sh'],
-      language: 'sh/sh',
-      ...(languageOptions ? { languageOptions } : {}),
-      ...ignoreUnusedDirectives,
-      plugins: {
-        sh,
-        policy: { rules: { 'no-work': noWork } },
-        other: { rules: { secondary } },
-      },
-      rules: {
-        [ruleId]: rules === undefined ? 'error' : ['error', { rules }],
-        'policy/no-work': 'error',
+function config(rules?: readonly string[]): Linter.Config {
+  return {
+    files: ['**/*.sh'],
+    language: 'sh/sh',
+    processor: rules === undefined ? processorId : createDisableJustificationProcessor({ rules }),
+    linterOptions: { reportUnusedDisableDirectives: 'error' },
+    plugins: {
+      sh,
+      policy: {
+        rules: { 'no-work': noWork, 'with space': noWork, 'weird*name': noWork },
       },
     },
-    { filename: 'test.sh' },
-  );
+    rules: { 'policy/no-work': 'error' },
+  };
 }
 
-// ESLint's configuration-comment syntax defines block, current-line and next-line
-// suppression, comma-separated rule ids, and descriptions following a spaced "--".
-describe(ruleId, () => {
-  it('reports each unjustified directive at its comment, including a multi-rule directive', () => {
-    const source = [
-      '# eslint-disable policy/no-work',
-      ':',
-      '# eslint-enable policy/no-work',
-      'echo "🐚 漢 e\u0301" # eslint-disable-line policy/no-work',
-      '# eslint-disable-next-line other/secondary, policy/no-work --   ',
-      ':',
+const filename = 'test.sh';
+
+describe(processorId, () => {
+  it.each([
+    ['# eslint-disable\nwork\n', 1, 17],
+    ['work # eslint-disable-line\n', 6, 27],
+  ])(
+    'reports bare directives at the comment while suppressing the local rule (%j)',
+    async (code, column, endColumn) => {
+      for (const selection of [undefined, ['policy/*']]) {
+        const eslint = new ESLint({
+          overrideConfigFile: true,
+          overrideConfig: [config(selection)],
+        });
+        const [result] = await eslint.lintText(code, { filePath: filename });
+        expect(result.messages).toEqual([
+          expect.objectContaining({
+            ruleId: processorId,
+            severity: 2,
+            line: 1,
+            column,
+            endLine: 1,
+            endColumn,
+          }),
+        ]);
+        expect(result.suppressedMessages.map(({ ruleId }) => ruleId)).toEqual(['policy/no-work']);
+      }
+    },
+  );
+
+  it.each([
+    ['# eslint-disable\n:\n', ' :\n'],
+    [': # eslint-disable-line\n', ':  \n'],
+  ])('preserves the native unused-directive error and fix (%j)', (code, output) => {
+    const linter = new Linter();
+    const messages = linter.verify(code, config(), filename);
+    expect(messages.map(({ ruleId, severity }) => [ruleId, severity])).toEqual([
+      [null, 2],
+      [processorId, 2],
+    ]);
+    expect(messages[0].message).toMatch(/^Unused eslint-disable directive/);
+    expect(linter.verifyAndFix(code, config(), filename)).toEqual({
+      fixed: true,
+      output,
+      messages: [],
+    });
+  });
+
+  it('checks next-line and multi-rule directives once each and accepts reasons', () => {
+    const code = [
       '# eslint-disable-next-line',
-      ':',
-    ].join('\r\n');
-
+      'work',
+      '# eslint-disable-next-line policy/no-work, sh/no-eval',
+      'work',
+      'work # eslint-disable-line -- Temporary migration entry point.',
+      '# eslint-disable -- Fixture exercises the legacy entry point.',
+      'work',
+      '# eslint-enable',
+      '# eslint-disable-next-line policy/no-work, sh/no-eval -- Legacy API migration.',
+      'work',
+      'printf "%s" "# eslint-disable"',
+    ].join('\n');
+    const cfg = config();
+    cfg.linterOptions = { reportUnusedDisableDirectives: 'off' };
     expect(
-      lint(source).map(({ ruleId: id, messageId, line, column, endLine, endColumn }) => [
-        id,
-        messageId,
-        line,
-        column,
-        endLine,
-        endColumn,
-      ]),
+      new Linter().verify(code, cfg, filename).map(({ ruleId, line }) => [ruleId, line]),
     ).toEqual([
-      [ruleId, 'missingJustification', 1, 1, 1, 32],
-      [ruleId, 'missingJustification', 4, 16, 4, 52],
-      [ruleId, 'missingJustification', 5, 1, 5, 65],
-      [ruleId, 'missingJustification', 7, 1, 7, 27],
+      [processorId, 1],
+      [processorId, 3],
     ]);
   });
 
-  it('accepts justified block, same-line, next-line and multi-rule directives', () => {
-    const source = [
-      '# eslint-disable policy/no-work -- Fixture exercises the legacy entry point.',
+  it('matches literal IDs or prefixes, including spaces and interior stars in exact IDs', () => {
+    const code = [
+      "# eslint-disable-next-line 'policy/with space', policy/no-work",
       'work',
-      '# eslint-enable policy/no-work',
-      'work # eslint-disable-line policy/no-work -- The wrapper is unavailable in recovery mode.',
-      '# eslint-disable-next-line other/secondary, policy/no-work --- Fixture covers both rules.',
+      '# eslint-disable-next-line policy/weird*name',
       'work',
-    ].join('\n');
-
-    expect(lint(source)).toEqual([]);
-  });
-
-  it('matches only configured rule ids and prefixes, once per comment', () => {
-    const source = [
-      '# eslint-disable-next-line other/secondary',
-      ':',
-      "# eslint-disable-next-line 'policy/no-work', other/secondary",
-      ':',
-      '# eslint-disable-next-line policy/no-work',
+      '# eslint-disable-next-line sh/no-eval',
       ':',
     ].join('\n');
-
-    for (const rules of [['policy/no-work'], ['policy/*'], ['policy/no-work', 'policy/*']]) {
-      expect(lint(source, rules).map(({ ruleId: id, line }) => [id, line])).toEqual([
-        [ruleId, 3],
-        [ruleId, 5],
-      ]);
+    for (const [selection, lines] of [
+      [
+        ['policy/with space', 'policy/weird*name'],
+        [1, 3],
+      ],
+      [
+        ['policy/*', 'policy/with space'],
+        [1, 3],
+      ],
+      [['policy/no'], []],
+      [[], []],
+    ] as const) {
+      const cfg = config(selection);
+      cfg.linterOptions = { reportUnusedDisableDirectives: 'off' };
+      expect(
+        new Linter()
+          .verify(code, cfg, filename)
+          .filter(({ ruleId }) => ruleId === processorId)
+          .map(({ line }) => line),
+      ).toEqual(lines);
     }
-    expect(lint(source, ['policy/no'])).toEqual([]);
-    expect(lint(source, [])).toEqual([]);
   });
 
-  it('uses the configured directive prefix and skips ordinary comments', () => {
-    const source = [
-      '# eslint-disable policy/no-work',
-      '# lint-disable-next-line policy/no-work',
-      'work',
-    ].join('\n');
-
-    expect(
-      lint(source, undefined, { directivePrefix: 'lint' }).map(({ ruleId: id, line }) => [
-        id,
-        line,
-      ]),
-    ).toEqual([[ruleId, 2]]);
+  it('uses the configured directive prefix and reports the comment span on CRLF and multibyte input', async () => {
+    const cfg = config();
+    cfg.languageOptions = { directivePrefix: 'lint' };
+    const eslint = new ESLint({ overrideConfigFile: true, overrideConfig: [cfg] });
+    const text =
+      'work "🐚 漢 e\u0301" # lint-disable-line -- \t\u0085\r\nwork # lint-disable-line -- 正当\r\n';
+    const [result] = await eslint.lintText(text, { filePath: filename });
+    expect(result.messages).toEqual([
+      expect.objectContaining({
+        ruleId: processorId,
+        line: 1,
+        column: 16,
+        endLine: 1,
+        endColumn: 41,
+      }),
+    ]);
+    expect(result.errorCount).toBe(1);
   });
 
-  it('reports missing reasons while the block, same-line and next-line directives suppress a local rule', () => {
-    const source = [
-      'work',
-      '# eslint-disable policy/no-work',
-      'work',
-      '# eslint-enable policy/no-work',
-      'work # eslint-disable-line policy/no-work',
-      '# eslint-disable-next-line policy/no-work',
-      'work',
-      'work',
-    ].join('\n');
-
-    expect(lint(source, ['policy/*']).map(({ ruleId: id, line }) => [id, line])).toEqual([
-      ['policy/no-work', 1],
-      [ruleId, 2],
-      [ruleId, 5],
-      [ruleId, 6],
-      ['policy/no-work', 8],
+  it('checks written directives even when ESLint disables inline configuration', () => {
+    const cfg = config();
+    cfg.linterOptions = { noInlineConfig: true, reportUnusedDisableDirectives: 'error' };
+    const messages = new Linter().verify('# eslint-disable\nwork\n', cfg, filename);
+    expect(messages.filter(({ severity }) => severity === 2).map(({ ruleId }) => ruleId)).toEqual([
+      processorId,
+      'policy/no-work',
     ]);
   });
-});
-
-runShellRuleTests(ruleId, requireDisableJustification, {
-  valid: [
-    {
-      code: '# eslint-disable sh/no-eval -- Fixture covers the legacy parser.',
-      ...ignoreUnusedDirectives,
-    },
-  ],
-  invalid: [
-    {
-      code: '# eslint-disable sh/no-eval',
-      ...ignoreUnusedDirectives,
-      errors: [{ messageId: 'missingJustification', line: 1, column: 1 }],
-    },
-  ],
 });
