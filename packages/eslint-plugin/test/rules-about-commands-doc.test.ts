@@ -27,6 +27,8 @@ describe('the first command-rule example', () => {
     ["'sample-tool' arg", 1, 14],
     [String.raw`\sample-tool arg`, 1, 13],
     ['/usr/bin/sample-tool arg', 1, 21],
+    ['"$dir"/sample-tool arg', 1, 19],
+    ['env "$dir"/sample-tool arg', 5, 23],
     ['env MODE=test sample-tool arg', 15, 26],
     ['env sample-tool\r\n', 5, 16],
     ['sudo sample-tool arg', 6, 17],
@@ -41,9 +43,19 @@ describe('the first command-rule example', () => {
   });
 
   it.each([
+    ['command sample-tool', 20],
+    ['command /usr/bin/sample-tool', 29],
+  ])('matches the static command text in Zsh for %s', async (code, endColumn) => {
+    expect(await verify(code, 'zsh')).toMatchObject([
+      { ruleId: 'local/no-sample-command', column: 9, endColumn },
+    ]);
+  });
+
+  it.each([
     'echo sample-tool',
     'command -v sample-tool',
     '"$tool" arg',
+    '$dir/sample-tool arg',
     'bash -c "sample-tool arg"',
   ])('skips %s without a known matching invocation', async (code) => {
     expect(await verify(code)).toEqual([]);
@@ -92,9 +104,12 @@ describe('the first command-rule example', () => {
   );
 });
 
-async function verify(code: string): Promise<LinterNS.LintMessage[]> {
+async function verify(code: string, dialect?: 'zsh'): Promise<LinterNS.LintMessage[]> {
   const config = (await import('../docs/examples/eslint.config.js')) as {
     default: LinterNS.Config[];
   };
-  return new Linter().verify(code, config.default, { filename: 'script.sh' });
+  const entries = dialect ? [...config.default, { languageOptions: { dialect } }] : config.default;
+  return new Linter().verify(code, entries, {
+    filename: 'script.sh',
+  });
 }

@@ -237,6 +237,7 @@ describe('the rule fires exactly as the tutorial claims — criterion 2', () => 
     ['"rm" -rf build', 1, 5],
     [String.raw`\rm -rf build`, 1, 4],
     ['/bin/rm -rf build', 1, 8],
+    ['"$dir"/rm -rf build', 1, 10],
     ['timeout 5 env /bin/rm -rf build', 15, 22],
   ])('reports the effective rm word in %s', (fixture, column, endColumn) => {
     const messages = verifyWithExampleConfig(fixture);
@@ -373,7 +374,7 @@ rm "$BUILD_DIR/stale.log"
 
 describe('the every-command example (step 5)', () => {
   /** Runs the shipped step-5 rule, registered the way step 3 registers a rule. */
-  function verifyEveryCommand(code: string): LinterNS.LintMessage[] {
+  function verifyEveryCommand(code: string, dialect = 'bash'): LinterNS.LintMessage[] {
     const linter = new Linter();
     return linter.verify(
       code,
@@ -385,6 +386,7 @@ describe('the every-command example (step 5)', () => {
             'my-rules': { rules: { 'no-curl-in-functions': noCurlInFunctionsModule.default } },
           },
           language: 'sh/sh',
+          languageOptions: { dialect },
           rules: { 'my-rules/no-curl-in-functions': 'error' },
         },
       ],
@@ -423,6 +425,15 @@ curl -fsSL https://example.com
     expect(messages.some((m) => m.fatal)).toBe(false);
     expect(messages.map((m) => m.message)).toEqual([
       'Function `inner` runs `curl`; fetch data before calling it.',
+    ]);
+  });
+
+  it.each([
+    ['zsh', 'f() { command curl; }', 15, 19],
+    ['bash', 'f() { "$dir"/curl; }', 7, 18],
+  ])('matches curl in %s in %s', (dialect, code, column, endColumn) => {
+    expect(verifyEveryCommand(code, dialect)).toMatchObject([
+      { ruleId: 'my-rules/no-curl-in-functions', column, endColumn },
     ]);
   });
 
@@ -804,6 +815,18 @@ describe('the TypeScript example (step 10)', () => {
     expect(messages.map((message) => message.message)).toEqual([
       '`bash` is not allowed in this project.',
     ]);
+  });
+
+  it('matches a listed basename with a dynamic directory', () => {
+    const messages = new Linter().verify(
+      '"$dir"/telnet example.com\n',
+      registered('no-listed-commands', noListedCommandsModule.default, [
+        'error',
+        { commands: ['telnet'] },
+      ]),
+      { filename: 'test.sh' },
+    );
+    expect(messages).toMatchObject([{ messageId: 'listed', column: 1, endColumn: 14 }]);
   });
 
   it('reports nothing with no commands configured', () => {

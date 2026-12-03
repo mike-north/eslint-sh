@@ -11,14 +11,20 @@ function reportIfListed(
   listed: ReadonlySet<string>,
 ): void {
   // The policy also matches the interpreter itself when it runs a command string.
-  const { effective, chainIndices } = site.resolveInvokedCommand({ embeddedCommandInterpreters: [] });
+  const { effective, chainIndices } = site.resolveInvokedCommand({
+    embeddedCommandInterpreters: [],
+  });
   const index = chainIndices.at(-1);
-  if (!effective.static || index === undefined) return;
+  if (index === undefined) return;
 
-  const basename = site.argvFacts.at(index)?.basename;
+  const facts = site.argvFacts.at(index);
+  if (facts?.resolution !== effective) return;
+
+  const text = effective.static ? effective.text : undefined;
+  const name = facts.basename.known ? facts.basename.text : text?.slice(text.lastIndexOf('/') + 1);
   const command = site.node.args.at(index);
-  if (basename?.known && listed.has(basename.text) && command) {
-    context.report({ node: command, messageId: 'listed', data: { name: basename.text } });
+  if (name !== undefined && listed.has(name) && command) {
+    context.report({ node: command, messageId: 'listed', data: { name } });
   }
 }
 

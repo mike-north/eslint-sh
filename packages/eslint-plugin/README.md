@@ -261,11 +261,17 @@ export default defineShellRule({
         for (const site of commands) {
           const { effective, chainIndices } = site.resolveInvokedCommand();
           const index = chainIndices.at(-1);
-          if (!effective.static || index === undefined) continue;
+          if (index === undefined) continue;
 
-          const basename = site.argvFacts[index]?.basename;
-          const word = site.node.args[index];
-          if (basename?.known && basename.text === 'sample-tool' && word) {
+          const facts = site.argvFacts.at(index);
+          if (facts?.resolution !== effective) continue;
+
+          const text = effective.static ? effective.text : undefined;
+          const name = facts.basename.known
+            ? facts.basename.text
+            : text?.slice(text.lastIndexOf('/') + 1);
+          const word = site.node.args.at(index);
+          if (name === 'sample-tool' && word) {
             context.report({ node: word, messageId: 'match' });
           }
         }

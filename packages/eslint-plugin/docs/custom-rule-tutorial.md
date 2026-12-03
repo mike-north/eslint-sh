@@ -73,11 +73,17 @@ const noRmRf = defineShellRule({
         for (const site of context.sourceCode.getCommandInventory().commands) {
           const { effective, chainIndices } = site.resolveInvokedCommand();
           const index = chainIndices.at(-1);
-          if (!effective.static || index === undefined) continue;
+          if (index === undefined) continue;
 
-          const basename = site.argvFacts[index]?.basename;
-          const command = site.node.args[index];
-          if (!basename?.known || basename.text !== 'rm' || !command) continue;
+          const facts = site.argvFacts.at(index);
+          if (facts?.resolution !== effective) continue;
+
+          const text = effective.static ? effective.text : undefined;
+          const name = facts.basename.known
+            ? facts.basename.text
+            : text?.slice(text.lastIndexOf('/') + 1);
+          const command = site.node.args.at(index);
+          if (name !== 'rm' || !command) continue;
 
           const words = site.argv.slice(index + 1).map((word) => (word.static ? word.text : null));
 
@@ -211,9 +217,10 @@ entry has:
   `f() { echo "$(date)"; }` has `[{ kind: 'function', names: ['f'] }, { kind: 'cmdSubst' }]`.
   Function frames list names in declaration order. Anonymous functions have an empty list.
 - `argv0` and `argv`: the command's words, resolved like `resolveWord` resolves them.
-- `resolveInvokedCommand()`: follows transparent wrappers such as `sudo` or `env`. For a static
-  effective command, the final `chainIndices` entry points into `argv`, `argvFacts`, and
-  `node.args`. See [Rules about commands](./rules-about-commands.md) for basename matching.
+- `resolveInvokedCommand()`: follows transparent wrappers such as `sudo` or `env`. The final
+  `chainIndices` entry points into `argv`, `argvFacts`, and `node.args`. See
+  [Rules about commands](./rules-about-commands.md) for checking whether it identifies a command
+  word and matching its basename.
 
 An assignment-only statement such as `FOO=1` runs no command and has no entry.
 
@@ -240,11 +247,17 @@ const noCurlInFunctions = defineShellRule({
         for (const site of context.sourceCode.getCommandInventory().commands) {
           const { effective, chainIndices } = site.resolveInvokedCommand();
           const index = chainIndices.at(-1);
-          if (!effective.static || index === undefined) continue;
+          if (index === undefined) continue;
 
-          const basename = site.argvFacts[index]?.basename;
-          const command = site.node.args[index];
-          if (!basename?.known || basename.text !== 'curl' || !command) continue;
+          const facts = site.argvFacts.at(index);
+          if (facts?.resolution !== effective) continue;
+
+          const text = effective.static ? effective.text : undefined;
+          const name = facts.basename.known
+            ? facts.basename.text
+            : text?.slice(text.lastIndexOf('/') + 1);
+          const command = site.node.args.at(index);
+          if (name !== 'curl' || !command) continue;
 
           // Frames run outermost first, so the last `function` frame is the
           // function that directly contains this command.
@@ -687,14 +700,20 @@ function reportIfListed(
   listed: ReadonlySet<string>,
 ): void {
   // The policy also matches the interpreter itself when it runs a command string.
-  const { effective, chainIndices } = site.resolveInvokedCommand({ embeddedCommandInterpreters: [] });
+  const { effective, chainIndices } = site.resolveInvokedCommand({
+    embeddedCommandInterpreters: [],
+  });
   const index = chainIndices.at(-1);
-  if (!effective.static || index === undefined) return;
+  if (index === undefined) return;
 
-  const basename = site.argvFacts.at(index)?.basename;
+  const facts = site.argvFacts.at(index);
+  if (facts?.resolution !== effective) return;
+
+  const text = effective.static ? effective.text : undefined;
+  const name = facts.basename.known ? facts.basename.text : text?.slice(text.lastIndexOf('/') + 1);
   const command = site.node.args.at(index);
-  if (basename?.known && listed.has(basename.text) && command) {
-    context.report({ node: command, messageId: 'listed', data: { name: basename.text } });
+  if (name !== undefined && listed.has(name) && command) {
+    context.report({ node: command, messageId: 'listed', data: { name } });
   }
 }
 

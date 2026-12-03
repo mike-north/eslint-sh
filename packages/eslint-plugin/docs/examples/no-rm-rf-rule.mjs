@@ -17,11 +17,17 @@ const noRmRf = defineShellRule({
         for (const site of context.sourceCode.getCommandInventory().commands) {
           const { effective, chainIndices } = site.resolveInvokedCommand();
           const index = chainIndices.at(-1);
-          if (!effective.static || index === undefined) continue;
+          if (index === undefined) continue;
 
-          const basename = site.argvFacts[index]?.basename;
-          const command = site.node.args[index];
-          if (!basename?.known || basename.text !== 'rm' || !command) continue;
+          const facts = site.argvFacts.at(index);
+          if (facts?.resolution !== effective) continue;
+
+          const text = effective.static ? effective.text : undefined;
+          const name = facts.basename.known
+            ? facts.basename.text
+            : text?.slice(text.lastIndexOf('/') + 1);
+          const command = site.node.args.at(index);
+          if (name !== 'rm' || !command) continue;
 
           const words = site.argv.slice(index + 1).map((word) => (word.static ? word.text : null));
 
