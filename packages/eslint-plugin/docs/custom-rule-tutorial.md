@@ -183,13 +183,15 @@ export default [
 
 ## 4. What "firing" looks like
 
-Given
+Save the following in `script.sh`.
 
 ```sh
 rm -rf "$BUILD_DIR"
 ```
 
-the rule reports once, at the `rm` word's location, with the message text from
+Run `npx eslint --config eslint.config.mjs script.sh`.
+The `--config` flag selects the step 3 config even if the step 1 `eslint.config.js` is still present.
+The rule reports once, at the `rm` word's location, with the message text from
 `meta.messages.rmRf`. Given a clean script with no `rm` invocation combining recursive and force
 short flags, the rule produces no messages at all — both cases are asserted in
 this package's test suite against a real `eslint` `Linter.verify()` run (not a hand-built approximation of one), using the real

@@ -48,11 +48,17 @@ arguments. Use that index in two places:
 - `site.node.args[index]` is the original command word. Reporting on it highlights
   `"/usr/bin/sample-tool"` in `env "/usr/bin/sample-tool"`, including its quotes.
 
-The inventory's `uncertainties` describe opaque executable constructs such as a shell's
-`-c` command string. Treat these entries as a sign that the inventory may be incomplete.
-A represented site can also have a non-static `effective` result, as in `"$tool" arg`. The
-example reports known matches and leaves both kinds of uncertainty for the rule author to
-handle according to the rule's purpose.
+The inventory's `uncertainties` describe opaque executable constructs. In Zsh,
+`echo "${items[(r)$(sample-tool)]}"` has an `echo` site and an `opaque-zsh-subscript`
+uncertainty for the reverse-subscript pattern. Treat such entries as a sign that the
+inventory may be incomplete.
+
+Also check each site's `effective` result. For `bash -c "sample-tool arg"`, the inventory
+has a `bash` site and an empty `uncertainties` list. Resolving that site gives
+`{ static: false, reason: 'embedded-command' }`, because the analyzer leaves the command
+string opaque. A dynamic command word like `"$tool" arg` also gives a non-static result.
+The example reports known matches. A rule that needs wider coverage must account for both
+inventory uncertainties and non-static site resolutions.
 
 Use a [selector](./selectors.md) for syntax-only rules. For example,
 `:expansion:not(DblQuoted :expansion)` selects unquoted expansions outside double quotes.

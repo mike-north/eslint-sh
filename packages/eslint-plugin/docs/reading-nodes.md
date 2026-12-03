@@ -71,9 +71,9 @@ name: its field list is the node's field list, minus positions, lowercased.
 ## Operator constants
 
 Import named constants from `sh-ast`. The lint view preserves their numeric values in
-`BinaryCmd.op` (`BinCmdOperator`) and `Redirect.op` (`RedirOperator`). The
-[tutorial's operator rule](./custom-rule-tutorial.md#6-report-on-an-operator) uses
-`AndStmt` and `OrStmt` to identify `&&` and `||`.
+`BinaryCmd.op` (`BinCmdOperator`) and `Redirect.op` (`RedirOperator`). To locate an
+operator in the source, see the [tutorial's operator rule](./custom-rule-tutorial.md#6-report-on-an-operator).
+It reads the operator text at `OpPos` and reports on the `&&` token.
 
 | Node | Shell tokens | Constants from `sh-ast` (in token order) |
 | --- | --- | --- |

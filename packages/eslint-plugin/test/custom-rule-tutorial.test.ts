@@ -62,7 +62,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Linter } from 'eslint';
+import { ESLint, Linter } from 'eslint';
 import type { Linter as LinterNS, Rule } from 'eslint';
 import shPlugin, { defineShellRule } from '../src/index.js';
 import type { ShellNodeOf, ShellSourceCode } from '../src/index.js';
@@ -208,6 +208,17 @@ describe('the shipped example config actually runs — criterion 1', () => {
 });
 
 describe('the rule fires exactly as the tutorial claims — criterion 2', () => {
+  it('selects the step 3 config even when the step 1 config is present', async () => {
+    const step4 = tutorialMarkdown.split('## 4.')[1]?.split('## 5.')[0];
+    expect(step4).toContain('`npx eslint --config eslint.config.mjs script.sh`');
+
+    const eslint = new ESLint({ cwd: examplesDir, overrideConfigFile: 'eslint.config.mjs' });
+    const [result] = await eslint.lintText('rm -rf "$BUILD_DIR"\n', { filePath: 'script.sh' });
+    expect(result.messages.map(({ ruleId, line, column }) => [ruleId, line, column])).toEqual([
+      ['my-rules/no-rm-rf', 1, 1],
+    ]);
+  });
+
   it('fires on `rm -rf <path>`, reporting the documented message at a real location', () => {
     const fixture = sh`rm -rf "$BUILD_DIR"\n`;
 

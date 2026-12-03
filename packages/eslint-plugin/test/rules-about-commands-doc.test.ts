@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs';
 import { Linter } from 'eslint';
 import type { Linter as LinterNS } from 'eslint';
 import { describe, expect, it } from 'vitest';
+import { defineShellRule } from '../src/index.js';
+import { verifyShell } from './helpers.js';
 
 function readDoc(path: string): string {
   return readFileSync(new URL(`../docs/${path}`, import.meta.url), 'utf8').trimEnd();
@@ -46,6 +48,48 @@ describe('the first command-rule example', () => {
   ])('skips %s without a known matching invocation', async (code) => {
     expect(await verify(code)).toEqual([]);
   });
+
+  it.each([
+    {
+      code: 'echo "${items[(r)$(sample-tool)]}"',
+      dialect: 'zsh',
+      effective: { static: true, text: 'echo' },
+      uncertainties: ['opaque-zsh-subscript'],
+    },
+    {
+      code: 'bash -c "sample-tool arg"',
+      dialect: 'bash',
+      effective: { static: false, reason: 'embedded-command' },
+      uncertainties: [],
+    },
+  ])(
+    'documents where uncertainty appears for $code',
+    ({ code, dialect, effective, uncertainties }) => {
+      expect(readDoc('rules-about-commands.md')).toContain(`\`${code}\``);
+
+      const probe = defineShellRule({
+        meta: { schema: [], messages: {} },
+        create(context) {
+          return {
+            File() {
+              const inventory = context.sourceCode.getCommandInventory();
+              expect(inventory.uncertainties.map(({ reason }) => reason)).toEqual(uncertainties);
+              expect(
+                inventory.commands.map((site) => site.resolveInvokedCommand().effective),
+              ).toEqual([effective]);
+            },
+          };
+        },
+      });
+      expect(
+        verifyShell(code, {
+          languageOptions: { dialect },
+          plugins: { docs: { rules: { probe } } },
+          rules: { 'docs/probe': 'error' },
+        }),
+      ).toEqual([]);
+    },
+  );
 });
 
 async function verify(code: string): Promise<LinterNS.LintMessage[]> {
