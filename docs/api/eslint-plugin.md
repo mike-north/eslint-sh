@@ -70,6 +70,17 @@ Description
 </th></tr></thead>
 <tbody><tr><td>
 
+[createDisableJustificationProcessor(options)](./eslint-plugin.createdisablejustificationprocessor.md)
+
+
+</td><td>
+
+Creates a shell processor that requires reasons on inline disable directives. Use with `language: 'sh/sh'`<!-- -->. Omit `rules` to check all directives, or supply exact ESLint rule IDs or literal prefixes ending in `*`<!-- -->.
+
+
+</td></tr>
+<tr><td>
+
 [createWrapperRule(config)](./eslint-plugin.createwrapperrule.md)
 
 
@@ -439,6 +450,8 @@ Bind it with `settings: { sh: { declarationConvention: commentPragma } }`<!-- --
 The `@eslint-sh/eslint-plugin` plugin object, this package's default export (`import sh from '@eslint-sh/eslint-plugin'`<!-- -->). `languages.sh` provides `ShellLanguage` / `ShellSourceCode`<!-- -->, selected in a flat config via `language: "sh/sh"` (`namespace: "sh"`<!-- -->). `meta.version` is read from this package's own `package.json` at runtime — never hardcoded (see `version.ts`<!-- -->).
 
 `rules` holds the plugin's built-in rules, each built with `defineShellRule` (so each declares `meta.languages: ["sh/sh"]`<!-- -->) and linking its docs page from `meta.docs.url`<!-- -->. Consumers can also supply their own rules, built with the same `defineShellRule`<!-- -->, while sharing parsing, selectors, source coordinates, and directive semantics.
+
+Select `processors['require-disable-justification']` as `processor: 'sh/require-disable-justification'` to require reasons on shell disable directives. Use [createDisableJustificationProcessor()](./eslint-plugin.createdisablejustificationprocessor.md) to select which rule IDs the policy covers.
 
 `configs.recommended` is the `sh/recommended` preset: a single config object carrying `plugins: { sh }` and `language: "sh/sh"` but no `files`<!-- -->, so it inherits the globs of the entry that extends it: `{ files: [...], extends: [sh.configs.recommended] }`<!-- -->. It enables the convention-free policy rules. The rules index at https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-plugin/docs/rules/README.md describes preset membership and available autofixes. `configs['agent-authored']` is the strict `sh/agent-authored` preset for machine-written, human-reviewed scripts: every `recommended` rule plus the contract rules, all at `error`<!-- -->. `configs['bash-3.2']` and `configs['posix-portable']` are deployment-target packs: the first sets `languageOptions.minBashVersion: "3.2"` and enables the version-gated `compat/*` rules except the opt-in `compat/no-nounset-empty-array`<!-- -->; the second sets `languageOptions.dialect: "posix"`<!-- -->, enables the effective `compat/*` rules and the shebang/dialect check; it reports named constructs that fail on dash, not every non-POSIX construct, and leaves `local`<!-- -->, `echo -e` and the rest of shellcheck's SC3xxx catalog to shellcheck. Every shipped config is a single object with no `files`<!-- -->; the two packs also carry `languageOptions`<!-- -->, because the target they name is their meaning. Beyond plugin registration and naming, target packs contain only language, languageOptions, and rules whose findings depend on that target. The shebang check belongs because it compares the declared interpreter with the target dialect. Error-handling policy comes from composing recommended, whose POSIX default is `set -eu`<!-- -->. The Bash-only empty-array nounset check cannot report under POSIX and is omitted from posix-portable.
 

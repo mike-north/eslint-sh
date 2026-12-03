@@ -9,6 +9,7 @@ import { createBash32Config } from './configs/bash-3-2.js';
 import { createPosixPortableConfig } from './configs/posix-portable.js';
 import { createRecommendedConfig } from './configs/recommended.js';
 import { ShellLanguage } from './language/shell-language.js';
+import { createDisableJustificationProcessor } from './processors/disable-justification.js';
 import { rules } from './rules/index.js';
 import { readPackageVersion } from './version.js';
 
@@ -72,6 +73,7 @@ export type {
   ShellRuleVisitor,
   ShellTypedListeners,
 } from './rules/define-shell-rule.js';
+export { createDisableJustificationProcessor };
 export { createWrapperRule } from './rules/create-wrapper-rule.js';
 export type {
   WrapperRuleConfig,
@@ -100,6 +102,11 @@ export type { WrapperSpec } from 'sh-analysis';
  * linking its docs page from `meta.docs.url`. Consumers can also supply their
  * own rules, built with the same `defineShellRule`, while sharing parsing,
  * selectors, source coordinates, and directive semantics.
+ *
+ * Select `processors['require-disable-justification']` as
+ * `processor: 'sh/require-disable-justification'` to require reasons on
+ * shell disable directives. Use {@link createDisableJustificationProcessor}
+ * to select which rule IDs the policy covers.
  *
  * `configs.recommended` is the `sh/recommended` preset: a single config
  * object carrying `plugins: { sh }` and `language: "sh/sh"` but no `files`,
@@ -145,6 +152,7 @@ const plugin = {
     sh: new ShellLanguage(),
   },
   rules,
+  processors: { 'require-disable-justification': createDisableJustificationProcessor() },
   // Filled in below: each shipped config registers this very object under
   // `plugins.sh`, so the plugin must exist before its configs can.
   configs: {} as {

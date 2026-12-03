@@ -17,6 +17,8 @@ import type { Node } from 'sh-ast';
 import type { OkParseResult } from '@eslint/core';
 import type { ParseResult } from '@eslint/core';
 import type { PrintOptions } from 'sh-ast';
+import { Processor } from '@eslint/core';
+import { ProcessorFile } from '@eslint/core';
 import type { Replace } from 'sh-ast';
 import { ResolveArgv0Options } from 'sh-analysis';
 import type { ResolveWordOptions } from 'sh-analysis';
@@ -43,6 +45,11 @@ export { CommandContext }
 
 // @public
 export const commentPragma: Readonly<Required<DeclarationConvention>>;
+
+// @public
+export function createDisableJustificationProcessor(options?: {
+    readonly rules?: readonly string[];
+}): Processor;
 
 // @public
 export function createWrapperRule(config: WrapperRuleConfig): ShellRule<[], 'unwrappedCommand'>;
@@ -111,6 +118,9 @@ const plugin: {
         sh: ShellLanguage;
     };
     rules: Record<string, RuleDefinition<RuleDefinitionTypeOptions>>;
+    processors: {
+        'require-disable-justification': Processor<string | ProcessorFile>;
+    };
     configs: {
         recommended: ConfigObject;
         "agent-authored": ConfigObject;

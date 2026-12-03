@@ -7,6 +7,7 @@ import {
   type ParseOptions,
 } from 'sh-ast';
 import type { File, FileError, Language, OkParseResult, ParseResult } from '@eslint/core';
+import { collectDisableJustificationFindings } from '../processors/disable-justification.js';
 import { SHELL_VARIANTS } from '../shell-dialect.js';
 import { nonShellFileError } from './non-shell-file-guard.js';
 import { matchesSelectorClass as matchesShellSelectorClass } from './selector-classes.js';
@@ -212,6 +213,7 @@ export class ShellLanguage implements Language {
         : { minBashVersion: context.languageOptions.minBashVersion }),
     });
     if (file.bom) sourcesWithBOM.add(sourceCode);
+    collectDisableJustificationFindings(file.path, sourceCode);
     return sourceCode;
   }
 }
