@@ -22,7 +22,7 @@
     "sh-analysis": "^0.4.0"
   },
   "peerDependencies": {
-    "@eslint-sh/eslint-plugin": "^0.13.0",
+    "@eslint-sh/eslint-plugin": "^0.14.0",
     "eslint": "^10.2.0",
     "sh-analysis": "^0.4.0"
   },
