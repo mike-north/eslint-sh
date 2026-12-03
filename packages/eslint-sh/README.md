@@ -485,6 +485,9 @@ from what the plugin actually does.
 
 ## Writing custom rules
 
+Start with [Rules about commands](https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-plugin/docs/rules-about-commands.md)
+for a runnable rule that follows wrappers and compares command basenames.
+
 `eslint-sh` re-exports the plugin's ESLint helpers and types. A rule using raw syntax or
 analysis installs those packages explicitly, including under pnpm's strict dependency layout:
 

@@ -1,33 +1,33 @@
-/**
- * The TypeScript custom rule from the custom-rule tutorial
- * (`../custom-rule-tutorial.md`, step 10). This package's test suite
- * asserts the tutorial's code fence matches this file byte-for-byte,
- * type-checks it against the package's published declarations, and runs it
- * through a real `eslint` `Linter`.
- *
- * It reports any command named in its `commands` option, including through a
- * wrapper such as `sudo`. Every type comes from `@eslint-sh/eslint-plugin`:
- * the options and message ids passed to `defineShellRule` flow into
- * `context.options` and `context.report`, and `ShellRuleContext` types the
- * helper that reports outside `create()`.
- *
- * @see ../custom-rule-tutorial.md — the tutorial this rule backs
- */
 import { defineShellRule } from '@eslint-sh/eslint-plugin';
 import type { ShellCommandSite, ShellRuleContext } from '@eslint-sh/eslint-plugin';
 
 /** The rule's one options object; `commands` defaults to `[]`. */
 type Options = [{ commands?: string[] }?];
 
-/** Reports the program named by `site`, after wrappers, including interpreters running strings. */
+/** Reports the effective command when its basename or full static path is listed. */
 function reportIfListed(
   context: ShellRuleContext<Options, 'listed'>,
   site: ShellCommandSite,
   listed: ReadonlySet<string>,
 ): void {
-  const { effective } = site.resolveInvokedCommand({ embeddedCommandInterpreters: [] });
-  if (effective.static && listed.has(effective.text)) {
-    context.report({ node: site.node, messageId: 'listed', data: { name: effective.text } });
+  // The policy also matches the interpreter itself when it runs a command string.
+  const { effective, chainIndices } = site.resolveInvokedCommand({
+    embeddedCommandInterpreters: [],
+  });
+  const index = chainIndices.at(-1);
+  if (index === undefined || (!effective.static && chainIndices.length > 1)) return;
+
+  const facts = site.argvFacts.at(index);
+  if (facts?.resolution !== effective) return;
+
+  const text = effective.static ? effective.text : undefined;
+  const basename = facts.basename.known
+    ? facts.basename.text
+    : text?.slice(text.lastIndexOf('/') + 1);
+  const name = [text, basename].find((entry) => entry !== undefined && listed.has(entry));
+  const command = site.node.args.at(index);
+  if (name !== undefined && command) {
+    context.report({ node: command, messageId: 'listed', data: { name } });
   }
 }
 

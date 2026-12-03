@@ -1,9 +1,9 @@
-# Custom-rule tutorial: from a cookbook selector to a firing rule
+# Custom-rule tutorial
 
-The [selector cookbook](./selectors.md) is a reference for selector strings; this page bridges
-one of those selectors to a complete, runnable ESLint rule: a `{ meta, create(context) }` module,
-a `context.report` call with a message and location, and the exact flat-config (`eslint.config.mjs`)
-wiring — `plugins`, `rules`, `language` — needed to run it.
+This walkthrough shows how to write, configure, and test an ESLint rule for shell scripts.
+The [selector cookbook](./selectors.md) lists selectors for rules about syntax.
+
+For rules about which program a script invokes, start with [Rules about commands](./rules-about-commands.md).
 
 Every rule on this page is built with `defineShellRule`, the plugin's rule-authoring helper (step
 2 explains what it does). Every code block that names a file is the literal, shipped file it
@@ -14,66 +14,46 @@ declarations. A rule fires on a fixture script and does not fire on a clean one,
 cannot silently drift from working code. To write the same kind of test for your own rule, see
 [step 11](#11-test-your-rule), whose example [`no-backticks-rule-tester.mjs`](./examples/no-backticks-rule-tester.mjs)
 you can run yourself. All example files ship with this package
-(`docs/examples/`), so you can copy them into your own project as-is. The JavaScript examples use
+(`docs/examples/`), so you can copy them into your own project as-is. The separate rule modules use
 the `.mjs` extension deliberately: they are ES modules (`import`/`export`), and a default
 `npm init -y` project is CommonJS, so a plain `.js` extension would make Node — and ESLint's own
 config loader — try to parse them as CommonJS and fail with `SyntaxError: Cannot use import
 statement outside a module`. `.mjs` marks each file as an ES module regardless of the surrounding
 project's `"type"` field.
 
-## 1. Pick a selector from the cookbook
+## 1. Run one local rule
 
-The cookbook's `:command` [launch class](./selectors.md#the-six-launch-classes) matches
-`CallExpr` nodes with a command word, exactly the calls in `sourceCode.getCommandInventory().commands`.
-An assignment-only statement such as `FOO=1` does not match; `FOO=1 jq .`, `true`, `:`, and
-dynamic invocations such as `"$tool" file` do. Select `CallExpr` directly to include
-assignment-only calls. This tutorial's rule listens on `:command`; `create()` then narrows further
-(is the command `rm`? does it pass recursive and force short
-flags, such as `-rf`, `-fr`, or `-r -f`?) the same way a hand-written rule narrows any other
-selector-first ESLint rule.
+Copy [`no-sample-command-rule.mjs`](./examples/no-sample-command-rule.mjs) from
+[Rules about commands](./rules-about-commands.md). In a project with `"type": "module"` in
+`package.json`, save this [`eslint.config.js`](./examples/eslint.config.js) beside the rule. In a CommonJS project, use
+`eslint.config.mjs` for the same contents.
+
+```js
+import sh from '@eslint-sh/eslint-plugin';
+import noSampleCommand from './no-sample-command-rule.mjs';
+
+export default [
+  {
+    files: ['**/*.sh'],
+    plugins: { sh, local: { rules: { 'no-sample-command': noSampleCommand } } },
+    language: 'sh/sh',
+    rules: { 'local/no-sample-command': 'warn' },
+  },
+];
+```
+
+With `eslint` and `@eslint-sh/eslint-plugin` installed, run `npx eslint script.sh` on a script
+containing `env sample-tool`. ESLint reports
+`local/no-sample-command` at `sample-tool`. The config registers the shell language under
+`sh` and enables the single project rule under `local`.
+
+The rest of the walkthrough builds a rule about short options passed to `rm`.
 
 ## 2. Write the rule module
 
 `docs/examples/no-rm-rf-rule.mjs`:
 
 ```mjs
-/**
- * The complete "flag `rm -rf`" custom rule from the custom-rule tutorial
- * (`../custom-rule-tutorial.md`). Plain, directly-runnable JavaScript (no
- * compile step) — this file *is* the tutorial's rule-module code fence,
- * copy-paste-verbatim; this package's test suite imports this
- * exact file (not a reconstruction) and asserts the markdown fence matches
- * it byte-for-byte, so the two can't silently drift.
- *
- * Built with `defineShellRule`, which declares `meta.languages: ['sh/sh']`
- * for it, so ESLint refuses to run the rule on a file of any other language.
- *
- * Built on the `:command` launch class from the selector cookbook
- * (`../selectors.md`) — `:command` matches calls with a command word, so `create()`
- * narrows further by inspecting the command word and its flag arguments,
- * exactly the pattern the cookbook's intro describes ("writing a rule as a
- * selector string rather than a `create()` full of manual type checks" —
- * here the selector does the node-type narrowing, `create()` only does the
- * domain-specific check).
- *
- * Flag words are resolved with `context.sourceCode.resolveWord`
- * (backed by `sh-analysis`) rather than a
- * hand-rolled scan: a word is only treated as a short-option cluster
- * when it is *statically* that string (bare or
- * quoted literal concatenations). Recursive (`r`/`R`) and force (`f`)
- * flags accumulate across words before `--`; uppercase `F` is not force.
- * Options are matched anywhere before `--`, GNU-style, even after operands.
- * This teaching example does not model long options or option precedence.
- * A word containing a `ParamExp`/`CmdSubst`/`ArithmExp`/
- * `ProcSubst` resolves to `{ static: false, reason }` (`'expansion'`,
- * `'tilde'`, `'glob'`, …) rather than being silently erased into a static
- * match — see `ShellSourceCode.resolveWord`'s API docs. The source instance
- * comes from ESLint, so the rule needs no separate `sh-ast` install or
- * dependency-hoisting reliance.
- *
- * @see ../custom-rule-tutorial.md — the tutorial this rule backs
- * @see ../selectors.md — the `:command` launch class
- */
 import { defineShellRule } from '@eslint-sh/eslint-plugin';
 
 const noRmRf = defineShellRule({
@@ -89,35 +69,43 @@ const noRmRf = defineShellRule({
   },
   create(context) {
     return {
-      ':command'(node) {
-        const args = node.args ?? [];
-        const words = args.map((arg) => {
-          const resolved = context.sourceCode.resolveWord(arg);
-          return resolved.static ? resolved.text : null;
-        });
+      File() {
+        for (const site of context.sourceCode.getCommandInventory().commands) {
+          const { effective, chainIndices } = site.resolveInvokedCommand();
+          const index = chainIndices.at(-1);
+          if (index === undefined || (!effective.static && chainIndices.length > 1)) continue;
 
-        if (words[0] !== 'rm') {
-          return;
-        }
+          const facts = site.argvFacts.at(index);
+          if (facts?.resolution !== effective) continue;
 
-        // `rm -- -rf` and `rm build -- -rf` are not `rm -rf` — everything
-        // after a `--` end-of-options marker is an operand (a filename),
-        // never a flag (POSIX Utility Syntax Guidelines, guideline 10).
-        const endOfOptions = words.indexOf('--');
-        const flagCandidates = words.slice(1, endOfOptions === -1 ? undefined : endOfOptions);
+          const text = effective.static ? effective.text : undefined;
+          const name = facts.basename.known
+            ? facts.basename.text
+            : text?.slice(text.lastIndexOf('/') + 1);
+          const command = site.node.args.at(index);
+          if (name !== 'rm' || !command) continue;
 
-        // Only static short-option clusters contribute flags; operands,
-        // long options, and unresolved words supply no evidence. Recursive
-        // and force may occur in the same word or in separate words.
-        const shortOptions = flagCandidates.filter(
-          (word) => word !== null && /^-[a-zA-Z]+$/.test(word),
-        );
-        const hasRecursive = shortOptions.some((word) => /[rR]/.test(word));
-        const hasForce = shortOptions.some((word) => word.includes('f'));
-        const isRecursiveForce = hasRecursive && hasForce;
+          const words = site.argv.slice(index + 1).map((word) => (word.static ? word.text : null));
 
-        if (isRecursiveForce) {
-          context.report({ node, loc: node.loc, messageId: 'rmRf' });
+          // `rm -- -rf` and `rm build -- -rf` are not `rm -rf` — everything
+          // after a `--` end-of-options marker is an operand (a filename),
+          // never a flag (POSIX Utility Syntax Guidelines, guideline 10).
+          const endOfOptions = words.indexOf('--');
+          const flagCandidates = words.slice(0, endOfOptions === -1 ? undefined : endOfOptions);
+
+          // Only static short-option clusters contribute flags; operands,
+          // long options, and unresolved words supply no evidence. Recursive
+          // and force may occur in the same word or in separate words.
+          const shortOptions = flagCandidates.filter(
+            (word) => word !== null && /^-[a-zA-Z]+$/.test(word),
+          );
+          const hasRecursive = shortOptions.some((word) => /[rR]/.test(word));
+          const hasForce = shortOptions.some((word) => word.includes('f'));
+          const isRecursiveForce = hasRecursive && hasForce;
+
+          if (isRecursiveForce) {
+            context.report({ node: command, messageId: 'rmRf' });
+          }
         }
       },
     };
@@ -142,26 +130,21 @@ A few things worth calling out:
 - `defineShellRule` comes from `@eslint-sh/eslint-plugin` (or the umbrella `eslint-sh`).
   ESLint supplies `context.sourceCode`, including its word-resolution method. A rule needs no
   separate `sh-ast` or `@eslint/core` dependency.
-- The listener key, `':command'`, is a selector string — one of the [six launch
-  classes](./selectors.md#the-six-launch-classes) — not a bare node-type name. ESLint's
-  `esquery`-based rule-listener matching (via `ShellLanguage.matchesSelectorClass`) treats it
-  exactly like any other selector key such as `CallExpr` or `CallExpr[args.0.parts.0.value='jq']`.
-- `context.sourceCode.resolveWord(arg)` uses the raw Word associated with the lint view and
-  defaults to command-argument context for `CallExpr.args`. It is the way to ask "is this word statically the string X":
-  it returns `{ static: true, text }` for a bare or
-  quoted literal (`rm`, `'r'm`, `"-rf"` all resolve), and `{ static: false, reason }` the moment any
-  part of the word depends on a `ParamExp`/`CmdSubst`/`ArithmExp`/`ProcSubst` — never inventing a
-  value for a dynamic word.
+- The `File` listener finds the effective command word and its basename as in
+  [Rules about commands](./rules-about-commands.md). `site.argv.slice(index + 1)` then starts
+  at that command's first argument. For `timeout 5 /bin/rm -rf build`, the arguments to
+  check for short options are `-rf` and `build`.
+- Each argument in `site.argv` has a resolution. A static word has `{ static: true, text }`,
+  including quoted literals such as `"-rf"`. A dynamic word has `{ static: false, reason }`.
+  Only static words contribute short options.
 - Short flags accumulate across static words before the first `--`: `rm -rf build`,
   `rm -r -f build`, and `rm -R -f build` all report, while `rm -r build`, `rm -f build`,
   and `rm -r -- -f` do not. Recursive accepts `r` or `R`; force is lowercase `f`, so `-rF`
   does not supply both flags. Options are matched anywhere before `--`, GNU-style, even after
   operands (for example, `rm build -rf` reports). This example focuses on short options; it does not
   model long options or option precedence (such as a later `-i` overriding `-f`).
-- `context.report({ node, loc: node.loc, messageId: 'rmRf' })` reports with both a message (via
-  `meta.messages.rmRf`) and an explicit location (`node.loc`, `ShellSourceCode`'s
-  `{ start: { line, column }, end: { line, column } }` shape) — the two pieces every ESLint lint
-  message needs.
+- `context.report({ node: command, messageId: 'rmRf' })` highlights the original command word
+  and uses the message text from `meta.messages.rmRf`.
 
 ## 3. Wire it into a flat config
 
@@ -206,13 +189,15 @@ export default [
 
 ## 4. What "firing" looks like
 
-Given
+Save the following in `script.sh`.
 
 ```sh
 rm -rf "$BUILD_DIR"
 ```
 
-the rule reports once, at the `CallExpr`'s location, with the message text from
+Run `npx eslint --config eslint.config.mjs script.sh`.
+The `--config` flag selects the step 3 config even if the step 1 `eslint.config.js` is still present.
+The rule reports once, at the `rm` word's location, with the message text from
 `meta.messages.rmRf`. Given a clean script with no `rm` invocation combining recursive and force
 short flags, the rule produces no messages at all — both cases are asserted in
 this package's test suite against a real `eslint` `Linter.verify()` run (not a hand-built approximation of one), using the real
@@ -220,9 +205,8 @@ this package's test suite against a real `eslint` `Linter.verify()` run (not a h
 
 ## 5. Every command in the file
 
-The `:command` listener above sees one `CallExpr` at a time. Some rules need every command in the
-file together with how each one is reached: inside which function, inside `$(…)`, in which
-pipeline stage. `context.sourceCode.getCommandInventory().commands` returns that list, one entry per command in
+The command inventory also describes how each command is reached, including its enclosing
+function, command substitution, or pipeline stage. `context.sourceCode.getCommandInventory().commands` returns that list, one entry per command in
 source order, from `enumerateCommands` (in `sh-analysis`). This is the represented-command collection,
 not a completeness claim; inspect `getCommandInventory().uncertainties` for opaque boundaries. Each
 entry has:
@@ -233,31 +217,16 @@ entry has:
   `f() { echo "$(date)"; }` has `[{ kind: 'function', names: ['f'] }, { kind: 'cmdSubst' }]`.
   Function frames list names in declaration order. Anonymous functions have an empty list.
 - `argv0` and `argv`: the command's words, resolved like `resolveWord` resolves them.
-- `resolveInvokedCommand()`: the command that actually runs after transparent wrappers such as
-  `sudo` or `env`. Its `chainIndices` say where each word of that chain sits in the site's `argv`,
-  so the command's own arguments are `site.argv.slice(chainIndices.at(-1) + 1)`. `site.argv` is
-  the whole command line, wrappers included, so slicing from `0` or `1` would hand you
-  `sudo`'s arguments for `sudo chmod 777 x`.
+- `resolveInvokedCommand()`: follows transparent wrappers such as `sudo` or `env`. The final
+  `chainIndices` entry points into `argv`, `argvFacts`, and `node.args`. See
+  [Rules about commands](./rules-about-commands.md) for checking whether it identifies a command
+  word and matching its basename.
 
 An assignment-only statement such as `FOO=1` runs no command and has no entry.
 
 `docs/examples/no-curl-in-functions-rule.mjs` reports `curl` anywhere inside a shell function:
 
 ```mjs
-/**
- * The "every command in the file" custom rule from the custom-rule tutorial
- * (`../custom-rule-tutorial.md`, step 5). Plain, directly-runnable
- * JavaScript; this package's test suite imports this exact file and
- * asserts the tutorial's code fence matches it byte-for-byte.
- *
- * It reports `curl` run anywhere inside a shell function, including through a
- * wrapper (`sudo curl …`) or inside a command substitution in that function.
- * Instead of tracking "am I inside a function?" while visiting nodes, it reads
- * every command once from `context.sourceCode.getCommandInventory().commands`, whose
- * `context` frames (outermost first) already say how each command is reached.
- *
- * @see ../custom-rule-tutorial.md — the tutorial this rule backs
- */
 import { defineShellRule } from '@eslint-sh/eslint-plugin';
 
 const noCurlInFunctions = defineShellRule({
@@ -276,10 +245,19 @@ const noCurlInFunctions = defineShellRule({
     return {
       File() {
         for (const site of context.sourceCode.getCommandInventory().commands) {
-          const { effective } = site.resolveInvokedCommand();
-          if (!effective.static || effective.text !== 'curl') {
-            continue;
-          }
+          const { effective, chainIndices } = site.resolveInvokedCommand();
+          const index = chainIndices.at(-1);
+          if (index === undefined || (!effective.static && chainIndices.length > 1)) continue;
+
+          const facts = site.argvFacts.at(index);
+          if (facts?.resolution !== effective) continue;
+
+          const text = effective.static ? effective.text : undefined;
+          const name = facts.basename.known
+            ? facts.basename.text
+            : text?.slice(text.lastIndexOf('/') + 1);
+          const command = site.node.args.at(index);
+          if (name !== 'curl' || !command) continue;
 
           // Frames run outermost first, so the last `function` frame is the
           // function that directly contains this command.
@@ -287,9 +265,9 @@ const noCurlInFunctions = defineShellRule({
           if (fn) {
             const [name] = fn.names;
             if (typeof name === 'string') {
-              context.report({ node: site.node, messageId: 'curlInFunction', data: { name } });
+              context.report({ node: command, messageId: 'curlInFunction', data: { name } });
             } else {
-              context.report({ node: site.node, messageId: 'curlInUnnamedFunction' });
+              context.report({ node: command, messageId: 'curlInUnnamedFunction' });
             }
           }
         }
@@ -305,13 +283,12 @@ Register it the same way as the rule in step 3. For
 
 ```sh
 fetch() {
-  sudo curl -fsSL "$1"
+  sudo /usr/bin/curl -fsSL "$1"
 }
 curl -fsSL https://example.com
 ```
 
-it reports once, on line 2: the `curl` in `fetch` runs through `sudo`, and the top-level `curl` is
-outside any function. This package's test suite runs this case through a real `eslint`
+it reports once, on `/usr/bin/curl` inside `fetch`. The top-level `curl` is outside any function. This package's test suite runs this case through a real `eslint`
 `Linter`.
 
 ## 6. Report on an operator
@@ -710,36 +687,36 @@ TypeScript rule needs no `@eslint/core` import and no rule types of its own:
 `docs/examples/no-listed-commands-rule.ts`:
 
 ```ts
-/**
- * The TypeScript custom rule from the custom-rule tutorial
- * (`../custom-rule-tutorial.md`, step 10). This package's test suite
- * asserts the tutorial's code fence matches this file byte-for-byte,
- * type-checks it against the package's published declarations, and runs it
- * through a real `eslint` `Linter`.
- *
- * It reports any command named in its `commands` option, including through a
- * wrapper such as `sudo`. Every type comes from `@eslint-sh/eslint-plugin`:
- * the options and message ids passed to `defineShellRule` flow into
- * `context.options` and `context.report`, and `ShellRuleContext` types the
- * helper that reports outside `create()`.
- *
- * @see ../custom-rule-tutorial.md — the tutorial this rule backs
- */
 import { defineShellRule } from '@eslint-sh/eslint-plugin';
 import type { ShellCommandSite, ShellRuleContext } from '@eslint-sh/eslint-plugin';
 
 /** The rule's one options object; `commands` defaults to `[]`. */
 type Options = [{ commands?: string[] }?];
 
-/** Reports the program named by `site`, after wrappers, including interpreters running strings. */
+/** Reports the effective command when its basename or full static path is listed. */
 function reportIfListed(
   context: ShellRuleContext<Options, 'listed'>,
   site: ShellCommandSite,
   listed: ReadonlySet<string>,
 ): void {
-  const { effective } = site.resolveInvokedCommand({ embeddedCommandInterpreters: [] });
-  if (effective.static && listed.has(effective.text)) {
-    context.report({ node: site.node, messageId: 'listed', data: { name: effective.text } });
+  // The policy also matches the interpreter itself when it runs a command string.
+  const { effective, chainIndices } = site.resolveInvokedCommand({
+    embeddedCommandInterpreters: [],
+  });
+  const index = chainIndices.at(-1);
+  if (index === undefined || (!effective.static && chainIndices.length > 1)) return;
+
+  const facts = site.argvFacts.at(index);
+  if (facts?.resolution !== effective) return;
+
+  const text = effective.static ? effective.text : undefined;
+  const basename = facts.basename.known
+    ? facts.basename.text
+    : text?.slice(text.lastIndexOf('/') + 1);
+  const name = [text, basename].find((entry) => entry !== undefined && listed.has(entry));
+  const command = site.node.args.at(index);
+  if (name !== undefined && command) {
+    context.report({ node: command, messageId: 'listed', data: { name } });
   }
 }
 
@@ -776,9 +753,11 @@ export default noListedCommands;
 ```
 
 Enable it with its options, the same way as the rule in step 3:
-`'my-rules/no-listed-commands': ['error', { commands: ['telnet'] }]`. For `sudo telnet example.com`
-it reports `` `telnet` is not allowed in this project. ``, because `resolveInvokedCommand()` sees
-through `sudo`.
+`'my-rules/no-listed-commands': ['error', { commands: ['telnet'] }]`. For
+`sudo /usr/bin/telnet example.com` it reports `` `telnet` is not allowed in this project. ``
+at `/usr/bin/telnet`. A bare name matches the basename. A configured path matches the full
+static command text, so listing `/usr/bin/telnet` limits the match to that spelling after
+word resolution.
 
 ## 11. Test your rule
 

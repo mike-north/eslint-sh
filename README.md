@@ -67,6 +67,7 @@ exit on errors or unset variables, and rewrite the `eval` call.
   and whether it has an autofix.
 - [Running eslint-sh beside shellcheck](./packages/eslint-plugin/docs/shellcheck.md): which tool
   checks what.
+- [Rules about commands](./packages/eslint-plugin/docs/rules-about-commands.md): match an invoked command through wrappers.
 - [Custom-rule tutorial](./packages/eslint-plugin/docs/custom-rule-tutorial.md): write a rule for
   your own conventions.
 - [`@eslint-sh/eslint-plugin` README](./packages/eslint-plugin/README.md): the plugin package that
