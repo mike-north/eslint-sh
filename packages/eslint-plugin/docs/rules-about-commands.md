@@ -24,7 +24,7 @@ export default defineShellRule({
         for (const site of commands) {
           const { effective, chainIndices } = site.resolveInvokedCommand();
           const index = chainIndices.at(-1);
-          if (index === undefined) continue;
+          if (index === undefined || (!effective.static && chainIndices.length > 1)) continue;
 
           const facts = site.argvFacts.at(index);
           if (facts?.resolution !== effective) continue;
@@ -46,12 +46,16 @@ export default defineShellRule({
 
 The `File` listener reads the inventory once for the whole file. Each command site can
 `resolveInvokedCommand()` through the analyzer's transparent wrappers. The final `chainIndices`
-entry points to the original word associated with `effective`. When `effective` is the same
-object as that word's `argvFacts[index].resolution`, the index identifies the effective command
-word. A synthetic result, such as one for an interpreter's `-c` flag, has a different object.
+entry points to the original word associated with `effective`. Check that `effective` is the
+same object as that word's `argvFacts[index].resolution` before using its basename. A synthetic
+result, such as one for an interpreter's `-c` flag, has a different object.
 
-- Use the basename fact's `text` when `known` is true. For `"$dir"/sample-tool`, the directory
-  varies and the basename is still `sample-tool`.
+The example also skips a non-static word reached through a wrapper. Its role may still be
+unresolved even when the word has a known basename. In `env "A=$v"/sample-tool printf OK`,
+the word with basename `sample-tool` is an environment assignment, and `printf` is the command.
+
+- Use the basename fact's `text` when `known` is true. In a direct `"$dir"/sample-tool` call,
+  the directory varies and the basename is still `sample-tool`.
 - When the basename fact is unknown and `effective.static` is true, take the last path component
   of `effective.text`. This also covers Zsh `command sample-tool`.
 - Report on `site.node.args[index]` to highlight the original spelling, including quotes and any

@@ -829,6 +829,21 @@ describe('the TypeScript example (step 10)', () => {
     expect(messages).toMatchObject([{ messageId: 'listed', column: 1, endColumn: 14 }]);
   });
 
+  it('matches a listed path against the full static command word', () => {
+    const messages = new Linter().verify(
+      '/opt/sample-tool\nenv "/opt/sample-tool"\n/other/sample-tool\nsample-tool\n"$dir"/sample-tool\n',
+      registered('no-listed-commands', noListedCommandsModule.default, [
+        'error',
+        { commands: ['/opt/sample-tool'] },
+      ]),
+      { filename: 'test.sh' },
+    );
+    expect(messages.map(({ line, column, message }) => [line, column, message])).toEqual([
+      [1, 1, '`/opt/sample-tool` is not allowed in this project.'],
+      [2, 5, '`/opt/sample-tool` is not allowed in this project.'],
+    ]);
+  });
+
   it('reports nothing with no commands configured', () => {
     expect(
       new Linter().verify(

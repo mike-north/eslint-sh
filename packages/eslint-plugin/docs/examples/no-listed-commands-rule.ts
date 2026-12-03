@@ -4,7 +4,7 @@ import type { ShellCommandSite, ShellRuleContext } from '@eslint-sh/eslint-plugi
 /** The rule's one options object; `commands` defaults to `[]`. */
 type Options = [{ commands?: string[] }?];
 
-/** Reports the effective command when its basename is listed. */
+/** Reports the effective command when its basename or full static path is listed. */
 function reportIfListed(
   context: ShellRuleContext<Options, 'listed'>,
   site: ShellCommandSite,
@@ -15,15 +15,18 @@ function reportIfListed(
     embeddedCommandInterpreters: [],
   });
   const index = chainIndices.at(-1);
-  if (index === undefined) return;
+  if (index === undefined || (!effective.static && chainIndices.length > 1)) return;
 
   const facts = site.argvFacts.at(index);
   if (facts?.resolution !== effective) return;
 
   const text = effective.static ? effective.text : undefined;
-  const name = facts.basename.known ? facts.basename.text : text?.slice(text.lastIndexOf('/') + 1);
+  const basename = facts.basename.known
+    ? facts.basename.text
+    : text?.slice(text.lastIndexOf('/') + 1);
+  const name = [text, basename].find((entry) => entry !== undefined && listed.has(entry));
   const command = site.node.args.at(index);
-  if (name !== undefined && listed.has(name) && command) {
+  if (name !== undefined && command) {
     context.report({ node: command, messageId: 'listed', data: { name } });
   }
 }

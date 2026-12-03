@@ -73,7 +73,7 @@ const noRmRf = defineShellRule({
         for (const site of context.sourceCode.getCommandInventory().commands) {
           const { effective, chainIndices } = site.resolveInvokedCommand();
           const index = chainIndices.at(-1);
-          if (index === undefined) continue;
+          if (index === undefined || (!effective.static && chainIndices.length > 1)) continue;
 
           const facts = site.argvFacts.at(index);
           if (facts?.resolution !== effective) continue;
@@ -247,7 +247,7 @@ const noCurlInFunctions = defineShellRule({
         for (const site of context.sourceCode.getCommandInventory().commands) {
           const { effective, chainIndices } = site.resolveInvokedCommand();
           const index = chainIndices.at(-1);
-          if (index === undefined) continue;
+          if (index === undefined || (!effective.static && chainIndices.length > 1)) continue;
 
           const facts = site.argvFacts.at(index);
           if (facts?.resolution !== effective) continue;
@@ -693,7 +693,7 @@ import type { ShellCommandSite, ShellRuleContext } from '@eslint-sh/eslint-plugi
 /** The rule's one options object; `commands` defaults to `[]`. */
 type Options = [{ commands?: string[] }?];
 
-/** Reports the effective command when its basename is listed. */
+/** Reports the effective command when its basename or full static path is listed. */
 function reportIfListed(
   context: ShellRuleContext<Options, 'listed'>,
   site: ShellCommandSite,
@@ -704,15 +704,18 @@ function reportIfListed(
     embeddedCommandInterpreters: [],
   });
   const index = chainIndices.at(-1);
-  if (index === undefined) return;
+  if (index === undefined || (!effective.static && chainIndices.length > 1)) return;
 
   const facts = site.argvFacts.at(index);
   if (facts?.resolution !== effective) return;
 
   const text = effective.static ? effective.text : undefined;
-  const name = facts.basename.known ? facts.basename.text : text?.slice(text.lastIndexOf('/') + 1);
+  const basename = facts.basename.known
+    ? facts.basename.text
+    : text?.slice(text.lastIndexOf('/') + 1);
+  const name = [text, basename].find((entry) => entry !== undefined && listed.has(entry));
   const command = site.node.args.at(index);
-  if (name !== undefined && listed.has(name) && command) {
+  if (name !== undefined && command) {
     context.report({ node: command, messageId: 'listed', data: { name } });
   }
 }
@@ -752,7 +755,9 @@ export default noListedCommands;
 Enable it with its options, the same way as the rule in step 3:
 `'my-rules/no-listed-commands': ['error', { commands: ['telnet'] }]`. For
 `sudo /usr/bin/telnet example.com` it reports `` `telnet` is not allowed in this project. ``
-at `/usr/bin/telnet`. The options list basenames.
+at `/usr/bin/telnet`. A bare name matches the basename. A configured path matches the full
+static command text, so listing `/usr/bin/telnet` limits the match to that spelling after
+word resolution.
 
 ## 11. Test your rule
 

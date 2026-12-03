@@ -28,7 +28,6 @@ describe('the first command-rule example', () => {
     [String.raw`\sample-tool arg`, 1, 13],
     ['/usr/bin/sample-tool arg', 1, 21],
     ['"$dir"/sample-tool arg', 1, 19],
-    ['env "$dir"/sample-tool arg', 5, 23],
     ['env MODE=test sample-tool arg', 15, 26],
     ['env sample-tool\r\n', 5, 16],
     ['sudo sample-tool arg', 6, 17],
@@ -60,6 +59,13 @@ describe('the first command-rule example', () => {
   ])('skips %s without a known matching invocation', async (code) => {
     expect(await verify(code)).toEqual([]);
   });
+
+  it.each(['env "A=$v"/sample-tool printf OK', 'env "$dir"/sample-tool arg'])(
+    'leaves the role of a dynamic wrapper operand unresolved in %s',
+    async (code) => {
+      expect(await verify(code)).toEqual([]);
+    },
+  );
 
   it.each([
     {

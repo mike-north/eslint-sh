@@ -261,7 +261,7 @@ export default defineShellRule({
         for (const site of commands) {
           const { effective, chainIndices } = site.resolveInvokedCommand();
           const index = chainIndices.at(-1);
-          if (index === undefined) continue;
+          if (index === undefined || (!effective.static && chainIndices.length > 1)) continue;
 
           const facts = site.argvFacts.at(index);
           if (facts?.resolution !== effective) continue;
