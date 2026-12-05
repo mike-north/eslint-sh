@@ -111,8 +111,9 @@ function allowOnly(names, hint) {
 
 export default defineConfig([
   {
-    // The wrapper has no .sh extension, so it is listed by name. Add any other
-    // extensionless script here too, or ESLint will not lint it.
+    // The wrapper has no .sh extension, so it is listed by name. When ESLint walks a
+    // directory it does not pick up extensionless files through a wildcard such as
+    // 'scripts/**/*', so list every extensionless script here by its path.
     files: ['scripts/**/*.sh', 'scripts/lib/net'],
     extends: [sh.configs['agent-authored']],
     languageOptions: { dialect: 'bash' },
@@ -152,7 +153,8 @@ echo "$GITHUB_TOKEN"
 ```
 
 ESLint reports the POSIX shebang, the missing strict mode, the `eval`, `curl` and `aws` as
-commands outside the allowlist (with the hint), the secret flag and the secret variable:
+commands outside the allowlist (with the hint), the secret flag and the secret variable (long
+messages shortened here with `...`):
 
 ```text
 scripts/example.sh
