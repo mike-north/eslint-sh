@@ -6,6 +6,8 @@ general shell correctness checks. Start with `sh.configs.recommended`; use
 `sh.configs['bash-3.2']` or `sh.configs['posix-portable']` for a Bash 3.2 or POSIX `sh`
 deployment target. Every preset includes the shell language and plugin registration; extend them
 under your own `files` globs. See [running eslint-sh beside shellcheck](../shellcheck.md).
+To turn a written policy ("only these commands", "network calls through our wrapper") into a
+config, see [from a shell-script policy to a config](../policy-recipe.md).
 See the [canonical quickstart](https://github.com/mike-north/eslint-sh/blob/main/packages/eslint-sh/README.md).
 
 | Rule | Configs | Autofix | Suggestions | Purpose |

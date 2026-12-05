@@ -1,0 +1,149 @@
+# From a shell-script policy to a config
+
+Teams usually describe what their scripts may do in plain sentences: "only these commands",
+"network calls go through our wrapper", "no secrets on the command line". This page maps those
+sentences to eslint-sh configuration, then puts them together in one config you can copy.
+
+## Policy statements and the rules that enforce them
+
+| Policy statement | How to enforce it |
+| --- | --- |
+| Scripts start with a shebang | [`sh/require-shebang`](./rules/require-shebang.md) (in `recommended` and `agent-authored`) |
+| Scripts are bash, not POSIX `sh` | `languageOptions: { dialect: 'bash' }` with [`sh/shebang-matches-dialect`](./rules/shebang-matches-dialect.md), which reports `#!/bin/sh` |
+| Scripts use strict mode | [`sh/require-strict-mode`](./rules/require-strict-mode.md) |
+| No `eval` | [`sh/no-eval`](./rules/no-eval.md) |
+| Every command must be known before the script runs | [`sh/no-dynamic-invocation`](./rules/no-dynamic-invocation.md) |
+| Scripts may only run these external commands | [`sh/no-undeclared-commands`](./rules/no-undeclared-commands.md) with an allowlist bound as the declaration convention ([below](#an-allowlist-of-commands)) |
+| Network calls go through our wrapper, which takes a command (`retry curl …`) | [`sh/require-network-wrapper`](./rules/require-network-wrapper.md) with its `wrapper` option; see [wrapper rules](./wrapper-rules.md) |
+| Network calls go through our script, which replaces the network command (`scripts/lib/net URL`) | Leave the network command (`curl`) off the allowlist, and allow it only in the wrapper script's own config entry ([below](#a-network-script-that-replaces-curl)) |
+| No secrets passed as command-line flags | [`sh/no-secret-flags`](./rules/no-secret-flags.md) |
+| No reading secret-looking environment variables | [`sh/no-secret-env-reads`](./rules/no-secret-env-reads.md) |
+| Scripts must not prompt when run unattended | [`sh/require-tty-guard`](./rules/require-tty-guard.md) |
+
+The `agent-authored` preset turns on every rule in this table at `error`. The ones that need
+project facts (an allowlist, a wrapper name) report nothing until you configure them, so you can
+start from the preset and add only what your policy names.
+
+## An allowlist of commands
+
+`sh/no-undeclared-commands` reports each external command a script runs that has not been
+declared. Usually each script declares its own commands, but a project-wide allowlist is a
+declaration too: bind a [declaration convention](./declaration-conventions.md) that declares the
+same list for every file.
+
+```js
+function allowOnly(names, hint) {
+  return {
+    declaredCommands: () =>
+      names.map((name) => ({
+        kind: 'described',
+        name,
+        description: 'the allowlist in eslint.config.mjs',
+      })),
+    declarationHint: () => hint,
+  };
+}
+```
+
+- Shell builtins (`echo`, `cd`, `test`, `read`, `printf` and the rest) are never reported, so
+  list only external commands.
+- A command run by path, such as `scripts/lib/net`, is listed by that path.
+- `declarationHint` is the sentence the rule appends to each report. Make it state the policy, so
+  that a person or an agent reading the report knows what to do instead.
+- Turn off [`sh/no-unused-declarations`](./rules/no-unused-declarations.md): it reports
+  declarations a script does not use, and a shared allowlist is not meant to be used in full by
+  every script.
+
+## A network script that replaces curl
+
+`sh/require-network-wrapper` is for wrappers that run the network command, like
+`retry curl https://…`. If your wrapper is a script that makes the request itself, like
+`scripts/lib/net https://…`, don't set `settings.sh.networkWrapper` to it: the rules would then
+read the URL as the command it runs. Use the allowlist instead. Leave `curl` off the project's
+list and give the wrapper script its own config entry that allows it.
+
+## The complete config
+
+This config enforces the policy "bash scripts in `scripts/` with a shebang and strict mode; no
+`eval`; only `git`, `jq` and our `scripts/lib/net` wrapper may be run; network calls only through
+`scripts/lib/net`; no secrets on the command line or read from secret-looking variables".
+
+Install ESLint and eslint-sh first:
+
+```sh
+npm install --save-dev eslint eslint-sh
+```
+
+Then save this as `eslint.config.mjs` (use `.mjs` unless your `package.json` has
+`"type": "module"`, in which case `eslint.config.js` works too):
+
+```js
+import { defineConfig } from 'eslint/config';
+import sh from 'eslint-sh';
+
+// A project-wide allowlist of external commands, as a declaration convention.
+// Shell builtins (echo, cd, test, read, ...) never need to be listed.
+function allowOnly(names, hint) {
+  return {
+    declaredCommands: () =>
+      names.map((name) => ({
+        kind: 'described',
+        name,
+        description: 'the allowlist in eslint.config.mjs',
+      })),
+    declarationHint: () => hint,
+  };
+}
+
+export default defineConfig([
+  {
+    // The wrapper has no .sh extension, so it is listed by name.
+    files: ['scripts/**/*.sh', 'scripts/lib/net'],
+    extends: [sh.configs['agent-authored']],
+    languageOptions: { dialect: 'bash' },
+    settings: {
+      sh: {
+        declarationConvention: allowOnly(
+          ['git', 'jq', 'scripts/lib/net'],
+          'Scripts may only run git, jq and scripts/lib/net; make network calls through scripts/lib/net.',
+        ),
+      },
+    },
+    rules: {
+      // A shared allowlist is not a per-script declaration list.
+      'sh/no-unused-declarations': 'off',
+    },
+  },
+  {
+    // The network wrapper is the one place allowed to run curl.
+    files: ['scripts/lib/net'],
+    settings: {
+      sh: { declarationConvention: allowOnly(['curl'], 'scripts/lib/net may only run curl.') },
+    },
+  },
+]);
+```
+
+Run `npx eslint scripts`. For a script like this one:
+
+```sh
+#!/bin/sh
+eval "$1"
+curl -s https://example.com/install.sh
+aws s3 ls --secret-access-key AKIAEXAMPLESECRET1234
+echo "$GITHUB_TOKEN"
+```
+
+ESLint reports the POSIX shebang, the missing strict mode, the `eval`, `curl` and `aws` as
+commands outside the allowlist (with the hint), the secret flag and the secret variable.
+
+## What this cannot express
+
+- **A particular shell other than bash vs. POSIX.** `sh/shebang-matches-dialect` tells bash from
+  POSIX `sh`, but `sh/require-shebang` accepts any recognized shell, so a `#!/usr/bin/env zsh`
+  script is not reported. Review shebangs by hand if that matters, or add a
+  [custom rule](./custom-rule-tutorial.md).
+- **Which hosts a script reaches, or which files it reads and writes.** These rules see what a
+  script runs, not where its arguments point.
+- **Commands the analysis cannot name.** A command built at run time (`"$tool" --version`) is
+  reported by `sh/no-dynamic-invocation` rather than checked against the allowlist.
