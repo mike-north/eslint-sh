@@ -13,7 +13,7 @@
     "@types/node": "^26.1.1",
     "concurrently": "^10.0.7",
     "eslint": "^10.15.0",
-    "eslint-config-prettier": "^10.1.8",
+    "eslint-config-prettier": "^10.1.9",
     "husky": "^9.1.7",
     "knip": "^6.26.0",
     "lint-staged": "^17.6.0",
