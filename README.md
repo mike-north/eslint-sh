@@ -23,7 +23,8 @@ ES module with CommonJS `require` support, TypeScript types included.
 
 ## Quickstart
 
-Create `eslint.config.js`:
+Create `eslint.config.js` (name it `eslint.config.mjs` instead if your `package.json` does not
+set `"type": "module"`):
 
 ```js
 import { defineConfig } from 'eslint/config';
@@ -67,6 +68,8 @@ exit on errors or unset variables, and rewrite the `eval` call.
   and whether it has an autofix.
 - [Running eslint-sh beside shellcheck](./packages/eslint-plugin/docs/shellcheck.md): which tool
   checks what.
+- [From a shell-script policy to a config](./packages/eslint-plugin/docs/policy-recipe.md): turn
+  statements like "only these commands" or "network calls go through our wrapper" into rules.
 - [Rules about commands](./packages/eslint-plugin/docs/rules-about-commands.md): match an invoked command through wrappers.
 - [Custom-rule tutorial](./packages/eslint-plugin/docs/custom-rule-tutorial.md): write a rule for
   your own conventions.
