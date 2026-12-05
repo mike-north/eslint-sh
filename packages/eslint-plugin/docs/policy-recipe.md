@@ -56,6 +56,9 @@ function allowOnly(names, hint) {
 
 ## A network script that replaces curl
 
+If your policy lists `curl` as allowed and also says network calls go through your wrapper, the
+wrapper requirement wins: keep `curl` off the general list and allow it only in the wrapper.
+
 `sh/require-network-wrapper` is for wrappers that run the network command, like
 `retry curl https://…`. If your wrapper is a script that makes the request itself, like
 `scripts/lib/net https://…`, don't set `settings.sh.networkWrapper` to it: the rules would then
@@ -103,7 +106,8 @@ function allowOnly(names, hint) {
 
 export default defineConfig([
   {
-    // The wrapper has no .sh extension, so it is listed by name.
+    // The wrapper has no .sh extension, so it is listed by name. Add any other
+    // extensionless script here too, or ESLint will not lint it.
     files: ['scripts/**/*.sh', 'scripts/lib/net'],
     extends: [sh.configs['agent-authored']],
     languageOptions: { dialect: 'bash' },
@@ -167,5 +171,9 @@ switching the dialect, which is only right when the script really is POSIX `sh`.
   [custom rule](./custom-rule-tutorial.md).
 - **Which hosts a script reaches, or which files it reads and writes.** These rules see what a
   script runs, not where its arguments point.
+- **Secrets in other shapes.** The secret rules go by names: flags such as `--token` and
+  variables such as `GITHUB_TOKEN`. A token inside a header value (`-H "Authorization: Bearer …"`)
+  or a secret variable named as a plain argument (`printenv AWS_SECRET_ACCESS_KEY`) is not
+  reported.
 - **Commands the analysis cannot name.** A command built at run time (`"$tool" --version`) is
   reported by `sh/no-dynamic-invocation` rather than checked against the allowlist.
