@@ -8,7 +8,7 @@ sentences to eslint-sh configuration, then puts them together in one config you 
 
 | Policy statement | How to enforce it |
 | --- | --- |
-| Scripts start with a shebang | [`sh/require-shebang`](./rules/require-shebang.md) (in `recommended` and `agent-authored`) |
+| Scripts start with a shebang | [`sh/require-shebang`](./rules/require-shebang.md) (in `recommended` and `agent-authored`); it accepts any recognized shell, including zsh |
 | Scripts are bash, not POSIX `sh` | `languageOptions: { dialect: 'bash' }` with [`sh/shebang-matches-dialect`](./rules/shebang-matches-dialect.md), which reports `#!/bin/sh` |
 | Scripts use strict mode | [`sh/require-strict-mode`](./rules/require-strict-mode.md) |
 | No `eval` | [`sh/no-eval`](./rules/no-eval.md) |
@@ -19,6 +19,11 @@ sentences to eslint-sh configuration, then puts them together in one config you 
 | No secrets passed as command-line flags | [`sh/no-secret-flags`](./rules/no-secret-flags.md), which recognizes secret-shaped flag names such as `--token`; it does not inspect header values such as `-H "Authorization: Bearer …"` |
 | No reading secret-looking environment variables | [`sh/no-secret-env-reads`](./rules/no-secret-env-reads.md), which recognizes secret-shaped names such as `GITHUB_TOKEN` |
 | Scripts must not prompt when run unattended | [`sh/require-tty-guard`](./rules/require-tty-guard.md) |
+
+If your policy names both an allowed `curl` and a wrapper that network calls must go through, read
+[A network script that replaces curl](#a-network-script-that-replaces-curl) first: the wrapper
+requirement wins. The limits of each rule are collected under
+[What this cannot express](#what-this-cannot-express).
 
 The `agent-authored` preset turns on every rule in this table at `error`. The ones that need
 project facts (an allowlist, a wrapper name) report nothing until you configure them, so you can
@@ -169,6 +174,9 @@ switching the dialect, which is only right when the script really is POSIX `sh`.
   POSIX `sh`, but `sh/require-shebang` accepts any recognized shell, so a `#!/usr/bin/env zsh`
   script is not reported. Review shebangs by hand if that matters, or add a
   [custom rule](./custom-rule-tutorial.md).
+- **Network access through allowed commands.** `git fetch`, `git push` and other subcommands of an
+  allowed command can reach the network without going through your wrapper. Listing `git`
+  allows all of them.
 - **Which hosts a script reaches, or which files it reads and writes.** These rules see what a
   script runs, not where its arguments point.
 - **Secrets in other shapes.** The secret rules go by names: flags such as `--token` and
