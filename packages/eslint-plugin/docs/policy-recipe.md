@@ -16,8 +16,8 @@ sentences to eslint-sh configuration, then puts them together in one config you 
 | Scripts may only run these external commands | [`sh/no-undeclared-commands`](./rules/no-undeclared-commands.md) with an allowlist bound as the declaration convention ([below](#an-allowlist-of-commands)) |
 | Network calls go through our wrapper, which takes a command (`retry curl …`) | [`sh/require-network-wrapper`](./rules/require-network-wrapper.md) with its `wrapper` option; see [wrapper rules](./wrapper-rules.md) |
 | Network calls go through our script, which replaces the network command (`scripts/lib/net URL`) | Leave the network command (`curl`) off the allowlist, and allow it only in the wrapper script's own config entry ([below](#a-network-script-that-replaces-curl)) |
-| No secrets passed as command-line flags | [`sh/no-secret-flags`](./rules/no-secret-flags.md) |
-| No reading secret-looking environment variables | [`sh/no-secret-env-reads`](./rules/no-secret-env-reads.md) |
+| No secrets passed as command-line flags | [`sh/no-secret-flags`](./rules/no-secret-flags.md), which recognizes secret-shaped flag names such as `--token`; it does not inspect header values such as `-H "Authorization: Bearer …"` |
+| No reading secret-looking environment variables | [`sh/no-secret-env-reads`](./rules/no-secret-env-reads.md), which recognizes secret-shaped names such as `GITHUB_TOKEN` |
 | Scripts must not prompt when run unattended | [`sh/require-tty-guard`](./rules/require-tty-guard.md) |
 
 The `agent-authored` preset turns on every rule in this table at `error`. The ones that need
@@ -62,13 +62,19 @@ function allowOnly(names, hint) {
 read the URL as the command it runs. Use the allowlist instead. Leave `curl` off the project's
 list and give the wrapper script its own config entry that allows it.
 
+So a policy that says "scripts may run git, jq and curl, but network calls go through
+`scripts/lib/net`" becomes: `git`, `jq` and `scripts/lib/net` on the project list, and `curl` on
+the wrapper's own list. A direct `curl` elsewhere is then reported as a command outside the
+allowlist, with your hint telling the author to use the wrapper.
+
 ## The complete config
 
 This config enforces the policy "bash scripts in `scripts/` with a shebang and strict mode; no
 `eval`; only `git`, `jq` and our `scripts/lib/net` wrapper may be run; network calls only through
 `scripts/lib/net`; no secrets on the command line or read from secret-looking variables".
 
-Install ESLint and eslint-sh first:
+Install ESLint and eslint-sh first (run `npm init -y` first if the project has no
+`package.json`):
 
 ```sh
 npm install --save-dev eslint eslint-sh
@@ -115,7 +121,9 @@ export default defineConfig([
     },
   },
   {
-    // The network wrapper is the one place allowed to run curl.
+    // The network wrapper is the one place allowed to run curl. ESLint applies every
+    // entry whose `files` match, in order, so for scripts/lib/net this entry's
+    // declarationConvention replaces the one above while the preset and rules still apply.
     files: ['scripts/lib/net'],
     settings: {
       sh: { declarationConvention: allowOnly(['curl'], 'scripts/lib/net may only run curl.') },
@@ -135,7 +143,21 @@ echo "$GITHUB_TOKEN"
 ```
 
 ESLint reports the POSIX shebang, the missing strict mode, the `eval`, `curl` and `aws` as
-commands outside the allowlist (with the hint), the secret flag and the secret variable.
+commands outside the allowlist (with the hint), the secret flag and the secret variable:
+
+```text
+scripts/example.sh
+  1:1   error  Enable strict mode with `set -euo pipefail` within the first 5 statements; not enabled: errexit, nounset, pipefail  sh/require-strict-mode
+  1:1   error  The shebang '#!/bin/sh' names a POSIX shell, but this file is linted as bash, ...                                  sh/shebang-matches-dialect
+  2:1   error  `eval` runs text as shell code at run time, so the code it executes cannot be statically reviewed. ...           sh/no-eval
+  3:1   error  'curl' is used but not declared. Scripts may only run git, jq and scripts/lib/net; make network calls through scripts/lib/net  sh/no-undeclared-commands
+  4:1   error  'aws' is used but not declared. Scripts may only run git, jq and scripts/lib/net; make network calls through scripts/lib/net   sh/no-undeclared-commands
+  4:11  error  '--secret-access-key' passes a literal value on the command line, ...                                             sh/no-secret-flags
+  5:7   error  'GITHUB_TOKEN' looks like a secret, and expanding it here can expose it in `ps` output, ...                       sh/no-secret-env-reads
+```
+
+When a script's shebang is wrong for your policy, change the shebang; the message also offers
+switching the dialect, which is only right when the script really is POSIX `sh`.
 
 ## What this cannot express
 
