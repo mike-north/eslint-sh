@@ -1,40 +1,3 @@
-/**
- * The complete "flag `rm -rf`" custom rule from the custom-rule tutorial
- * (`../custom-rule-tutorial.md`). Plain, directly-runnable JavaScript (no
- * compile step) — this file *is* the tutorial's rule-module code fence,
- * copy-paste-verbatim; this package's test suite imports this
- * exact file (not a reconstruction) and asserts the markdown fence matches
- * it byte-for-byte, so the two can't silently drift.
- *
- * Built with `defineShellRule`, which declares `meta.languages: ['sh/sh']`
- * for it, so ESLint refuses to run the rule on a file of any other language.
- *
- * Built on the `:command` launch class from the selector cookbook
- * (`../selectors.md`) — `:command` matches calls with a command word, so `create()`
- * narrows further by inspecting the command word and its flag arguments,
- * exactly the pattern the cookbook's intro describes ("writing a rule as a
- * selector string rather than a `create()` full of manual type checks" —
- * here the selector does the node-type narrowing, `create()` only does the
- * domain-specific check).
- *
- * Flag words are resolved with `context.sourceCode.resolveWord`
- * (backed by `sh-analysis`) rather than a
- * hand-rolled scan: a word is only treated as a short-option cluster
- * when it is *statically* that string (bare or
- * quoted literal concatenations). Recursive (`r`/`R`) and force (`f`)
- * flags accumulate across words before `--`; uppercase `F` is not force.
- * Options are matched anywhere before `--`, GNU-style, even after operands.
- * This teaching example does not model long options or option precedence.
- * A word containing a `ParamExp`/`CmdSubst`/`ArithmExp`/
- * `ProcSubst` resolves to `{ static: false, reason }` (`'expansion'`,
- * `'tilde'`, `'glob'`, …) rather than being silently erased into a static
- * match — see `ShellSourceCode.resolveWord`'s API docs. The source instance
- * comes from ESLint, so the rule needs no separate `sh-ast` install or
- * dependency-hoisting reliance.
- *
- * @see ../custom-rule-tutorial.md — the tutorial this rule backs
- * @see ../selectors.md — the `:command` launch class
- */
 import { defineShellRule } from '@eslint-sh/eslint-plugin';
 
 const noRmRf = defineShellRule({
@@ -50,35 +13,43 @@ const noRmRf = defineShellRule({
   },
   create(context) {
     return {
-      ':command'(node) {
-        const args = node.args ?? [];
-        const words = args.map((arg) => {
-          const resolved = context.sourceCode.resolveWord(arg);
-          return resolved.static ? resolved.text : null;
-        });
+      File() {
+        for (const site of context.sourceCode.getCommandInventory().commands) {
+          const { effective, chainIndices } = site.resolveInvokedCommand();
+          const index = chainIndices.at(-1);
+          if (index === undefined || (!effective.static && chainIndices.length > 1)) continue;
 
-        if (words[0] !== 'rm') {
-          return;
-        }
+          const facts = site.argvFacts.at(index);
+          if (facts?.resolution !== effective) continue;
 
-        // `rm -- -rf` and `rm build -- -rf` are not `rm -rf` — everything
-        // after a `--` end-of-options marker is an operand (a filename),
-        // never a flag (POSIX Utility Syntax Guidelines, guideline 10).
-        const endOfOptions = words.indexOf('--');
-        const flagCandidates = words.slice(1, endOfOptions === -1 ? undefined : endOfOptions);
+          const text = effective.static ? effective.text : undefined;
+          const name = facts.basename.known
+            ? facts.basename.text
+            : text?.slice(text.lastIndexOf('/') + 1);
+          const command = site.node.args.at(index);
+          if (name !== 'rm' || !command) continue;
 
-        // Only static short-option clusters contribute flags; operands,
-        // long options, and unresolved words supply no evidence. Recursive
-        // and force may occur in the same word or in separate words.
-        const shortOptions = flagCandidates.filter(
-          (word) => word !== null && /^-[a-zA-Z]+$/.test(word),
-        );
-        const hasRecursive = shortOptions.some((word) => /[rR]/.test(word));
-        const hasForce = shortOptions.some((word) => word.includes('f'));
-        const isRecursiveForce = hasRecursive && hasForce;
+          const words = site.argv.slice(index + 1).map((word) => (word.static ? word.text : null));
 
-        if (isRecursiveForce) {
-          context.report({ node, loc: node.loc, messageId: 'rmRf' });
+          // `rm -- -rf` and `rm build -- -rf` are not `rm -rf` — everything
+          // after a `--` end-of-options marker is an operand (a filename),
+          // never a flag (POSIX Utility Syntax Guidelines, guideline 10).
+          const endOfOptions = words.indexOf('--');
+          const flagCandidates = words.slice(0, endOfOptions === -1 ? undefined : endOfOptions);
+
+          // Only static short-option clusters contribute flags; operands,
+          // long options, and unresolved words supply no evidence. Recursive
+          // and force may occur in the same word or in separate words.
+          const shortOptions = flagCandidates.filter(
+            (word) => word !== null && /^-[a-zA-Z]+$/.test(word),
+          );
+          const hasRecursive = shortOptions.some((word) => /[rR]/.test(word));
+          const hasForce = shortOptions.some((word) => word.includes('f'));
+          const isRecursiveForce = hasRecursive && hasForce;
+
+          if (isRecursiveForce) {
+            context.report({ node: command, messageId: 'rmRf' });
+          }
         }
       },
     };

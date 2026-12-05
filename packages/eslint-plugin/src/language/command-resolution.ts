@@ -97,6 +97,14 @@ export interface ShellCommandSite {
    * `ShellSourceCode.resolveInvokedCommand(node, options)`; both read the
    * same per-file index.
    *
+   * The final `chainIndices` entry indexes the word associated with
+   * `effective` in `node.args`. If `effective` is the same object as that
+   * position's `argvFacts[index].resolution`, it describes the word itself.
+   * A non-static word reached through a wrapper may still be an operand
+   * whose role is unresolved. The `basename` fact can be known even when
+   * the directory is dynamic. If the basename fact is unknown and `effective`
+   * is static, its `text` supplies the whole path.
+   *
    * @param options - Wrapper and interpreter settings. Resolution uses the parsed dialect.
    * `transparentWrappers` replaces `sh-analysis`'s
    * `DEFAULT_TRANSPARENT_WRAPPERS`; spread the defaults into the array to

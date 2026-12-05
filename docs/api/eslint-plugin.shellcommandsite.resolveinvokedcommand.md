@@ -6,6 +6,8 @@
 
 Follows this command's argv0 through transparent wrappers (`env`<!-- -->, `sudo`<!-- -->, `nohup`<!-- -->, `exec`<!-- -->, …) and returns `sh-analysis`<!-- -->'s `resolveArgv0` result. Same answer as `ShellSourceCode.resolveInvokedCommand(node, options)`<!-- -->; both read the same per-file index.
 
+The final `chainIndices` entry indexes the word associated with `effective` in `node.args`<!-- -->. If `effective` is the same object as that position's `argvFacts[index].resolution`<!-- -->, it describes the word itself. A non-static word reached through a wrapper may still be an operand whose role is unresolved. The `basename` fact can be known even when the directory is dynamic. If the basename fact is unknown and `effective` is static, its `text` supplies the whole path.
+
 **Signature:**
 
 ```typescript

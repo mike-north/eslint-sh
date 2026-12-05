@@ -1,8 +1,7 @@
 /**
  * Coverage for https://github.com/mike-north/eslint-sh/issues/37: a
- * complete, copy-paste-runnable custom-rule tutorial, bridging a cookbook
- * selector (`:command`, `docs/selectors.md`) to a firing
- * `{ meta, create(context) }` rule, exercised in CI so it cannot drift.
+ * complete, copy-paste-runnable custom-rule tutorial with a
+ * `{ meta, create(context) }` rule wired into flat config.
  *
  * Every assertion below imports and runs the *real*, shipped example files
  * (`docs/examples/no-rm-rf-rule.mjs`, `docs/examples/eslint.config.mjs`) —
@@ -10,8 +9,7 @@
  * so "copy-paste this tutorial" is genuinely tested end to end.
  *
  * Criterion → test mapping:
- *   - "a full rule module ... keyed on a cookbook selector ... plus the
- *     exact `eslint.config.mjs` wiring" -> `describe('tutorial code fences
+ *   - A full rule module and the exact `eslint.config.mjs` wiring -> `describe('tutorial code fences
  *     match the shipped example files (no drift)')` (mechanical
  *     text-equality between the doc's fences and `docs/examples/*`) plus
  *     `describe('the shipped example config actually runs')` (the real
@@ -64,7 +62,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Linter } from 'eslint';
+import { ESLint, Linter } from 'eslint';
 import type { Linter as LinterNS, Rule } from 'eslint';
 import shPlugin, { defineShellRule } from '../src/index.js';
 import type { ShellNodeOf, ShellSourceCode } from '../src/index.js';
@@ -155,13 +153,6 @@ describe('tutorial code fences match the shipped example files (no drift) — cr
     expect(fences[1]?.trimEnd()).toBe(canonicalConfigSource);
   });
 
-  it("the rule module's doc comment states resolveWord's real dynamic-word result, not `null` (issue #113)", () => {
-    // `resolveWord` returns `{ static: false, reason }` for a dynamic word
-    // (sh-analysis `WordResolution`); it never returns `null`.
-    expect(canonicalRuleSource).toContain('resolves to `{ static: false, reason }`');
-    expect(canonicalRuleSource).not.toContain('resolves to `null`');
-  });
-
   it('the tutorial links to the selector cookbook', () => {
     expect(tutorialMarkdown).toContain('./selectors.md');
   });
@@ -217,6 +208,17 @@ describe('the shipped example config actually runs — criterion 1', () => {
 });
 
 describe('the rule fires exactly as the tutorial claims — criterion 2', () => {
+  it('selects the step 3 config even when the step 1 config is present', async () => {
+    const step4 = tutorialMarkdown.split('## 4.')[1]?.split('## 5.')[0];
+    expect(step4).toContain('`npx eslint --config eslint.config.mjs script.sh`');
+
+    const eslint = new ESLint({ cwd: examplesDir, overrideConfigFile: 'eslint.config.mjs' });
+    const [result] = await eslint.lintText('rm -rf "$BUILD_DIR"\n', { filePath: 'script.sh' });
+    expect(result.messages.map(({ ruleId, line, column }) => [ruleId, line, column])).toEqual([
+      ['my-rules/no-rm-rf', 1, 1],
+    ]);
+  });
+
   it('fires on `rm -rf <path>`, reporting the documented message at a real location', () => {
     const fixture = sh`rm -rf "$BUILD_DIR"\n`;
 
@@ -229,6 +231,19 @@ describe('the rule fires exactly as the tutorial claims — criterion 2', () => 
     );
     expect(messages[0]?.line).toBe(1);
     expect(messages[0]?.column).toBe(1);
+  });
+
+  it.each([
+    ['"rm" -rf build', 1, 5],
+    [String.raw`\rm -rf build`, 1, 4],
+    ['/bin/rm -rf build', 1, 8],
+    ['"$dir"/rm -rf build', 1, 10],
+    ['timeout 5 env /bin/rm -rf build', 15, 22],
+  ])('reports the effective rm word in %s', (fixture, column, endColumn) => {
+    const messages = verifyWithExampleConfig(fixture);
+    expect(messages.map((message) => [message.ruleId, message.column, message.endColumn])).toEqual([
+      ['my-rules/no-rm-rf', column, endColumn],
+    ]);
   });
 
   it('fires on the combined-flag spelling `rm -fr <path>` too', () => {
@@ -359,7 +374,7 @@ rm "$BUILD_DIR/stale.log"
 
 describe('the every-command example (step 5)', () => {
   /** Runs the shipped step-5 rule, registered the way step 3 registers a rule. */
-  function verifyEveryCommand(code: string): LinterNS.LintMessage[] {
+  function verifyEveryCommand(code: string, dialect = 'bash'): LinterNS.LintMessage[] {
     const linter = new Linter();
     return linter.verify(
       code,
@@ -371,6 +386,7 @@ describe('the every-command example (step 5)', () => {
             'my-rules': { rules: { 'no-curl-in-functions': noCurlInFunctionsModule.default } },
           },
           language: 'sh/sh',
+          languageOptions: { dialect },
           rules: { 'my-rules/no-curl-in-functions': 'error' },
         },
       ],
@@ -384,7 +400,7 @@ describe('the every-command example (step 5)', () => {
 
   it('reports the wrapped curl inside a function, not the top-level one, as step 5 states', () => {
     const fixture = sh`fetch() {
-  sudo curl -fsSL "$1"
+  sudo /usr/bin/curl -fsSL "$1"
 }
 curl -fsSL https://example.com
 `;
@@ -397,9 +413,7 @@ curl -fsSL https://example.com
     expect(messages[0]?.message).toBe(
       'Function `fetch` runs `curl`; fetch data before calling it.',
     );
-    // The report sits on the `sudo curl …` CallExpr: line 2, after two spaces.
-    expect(messages[0]?.line).toBe(2);
-    expect(messages[0]?.column).toBe(3);
+    expect(messages[0]).toMatchObject({ line: 2, column: 8, endColumn: 21 });
   });
 
   it('names the innermost function and finds curl inside a command substitution', () => {
@@ -411,6 +425,15 @@ curl -fsSL https://example.com
     expect(messages.some((m) => m.fatal)).toBe(false);
     expect(messages.map((m) => m.message)).toEqual([
       'Function `inner` runs `curl`; fetch data before calling it.',
+    ]);
+  });
+
+  it.each([
+    ['zsh', 'f() { command curl; }', 15, 19],
+    ['bash', 'f() { "$dir"/curl; }', 7, 18],
+  ])('matches curl in %s in %s', (dialect, code, column, endColumn) => {
+    expect(verifyEveryCommand(code, dialect)).toMatchObject([
+      { ruleId: 'my-rules/no-curl-in-functions', column, endColumn },
     ]);
   });
 
@@ -771,12 +794,12 @@ describe('the TypeScript example (step 10)', () => {
     expect(tutorialMarkdown).toContain('`` `telnet` is not allowed in this project. ``');
 
     const messages = new Linter().verify(
-      'sudo telnet example.com\nssh example.com\n',
+      'sudo /usr/bin/telnet example.com\nssh example.com\n',
       registered('no-listed-commands', noListedCommandsModule.default, ruleEntry),
       { filename: 'test.sh' },
     );
     expect(messages.map((m) => [m.line, m.column, m.message])).toEqual([
-      [1, 1, '`telnet` is not allowed in this project.'],
+      [1, 6, '`telnet` is not allowed in this project.'],
     ]);
   });
 
@@ -791,6 +814,33 @@ describe('the TypeScript example (step 10)', () => {
     );
     expect(messages.map((message) => message.message)).toEqual([
       '`bash` is not allowed in this project.',
+    ]);
+  });
+
+  it('matches a listed basename with a dynamic directory', () => {
+    const messages = new Linter().verify(
+      '"$dir"/telnet example.com\n',
+      registered('no-listed-commands', noListedCommandsModule.default, [
+        'error',
+        { commands: ['telnet'] },
+      ]),
+      { filename: 'test.sh' },
+    );
+    expect(messages).toMatchObject([{ messageId: 'listed', column: 1, endColumn: 14 }]);
+  });
+
+  it('matches a listed path against the full static command word', () => {
+    const messages = new Linter().verify(
+      '/opt/sample-tool\nenv "/opt/sample-tool"\n/other/sample-tool\nsample-tool\n"$dir"/sample-tool\n',
+      registered('no-listed-commands', noListedCommandsModule.default, [
+        'error',
+        { commands: ['/opt/sample-tool'] },
+      ]),
+      { filename: 'test.sh' },
+    );
+    expect(messages.map(({ line, column, message }) => [line, column, message])).toEqual([
+      [1, 1, '`/opt/sample-tool` is not allowed in this project.'],
+      [2, 5, '`/opt/sample-tool` is not allowed in this project.'],
     ]);
   });
 

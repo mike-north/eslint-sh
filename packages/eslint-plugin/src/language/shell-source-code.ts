@@ -715,7 +715,14 @@ export class ShellSourceCode extends TextSourceCodeBase<{
    * {@link ShellSourceCode.getCommandInventory} reports it). When `effective` is
    * static, the effective command's arguments are
    * `argv.slice(chainIndices.at(-1)! + 1)`: every entry after the effective
-   * command's own index. For an interpreter command string the final chain
+   * command's own index. For basename matching, check that `effective` is
+   * the same object as `argvFacts[index].resolution` on the inventory site.
+   * A non-static word reached through a wrapper may still be an operand
+   * whose role is unresolved. A known `basename` supplies its `text` even
+   * with a dynamic directory.
+   * If the basename fact is unknown and `effective` is static, its `text`
+   * supplies the whole path.
+   * For an interpreter command string the final chain
    * index instead locates the selector flag; the interpreter is in `chain.at(-2)`.
    * `embeddedCommandInterpreters: []` retains the interpreter as the static
    * effective command when a policy needs program identity. Utility wrappers

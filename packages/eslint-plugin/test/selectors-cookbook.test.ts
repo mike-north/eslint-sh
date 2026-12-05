@@ -33,15 +33,17 @@ function verifyWithSelector(code: string, selector: string) {
 }
 
 describe('selector cookbook (docs/selectors.md) — criterion 3', () => {
-  it('"Match a specific command by name" matches only the named command', () => {
+  it('matches the first command-word part by syntax', () => {
     const selector = "CallExpr[args.0.parts.0.value='jq']";
-    const fixture = "jq '.' file.json\necho not-jq\n";
+    const fixture = 'jq . file.json\njq"$suffix"\n"jq" .\nenv jq .\necho not-jq\n';
 
     const messages = verifyWithSelector(fixture, selector);
 
     expect(messages.some((m) => m.fatal)).toBe(false);
-    expect(messages).toHaveLength(1);
-    expect(messages[0]?.message).toBe('CallExpr');
+    expect(messages.map((message) => [message.line, message.message])).toEqual([
+      [1, 'CallExpr'],
+      [2, 'CallExpr'],
+    ]);
   });
 
   it('"Match every command nested inside a function" matches both calls in the function body', () => {
