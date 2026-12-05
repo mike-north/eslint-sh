@@ -17,6 +17,7 @@ const PACKAGES = ['eslint-sh', '@eslint-sh/eslint-plugin'] as const;
 /** Current public runtime helpers; constructors and raw word resolution are type-only/absent. */
 const HELPERS = [
   'commentPragma',
+  'createDisableJustificationProcessor',
   'createWrapperRule',
   'defineShellRule',
   'getDeclaredCommands',
@@ -189,18 +190,18 @@ module.exports = defineConfig([{ files: ['*.sh'], extends: [sh.configs.recommend
         `
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import sh, { commentPragma, createWrapperRule, defineShellRule, getDeclaredCommands,
+import sh, { commentPragma, createDisableJustificationProcessor, createWrapperRule, defineShellRule, getDeclaredCommands,
   resolveDeclarationConvention, resolveTransparentWrappers } from ${JSON.stringify(pkg)};
 const require = createRequire(import.meta.url);
 const cjs = require(${JSON.stringify(pkg)});
-const helpers = { commentPragma, createWrapperRule, defineShellRule, getDeclaredCommands,
+const helpers = { commentPragma, createDisableJustificationProcessor, createWrapperRule, defineShellRule, getDeclaredCommands,
   resolveDeclarationConvention, resolveTransparentWrappers };
 assert.equal(cjs, sh);
 assert.equal(cjs.default, sh);
 assert.equal(require('eslint-sh'), require('@eslint-sh/eslint-plugin'));
-assert.deepEqual(Object.keys(cjs), ['meta', 'languages', 'rules', 'configs']);
+assert.deepEqual(Object.keys(cjs), ['meta', 'languages', 'rules', 'processors', 'configs']);
 assert.deepEqual(Object.getOwnPropertyNames(cjs).sort(),
-  ['meta', 'languages', 'rules', 'configs', 'default', ...${JSON.stringify(HELPERS)}].sort());
+  ['meta', 'languages', 'rules', 'processors', 'configs', 'default', ...${JSON.stringify(HELPERS)}].sort());
 for (const [key, value] of Object.entries({ default: sh, ...helpers })) {
   assert.equal(cjs[key], value);
   assert.deepEqual(Object.getOwnPropertyDescriptor(cjs, key),
@@ -212,7 +213,7 @@ assert.equal(cjs.ShellLanguage, undefined);
 assert.equal(cjs.ShellSourceCode, undefined);
 const serialized = JSON.parse(JSON.stringify({ plugins: { sh: cjs } },
   (key, value) => key === 'configs' ? undefined : value));
-assert.deepEqual(Object.keys(serialized.plugins.sh), ['meta', 'languages', 'rules']);
+assert.deepEqual(Object.keys(serialized.plugins.sh), ['meta', 'languages', 'rules', 'processors']);
 `,
       ]);
       expect(result.status, result.output).toBe(0);

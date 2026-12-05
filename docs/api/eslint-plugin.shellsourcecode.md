@@ -209,6 +209,8 @@ Delegates to `sh-analysis`<!-- -->: the answer is the `argv0` resolution of the 
 
 Returns the disable/enable directives found among [ShellSourceCode.getInlineConfigNodes()](./eslint-plugin.shellsourcecode.getinlineconfignodes.md)<!-- -->'s comments, recognizing all four forms — `<prefix>-disable`<!-- -->, `<prefix>-enable`<!-- -->, `<prefix>-disable-line`<!-- -->, `<prefix>-disable-next-line` — with `-- justification` capture, per the `@eslint/core` `Directive` contract. Mirrors `@eslint/json`<!-- -->'s `JSONSourceCode.getDisableDirectives` (verified against its published source as the named ecosystem precedent), generalized to a configurable prefix instead of the hardcoded `"eslint"` label.
 
+Diagnostics about a directive should use the node's location. Its range may extend beyond the comment so ESLint can remove an unused directive cleanly.
+
 Unlike `JSONSourceCode` (whose block comments can span multiple physical lines, making `<prefix>-disable-line` spanning lines a real, reportable problem), mvdan/sh's `#` line comments cannot contain an embedded newline — the parser always terminates a comment at end of line — so that particular problem can never arise here and is not checked for.
 
 
