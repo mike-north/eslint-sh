@@ -1,5 +1,12 @@
 # eslint-sh
 
+## 0.13.1
+
+### Patch Changes
+
+- Updated dependencies [[`db7ced6`](https://github.com/mike-north/eslint-sh/commit/db7ced65c084e9b8a8986fb5e9c5ec726cdea7aa), [`8ab777b`](https://github.com/mike-north/eslint-sh/commit/8ab777ba26683a32aea061cb9f4232c7d0b3e046), [`47dc6ed`](https://github.com/mike-north/eslint-sh/commit/47dc6edf6c85755581bbaf4dea2cadbf1fe9da93)]:
+  - @eslint-sh/eslint-plugin@0.14.0
+
 ## 0.13.0
 
 ### Minor Changes
