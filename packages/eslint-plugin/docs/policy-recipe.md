@@ -70,8 +70,10 @@ function allowlist(policy) {
   instead, which is how a report under an allowlist goes away.
 - `byFile` gives a file its own list in place of the default, keyed by its path relative to the
   config file, with forward slashes. `import.meta.dirname` is the config file's directory, so the
-  keys match whether ESLint runs from the project root, a subdirectory or an editor. Bind the whole policy in one config entry: when two matching entries both set
-  `declarationConvention`, ESLint merges the two objects property by property.
+  keys match whether ESLint runs from the project root or a subdirectory. Node resolves symlinks
+  in `import.meta.dirname`, so if the project is opened through a symlinked path, a file falls
+  back to the default list. Bind the whole policy in one config entry: when two matching entries
+  both set `declarationConvention`, ESLint merges the two objects property by property.
 - Keep the lists as plain data on the convention, as `policy` is here. ESLint's `--cache` hashes
   the config as JSON, which leaves out functions and the values they close over, so a list kept
   only in a closure can change without the cache noticing.
