@@ -15,7 +15,7 @@ sentences to eslint-sh configuration, then puts them together in one config you 
 | Every command must be known before the script runs | [`sh/no-dynamic-invocation`](./rules/no-dynamic-invocation.md) |
 | Scripts may only run these external commands | [`sh/no-undeclared-commands`](./rules/no-undeclared-commands.md) with an allowlist bound as the declaration convention ([below](#an-allowlist-of-commands)) |
 | Network calls go through our wrapper, which takes a command (`retry curl …`) | [`sh/require-network-wrapper`](./rules/require-network-wrapper.md) with its `wrapper` option; see [wrapper rules](./wrapper-rules.md) |
-| Network calls go through our script, which replaces the network command (`scripts/lib/net URL`) | Leave the network command (`curl`) off the allowlist, and allow it only in the wrapper script's own config entry ([below](#a-network-script-that-replaces-curl)) |
+| Network calls go through our script, which replaces the network command (`scripts/lib/net URL`) | Leave the network command (`curl`) off the allowlist, and allow it only in the wrapper script's own list ([below](#a-network-script-that-replaces-curl)) |
 | No secrets passed as command-line flags | [`sh/no-secret-flags`](./rules/no-secret-flags.md), which recognizes secret-shaped flag names such as `--token`; it does not inspect header values such as `-H "Authorization: Bearer …"` |
 | No reading secret-looking environment variables | [`sh/no-secret-env-reads`](./rules/no-secret-env-reads.md), which recognizes secret-shaped names such as `GITHUB_TOKEN` |
 | Scripts must not prompt when run unattended | [`sh/require-tty-guard`](./rules/require-tty-guard.md) |
@@ -37,24 +37,40 @@ declaration too: bind a [declaration convention](./declaration-conventions.md) t
 same list for every file.
 
 ```js
-function allowOnly(names, hint) {
+import { relative } from 'node:path';
+
+function allowlist(policy) {
+  const listFor = (file) =>
+    policy.byFile[relative(file.cwd, file.physicalFilename)] ?? policy.default;
   return {
-    declaredCommands: () =>
-      names.map((name) => ({
+    // The lists are kept as plain data so that `eslint --cache` notices when they change.
+    policy,
+    declaredCommands: (_sourceCode, file) =>
+      listFor(file).allowed.map((name) => ({
         kind: 'described',
         name,
         description: 'the allowlist in eslint.config.mjs',
       })),
-    declarationHint: () => hint,
+    declarationHint: (command, _sourceCode, file) =>
+      `Replace ${command} with one of: ${listFor(file).allowed.join(', ')}. ${listFor(file).why}`,
   };
 }
 ```
 
 - Shell builtins (`echo`, `cd`, `test`, `read`, `printf` and the rest) are never reported, so
   list only external commands.
-- A command run by path, such as `scripts/lib/net`, is listed by that path.
-- `declarationHint` is the sentence the rule appends to each report. Make it state the policy, so
-  that a person or an agent reading the report knows what to do instead.
+- A command run by path, such as `scripts/lib/net`, is listed by that exact path. Scripts must
+  call it that way, from the project root: `./scripts/lib/net` is a different name, and a path
+  built at run time such as `"$(dirname "$0")/lib/net"` is reported by
+  [`sh/no-dynamic-invocation`](./rules/no-dynamic-invocation.md).
+- `declarationHint` is the sentence the rule appends to each report. Here it says what to run
+  instead, which is how a report under an allowlist goes away.
+- `byFile` gives a file its own list in place of the default, keyed by its path relative to where
+  ESLint runs. Bind the whole policy in one config entry: when two matching entries both set
+  `declarationConvention`, ESLint merges the two objects property by property.
+- Keep the lists as plain data on the convention, as `policy` is here. ESLint's `--cache` hashes
+  the config as JSON, which leaves out functions and the values they close over, so a list kept
+  only in a closure can change without the cache noticing.
 - Turn off [`sh/no-unused-declarations`](./rules/no-unused-declarations.md): it reports
   declarations a script does not use, and a shared allowlist is not meant to be used in full by
   every script.
@@ -68,7 +84,7 @@ wrapper requirement wins: keep `curl` off the general list and allow it only in 
 `retry curl https://…`. If your wrapper is a script that makes the request itself, like
 `scripts/lib/net https://…`, don't set `settings.sh.networkWrapper` to it: the rules would then
 read the URL as the command it runs. Use the allowlist instead. Leave `curl` off the project's
-list and give the wrapper script its own config entry that allows it.
+list and give the wrapper script its own list in the convention's `byFile`.
 
 So a policy that says "scripts may run git, jq and curl, but network calls go through
 `scripts/lib/net`" becomes: `git`, `jq` and `scripts/lib/net` on the project list, and `curl` on
@@ -95,17 +111,24 @@ Then save this as `eslint.config.mjs` (use `.mjs` unless your `package.json` has
 import { defineConfig } from 'eslint/config';
 import sh from 'eslint-sh';
 
-// A project-wide allowlist of external commands, as a declaration convention.
-// Shell builtins (echo, cd, test, read, ...) never need to be listed.
-function allowOnly(names, hint) {
+import { relative } from 'node:path';
+
+// A project-wide allowlist of external commands, as one declaration convention. Shell
+// builtins (echo, cd, test, read, ...) never need to be listed. The lists stay plain
+// data on the convention so that `eslint --cache` notices when they change.
+function allowlist(policy) {
+  const listFor = (file) =>
+    policy.byFile[relative(file.cwd, file.physicalFilename)] ?? policy.default;
   return {
-    declaredCommands: () =>
-      names.map((name) => ({
+    policy,
+    declaredCommands: (_sourceCode, file) =>
+      listFor(file).allowed.map((name) => ({
         kind: 'described',
         name,
         description: 'the allowlist in eslint.config.mjs',
       })),
-    declarationHint: () => hint,
+    declarationHint: (command, _sourceCode, file) =>
+      `Replace ${command} with one of: ${listFor(file).allowed.join(', ')}. ${listFor(file).why}`,
   };
 }
 
@@ -119,24 +142,21 @@ export default defineConfig([
     languageOptions: { dialect: 'bash' },
     settings: {
       sh: {
-        declarationConvention: allowOnly(
-          ['git', 'jq', 'scripts/lib/net'],
-          'Scripts may only run git, jq and scripts/lib/net; make network calls through scripts/lib/net.',
-        ),
+        declarationConvention: allowlist({
+          default: {
+            allowed: ['git', 'jq', 'scripts/lib/net'],
+            why: 'Network calls go through scripts/lib/net.',
+          },
+          byFile: {
+            // The network wrapper is the one place allowed to run curl.
+            'scripts/lib/net': { allowed: ['curl'], why: 'scripts/lib/net only runs curl.' },
+          },
+        }),
       },
     },
     rules: {
       // A shared allowlist is not a per-script declaration list.
       'sh/no-unused-declarations': 'off',
-    },
-  },
-  {
-    // The network wrapper is the one place allowed to run curl. ESLint applies every
-    // entry whose `files` match, in order, so for scripts/lib/net this entry's
-    // declarationConvention replaces the one above while the preset and rules still apply.
-    files: ['scripts/lib/net'],
-    settings: {
-      sh: { declarationConvention: allowOnly(['curl'], 'scripts/lib/net may only run curl.') },
     },
   },
 ]);
@@ -161,8 +181,8 @@ scripts/example.sh
   1:1   error  Enable strict mode with `set -euo pipefail` within the first 5 statements; not enabled: errexit, nounset, pipefail  sh/require-strict-mode
   1:1   error  The shebang '#!/bin/sh' names a POSIX shell, but this file is linted as bash, ...                                  sh/shebang-matches-dialect
   2:1   error  `eval` runs text as shell code at run time, so the code it executes cannot be statically reviewed. ...           sh/no-eval
-  3:1   error  'curl' is used but not declared. Scripts may only run git, jq and scripts/lib/net; make network calls through scripts/lib/net  sh/no-undeclared-commands
-  4:1   error  'aws' is used but not declared. Scripts may only run git, jq and scripts/lib/net; make network calls through scripts/lib/net   sh/no-undeclared-commands
+  3:1   error  'curl' is used but not declared. Replace curl with one of: git, jq, scripts/lib/net. Network calls go through scripts/lib/net  sh/no-undeclared-commands
+  4:1   error  'aws' is used but not declared. Replace aws with one of: git, jq, scripts/lib/net. Network calls go through scripts/lib/net    sh/no-undeclared-commands
   4:11  error  '--secret-access-key' passes a literal value on the command line, ...                                             sh/no-secret-flags
   5:7   error  'GITHUB_TOKEN' looks like a secret, and expanding it here can expose it in `ps` output, ...                       sh/no-secret-env-reads
 ```
