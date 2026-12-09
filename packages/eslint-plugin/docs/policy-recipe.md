@@ -37,11 +37,14 @@ declaration too: bind a [declaration convention](./declaration-conventions.md) t
 same list for every file.
 
 ```js
-import { relative } from 'node:path';
+import { relative, sep } from 'node:path';
 
 function allowlist(policy) {
+  // byFile keys are paths relative to this config file, so they match whichever directory
+  // ESLint runs from.
   const listFor = (file) =>
-    policy.byFile[relative(file.cwd, file.physicalFilename)] ?? policy.default;
+    policy.byFile[relative(import.meta.dirname, file.physicalFilename).split(sep).join('/')] ??
+    policy.default;
   return {
     // The lists are kept as plain data so that `eslint --cache` notices when they change.
     policy,
@@ -65,8 +68,9 @@ function allowlist(policy) {
   [`sh/no-dynamic-invocation`](./rules/no-dynamic-invocation.md).
 - `declarationHint` is the sentence the rule appends to each report. Here it says what to run
   instead, which is how a report under an allowlist goes away.
-- `byFile` gives a file its own list in place of the default, keyed by its path relative to where
-  ESLint runs. Bind the whole policy in one config entry: when two matching entries both set
+- `byFile` gives a file its own list in place of the default, keyed by its path relative to the
+  config file, with forward slashes. `import.meta.dirname` is the config file's directory, so the
+  keys match whether ESLint runs from the project root, a subdirectory or an editor. Bind the whole policy in one config entry: when two matching entries both set
   `declarationConvention`, ESLint merges the two objects property by property.
 - Keep the lists as plain data on the convention, as `policy` is here. ESLint's `--cache` hashes
   the config as JSON, which leaves out functions and the values they close over, so a list kept
@@ -111,14 +115,17 @@ Then save this as `eslint.config.mjs` (use `.mjs` unless your `package.json` has
 import { defineConfig } from 'eslint/config';
 import sh from 'eslint-sh';
 
-import { relative } from 'node:path';
+import { relative, sep } from 'node:path';
 
 // A project-wide allowlist of external commands, as one declaration convention. Shell
 // builtins (echo, cd, test, read, ...) never need to be listed. The lists stay plain
 // data on the convention so that `eslint --cache` notices when they change.
 function allowlist(policy) {
+  // byFile keys are paths relative to this config file, so they match whichever directory
+  // ESLint runs from.
   const listFor = (file) =>
-    policy.byFile[relative(file.cwd, file.physicalFilename)] ?? policy.default;
+    policy.byFile[relative(import.meta.dirname, file.physicalFilename).split(sep).join('/')] ??
+    policy.default;
   return {
     policy,
     declaredCommands: (_sourceCode, file) =>
