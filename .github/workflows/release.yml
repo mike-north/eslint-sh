@@ -29,7 +29,7 @@ jobs:
           persist-credentials: false
           # Selection reads files/registry, not changeset introduction history.
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24.14.0'
       - run: pnpm install --frozen-lockfile
@@ -52,7 +52,7 @@ jobs:
           # unauthenticated deepen fetch after checkout removes its temporary Git credentials.
           fetch-depth: 0
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24.14.0'
       - run: pnpm install --frozen-lockfile
@@ -84,7 +84,7 @@ jobs:
           # introduction commits. Private tag-only releases are disabled in Changesets config.
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       # No dependency cache: publishing installs from the lockfile every time.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24.14.0'
       - run: pnpm install --frozen-lockfile
