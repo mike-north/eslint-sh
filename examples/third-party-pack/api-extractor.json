@@ -29,5 +29,12 @@
         }
       }
     }
+  },
+  // Every export states its release tag, and an `@internal` export is underscore-prefixed.
+  "messages": {
+    "extractorMessageReporting": {
+      "ae-missing-release-tag": { "logLevel": "error", "addToApiReportFile": false },
+      "ae-internal-missing-underscore": { "logLevel": "error", "addToApiReportFile": false }
+    }
   }
 }

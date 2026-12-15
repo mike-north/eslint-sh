@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path';
 import { rimrafSync } from 'rimraf';
 import { test } from 'node:test';
 import { ESLint } from 'eslint';
+import { ExtractorConfig } from '@microsoft/api-extractor';
 import ts from 'typescript';
 
 const root = new URL('../', import.meta.url).pathname;
@@ -641,4 +642,28 @@ test('every workspace API has committed reports and markdown generation wired in
     assert.ok(readFileSync(`${root}${folder}/api-report/${reportName}.api.md`, 'utf8'));
     assert.ok(readFileSync(`${root}docs/api/${reportName}.md`, 'utf8'));
   }
+});
+
+test('an export without a release tag, or an internal one without an underscore, is an error', async () => {
+  for (const folder of [
+    'packages/eslint-plugin',
+    'packages/eslint-sh',
+    'examples/third-party-pack',
+    'examples/container-entrypoint-pack',
+  ]) {
+    const { messages } = ExtractorConfig.loadFile(`${root}${folder}/api-extractor.json`);
+    for (const id of ['ae-missing-release-tag', 'ae-internal-missing-underscore']) {
+      assert.equal(messages?.extractorMessageReporting?.[id]?.logLevel, 'error', `${folder} ${id}`);
+    }
+  }
+  const [result] = await eslint.lintText(
+    '/** An export that states no release tag. */\nexport const value = 1;\n',
+    {
+      filePath: `${root}packages/eslint-sh/src/index.ts`,
+    },
+  );
+  const found = result.messages.find(
+    (message) => message.ruleId === '@api-extractor-tools/missing-release-tag',
+  );
+  assert.equal(found?.severity, 2);
 });
