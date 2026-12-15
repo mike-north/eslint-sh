@@ -1,6 +1,27 @@
 {
   "versionGroups": [
     {
+      "label": "@eslint-sh/eslint-plugin is the bottom layer: it never depends on the eslint-sh umbrella or on an example pack",
+      "packages": ["@eslint-sh/eslint-plugin"],
+      "dependencies": ["eslint-sh", "example-shell-rule-pack", "example-container-entrypoint-pack"],
+      "dependencyTypes": ["!local"],
+      "isBanned": true
+    },
+    {
+      "label": "eslint-sh re-exports the plugin only: it never depends on an example pack",
+      "packages": ["eslint-sh"],
+      "dependencies": ["example-shell-rule-pack", "example-container-entrypoint-pack"],
+      "dependencyTypes": ["!local"],
+      "isBanned": true
+    },
+    {
+      "label": "Example packs are templates built on @eslint-sh/eslint-plugin alone: they never depend on the eslint-sh umbrella or on each other",
+      "packages": ["example-shell-rule-pack", "example-container-entrypoint-pack"],
+      "dependencies": ["eslint-sh", "example-shell-rule-pack", "example-container-entrypoint-pack"],
+      "dependencyTypes": ["!local"],
+      "isBanned": true
+    },
+    {
       "dependencies": ["@eslint-sh/eslint-plugin"],
       "dependencyTypes": ["peer"],
       "packages": ["example-shell-rule-pack", "example-container-entrypoint-pack"],
