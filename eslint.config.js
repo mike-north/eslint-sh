@@ -35,6 +35,8 @@ export default defineConfig(
       // Suppressions must explain their own scope and must still suppress a real diagnostic.
       'eslint-comments/require-description': ['error', { ignore: ['eslint-enable'] }],
       'eslint-comments/no-unused-disable': 'error',
+      // Every export states its release tag; API Extractor enforces the same on the built entry.
+      '@api-extractor-tools/missing-release-tag': 'error',
       '@typescript-eslint/no-explicit-any': 'error',
       '@typescript-eslint/no-unused-vars': [
         'error',
