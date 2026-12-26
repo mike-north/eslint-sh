@@ -81,7 +81,7 @@ function actionStep(job, action) {
 }
 
 /**
- * Allowed inputs from each sub-action's action.yml at the pinned v2.1.2 commit. The sub-actions
+ * Allowed inputs from each sub-action's action.yml at the pinned v2.2.0 commit. The sub-actions
  * use `script`, unlike the combined action's `publish-script`/`version-script` inputs.
  */
 const CHANGESETS_ACTION_INPUTS = {
